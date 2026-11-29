@@ -3,7 +3,7 @@
  * even when the global limiter flag (MYMCP_RATE_LIMIT_ENABLED) is off:
  * registration 10 per hour, token and revocation 60 per minute.
  */
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 
 const store = new Map<string, string>();
 let envVars: Record<string, string> = {};
@@ -60,10 +60,20 @@ function req(path: string, ip: string, body: string, type: string): Request {
 const regBody = JSON.stringify({ client_name: "c", redirect_uris: ["https://app.example/cb"] });
 
 beforeEach(() => {
+  // Rate-limit windows are aligned on the clock (rate-limit.ts), so
+  // Retry-After is the time left in the current window. Pin the clock to
+  // the middle of an hour: run in the last minute of an hour, the hourly
+  // assertions below would otherwise see a Retry-After under 60 s.
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-11-29T10:30:00Z"));
   store.clear();
   // MYMCP_RATE_LIMIT_ENABLED is NOT set. VERCEL=1 so the client IP is read
   // from x-forwarded-for (elsewhere every caller shares the "unknown" key).
   envVars = { VERCEL: "1" };
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 describe("OAuth endpoints rate limits (always on)", () => {
