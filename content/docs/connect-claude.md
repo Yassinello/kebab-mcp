@@ -41,7 +41,7 @@ Claude can propose changes to your settings (an access level, a tool turned on o
 
 ## 6. Other AI clients
 
-Cursor, Claude Code and ChatGPT are under **Other AI clients** on the Connect Claude card. Clients that cannot sign in get their own token in [Devices → Add device](/config?tab=devices). Never use your admin key in an AI client.
+Cursor, Claude Code and ChatGPT are under **Other AI clients** on the Connect Claude card. Clients that cannot sign in get their own key in [AI clients → Connect a client](/config?tab=devices). Never use your admin key in an AI client.
 
 ## Troubleshooting
 

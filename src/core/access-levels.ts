@@ -86,11 +86,11 @@ export type DeviceRefusal = "revoked" | "suspended" | "expired" | "missing_entry
 export function deviceRefusalMessage(reason: DeviceRefusal | undefined): string {
   switch (reason) {
     case "suspended":
-      return "Unauthorized: this device is suspended. The owner can resume it in Kebab House → Devices.";
+      return "Unauthorized: this device is suspended. The owner can resume it in Kebab House → AI clients.";
     case "expired":
-      return "Unauthorized: this device key has expired. The owner can extend it in Kebab House → Devices.";
+      return "Unauthorized: this device key has expired. The owner can extend it in Kebab House → AI clients.";
     case "missing_entry":
-      return "Unauthorized: this device key has no settings on this instance any more. The owner must create a new one in Kebab House → Devices.";
+      return "Unauthorized: this device key has no settings on this instance any more. The owner must create a new one in Kebab House → AI clients.";
     default:
       return "Unauthorized: this token has been revoked or rotated";
   }

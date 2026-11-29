@@ -223,7 +223,7 @@ export function isToolAllowedForAccess(
 }
 
 /** Where the owner changes what a device may do. */
-const WHERE = "The owner can change this in Kebab House → Devices.";
+const WHERE = "The owner can change this in Kebab House → AI clients.";
 
 /**
  * The refusal a device gets when it calls a tool the gate does not allow
@@ -239,7 +239,7 @@ export function accessRefusalText(
     case "admin_only":
       return `Tool "${toolName}" is an owner tool and this client does not have full access. ${WHERE}`;
     case "not_listed":
-      return `Tool "${toolName}" is not on this client's tool list. The owner can add it to the list in Kebab House → Devices.`;
+      return `Tool "${toolName}" is not on this client's tool list. The owner can add it to the list in Kebab House → AI clients.`;
     case "read_only":
     case "memory_only": {
       const can =

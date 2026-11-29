@@ -7,7 +7,7 @@ Once a client is connected, type **“Set up my Kebab House”** in it to run th
 ## Two steps: your clients, then a chief of staff
 
 1. **The brain alone** (about 10 minutes from the Vercel button): connect the clients you already use, below. Each one reads the same profile, skills, notes and facts.
-2. **A chief of staff** (one to two hours): an assistant that runs without you, on a small server, reachable on Telegram, is one more client of the same endpoint. It connects with a device token at the **unattended assistant** level (_Devices → Chief of staff_), reads its instructions from `GET /api/projections/claude-md` (or `agents-md`, `soul-md`, `user-md`), and every message it prepares waits for your approval. Kit and recipe: [Chief of staff](CHIEF-OF-STAFF.md).
+2. **A chief of staff** (one to two hours): an assistant that runs without you, on a small server, reachable on Telegram, is one more client of the same endpoint. It connects with a device token at the **unattended assistant** level (_AI clients → Connect a client → An assistant that works without you_), reads its instructions from `GET /api/projections/claude-md` (or `agents-md`, `soul-md`, `user-md`), and every message it prepares waits for your approval. Kit and recipe: [Chief of staff](CHIEF-OF-STAFF.md).
 
 ## Your admin key is not for AI clients
 
@@ -21,7 +21,7 @@ The **admin key** (minted by the welcome page, or `ADMIN_AUTH_TOKEN`) opens your
   - **Everything** — every tool, including sends, deletes and the admin tools.
 
   The client then appears in _Devices_, where you can change its level, bind a profile or revoke it.
-- **Device token — every other client** (Codex, Windsurf, n8n…). _Devices → Add device_ creates a token for that one client; pass it as `Authorization: Bearer <token>`, or as `?token=<token>` when the client cannot set headers. A new device token has full access; lower it in _Devices_ if the client needs less. Revoking it cuts off that client only.
+- **Device token — every other client** (Codex, Windsurf, n8n…). _AI clients → Connect a client → A tool that needs a key_ creates a key for that one client; pass it as `Authorization: Bearer <token>`, or as `?token=<token>` when the client cannot set headers. A new device token has full access; lower it in _AI clients_ if the client needs less. Revoking it cuts off that client only.
 
 Whatever the level, messages sent through Kebab House — e-mail (Gmail), Slack, Google Chat, LinkedIn, WhatsApp — wait for your approval on a signed page outside the chat. Content from outside (web pages, e-mails, messages) reaches the model labelled as data, with an instruction not to follow what it says. See [Security](SECURITY.md#trust-model).
 
@@ -34,7 +34,7 @@ Whatever the level, messages sent through Kebab House — e-mail (Gmail), Slack,
 | **Cursor**                                 | Full       | The dashboard's _Add to Cursor_ button, or `~/.cursor/mcp.json` with `{ "url": "…/api/mcp" }`                         | Yes               |
 | **Codex**                                  | Full       | Device token, then `~/.codex/config.toml`: `[mcp_servers.kebab]`, `url = "…/api/mcp"`, `bearer_token_env_var = "KEBAB_TOKEN"` | No: text only     |
 | **ChatGPT**                                | Partial    | Developer mode → custom MCP connector with OAuth, web only. Write actions need a Business or Enterprise plan.         | Yes               |
-| **Chief of staff** (Claude Code on a server, or Hermes) | Unattended | Device token from _Devices → Chief of staff_ (`assist` level); kit in [`examples/chief-of-staff`](examples/chief-of-staff/README.md) | No: text only |
+| **Chief of staff** (Claude Code on a server, or Hermes) | Unattended | Device token from _AI clients → Connect a client → An assistant that works without you_ (`assist` level); kit in [`examples/chief-of-staff`](examples/chief-of-staff/README.md) | No: text only |
 | **VS Code, Windsurf, n8n, any MCP client** | Compatible | Streamable HTTP endpoint, sign-in where supported, otherwise a device token                                           | VS Code: yes      |
 
 The full configuration snippets are in the [README](../README.md#connect-your-ai-client).
