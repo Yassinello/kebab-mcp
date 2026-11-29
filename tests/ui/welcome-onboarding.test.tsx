@@ -149,7 +149,7 @@ describe("connect step", () => {
       within(others).getByText(`claude mcp add --transport http kebab-house ${ORIGIN}/api/mcp`)
     ).toBeInTheDocument();
     expect(within(others).getByText(/Apps & Connectors/)).toBeInTheDocument();
-    expect(within(others).getByText(/Devices → Add device/)).toBeInTheDocument();
+    expect(within(others).getByText(/AI clients → Connect/)).toBeInTheDocument();
     const text = document.body.textContent ?? "";
     expect(text).not.toMatch(/One token, any number of clients|paste it everywhere/);
     // The admin key itself is never shown to paste into AI clients.

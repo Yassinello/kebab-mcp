@@ -74,7 +74,6 @@ export function OverviewTab({ baseUrl, tenantId }: OverviewTabProps) {
     return () => clearInterval(id);
   }, [loadAssistants]);
 
-  const endpoint = `${baseUrl}/api/mcp`;
   const openCreate = () => setCreating(true);
 
   return (
@@ -95,7 +94,6 @@ export function OverviewTab({ baseUrl, tenantId }: OverviewTabProps) {
       />
 
       <HubSection
-        mcpUrl={endpoint}
         assistants={
           assistants
             ? {

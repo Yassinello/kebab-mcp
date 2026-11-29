@@ -3,14 +3,12 @@
 import { useEffect, useState } from "react";
 import { formatRelativeTime } from "@/core/relative-time";
 import { overviewDeviceName } from "@/core/device-label";
-import { ConnectClaudeCard } from "../../../components/connect-claude-card";
 import { BUTTON } from "../../../components/buttons";
 import {
   LINKS,
   chiefOfStaffSteps,
   formatBytes,
   gettingStartedSteps,
-  hasConnectedClient,
   nextAction,
   parseHub,
   type BrainChange,
@@ -26,19 +24,18 @@ const COLLAPSE_KEY = "kebab.overview.gettingStartedCollapsed";
  * 2026-11 audit (C1.1) — the Overview's brain part: the admin-key warning,
  * the "Your Kebab House" card (profile, facts, skills, notes, clients, what
  * changed this week and who changed it, one next action) and the "Getting
- * started" checklist. Until an AI client has connected, the "Connect
- * Claude" card (shared with /welcome) leads.
+ * started" checklist. Simplification 2026-11: connecting a client has one
+ * entry point — the header's "Connect an AI client" and the checklist's
+ * first step both open the AI clients page's chooser.
  *
  * UX audit 2026-11 (U20): the checklist has two parts, the brain then the
  * chief of staff (shown when the Overview passes `assistants`), and folds.
  */
 export function HubSection({
-  mcpUrl,
   assistants,
   onCreateAssistant,
   onLoad,
 }: {
-  mcpUrl?: string;
   /** What the Overview knows about the assistants; absent = not shown. */
   assistants?: { count: number; called: boolean } | undefined;
   onCreateAssistant?: (() => void) | undefined;
@@ -49,8 +46,6 @@ export function HubSection({
   const [dismissed, setDismissed] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [markError, setMarkError] = useState(false);
-  const endpoint =
-    mcpUrl ?? (typeof window !== "undefined" ? `${window.location.origin}/api/mcp` : "/api/mcp");
 
   // "I did it" on the Kebab House skill step (nothing can detect an upload in Claude).
   const markSkillAdded = async () => {
@@ -147,10 +142,6 @@ export function HubSection({
   return (
     <div className="space-y-6">
       {hub.adminKeyUsedAt && <AdminKeyWarning at={hub.adminKeyUsedAt} />}
-
-      {!hasConnectedClient(hub) && (
-        <ConnectClaudeCard mcpUrl={endpoint} tone="light" skillHref={LINKS.kebabSkill} />
-      )}
 
       <section
         className="border border-border rounded-lg bg-bg-card p-5"
@@ -406,13 +397,13 @@ function AdminKeyWarning({ at }: { at: string }) {
   return (
     <div role="alert" className="border border-orange/40 bg-orange-bg rounded-lg p-4">
       <p className="text-sm font-semibold text-orange-dark">
-        An AI client uses your admin key. Give it its own device token (Devices → Add device), so it
-        cannot approve its own messages.
+        An AI client uses your admin key. Give it its own key (AI clients → Connect), so it cannot
+        approve its own messages.
       </p>
       <p className="text-xs text-text-dim mt-1">
         Last seen {formatRelativeTime(at)}.{" "}
         <a href={LINKS.devices} className="text-accent font-medium hover:underline">
-          Open Devices
+          Open AI clients
         </a>
       </p>
     </div>
