@@ -12,7 +12,7 @@
  * 30s debounce assertion is deterministic — only the Date constructor
  * is faked, microtasks (used by RTL waitFor) stay real.
  *
- * URL-based fetch mock pattern: OverviewTab now renders only
+ * URL-based fetch mock pattern: ServerSection (Health) renders only
  * ConnectorHealthWidget alongside the update widget — each fires its
  * own fetch. We route every URL to a stub response and only count
  * and assert on /api/config/update calls. ConnectorHealthWidget also
@@ -23,7 +23,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
-import { OverviewTab } from "@/../app/config/tabs/overview";
+// UX audit 2026-11 (U21): the update widget moved from the Overview to the
+// Health tab's server section.
+import { ServerSection } from "@/../app/config/tabs/health/server-section";
 
 function defaultProps() {
   return {
@@ -102,7 +104,7 @@ function mockFetchRouter(updateBodies: unknown[], options?: { hangSecondCall?: b
   };
 }
 
-describe("OverviewTab Refresh icon (CRON-03)", () => {
+describe("ServerSection Refresh icon (CRON-03)", () => {
   const NOW = new Date("2026-04-26T12:00:00Z").getTime();
 
   beforeEach(() => {
@@ -139,7 +141,7 @@ describe("OverviewTab Refresh icon (CRON-03)", () => {
     ]);
     vi.stubGlobal("fetch", router.fn);
 
-    render(<OverviewTab {...defaultProps()} />);
+    render(<ServerSection {...defaultProps()} />);
 
     await waitFor(() => {
       expect(screen.getByText(/Up to date with upstream/i)).toBeInTheDocument();
@@ -170,7 +172,7 @@ describe("OverviewTab Refresh icon (CRON-03)", () => {
     ]);
     vi.stubGlobal("fetch", router.fn);
 
-    render(<OverviewTab {...defaultProps()} />);
+    render(<ServerSection {...defaultProps()} />);
 
     const btn = await screen.findByRole("button", { name: /refresh update check/i });
     fireEvent.click(btn);
@@ -204,7 +206,7 @@ describe("OverviewTab Refresh icon (CRON-03)", () => {
     const router = mockFetchRouter([sharedBody, sharedBody], { hangSecondCall: true });
     vi.stubGlobal("fetch", router.fn);
 
-    render(<OverviewTab {...defaultProps()} />);
+    render(<ServerSection {...defaultProps()} />);
 
     const btn = await screen.findByRole("button", { name: /refresh update check/i });
     fireEvent.click(btn);
