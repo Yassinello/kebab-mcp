@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "enableAllProjectMcpServers": true,
+  "permissions": {
+    "defaultMode": "dontAsk",
+    "allow": [
+      "mcp__kebab__*",
+      "mcp__plugin_telegram_telegram__*",
+      "Read(//data/cos/**)",
+      "Edit(//data/cos/work/**)"
+    ],
+    "deny": [
+      "Bash",
+      "WebFetch",
+      "WebSearch",
+      "Read(//data/home/**)",
+      "Read(//run/**)",
+      "Read(//proc/**)",
+      "Read(//etc/**)",
+      "Read(//opt/**)",
+      "Read(//root/**)",
+      "Read(//home/**)",
+      "Read(//data/cos/.claude/**)",
+      "Read(//data/cos/.mcp.json)",
+      "Read(**/.env)",
+      "Read(**/.env.*)",
+      "Read(**/.credentials.json)",
+      "Edit(//data/cos/.claude/**)",
+      "Edit(//data/cos/.mcp.json)",
+      "Edit(//data/cos/CLAUDE.md)",
+      "Edit(//data/home/**)"
+    ]
+  }
+}

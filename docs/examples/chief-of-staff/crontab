@@ -1,0 +1,11 @@
+# Kebab House chief of staff — unattended rituals (COS-03, COS-04).
+# Installed for the `cos` user by start.sh. Times are in the container's
+# time zone: start.sh sets it from $TZ (default Europe/Paris).
+SHELL=/bin/bash
+PATH=/usr/local/bin:/usr/bin:/bin
+
+# m  h  dom mon dow  command
+# Daily brief, 09:00 every day.
+0  9  *   *   *    /opt/cos/scripts/brief.sh brief >> /data/cos/logs/cron.log 2>&1
+# Weekly review, Monday 09:30.
+30 9  *   *   1    /opt/cos/scripts/brief.sh review >> /data/cos/logs/cron.log 2>&1

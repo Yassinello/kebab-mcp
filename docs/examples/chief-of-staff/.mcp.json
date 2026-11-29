@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "kebab": {
+      "type": "http",
+      "url": "${KEBAB_MCP_URL}",
+      "headers": {
+        "Authorization": "Bearer ${KEBAB_TOKEN}"
+      }
+    }
+  }
+}
