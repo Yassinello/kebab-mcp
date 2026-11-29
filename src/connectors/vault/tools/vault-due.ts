@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { loadVaultYaml } from "../lib/yaml-safe";
-import { getVaultBackend } from "../lib/select";
+import { getCallerVaultBackend } from "../lib/scoped";
 
 export const vaultDueSchema = {
   before: z
@@ -27,7 +27,7 @@ export async function handleVaultDue(params: {
 
   // Markdown files that may carry `resurface`: the KV backend answers from
   // its index; otherwise (GitHub) every note in the folder is a candidate.
-  const vault = getVaultBackend();
+  const vault = getCallerVaultBackend();
   const candidates = vault.dueCandidates
     ? await vault.dueCandidates(params.folder)
     : (await vault.tree(params.folder)).map((f) => f.path);

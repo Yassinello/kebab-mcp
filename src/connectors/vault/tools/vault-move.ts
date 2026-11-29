@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { getVaultBackend } from "../lib/select";
+import { getCallerVaultBackend } from "../lib/scoped";
 
 export const vaultMoveSchema = {
   from: z.string().describe("Current path, e.g. Inbox/note.md"),
@@ -21,7 +21,7 @@ export async function handleVaultMove(params: {
 }) {
   const commitMsg = params.message || `Move ${params.from} → ${params.to} via Kebab MCP`;
 
-  const result = await getVaultBackend().move(params.from, params.to, {
+  const result = await getCallerVaultBackend().move(params.from, params.to, {
     message: commitMsg,
     overwrite: params.overwrite === true,
   });

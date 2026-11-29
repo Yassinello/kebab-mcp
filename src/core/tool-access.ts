@@ -8,7 +8,7 @@
  * | The tool is…            | read | memory | assist                          | full |
  * | plain read              | yes  | yes    | yes                             | yes  |
  * | read with `egress`      | yes  | yes    | only if on the device tool list | yes  |
- * | effect `memory`         | no   | yes    | no (zones and proposals: later) | yes  |
+ * | effect `memory`         | no   | yes    | vault writes in its zones only  | yes  |
  * | effect `outbound`       | no   | no     | own approval gate + link mode   | yes  |
  * | effect `external`       | no   | no     | only if on the device tool list | yes  |
  * | effect `open`           | no   | no     | no                              | yes  |
@@ -16,6 +16,13 @@
  *
  * `read`, `memory` and `full` decide on `destructive` / `memoryWrite` /
  * `adminOnly` exactly as before the `assist` level existed.
+ *
+ * AGT-08: for `assist`, the `memory` row is bounded. The vault write tools
+ * (`VAULT_ZONED_WRITE_TOOLS`) are allowed when the device has a non-empty
+ * write zone (`vaultWrite`); the scoped vault backend then checks every path
+ * against it (src/connectors/vault/lib/scoped.ts). Profile, facts and skills
+ * (`my_context_update`, `skill_template_install`) stay refused until the
+ * proposals of lot B. Without a zone, no vault write.
  *
  * At every level, a device that carries a tool list only gets the tools on
  * it, plus the tools of the scope-exempt core connectors.
@@ -50,7 +57,25 @@ export interface ToolGateContext {
    * connectors, see token-scope.ts). Only read when `tools` is set.
    */
   exemptConnectors?: ReadonlySet<string> | undefined;
+  /**
+   * AGT-08: the device has a non-empty vault write zone (`vaultWrite`).
+   * Only read for `assist`.
+   */
+  vaultWriteZone?: boolean | undefined;
 }
+
+/**
+ * AGT-08 — the `memory` tools whose only effect is writing vault notes:
+ * allowed for `assist` inside its write zone, enforced path by path by the
+ * scoped vault backend. Every other `memory` tool (profile, skills) stays
+ * refused for `assist` until lot B.
+ */
+export const VAULT_ZONED_WRITE_TOOLS: ReadonlySet<string> = new Set([
+  "vault_write",
+  "vault_append",
+  "vault_move",
+  "save_article",
+]);
 
 /** Why a tool was refused. */
 export type ToolRefusal =
@@ -98,8 +123,12 @@ function decideForAssist(tool: AccessGatedTool, ctx: ToolGateContext): ToolAcces
     case null:
       return egress && !listed ? refuse("assist_egress") : ALLOWED;
     case "memory":
-      // Vault writes inside the device's zones and profile / skill
-      // proposals arrive with the next lots; refused until then.
+      // AGT-08: vault writes inside the device's write zone (checked path
+      // by path by the scoped vault backend). Profile and skill proposals
+      // arrive with lot B; refused until then.
+      if (tool.name !== undefined && VAULT_ZONED_WRITE_TOOLS.has(tool.name)) {
+        return ctx.vaultWriteZone === true ? ALLOWED : refuse("assist_memory");
+      }
       return refuse("assist_memory");
     case "outbound":
       if (tool.approval !== "own") return refuse("assist_outbound");
@@ -183,7 +212,9 @@ export function accessRefusalText(
     case "assist_egress":
       return `Tool "${toolName}" opens a URL or spends a paid quota, and this client is an unattended assistant: it may only use such a tool when the owner put it on its tool list. ${WHERE}`;
     case "assist_memory":
-      return `Tool "${toolName}" writes to the owner's profile, notes or skills, and this client is an unattended assistant: it cannot write there yet. A client with "Read + profile and notes" or full access can. ${WHERE}`;
+      return VAULT_ZONED_WRITE_TOOLS.has(toolName)
+        ? `Tool "${toolName}" writes vault notes, and this client is an unattended assistant without a vault write folder: it cannot write notes. The owner can give it a folder (for example Agents/<name>/). ${WHERE}`
+        : `Tool "${toolName}" writes to the owner's profile or skills, and this client is an unattended assistant: it cannot write there yet. A client with "Read + profile and notes" or full access can. ${WHERE}`;
     case "assist_outbound":
       return `Tool "${toolName}" reaches other people without an approval step, and this client is an unattended assistant: it may only use sending tools that wait for the owner's approval. A client with full access can use it. ${WHERE}`;
     case "assist_confirm_mode":

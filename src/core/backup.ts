@@ -120,6 +120,18 @@ export const SECRET_KEY_PREFIXES: readonly string[] = [
  */
 export const AUTHZ_KEY_PREFIXES: readonly string[] = ["devices:"];
 
+/**
+ * Personal brain spec §7.6: short-lived counters (daily budgets). Never
+ * exported, never restored, never deleted by a "replace" import (restoring
+ * yesterday's backup must not reset today's budget).
+ */
+export const EPHEMERAL_KEY_PREFIXES: readonly string[] = ["budget:"];
+
+export function isEphemeralKey(key: string): boolean {
+  const k = stripTenantPrefix(key);
+  return EPHEMERAL_KEY_PREFIXES.some((p) => k.startsWith(p));
+}
+
 function stripTenantPrefix(key: string): string {
   const m = /^tenant:[^:]+:(.*)$/.exec(key);
   return m?.[1] ?? key;
@@ -168,7 +180,9 @@ export async function exportBackup(opts?: ExportOptions): Promise<BackupData> {
   }
 
   const includeSecrets = opts?.includeSecrets === true;
-  const keys = (await kvScanAll(kv, "*")).filter((k) => includeSecrets || !isSecretKey(k));
+  const keys = (await kvScanAll(kv, "*")).filter(
+    (k) => !isEphemeralKey(k) && (includeSecrets || !isSecretKey(k))
+  );
   const entries: Record<string, string> = {};
 
   if (typeof kv.mget === "function") {
@@ -286,7 +300,7 @@ export async function importBackup(
     const existingKeys = await kvScanAll(kv, "*");
     const backupKeySet = new Set(Object.keys(entries));
     for (const key of existingKeys) {
-      if (!backupKeySet.has(key) && !isProtected(key)) {
+      if (!backupKeySet.has(key) && !isProtected(key) && !isEphemeralKey(key)) {
         await kv.delete(key);
       }
     }
@@ -294,7 +308,7 @@ export async function importBackup(
 
   for (const [key, value] of Object.entries(entries)) {
     if (typeof value !== "string") continue;
-    if (isProtected(key)) {
+    if (isProtected(key) || isEphemeralKey(key)) {
       skipped++;
       continue;
     }

@@ -23,6 +23,7 @@ import { getConfig } from "./config-facade";
 import { getRequestOrigin } from "./request-context";
 import { getPublicOrigin } from "./approvals";
 import type { IsPublicUrlOptions } from "./url-safety";
+import { noteEgressUrl } from "./egress";
 
 const VERCEL_URL_KEYS = ["VERCEL_URL", "VERCEL_PROJECT_PRODUCTION_URL", "VERCEL_BRANCH_URL"];
 
@@ -93,8 +94,16 @@ export function isInstanceUrl(url: URL | string): boolean {
 
 /**
  * SSRF-guard options for a fetch started by a tool: the caller's options
- * plus the refusal of this instance's own origins.
+ * plus the refusal of this instance's own origins. AGT-14: each URL the
+ * guard validates (first URL, then every redirect hop) also has its
+ * hostname recorded for an `assist` caller (src/core/egress.ts).
  */
 export function toolUrlSafety(opts: IsPublicUrlOptions = {}): IsPublicUrlOptions {
-  return { ...opts, isOwnOrigin: isInstanceUrl };
+  return {
+    ...opts,
+    isOwnOrigin: (url) => {
+      noteEgressUrl(url);
+      return isInstanceUrl(url);
+    },
+  };
 }

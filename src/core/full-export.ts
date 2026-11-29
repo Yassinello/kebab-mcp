@@ -62,6 +62,8 @@ const EXCLUDED_PREFIXES = [
   "approval:",
   "onboarding:",
   "global:update-check",
+  // Personal brain spec §7.6: daily budget counters (root namespace).
+  "budget:",
 ];
 
 function relativeKey(key: string): string {

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { getVaultBackend } from "../lib/select";
+import { getCallerVaultBackend } from "../lib/scoped";
 
 export const vaultDeleteSchema = {
   path: z.string().describe("Path of the note to delete, e.g. Veille/old-article.md"),
@@ -10,7 +10,7 @@ export const vaultDeleteSchema = {
 };
 
 export async function handleVaultDelete(params: { path: string; message?: string | undefined }) {
-  const result = await getVaultBackend().delete(params.path, { message: params.message });
+  const result = await getCallerVaultBackend().delete(params.path, { message: params.message });
 
   return {
     content: [

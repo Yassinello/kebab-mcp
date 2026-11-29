@@ -1,6 +1,7 @@
 import {
   createBrowserSession,
   validatePublicUrl,
+  assertLandedOutsideInstance,
   validateContextName,
   sanitizeError,
 } from "../lib/browserbase";
@@ -36,6 +37,8 @@ export async function handleWebObserve(params: WebObserveParams) {
       waitUntil: "domcontentloaded",
       timeoutMs: clampNavTimeout(params.nav_timeout_ms),
     });
+    // AGT-05: re-check where the navigation landed (redirects included).
+    assertLandedOutsideInstance(page.url());
 
     await scrollPage(page, params.scroll_count);
 

@@ -3,6 +3,7 @@ import { getEnabledPacksLazy } from "@/core/registry";
 import { getCallerMeta, getToolAccessContext, isConnectorAllowed } from "@/core/token-scope";
 import { accessRefusalText, decideToolAccess } from "@/core/tool-access";
 import { toolGateContext } from "@/core/tool-gate-context";
+import { assistCallRefusal } from "@/core/assist-guards";
 import { getDisabledTools } from "@/core/tool-toggles";
 import { runWithCredentials } from "@/core/request-context";
 import { getHydratedCredentialSnapshot } from "@/core/credential-store";
@@ -639,6 +640,10 @@ async function runStep(
     lookup.tool.schema,
     (expanded ?? {}) as Record<string, unknown>
   );
+  // AGT-14 / AGT-15: a step obeys the same `assist` parameter restrictions
+  // and egress budget as a direct call (no-op at other levels).
+  const assistRefusal = await assistCallRefusal(lookup.tool, argsObj, callerMeta);
+  if (assistRefusal) throw new Error(`tool "${step.toolName}": ${assistRefusal}`);
   // NB: we intentionally do NOT pass the signal to `handler(argsObj)`.
   // The current `ToolDefinition.handler` signature is single-argument
   // (`Record<string, unknown>`); widening it would touch 80+ tools.

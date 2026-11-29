@@ -1,9 +1,10 @@
 import { z } from "zod";
 import yaml from "js-yaml";
-import { getVaultBackend } from "../lib/select";
+import { getCallerVaultBackend } from "../lib/scoped";
 import { withMarkdownExtension } from "../lib/paths";
 import { getConfig } from "@/core/config-facade";
 import { isInstanceUrl } from "@/core/instance-origins";
+import { noteEgressUrl } from "@/core/egress";
 
 const MAX_ARTICLE_SIZE = 5 * 1024 * 1024; // 5MB
 const JINA_TIMEOUT = 15_000; // 15 seconds
@@ -34,6 +35,12 @@ export function isMediumHost(url: string): boolean {
   return MEDIUM_HOSTS.some((d) => host === d || host.endsWith(`.${d}`));
 }
 
+/** The final URL the Jina reader reports at the top of its output, if any. */
+export function reportedSourceUrl(markdown: string): string | null {
+  const m = /^URL Source:\s*(\S+)\s*$/m.exec(markdown.slice(0, 4096));
+  return m?.[1] ?? null;
+}
+
 export async function handleSaveArticle(params: {
   url: string;
   title?: string | undefined;
@@ -50,6 +57,9 @@ export async function handleSaveArticle(params: {
   if (isInstanceUrl(params.url)) {
     throw new Error("URL rejected: Access to this Kebab House instance is not allowed");
   }
+  // AGT-14: the hostname (never the path or the query) of what an
+  // unattended assistant makes the reader load.
+  noteEgressUrl(params.url);
 
   const jinaUrl = `https://r.jina.ai/${params.url}`;
   const controller = new AbortController();
@@ -85,6 +95,17 @@ export async function handleSaveArticle(params: {
   if (markdown.length > MAX_ARTICLE_SIZE) {
     throw new Error(
       `Article content too large (${Math.round(markdown.length / 1024 / 1024)}MB). Max: 5MB`
+    );
+  }
+
+  // AGT-05, redirects: the reader follows redirects on its side, out of our
+  // sight — we only see the URL it reports having loaded ("URL Source:").
+  // When that final URL is this instance, nothing is saved. A redirect the
+  // reader does not report cannot be checked here (docs/SECURITY.md).
+  const finalSource = reportedSourceUrl(markdown);
+  if (finalSource && isInstanceUrl(finalSource)) {
+    throw new Error(
+      "URL rejected: the article redirects to this Kebab House instance, which is not allowed"
     );
   }
 
@@ -163,7 +184,7 @@ export async function handleSaveArticle(params: {
     .trimEnd();
   const fullContent = `---\n${yamlStr}\n---\n\n${markdown}`;
 
-  const result = await getVaultBackend().write(path, fullContent, {
+  const result = await getCallerVaultBackend().write(path, fullContent, {
     message: `Save article: ${slug} via Kebab MCP`,
   });
 

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import yaml from "js-yaml";
-import { getVaultBackend } from "../lib/select";
+import { getCallerVaultBackend } from "../lib/scoped";
 import { ensureProvenance, noteProvenance, parseNoteFrontmatter } from "../lib/provenance";
 import { withMarkdownExtension } from "../lib/paths";
 
@@ -74,7 +74,7 @@ export async function handleVaultWrite(params: {
   // B1: a note saved without extension is invisible to lists, stats and the
   // export — save `Inbox/2026-11-15` as `Inbox/2026-11-15.md`.
   const target = withMarkdownExtension(params.path);
-  const result = await getVaultBackend().write(target.path, content, {
+  const result = await getCallerVaultBackend().write(target.path, content, {
     message: params.message,
     expectedVersion: params.sha,
   });

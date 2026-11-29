@@ -34,6 +34,8 @@ import {
   type DeviceRefusal,
 } from "./devices";
 import { getKVStore, getTenantKVStore } from "./kv-store";
+import type { DeviceBudgets } from "./devices";
+import { intersectZones } from "./vault-zones";
 import { getCurrentTenantId } from "./request-context";
 import { CORE_CONNECTOR_IDS } from "./registry";
 
@@ -310,6 +312,25 @@ export interface CallerMeta {
   deviceId?: string | null;
   /** AGT-04: the caller is a managed token. */
   managed?: boolean;
+  /**
+   * AGT-08: vault write / read folders (root ∩ tenant). `null` / absent = no
+   * restriction (an `assist` device then writes nothing). Enforced by the
+   * scoped vault backend (src/connectors/vault/lib/scoped.ts).
+   */
+  vaultWrite?: readonly string[] | null;
+  vaultRead?: readonly string[] | null;
+  /** AGT-08 / AGT-14: the device's daily ceilings (lowest of root and tenant). */
+  budgets?: DeviceBudgets | null;
+}
+
+function mergeBudgets(a: DeviceBudgets | null, b: DeviceBudgets): DeviceBudgets {
+  if (a === null) return { ...b };
+  const out: DeviceBudgets = { ...a };
+  for (const [k, v] of Object.entries(b) as [keyof DeviceBudgets, number][]) {
+    const cur = out[k];
+    out[k] = cur === undefined ? v : Math.min(cur, v);
+  }
+  return out;
 }
 
 /**
@@ -340,6 +361,9 @@ export async function resolveCallerMeta(
     let tools: string[] | null = null;
     let deviceId: string | null = null;
     let managed = false;
+    let vaultWrite: string[] | null = null;
+    let vaultRead: string[] | null = null;
+    let budgets: DeviceBudgets | null = null;
     const levels: AccessLevel[] = [];
     for (const { state, managed: managedToken } of states) {
       if (managedToken) managed = true;
@@ -361,6 +385,13 @@ export async function resolveCallerMeta(
       if (e.managed === true) managed = true;
       if (e.deviceId) deviceId = deviceId ?? e.deviceId;
       if (e.tools !== undefined) tools = tools === null ? e.tools : intersect(tools, e.tools);
+      if (e.vaultWrite !== undefined) {
+        vaultWrite = vaultWrite === null ? e.vaultWrite : intersectZones(vaultWrite, e.vaultWrite);
+      }
+      if (e.vaultRead !== undefined) {
+        vaultRead = vaultRead === null ? e.vaultRead : intersectZones(vaultRead, e.vaultRead);
+      }
+      if (e.budgets !== undefined) budgets = mergeBudgets(budgets, e.budgets);
     }
     // Most restrictive answer wins (a tenant header can't grant writes).
     const access = mostRestrictiveAccess(levels);
@@ -375,6 +406,11 @@ export async function resolveCallerMeta(
       ...(tools === null ? {} : { toolListExempt: new Set(getScopeExemptConnectorIds()) }),
       deviceId: deviceId ?? callerTokenId,
       managed,
+      // AGT-08: only set when a zone exists, so callers without zones keep
+      // the exact metadata they had.
+      ...(vaultWrite === null ? {} : { vaultWrite }),
+      ...(vaultRead === null ? {} : { vaultRead }),
+      ...(budgets === null ? {} : { budgets }),
     };
   } catch {
     // Fail closed on writes: a KV error never grants write access.

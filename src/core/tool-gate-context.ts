@@ -28,5 +28,8 @@ export function toolGateContext(meta: CallerMeta | null | undefined): ToolGateCo
     tools: meta?.tools ?? null,
     approvalMode,
     exemptConnectors: meta?.toolListExempt,
+    // AGT-08: an `assist` device may use the vault write tools only with a
+    // write zone (the scoped vault backend checks each path).
+    ...((meta?.vaultWrite?.length ?? 0) > 0 ? { vaultWriteZone: true } : {}),
   };
 }

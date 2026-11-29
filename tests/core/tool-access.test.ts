@@ -310,3 +310,74 @@ describe("AGT-01 — the gate context built from the caller", () => {
     }
   });
 });
+
+describe("AGT-08 — vault writes of an assist device need a write zone", () => {
+  const vaultTool = (name: string): AccessGatedTool => ({
+    name,
+    destructive: true,
+    memoryWrite: true,
+    effect: "memory",
+  });
+  const ZONED = ["vault_write", "vault_append", "vault_move", "save_article"];
+
+  it("AGT-08 — the vault write tools are allowed with a non-empty vaultWrite, refused without", () => {
+    for (const name of ZONED) {
+      expect(reason(vaultTool(name), ctx("assist", { vaultWriteZone: true })), name).toBeNull();
+      expect(reason(vaultTool(name), ctx("assist")), name).toBe("assist_memory");
+      expect(reason(vaultTool(name), ctx("assist", { vaultWriteZone: false })), name).toBe(
+        "assist_memory"
+      );
+    }
+  });
+
+  it("AGT-08 — profile and skill writes stay refused for assist, even with a zone (lot B)", () => {
+    const c = ctx("assist", { vaultWriteZone: true, tools: new Set(["my_context_update"]) });
+    expect(reason(vaultTool("my_context_update"), c)).toBe("assist_memory");
+    expect(
+      reason(vaultTool("skill_template_install"), ctx("assist", { vaultWriteZone: true }))
+    ).toBe("assist_memory");
+    expect(reason(ROWS.memory, ctx("assist", { vaultWriteZone: true }))).toBe("assist_memory");
+  });
+
+  it("AGT-08 — vault_delete stays open: refused for assist with or without a zone", () => {
+    const del: AccessGatedTool = { name: "vault_delete", destructive: true, effect: "open" };
+    expect(reason(del, ctx("assist", { vaultWriteZone: true }))).toBe("assist_open");
+  });
+
+  it("AGT-08 — a tool list still applies: an unlisted vault write is refused", () => {
+    const c = ctx("assist", { vaultWriteZone: true, tools: new Set(["vault_read"]) });
+    expect(reason(vaultTool("vault_write"), c)).toBe("not_listed");
+  });
+
+  it("AGT-08 — the zone changes nothing for read, memory and full", () => {
+    for (const level of ["read", "memory", "full"] as const) {
+      for (const name of ZONED) {
+        expect(isToolAllowedForAccess(vaultTool(name), ctx(level, { vaultWriteZone: true }))).toBe(
+          isToolAllowedForAccess(vaultTool(name), ctx(level))
+        );
+      }
+    }
+  });
+
+  it("AGT-08 — the gate context says whether the caller has a write zone", () => {
+    const base = {
+      tokenId: "abcd1234",
+      label: null,
+      profile: null,
+      access: "assist" as const,
+      writeAllowed: false,
+    };
+    expect(toolGateContext({ ...base, vaultWrite: ["Agents/cos/"] }).vaultWriteZone).toBe(true);
+    expect(toolGateContext({ ...base, vaultWrite: [] }).vaultWriteZone).toBeUndefined();
+    expect(toolGateContext(base).vaultWriteZone).toBeUndefined();
+  });
+
+  it("AGT-08 — the refusal of a vault write without a zone says how to get one", () => {
+    expect(accessRefusalText("vault_write", "assist_memory", "assist")).toMatch(
+      /without a vault write folder/
+    );
+    expect(accessRefusalText("my_context_update", "assist_memory", "assist")).toMatch(
+      /cannot write there yet/
+    );
+  });
+});

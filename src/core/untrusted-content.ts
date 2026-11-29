@@ -122,10 +122,16 @@ function shouldFrame(toolName: string, result: ToolResult, optIn: boolean): bool
     // result; raw Markdown frontmatter is matched too. Note bodies and search
     // matches are JSON strings (newlines escaped), so their text cannot
     // trigger the match.
+    //
+    // AGT-08 (spec §7.5 rule 6): a note written by an unattended assistant
+    // carries `agent:` in its frontmatter and is framed too; a search is
+    // framed when a result lies under Agents/ (where agents' zones live).
     return result.content.some(
       (c) =>
         c.type === "text" &&
-        /(^|\n)\s*(provenance:\s*external\b|"provenance":\s*"external")/.test(c.text)
+        (/(^|\n)\s*(provenance:\s*external\b|"provenance":\s*"external")/.test(c.text) ||
+          /(^|\n)\s*(agent:\s*\S|"agent":\s*")/.test(c.text) ||
+          (toolName === "vault_search" && /(^|\n)\s*"path":\s*"Agents\//.test(c.text)))
     );
   }
   return false;

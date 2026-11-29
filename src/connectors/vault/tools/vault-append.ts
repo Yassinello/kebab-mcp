@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { getVaultBackend } from "../lib/select";
+import { getCallerVaultBackend } from "../lib/scoped";
 import { readFirstExisting } from "../lib/backend";
 import { withMarkdownExtension } from "../lib/paths";
 import { ensureProvenance, noteProvenance } from "../lib/provenance";
@@ -23,7 +23,7 @@ export async function handleVaultAppend(params: {
   // Read existing file (get content + SHA in one call). B1: a path without
   // extension names `<path>.md` (what vault_write saves); a legacy note
   // stored without extension is still found and appended in place.
-  const vault = getVaultBackend();
+  const vault = getCallerVaultBackend();
   const md = withMarkdownExtension(params.path);
   const file = await readFirstExisting(vault, md.added ? [md.path, params.path] : [params.path]);
   const path = file.path;
