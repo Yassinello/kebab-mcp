@@ -6,8 +6,9 @@
  *   - per device: level, number of allowed tools, zones, last call, today's
  *     budget usage, expiry (Suspend / Resume are tested in
  *     devices-assist.test.tsx);
- *   - "Chief of staff": prepare the preset for a name, edit the tool list,
- *     create, and see the key once; the API's refusal is shown.
+ *   - "Chief of staff": the preset is prepared for the name as soon as the
+ *     flow opens (UX audit U11, step 1), edit the tool list, create, and
+ *     see the key once (step 2); the API's refusal is shown.
  */
 import "../components/setup";
 import { describe, it, expect, vi, beforeEach } from "vitest";
@@ -118,7 +119,7 @@ describe("DevicesTab — COS-01 the Chief of staff preset", () => {
     profiles: ["default", "cos-rules"],
   };
 
-  it("COS-01 — prepare, edit the tool list, create; the key is shown once", async () => {
+  it("COS-01 — review, edit the tool list, create; the key is shown once", async () => {
     postHandler = (b) =>
       b.action === "preset-settings"
         ? { status: 200, body: { preset: "chief-of-staff", settings } }
@@ -126,10 +127,9 @@ describe("DevicesTab — COS-01 the Chief of staff preset", () => {
     render(<DevicesTab />);
     fireEvent.click(await screen.findByRole("button", { name: "+ Chief of staff" }));
     const dialog = screen.getByRole("dialog");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Prepare" }));
     expect(await within(dialog).findByText("Agents/chief-of-staff/")).toBeTruthy();
     expect(within(dialog).getByText(/default \+ cos-rules/)).toBeTruthy();
-    expect(within(dialog).getByText("Tools (4 of 4)")).toBeTruthy();
+    expect(within(dialog).getByText("Tools it may use (4 of 4)")).toBeTruthy();
     fireEvent.click(within(dialog).getByLabelText("gmail_draft"));
     fireEvent.click(within(dialog).getByRole("button", { name: "Create" }));
     await waitFor(() =>
@@ -139,7 +139,7 @@ describe("DevicesTab — COS-01 the Chief of staff preset", () => {
         tools: ["calendar_create", "gmail_inbox", "gmail_send"],
       })
     );
-    expect(await screen.findByText(new RegExp("kbm_9{8}"))).toBeTruthy();
+    expect(await screen.findByDisplayValue(new RegExp("kbm_9{8}"))).toBeTruthy();
   });
 
   it("COS-01 — the refusal of the API (a key that opens the dashboard) is shown", async () => {
@@ -156,7 +156,6 @@ describe("DevicesTab — COS-01 the Chief of staff preset", () => {
     render(<DevicesTab />);
     fireEvent.click(await screen.findByRole("button", { name: "+ Chief of staff" }));
     const dialog = screen.getByRole("dialog");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Prepare" }));
     await within(dialog).findByText("Agents/chief-of-staff/");
     fireEvent.click(within(dialog).getByRole("button", { name: "Create" }));
     expect(await within(dialog).findByText(/separate ADMIN_AUTH_TOKEN/)).toBeTruthy();

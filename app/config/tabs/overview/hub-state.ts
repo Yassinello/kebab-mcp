@@ -25,12 +25,40 @@ export interface HubData {
     seen: string[];
   } | null;
   notes: { count: number; backend: string } | null;
+  /** UX audit U20: facts saved in Memory/. */
+  facts?: { count: number } | null;
+  /** UX audit U20: what changed in the last 7 days, and by whom (device names). */
+  week?: Record<BrainArea, BrainChange> | null;
   adminKeyUsedAt: string | null;
   /** Conversational onboarding state (`kebab_setup`); step "done" when finished. */
   setup: { step: string; updatedAt: string | null } | null;
   /** When the owner added the Kebab House skill (download or "I did it"). */
   kebabSkillAddedAt: string | null;
   errors: string[];
+}
+
+export type BrainArea = "profile" | "facts" | "skills" | "notes";
+export interface BrainChange {
+  count: number;
+  by: string[];
+}
+
+function parseWeek(v: unknown): Record<BrainArea, BrainChange> | null {
+  if (!v || typeof v !== "object") return null;
+  const o = v as Record<string, unknown>;
+  const one = (k: BrainArea): BrainChange => {
+    const c = (o[k] ?? {}) as { count?: unknown; by?: unknown };
+    return {
+      count: typeof c.count === "number" && c.count > 0 ? c.count : 0,
+      by: Array.isArray(c.by) ? c.by.filter((b): b is string => typeof b === "string") : [],
+    };
+  };
+  return {
+    profile: one("profile"),
+    facts: one("facts"),
+    skills: one("skills"),
+    notes: one("notes"),
+  };
 }
 
 /** Tolerant parse of the /api/config/hub body (missing parts become null). */
@@ -42,6 +70,8 @@ export function parseHub(raw: unknown): HubData {
     skills: obj<HubData["skills"]>(d.skills),
     clients: obj<HubData["clients"]>(d.clients),
     notes: obj<HubData["notes"]>(d.notes),
+    facts: obj<{ count: number }>(d.facts),
+    week: parseWeek(d.week),
     adminKeyUsedAt: typeof d.adminKeyUsedAt === "string" ? d.adminKeyUsedAt : null,
     setup: (() => {
       const s = obj<{ step?: unknown; updatedAt?: unknown }>(d.setup);
@@ -63,6 +93,7 @@ export const LINKS = {
   kebabSkill: "/config?tab=skills&panel=kebab-skill",
   devices: "/config?tab=devices",
   memory: "/config?tab=memory",
+  chiefOfStaffKit: "https://github.com/Yassinello/kebab-mcp/blob/main/docs/CHIEF-OF-STAFF.md",
 } as const;
 
 export interface HubStep {
@@ -118,6 +149,44 @@ export function gettingStartedSteps(hub: HubData): HubStep[] {
       hint: "Your profile, skills and notes follow you from one app to the other.",
       href: LINKS.devices,
       done: connected >= 2,
+    },
+  ];
+}
+
+/** The chief-of-staff part of the checklist (UX audit, two-step start). */
+export interface ChiefOfStaffStep {
+  id: "cos-create" | "cos-kit";
+  label: string;
+  hint: string;
+  href?: string;
+  /** Opens the creation flow instead of following a link. */
+  create?: boolean;
+  done: boolean;
+}
+
+/**
+ * Step 2 of getting started: create a chief of staff, then deploy its kit
+ * (done once the assistant has made a call). `assistants` is what the
+ * Overview knows: how many exist and whether one has called.
+ */
+export function chiefOfStaffSteps(assistants: {
+  count: number;
+  called: boolean;
+}): ChiefOfStaffStep[] {
+  return [
+    {
+      id: "cos-create",
+      label: "Create a chief of staff",
+      hint: "An assistant that reads your mail, calendar and notes and prepares what you approve.",
+      create: true,
+      done: assistants.count > 0,
+    },
+    {
+      id: "cos-kit",
+      label: "Deploy its kit",
+      hint: "Run the chief-of-staff kit with its token. Done when it makes its first call.",
+      href: LINKS.chiefOfStaffKit,
+      done: assistants.called,
     },
   ];
 }

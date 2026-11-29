@@ -7,12 +7,13 @@ import { OutlineIcon } from "./outline-icon";
  * label, and the chevron that opens a row in place.
  */
 
-export type RowTone = "ok" | "warn" | "off";
+export type RowTone = "ok" | "warn" | "off" | "bad";
 
 const DOT: Record<RowTone, string> = {
   ok: "bg-green",
   warn: "bg-amber-primary",
-  off: "bg-[#9ca3af]",
+  off: "bg-dot-off",
+  bad: "bg-red",
 };
 
 /** Coloured dot + plain label ("Active", "Needs setup", "Off"…). */

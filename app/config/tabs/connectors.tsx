@@ -14,6 +14,13 @@ import { MultiAccountSelector } from "./multi-account-selector";
 import { OutlineIcon } from "../../components/outline-icon";
 import { UnderlineTabs, TabPanel, useSubTab } from "../../components/page-tabs";
 import { ListSection, RowChevron, RowList, RowMeta, StatusDot } from "../../components/list-rows";
+import {
+  connectorHealth,
+  type ConnectorAssistAccess,
+  type ConnectorHealth,
+  type HealthCheck,
+} from "@/core/connector-status";
+import { ASSISTANT_CAPABILITY_GLOSSARY, connectorStatusText } from "../../components/glossary";
 
 type StorageMode = "kv" | "file" | "static" | "kv-degraded" | null;
 
@@ -38,11 +45,53 @@ function connectorStatus(c: ConnectorSummary): ConnectorStatus {
   return c.reason.startsWith("missing env") ? "setup" : "off";
 }
 
-const STATUS_LABEL: Record<ConnectorStatus, string> = {
-  active: "Active",
-  setup: "Needs setup",
-  off: "Off",
-};
+/** UX audit U22/U24: what GET /api/admin/connector-status says about a connector. */
+interface ServerStatus {
+  health: ConnectorHealth;
+  assistant: ConnectorAssistAccess;
+}
+
+/** The latest server check as a HealthCheck, for merging with a fresh test. */
+function serverCheck(h: ConnectorHealth | undefined): HealthCheck | null {
+  if (!h || h.checkedAt === undefined) return null;
+  return { ok: h.state === "ok", reason: h.reason, at: h.checkedAt };
+}
+
+/** U24: "Read only" / "Writes need your approval" / "Not available to assistants". */
+function AssistantAccessLine({ access }: { access: ConnectorAssistAccess }) {
+  const entry = ASSISTANT_CAPABILITY_GLOSSARY[access.capability];
+  const notes: string[] = [];
+  if (access.ownFolder) notes.push("notes only in its own folder");
+  if (access.listOnly > 0) {
+    notes.push(
+      `${access.listOnly} more ${access.listOnly === 1 ? "tool" : "tools"} only if you list ${access.listOnly === 1 ? "it" : "them"}`
+    );
+  }
+  return (
+    <p className="text-xs text-text-muted mt-1" data-assistant={access.capability}>
+      For an assistant: <span className="font-medium text-text-dim">{entry.label}</span>
+      {notes.length > 0 && <> · {notes.join(" · ")}</>}
+    </p>
+  );
+}
+
+function AssistantLegend() {
+  return (
+    <details className="mb-4 text-xs text-text-dim" data-testid="assistant-legend">
+      <summary className="cursor-pointer select-none font-medium text-text-dim hover:text-text rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+        What can an unattended assistant do with a connector?
+      </summary>
+      <dl className="mt-2 grid grid-cols-1 sm:grid-cols-[14rem_1fr] gap-x-4 gap-y-1">
+        {(["read", "approval", "none"] as const).map((k) => (
+          <div key={k} className="contents">
+            <dt className="font-medium text-text">{ASSISTANT_CAPABILITY_GLOSSARY[k].label}</dt>
+            <dd>{ASSISTANT_CAPABILITY_GLOSSARY[k].description}</dd>
+          </div>
+        ))}
+      </dl>
+    </details>
+  );
+}
 
 const VIEWS = ["all", "active", "setup"] as const;
 type ConnectorView = (typeof VIEWS)[number];
@@ -110,8 +159,9 @@ export function ConnectorsTab({ connectors }: { connectors: ConnectorSummary[] }
   const [edits, setEdits] = useState<Record<string, string>>({});
   const [testing, setTesting] = useState<string | null>(null);
   const [testResults, setTestResults] = useState<
-    Record<string, { ok: boolean; message: string; detail?: string }>
+    Record<string, { ok: boolean; message: string; detail?: string; at?: number }>
   >({});
+  const [serverStatus, setServerStatus] = useState<Record<string, ServerStatus>>({});
   const [savingId, setSavingId] = useState<string | null>(null);
   const [savedFlash, setSavedFlash] = useState<string | null>(null);
   const [savedBackend, setSavedBackend] = useState<string | null>(null);
@@ -126,6 +176,24 @@ export function ConnectorsTab({ connectors }: { connectors: ConnectorSummary[] }
   // confirmation that anything had landed. The id is cleared by the
   // post-save effect once we've reacted to the freshly-gated state.
   const [recentlySavedId, setRecentlySavedId] = useState<string | null>(null);
+
+  // U22/U24: one status per connector (shared with Health) and what an
+  // unattended assistant can do with it. Reloaded after a save or toggle.
+  const loadServerStatus = useCallback(() => {
+    // fire-and-forget OK: without it the rows keep the registry state only
+    void fetch("/api/admin/connector-status", { credentials: "include" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { connectors?: ({ id: string } & ServerStatus)[] } | null) => {
+        if (!d?.connectors) return;
+        const next: Record<string, ServerStatus> = {};
+        for (const c of d.connectors) next[c.id] = { health: c.health, assistant: c.assistant };
+        setServerStatus(next);
+      })
+      .catch(() => undefined);
+  }, []);
+  useEffect(() => {
+    loadServerStatus();
+  }, [loadServerStatus, connectors]);
 
   // Load current env on mount
   useEffect(() => {
@@ -260,6 +328,7 @@ export function ConnectorsTab({ connectors }: { connectors: ConnectorSummary[] }
           ok: data.ok ?? false,
           message: data.message || data.error || "Unknown error",
           detail: data.detail,
+          at: Date.now(),
         },
       }));
     } catch {
@@ -518,6 +587,7 @@ export function ConnectorsTab({ connectors }: { connectors: ConnectorSummary[] }
         )}
 
         <ListSection id="connectors-list-title" title={section.title} description={section.text}>
+          {Object.keys(serverStatus).length > 0 && <AssistantLegend />}
           {shown.length === 0 ? (
             <p className="border-t border-border py-8 text-sm text-text-dim">{section.empty}</p>
           ) : (
@@ -527,6 +597,21 @@ export function ConnectorsTab({ connectors }: { connectors: ConnectorSummary[] }
                 const isOpen = expanded === pack.id;
                 const test = testResults[pack.id];
                 const status = connectorStatus(pack);
+                // U22: the same status as Health — the latest of the server's
+                // deep check and this page's "Test connection".
+                const server = serverStatus[pack.id];
+                const shownStatus = connectorStatusText(
+                  connectorHealth({
+                    enabled: pack.enabled,
+                    reason: pack.reason,
+                    checks: [
+                      serverCheck(server?.health),
+                      test && test.at !== undefined
+                        ? { ok: test.ok, message: test.message, at: test.at }
+                        : null,
+                    ],
+                  })
+                );
                 // "Configured" = active, or inactive for a reason other than missing env vars.
                 // A connector that's missing creds should be treated as not-yet-configured
                 // so the toggle acts as a "Setup" affordance instead of a silent no-op.
@@ -576,10 +661,7 @@ export function ConnectorsTab({ connectors }: { connectors: ConnectorSummary[] }
                       <div className="flex-1 min-w-[11rem]">
                         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                           <p className="text-[15px] font-medium text-text">{pack.label}</p>
-                          <StatusDot
-                            tone={status === "active" ? "ok" : status === "setup" ? "warn" : "off"}
-                            label={STATUS_LABEL[status]}
-                          />
+                          <StatusDot tone={shownStatus.tone} label={shownStatus.label} />
                           {savedFlash === pack.id && (
                             <span
                               role="status"
@@ -596,6 +678,7 @@ export function ConnectorsTab({ connectors }: { connectors: ConnectorSummary[] }
                         <p className="text-[13px] text-text-dim mt-0.5 line-clamp-2 md:line-clamp-none md:truncate">
                           {pack.description}
                         </p>
+                        {server && <AssistantAccessLine access={server.assistant} />}
                       </div>
                       <div className="ml-auto flex items-center gap-3 sm:gap-4 shrink-0">
                         {/* Tool count: only meaningful when the pack is actually
