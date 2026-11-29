@@ -306,7 +306,7 @@ export function ProfileTab({
                 </h2>
                 <InfoTooltip
                   title="Profiles per hat"
-                  body="Give each AI client its own profile (Devices → Edit scope). For example a 'perso' profile for your personal assistant and a 'work' profile for your work account."
+                  body="Give each AI client its own profile (AI clients → open a client). For example a 'perso' profile for your personal assistant and a 'work' profile for your work account."
                 />
               </div>
               <p className="text-sm text-text-dim mb-4">

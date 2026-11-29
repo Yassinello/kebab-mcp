@@ -153,6 +153,56 @@ export function getBootstrapState(): "pending" | "active" | "error" {
 }
 
 /**
+ * AI clients (2026-11): whether a bootstrap token is persisted in KV, read
+ * only — nothing is rehydrated or reset. A cold lambda that has not served
+ * an authenticated request yet has an empty in-memory cache, so
+ * `getBootstrapState()` alone says "pending" on an instance set up through
+ * /welcome; /api/health asks this too.
+ */
+export async function hasPersistedBootstrap(): Promise<boolean> {
+  if (activeBootstrap || bootstrapAuthTokenCache) return true;
+  return (await loadBootstrapFromKv()) !== null;
+}
+
+/**
+ * AI clients (2026-11): rotate the bootstrap token (the main key of an
+ * instance set up through /welcome, with no MCP_AUTH_TOKEN). A new token
+ * replaces the old one in KV, /tmp and this lambda's cache. Other warm
+ * lambdas keep the old one in memory: the caller tombstones its id so it
+ * is refused everywhere at once (src/core/devices.ts).
+ *
+ * Returns null when there is no bootstrap to rotate or MCP_AUTH_TOKEN is
+ * set (then the main key lives in the env list).
+ */
+export async function rotateBootstrapToken(): Promise<{
+  oldToken: string;
+  newToken: string;
+} | null> {
+  if (process.env.MCP_AUTH_TOKEN) return null;
+  if (!activeBootstrap) {
+    const fromKv = await loadBootstrapFromKv();
+    if (fromKv) activeBootstrap = fromKv;
+  }
+  if (!activeBootstrap) return null;
+  const oldToken = activeBootstrap.token;
+  const next: BootstrapPayload = { ...activeBootstrap, token: randomBytes(32).toString("hex") };
+  if (isExternalKvAvailable()) {
+    // Durable first: a token that is not in KV would vanish on the next cold lambda.
+    await getKVStore().set(KV_BOOTSTRAP_KEY, JSON.stringify(next));
+  }
+  activeBootstrap = next;
+  bootstrapAuthTokenCache = next.token;
+  // silent-swallow-ok: /tmp is a warm-path mirror; KV holds the token
+  try {
+    writeFileSync(BOOTSTRAP_PATH, JSON.stringify(next), { encoding: "utf-8" });
+  } catch {
+    // Read-only filesystem — KV remains authoritative.
+  }
+  console.info("[Kebab MCP first-run] bootstrap token rotated");
+  return { oldToken, newToken: next.token };
+}
+
+/**
  * Get the existing claim (if the request carries a valid claim cookie) or
  * create a new one. Only ONE active claim is allowed at a time — first writer
  * wins, second visitor is told the instance is locked.

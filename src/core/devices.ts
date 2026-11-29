@@ -1180,7 +1180,7 @@ export async function createManagedDevice(
 
   // 2) Then activate the token.
   try {
-    const current = parseTokens(getConfig("MCP_AUTH_TOKEN"));
+    const current = await currentAuthTokens();
     await getEnvStore().write({ MCP_AUTH_TOKEN: [...current, token].join(",") });
   } catch (err) {
     // The token never became valid: drop its entry (best effort).
@@ -1188,6 +1188,112 @@ export async function createManagedDevice(
     throw err;
   }
   return { token, tokenId: id, deviceId };
+}
+
+/**
+ * The token list a new key joins. AI clients (2026-11): on an instance set
+ * up through /welcome there is no MCP_AUTH_TOKEN — the main key is the
+ * bootstrap token in KV. Writing `MCP_AUTH_TOKEN=<new key>` alone would
+ * make the env list win over the bootstrap token (src/core/auth.ts) and
+ * lock out every client using the main key, so the bootstrap token goes
+ * first in the list.
+ */
+async function currentAuthTokens(): Promise<string[]> {
+  const env = parseTokens(getConfig("MCP_AUTH_TOKEN"));
+  if (env.length > 0) return env;
+  const { getBootstrapAuthToken } = await import("./first-run");
+  const boot = getBootstrapAuthToken();
+  return boot ? [boot] : [];
+}
+
+/** The key the instance was set up with, and where it lives. */
+export interface MainKey {
+  token: string;
+  tokenId: string;
+  source: "env" | "bootstrap";
+}
+
+/**
+ * AI clients (2026-11) — the main key: the first legacy (not managed)
+ * token of MCP_AUTH_TOKEN, else the bootstrap token minted by /welcome.
+ * Its raw value never leaves the server.
+ */
+export async function getMainKey(): Promise<MainKey | null> {
+  const env = parseTokens(getConfig("MCP_AUTH_TOKEN"));
+  const first = env.find((t) => !isManagedToken(t));
+  if (first) return { token: first, tokenId: tokenId(first), source: "env" };
+  if (env.length > 0) return null;
+  const { getBootstrapAuthToken } = await import("./first-run");
+  const boot = getBootstrapAuthToken();
+  return boot ? { token: boot, tokenId: tokenId(boot), source: "bootstrap" } : null;
+}
+
+/**
+ * The main key as a device row. For the env case it is the row listDevices
+ * already has; the bootstrap token has no row there, so it is built here
+ * (its entry, if the owner renamed it, gives the label).
+ */
+export async function mainKeyRow(
+  main: MainKey,
+  rows: readonly DeviceRow[]
+): Promise<DeviceRow & { source: "env" | "bootstrap" }> {
+  const listed = rows.find((r) => r.tokenId === main.tokenId);
+  if (listed) return { ...listed, source: main.source };
+  const state = parseDeviceEntry(
+    await getContextKVStore().get(`${DEVICE_KEY_PREFIX}${main.tokenId}`)
+  );
+  const e = state.kind === "ok" ? state.entry : {};
+  const access =
+    state.kind === "ok" ? accessLevelOf(e) : state.kind === "corrupt" ? "read" : "full";
+  return {
+    tokenId: main.tokenId,
+    label: typeof e.label === "string" && e.label ? e.label : "unnamed",
+    createdAt: typeof e.createdAt === "string" ? e.createdAt : "unknown",
+    lastSeenAt: await getLastSeenAt(main.token),
+    connectors: e.connectors ?? null,
+    skillTags: e.skillTags ?? null,
+    profile: typeof e.profile === "string" ? e.profile : null,
+    kind: "token",
+    access,
+    writeAllowed: access === "full",
+    ...agentRowFields(e),
+    source: main.source,
+  };
+}
+
+/**
+ * AI clients (2026-11) — rotate the bootstrap main key (no MCP_AUTH_TOKEN).
+ * The new token gets the old entry (label, scope) and keeps the old stable
+ * id, so the activity and the detected clients carry on; the old token id
+ * is tombstoned, which refuses it on every lambda at once.
+ */
+export async function rotateBootstrapMainKey(): Promise<{ newToken: string; newTokenId: string }> {
+  const { rotateBootstrapToken } = await import("./first-run");
+  const rotated = await rotateBootstrapToken();
+  if (!rotated) throw new Error("not_found: no bootstrap key to rotate");
+  const oldId = tokenId(rotated.oldToken);
+  const newTokenId = tokenId(rotated.newToken);
+  const kv = getContextKVStore();
+  const oldKey = `${DEVICE_KEY_PREFIX}${oldId}`;
+  const state = parseDeviceEntry(await kv.get(oldKey));
+  const entry: DeviceKVEntry = { label: "unnamed", createdAt: new Date().toISOString() };
+  if (state.kind === "ok") {
+    const prev = state.entry;
+    if (typeof prev.label === "string" && prev.label) entry.label = prev.label;
+    if (typeof prev.createdAt === "string" && prev.createdAt) entry.createdAt = prev.createdAt;
+    if (prev.connectors !== undefined) entry.connectors = prev.connectors;
+    if (prev.skillTags !== undefined) entry.skillTags = prev.skillTags;
+    if (typeof prev.profile === "string") entry.profile = prev.profile;
+    if (prev.access !== undefined) entry.access = accessLevelOf(prev);
+    copyAgentFields(prev, entry);
+    entry.deviceId = prev.deviceId ?? oldId;
+  } else {
+    entry.deviceId = oldId;
+  }
+  await kv.set(`${DEVICE_KEY_PREFIX}${newTokenId}`, JSON.stringify(entry));
+  await writeRevocationTombstone(kv, oldKey);
+  await clearDeviceRateLimit(rotated.oldToken);
+  return { newToken: rotated.newToken, newTokenId };
 }
 
 /** Toggle write access of an OAuth device (TRU-05). Back-compat: true = "full", false = "read". */

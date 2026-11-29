@@ -133,11 +133,11 @@ function CustomToolsListView() {
   };
 
   const startCreate = () => {
-    router.push("/config?tab=custom-tools&edit=__new__");
+    router.push("/config?tab=settings&section=tools&sub=custom&edit=__new__");
   };
 
   const startEdit = (id: string) => {
-    router.push(`/config?tab=custom-tools&edit=${encodeURIComponent(id)}`);
+    router.push(`/config?tab=settings&section=tools&sub=custom&edit=${encodeURIComponent(id)}`);
   };
 
   // Client-side filter — case-insensitive contains on id and description.
@@ -273,7 +273,11 @@ function CustomToolsListView() {
           <p className="text-sm text-text-dim text-center">
             No custom tools yet. Here&apos;s what one looks like:
           </p>
-          <pre className="bg-bg-muted/60 border border-border rounded-md p-3 font-mono text-xs text-text-muted overflow-x-auto max-w-2xl mx-auto">
+          <pre
+            tabIndex={0}
+            aria-label="Example custom tool"
+            className="bg-bg-muted/60 border border-border rounded-md p-3 font-mono text-xs text-text-muted overflow-x-auto max-w-2xl mx-auto"
+          >
             {SAMPLE_TOOL_PREVIEW}
           </pre>
           <div className="flex items-center justify-center gap-2 pt-1">

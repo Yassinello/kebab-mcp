@@ -3,14 +3,15 @@
  */
 import "./setup";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { SkillsTab } from "../../app/config/tabs/skills";
 
 // Mock next/navigation — SkillsTab reads useRouter() + useSearchParams()
 // (?edit=<id> deep link) and there is no app router mounted under jsdom.
+const nav = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({
-    push: vi.fn(),
+    push: nav.push,
     replace: vi.fn(),
     back: vi.fn(),
     refresh: vi.fn(),
@@ -38,50 +39,82 @@ describe("SkillsTab", () => {
     } as unknown as Response);
   });
 
-  it("renders the New skill button", async () => {
+  // Simplification 2026-11: one list, one primary "Add a skill" that opens
+  // a small chooser (write · template · file · URL · compose).
+  it("renders one primary Add a skill button and no section tabs", async () => {
     render(<SkillsTab />);
 
-    await waitFor(() => {
-      // The button specifically has the text; empty state also contains it in a <strong>
-      expect(screen.getByRole("button", { name: /new skill/i })).toBeInTheDocument();
-    });
-  });
-
-  // U25: one primary "New skill"; Compose, Import and From URL sit in "More".
-  it("renders Import from URL in the More menu", async () => {
-    render(<SkillsTab />);
-
-    fireEvent.click(await screen.findByRole("button", { name: "More" }));
-    expect(screen.getByRole("menuitem", { name: /import from url/i })).toBeInTheDocument();
-  });
-
-  it("renders the Agent Skills import (SKILL.md / zip) in the More menu", async () => {
-    render(<SkillsTab />);
-
-    fireEvent.click(await screen.findByRole("button", { name: "More" }));
-    expect(screen.getByRole("menuitem", { name: /import skill\.md or zip/i })).toBeInTheDocument();
-    expect(screen.getByRole("menuitem", { name: "Compose" })).toBeInTheDocument();
-    // Only one primary action in the bar.
+    const add = await screen.findByRole("button", { name: "Add a skill" });
+    expect(add.className).toContain("bg-accent");
+    expect(screen.queryByRole("tablist")).toBeNull();
+    expect(screen.queryByRole("tab", { name: "Templates" })).toBeNull();
+    expect(screen.queryByRole("tab", { name: "Every AI client" })).toBeNull();
+    // The other ways to add a skill are not buttons on the page.
     expect(screen.queryByRole("button", { name: "Compose" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "More" })).toBeNull();
   });
 
-  it("shows the 'use your skills in every AI client' guide", async () => {
+  it("the Add a skill chooser offers every way to add a skill", async () => {
     render(<SkillsTab />);
 
-    fireEvent.click(await screen.findByRole("tab", { name: "Every AI client" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Add a skill" }));
+    const dialog = screen.getByRole("dialog", { name: "Add a skill" });
+    const options = within(dialog)
+      .getAllByRole("button")
+      .map((b) => b.textContent ?? "")
+      .filter((t) => t !== "");
+    for (const label of [
+      "Write one",
+      "From a template",
+      "Import a file",
+      "From a URL",
+      "Compose from a tool",
+    ]) {
+      expect(options.some((t) => t.startsWith(label))).toBe(true);
+    }
+    // Escape closes it.
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("Import a file and From a URL open their import dialogs", async () => {
+    render(<SkillsTab />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Add a skill" }));
+    fireEvent.click(screen.getByRole("button", { name: /^From a URL/ }));
+    expect(screen.queryByRole("dialog", { name: "Add a skill" })).toBeNull();
+    expect(screen.getByTestId("import-modal")).toBeInTheDocument();
+  });
+
+  it("Write one opens the skill editor", async () => {
+    render(<SkillsTab />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Add a skill" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Write one/ }));
+    expect(nav.push).toHaveBeenCalledWith("/config?tab=skills&edit=new");
+  });
+
+  it("folds the 'use your skills in every AI client' guide under the list", async () => {
+    render(<SkillsTab />);
+
+    const toggle = await screen.findByRole("button", {
+      name: /use your skills in every ai client/i,
+    });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
     await waitFor(() => {
-      expect(screen.getByText(/use your skills in every ai client/i)).toBeInTheDocument();
+      expect(screen.getByText(/Any client connected to Kebab/i)).toBeInTheDocument();
     });
   });
 
   it("shows empty state when no skills exist", async () => {
     render(<SkillsTab />);
 
-    await waitFor(() => {
-      // The empty state paragraph contains this text among its child nodes
-      const emptyState = screen.getByText(/no skills defined yet/i);
-      expect(emptyState).toBeInTheDocument();
-    });
+    // One sentence and one action.
+    expect(await screen.findByText(/^No skills yet/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Start from a template" }));
+    expect(screen.getByRole("dialog", { name: "Add a skill from a template" })).toBeInTheDocument();
   });
 
   it("renders skill cards when skills are returned", async () => {
@@ -199,7 +232,7 @@ describe("SkillsTab", () => {
       return { ok: true, json: () => Promise.resolve(body) } as unknown as Response;
     });
     render(<SkillsTab />);
-    expect(await screen.findByRole("tab", { name: /^Library/ })).toHaveTextContent("1");
+    expect(await screen.findByRole("heading", { name: /^Your skills/ })).toHaveTextContent("1");
     // U25: no "Live" pill on a live skill; only a state that needs attention gets one.
     expect(
       await screen.findByRole("button", { name: "Show details for weekly-status" })
@@ -249,12 +282,16 @@ describe("SkillsTab", () => {
 
     render(<SkillsTab />);
 
-    fireEvent.click(await screen.findByRole("tab", { name: "Templates" }));
+    // Templates are in the "Add a skill" chooser, not a tab.
+    fireEvent.click(await screen.findByRole("button", { name: "Add a skill" }));
+    fireEvent.click(screen.getByRole("button", { name: /^From a template/ }));
     await waitFor(() => {
       expect(screen.getByRole("region", { name: "Templates" })).toBeInTheDocument();
     });
     expect(screen.getByText("Morning brief")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Installed remember" })).toBeDisabled();
+    // An installed template is already a skill in the list: not offered again.
+    expect(screen.queryByRole("button", { name: "Installed remember" })).toBeNull();
+    expect(screen.getByText(/1 of 2 installed/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Install morning-brief" }));
     await waitFor(() => {
       const install = calls.find(
@@ -268,7 +305,9 @@ describe("SkillsTab", () => {
   it("offers the Kebab House skill download with install steps (contract 3)", async () => {
     render(<SkillsTab />);
 
-    fireEvent.click(await screen.findByRole("tab", { name: "Every AI client" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: /use your skills in every ai client/i })
+    );
     await waitFor(() => {
       expect(
         screen.getByRole("button", { name: "Download the Kebab House skill (.zip)" })

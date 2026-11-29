@@ -205,7 +205,7 @@ describe("personal brain §7.7 — read / memory / full list and call the same t
           expect(text, name).toContain(`ran:${name}`);
         } else {
           expect(res.isError, name).toBe(true);
-          expect(text, name).toMatch(/Kebab House → Devices/);
+          expect(text, name).toMatch(/Kebab House → AI clients/);
         }
       }
     },

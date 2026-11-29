@@ -23,8 +23,8 @@ type ToolsSubTab = "all" | "custom";
  *   - "custom" → CustomToolsTab (CRUD for user-defined declarative tools).
  *
  * Custom Tools used to be a top-level sidebar item; it was demoted to a
- * sub-tab here (same pattern as Storage/Devices under Settings) so all
- * tool-related surfaces live in one place. Sub-tab state lives in `?sub=`
+ * sub-tab here so all tool-related surfaces live in one place (Settings →
+ * Tools, in developer mode, since the 2026-11 simplification). Sub-tab state lives in `?sub=`
  * so deep links + back/forward work; the legacy `?tab=custom-tools` route
  * still resolves here via `forceSub="custom"` (see tabs.tsx) for bookmark
  * compatibility, and the CustomToolsTab's own `?edit=<id>` deep link keeps
@@ -49,7 +49,8 @@ export function ToolsTab({
   const setSub = (next: ToolsSubTab) => {
     setSubState(next);
     const params = new URLSearchParams(searchParams.toString());
-    params.set("tab", "tools");
+    params.set("tab", "settings");
+    params.set("section", "tools");
     params.set("sub", next);
     // Leaving the custom sub-tab should drop any open editor (`?edit=`).
     if (next !== "custom") params.delete("edit");
@@ -270,7 +271,8 @@ function AllToolsView({
         <button
           onClick={() => {
             const params = new URLSearchParams(searchParams.toString());
-            params.set("tab", "tools");
+            params.set("tab", "settings");
+            params.set("section", "tools");
             params.set("sub", "custom");
             params.set("edit", "__new__");
             router.replace(`/config?${params.toString()}`, { scroll: false });

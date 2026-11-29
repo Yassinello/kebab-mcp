@@ -124,8 +124,9 @@ describe("DevicesTab — U8 / U9 / U10 scope, tool list and last activity", () =
 
   it("U8 — a device with a tool list reads 'Selected tools (N)', never 'All connectors (full access)'", async () => {
     render(<DevicesTab connectors={connectors} />);
-    expect(await screen.findByText("3 tools")).toBeTruthy();
-    fireEvent.click(screen.getByText("Cos"));
+    // AI clients (2026-11): the scope moved into the opened row.
+    fireEvent.click(await screen.findByText("Cos"));
+    expect(screen.getAllByText(/^Selected tools \(3\)/).length).toBeGreaterThan(0);
     const scope = await screen.findByTestId("scope-tools");
     expect(scope).toHaveTextContent("Selected tools (3)");
     expect(screen.queryByText("All connectors (full access)")).toBeNull();
@@ -177,9 +178,10 @@ describe("DevicesTab — U8 / U9 / U10 scope, tool list and last activity", () =
   it("U9 — the row and the detail show the same last activity", async () => {
     devices = [{ ...cos, lastSeenAt: null, lastActivityAt: "2026-11-29T09:24:00Z" }];
     render(<DevicesTab connectors={connectors} />);
-    const row = await screen.findByText(/Device key/);
-    expect(row).not.toHaveTextContent("last activity never");
-    expect(screen.queryByText("Not seen yet")).toBeNull();
+    // AI clients (2026-11): the row reads "<type> · <clients> · last call …".
+    const row = await screen.findByTestId("device-line");
+    expect(row).toHaveTextContent("Assistant key · Last call");
+    expect(row).not.toHaveTextContent("Not used yet");
     fireEvent.click(screen.getByText("Cos"));
     const panel = await screen.findByTestId("device-agent-summary");
     expect(within(panel).getByText("Last call").nextSibling?.textContent).toBe(
@@ -208,7 +210,9 @@ describe("DevicesTab — COS-01 the Chief of staff preset", () => {
         ? { status: 200, body: { preset: "chief-of-staff", settings } }
         : { status: 200, body: { token: "kbm_" + "9".repeat(64), tokenId: "deadbeef" } };
     render(<DevicesTab />);
-    fireEvent.click(await screen.findByRole("button", { name: "+ Chief of staff" }));
+    // AI clients (2026-11): one "Connect a client" button, path (c).
+    fireEvent.click(await screen.findByRole("button", { name: "Connect a client" }));
+    fireEvent.click(screen.getByRole("button", { name: /An assistant that works without you/ }));
     const dialog = screen.getByRole("dialog");
     expect(await within(dialog).findByText("Agents/chief-of-staff/")).toBeTruthy();
     expect(within(dialog).getByText(/default \+ cos-rules/)).toBeTruthy();
@@ -237,7 +241,9 @@ describe("DevicesTab — COS-01 the Chief of staff preset", () => {
             },
           };
     render(<DevicesTab />);
-    fireEvent.click(await screen.findByRole("button", { name: "+ Chief of staff" }));
+    // AI clients (2026-11): one "Connect a client" button, path (c).
+    fireEvent.click(await screen.findByRole("button", { name: "Connect a client" }));
+    fireEvent.click(screen.getByRole("button", { name: /An assistant that works without you/ }));
     const dialog = screen.getByRole("dialog");
     await within(dialog).findByText("Agents/chief-of-staff/");
     fireEvent.click(within(dialog).getByRole("button", { name: "Create" }));

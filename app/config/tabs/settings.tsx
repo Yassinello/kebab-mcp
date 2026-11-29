@@ -1,204 +1,390 @@
 "use client";
 
-import { useState } from "react";
-import { useSearchParams, useRouter } from "next/navigation";
-import { TabPanel, UnderlineTabs } from "../../components/page-tabs";
+import dynamic from "next/dynamic";
+import Link from "next/link";
+import { useEffect, useState, type ReactNode } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import type { ToolLog } from "@/core/logging";
 import type { InstanceConfig } from "@/core/types";
-import { McpInstallPanel } from "./settings/mcp-install-panel";
-import { AdvancedSection } from "./settings/advanced-section";
+import type { ConnectorSummary } from "../tabs";
+import type { DocEntry } from "./documentation";
+import { OutlineIcon } from "../../components/outline-icon";
+import { TabPanel, UnderlineTabs, useSubTab } from "../../components/page-tabs";
+import { GeneralSection } from "./settings/general-section";
+import {
+  DEVELOPER_SECTIONS,
+  SETTINGS_SECTIONS,
+  settingsHref,
+  type SettingsSection,
+} from "../tab-aliases";
 
 /**
- * Plain labels for end users (C1.5); the environment variable behind each
- * field stays available as a hover hint for self-hosters.
+ * Simplification 2026-11 ("Il y a bcp d'options dans l'UI, ça fait limite
+ * peur"): one Settings page with sections and an in-page section list —
+ * General, Storage, Health (with the technical logs), Documentation — and,
+ * behind "Developer mode", Tools and Playground. The old top-level tabs
+ * redirect here (tab-aliases.ts). The section lives in `?section=`; each
+ * section's code loads on its own.
  */
-const USER_FIELDS: {
-  key: string;
-  label: string;
-  placeholder: string;
-  help: string;
-}[] = [
-  {
-    key: "MYMCP_DISPLAY_NAME",
-    label: "Your name",
-    placeholder: "Your name",
-    help: "Shown in the dashboard and in greetings from your AI clients.",
+
+function SectionLoading() {
+  return <p className="text-sm text-text-muted">Loading…</p>;
+}
+
+const StorageTab = dynamic(() => import("./storage").then((m) => ({ default: m.StorageTab })), {
+  ssr: false,
+  loading: SectionLoading,
+});
+const HealthTab = dynamic(() => import("./health").then((m) => ({ default: m.HealthTab })), {
+  // ssr: false — health polls /api/health on an interval.
+  ssr: false,
+  loading: SectionLoading,
+});
+const LogsTab = dynamic(() => import("./logs").then((m) => ({ default: m.LogsTab })), {
+  // ssr: false — the logs are a live stream.
+  ssr: false,
+  loading: SectionLoading,
+});
+const DocumentationTab = dynamic(
+  () => import("./documentation").then((m) => ({ default: m.DocumentationTab })),
+  { ssr: true, loading: SectionLoading }
+);
+const ToolsTab = dynamic(() => import("./tools").then((m) => ({ default: m.ToolsTab })), {
+  ssr: true,
+  loading: SectionLoading,
+});
+const PlaygroundTab = dynamic(
+  () => import("./playground").then((m) => ({ default: m.PlaygroundTab })),
+  // ssr: false — browser-only APIs (fetch loops, client state).
+  { ssr: false, loading: SectionLoading }
+);
+
+const SECTION_META: Record<SettingsSection, { label: string; icon: string; text: string }> = {
+  general: {
+    label: "General",
+    icon: "settings",
+    text: "Your name, time zone and language, plus backup and updates.",
   },
-  {
-    key: "MYMCP_TIMEZONE",
-    label: "Time zone",
-    placeholder: "Europe/Paris",
-    help: "Used to show dates and times in your time zone (for example Europe/Paris).",
+  storage: {
+    label: "Storage",
+    icon: "database",
+    text: "Where your credentials, skills and notes are kept.",
   },
-  {
-    key: "MYMCP_LOCALE",
-    label: "Language and region",
-    placeholder: "fr-FR",
-    help: "Used to format numbers and currencies (for example fr-FR or en-US).",
+  health: {
+    label: "Health",
+    icon: "heart",
+    text: "Is the server well? Live diagnostics and the technical logs.",
   },
+  documentation: {
+    label: "Documentation",
+    icon: "book",
+    text: "Guides and answers, and where to get help.",
+  },
+  tools: {
+    label: "Tools",
+    icon: "terminal",
+    text: "Every tool your AI clients can call, and your custom tools.",
+  },
+  playground: {
+    label: "Playground",
+    icon: "play",
+    text: "Run a tool by hand and see exactly what it returns.",
+  },
+};
+
+const DEVELOPER_MODE_KEY = "kebab.settings.developerMode";
+
+/** Developer mode: remembered per browser; off by default. */
+function useDeveloperMode(): [boolean, (next: boolean) => void] {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    try {
+      setOn(localStorage.getItem(DEVELOPER_MODE_KEY) === "1");
+    } catch {
+      // localStorage unavailable — developer mode stays off
+    }
+  }, []);
+  const set = (next: boolean) => {
+    setOn(next);
+    try {
+      localStorage.setItem(DEVELOPER_MODE_KEY, next ? "1" : "0");
+    } catch {
+      // localStorage unavailable — the choice lasts for this page only
+    }
+  };
+  return [on, set];
+}
+
+const isDeveloperSection = (s: SettingsSection) => DEVELOPER_SECTIONS.includes(s);
+
+const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
+
+function DeveloperToggle({ on, onChange }: { on: boolean; onChange: (next: boolean) => void }) {
+  return (
+    <div className="flex items-start gap-3">
+      <button
+        type="button"
+        role="switch"
+        aria-checked={on}
+        aria-labelledby="developer-mode-label"
+        aria-describedby="developer-mode-help"
+        onClick={() => onChange(!on)}
+        className={`mt-0.5 w-9 h-5 shrink-0 rounded-full relative transition-colors ${FOCUS} ${
+          on ? "bg-accent" : "bg-border"
+        }`}
+      >
+        <span
+          aria-hidden="true"
+          className={`w-3.5 h-3.5 rounded-full bg-bg shadow-sm absolute top-[3px] transition-all ${
+            on ? "left-[19px]" : "left-[3px]"
+          }`}
+        />
+      </button>
+      <span className="min-w-0">
+        <span id="developer-mode-label" className="block text-sm font-medium text-text">
+          Developer mode
+        </span>
+        <span id="developer-mode-help" className="block text-xs text-text-muted">
+          Shows Tools and Playground.
+        </span>
+      </span>
+    </div>
+  );
+}
+
+function SectionNav({
+  current,
+  developer,
+  onDeveloperChange,
+}: {
+  current: SettingsSection;
+  developer: boolean;
+  onDeveloperChange: (next: boolean) => void;
+}) {
+  const router = useRouter();
+  const shown = SETTINGS_SECTIONS.filter((s) => developer || !isDeveloperSection(s));
+  const base = shown.filter((s) => !isDeveloperSection(s));
+  const dev = shown.filter(isDeveloperSection);
+  const item = (s: SettingsSection) => {
+    const active = s === current;
+    return (
+      <li key={s}>
+        <Link
+          href={settingsHref(s)}
+          scroll={false}
+          aria-current={active ? "page" : undefined}
+          className={`flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors ${FOCUS} ${
+            active
+              ? "bg-bg-nav-active text-text font-medium"
+              : "text-text-dim hover:bg-bg-muted hover:text-text"
+          }`}
+        >
+          <span className={active ? "text-text" : "text-text-muted"}>
+            <OutlineIcon name={SECTION_META[s].icon} size={16} />
+          </span>
+          {SECTION_META[s].label}
+        </Link>
+      </li>
+    );
+  };
+  return (
+    <div className="md:sticky md:top-6 md:self-start">
+      {/* Phones: one select instead of a list. */}
+      <div className="md:hidden">
+        <label htmlFor="settings-section-select" className="block text-xs text-text-muted mb-1">
+          Section
+        </label>
+        <select
+          id="settings-section-select"
+          value={current}
+          onChange={(e) => router.push(settingsHref(e.target.value as SettingsSection))}
+          className="w-full min-h-11 bg-bg border border-border rounded-lg px-3 text-sm text-text"
+        >
+          {shown.map((s) => (
+            <option key={s} value={s}>
+              {isDeveloperSection(s)
+                ? `Developer · ${SECTION_META[s].label}`
+                : SECTION_META[s].label}
+            </option>
+          ))}
+        </select>
+      </div>
+      <nav aria-label="Settings sections" className="hidden md:block">
+        <ul className="space-y-0.5">{base.map(item)}</ul>
+        {dev.length > 0 && (
+          <>
+            <p
+              id="settings-developer-group"
+              className="px-3 mt-5 mb-1.5 text-[11px] font-medium uppercase tracking-[0.08em] text-text-muted"
+            >
+              Developer
+            </p>
+            <ul className="space-y-0.5" aria-labelledby="settings-developer-group">
+              {dev.map(item)}
+            </ul>
+          </>
+        )}
+      </nav>
+      <div className="mt-4 md:mt-6 md:px-3 md:pt-4 md:border-t md:border-border">
+        <DeveloperToggle on={developer} onChange={onDeveloperChange} />
+      </div>
+    </div>
+  );
+}
+
+const DOC_LINKS: { label: string; href: string }[] = [
+  { label: "GitHub repository", href: "https://github.com/Yassinello/kebab-mcp" },
+  { label: "Report a problem", href: "https://github.com/Yassinello/kebab-mcp/issues" },
+  { label: "Release notes", href: "https://github.com/Yassinello/kebab-mcp/releases" },
 ];
 
-type SubTab = "user" | "mcp" | "advanced";
+const HEALTH_VIEWS = ["status", "logs"] as const;
+
+function HealthSection({
+  logs,
+  rootScope,
+  tenantIds,
+}: {
+  logs: ToolLog[];
+  rootScope: boolean;
+  tenantIds: string[];
+}) {
+  const [view, setView] = useSubTab(HEALTH_VIEWS, "status");
+  return (
+    <div>
+      <UnderlineTabs
+        label="Health views"
+        idBase="health"
+        value={view}
+        onChange={setView}
+        tabs={[
+          { id: "status", label: "Status" },
+          { id: "logs", label: "Technical logs" },
+        ]}
+      />
+      <TabPanel idBase="health" value={view}>
+        {view === "status" ? (
+          <HealthTab rootScope={rootScope} tenantIds={tenantIds} />
+        ) : (
+          // Phase 48 / ISO-02: the scope selector shows for a root admin only.
+          <LogsTab initialLogs={logs} initialIsRootScope={rootScope} />
+        )}
+      </TabPanel>
+    </div>
+  );
+}
 
 export function SettingsTab({
+  section = "general",
   config,
   baseUrl,
   hasAuthToken,
   scopeBadge,
+  connectors = [],
+  disabledTools,
+  logs = [],
+  rootScope = true,
+  tenantIds = [],
+  docs = [],
 }: {
+  /** `?section=`, resolved server-side (tab-aliases.ts). */
+  section?: SettingsSection;
   config: InstanceConfig;
   baseUrl: string;
   hasAuthToken: boolean;
   /**
    * Phase 48 / FACADE-04: identifies whether the operator is viewing
-   * global settings (`null`) or a specific tenant's override.
-   * Shown as a small read-only badge above the user-field list so the
-   * operator understands where writes will land. No UX beyond the badge
-   * — the write-direction itself is server-side (x-mymcp-tenant header).
+   * global settings or a specific tenant's override. Shown as a small
+   * read-only badge above the fields of the General section.
    */
   scopeBadge?: { mode: "global" | "tenant"; tenantId?: string } | null;
+  connectors?: ConnectorSummary[];
+  /** Server-fetched disabled tool names (Tools section). */
+  disabledTools?: string[] | undefined;
+  /** Recent tool calls (Health → Technical logs). */
+  logs?: ToolLog[];
+  /** No tenant cookie: root admin (Health metrics and logs scope). */
+  rootScope?: boolean;
+  tenantIds?: string[];
+  /** Documentation entries, loaded for the Documentation section only. */
+  docs?: DocEntry[];
 }) {
-  // Subtab state is reflected in the URL (?tab=settings&sub=user|mcp|advanced)
-  // so deep-linking and back/forward navigation work. Default to "user".
-  // The profile editors moved to the Profile page, Devices and Storage to
-  // their own pages (C1.2 / C1.5; page.tsx redirects the old sub-tab links).
-  const searchParams = useSearchParams();
   const router = useRouter();
-  const subFromUrl = searchParams.get("sub");
-  const initialSub: SubTab =
-    subFromUrl === "mcp" ? "mcp" : subFromUrl === "advanced" ? "advanced" : "user";
-  const [tab, setTabState] = useState<SubTab>(initialSub);
-  const setTab = (next: SubTab) => {
-    setTabState(next);
-    const params = new URLSearchParams(searchParams.toString());
-    params.set("tab", "settings");
-    params.set("sub", next);
-    router.replace(`/config?${params.toString()}`, { scroll: false });
+  const searchParams = useSearchParams();
+  const [developerPref, setDeveloperPref] = useDeveloperMode();
+  // A link to a developer section (an old ?tab=tools bookmark) shows it
+  // even when developer mode is off.
+  const developer = developerPref || isDeveloperSection(section);
+  const onDeveloperChange = (next: boolean) => {
+    setDeveloperPref(next);
+    if (!next && isDeveloperSection(section)) router.push(settingsHref("general"));
   };
-  const [values, setValues] = useState<Record<string, string>>({
-    MYMCP_DISPLAY_NAME: config.displayName,
-    MYMCP_TIMEZONE: config.timezone,
-    MYMCP_LOCALE: config.locale,
-  });
-  const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const sub = searchParams?.get("sub");
+  const meta = SECTION_META[section];
 
-  const save = async () => {
-    setSaving(true);
-    setError(null);
-    try {
-      const res = await fetch("/api/config/env", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify({ vars: values }),
-      });
-      const data = await res.json();
-      if (data.ok) {
-        setSaved(true);
-        setTimeout(() => setSaved(false), 2000);
-      } else {
-        setError(data.error || "Save failed");
-      }
-    } catch {
-      setError("Network error");
-    }
-    setSaving(false);
-  };
+  let body: ReactNode;
+  switch (section) {
+    case "storage":
+      body = <StorageTab />;
+      break;
+    case "health":
+      body = <HealthSection logs={logs} rootScope={rootScope} tenantIds={tenantIds} />;
+      break;
+    case "documentation":
+      body = (
+        <div className="space-y-8">
+          <ul className="flex flex-wrap gap-2" aria-label="Help links">
+            {DOC_LINKS.map((l) => (
+              <li key={l.href}>
+                <a
+                  href={l.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={`inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-sm text-text-dim hover:bg-bg-muted hover:text-text ${FOCUS}`}
+                >
+                  {l.label}
+                  <OutlineIcon name="external" size={13} />
+                  <span className="sr-only"> (opens in a new tab)</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+          <DocumentationTab docs={docs} />
+        </div>
+      );
+      break;
+    case "tools":
+      body = <ToolsTab connectors={connectors} initialDisabledTools={disabledTools} />;
+      break;
+    case "playground":
+      body = <PlaygroundTab />;
+      break;
+    case "general":
+    default:
+      body = (
+        <GeneralSection
+          config={config}
+          baseUrl={baseUrl}
+          hasAuthToken={hasAuthToken}
+          scopeBadge={scopeBadge}
+          openBlock={sub === "mcp" || sub === "advanced" ? sub : null}
+        />
+      );
+      break;
+  }
 
   return (
-    <div className="max-w-2xl">
-      {/* Subtabs — MOBILE-04: larger tap targets and horizontal scroll
-          fallback if labels ever overflow on a narrow viewport. */}
-      <UnderlineTabs
-        label="Settings sections"
-        idBase="settings"
-        value={tab}
-        onChange={setTab}
-        tabs={
-          [
-            { id: "user", label: "User settings" },
-            { id: "mcp", label: "MCP install" },
-            { id: "advanced", label: "Advanced" },
-          ] as const
-        }
-      />
-
-      {/* U30: the tab row's aria-controls points at this panel. */}
-      <TabPanel idBase="settings" value={tab}>
-        {tab === "user" && (
-          <>
-            {scopeBadge && (
-              <div className="mb-3 flex items-center gap-2 text-xs">
-                <span className="text-text-dim">Scope:</span>
-                {scopeBadge.mode === "global" ? (
-                  <span className="font-mono bg-bg-muted border border-border rounded px-2 py-0.5">
-                    Global (root)
-                  </span>
-                ) : (
-                  <span className="font-mono bg-bg-muted border border-border rounded px-2 py-0.5">
-                    Tenant {scopeBadge.tenantId ?? "?"} (override)
-                  </span>
-                )}
-              </div>
-            )}
-            <div className="border border-border rounded-lg p-5 space-y-5">
-              {USER_FIELDS.map((f) => (
-                <div key={f.key}>
-                  <label
-                    htmlFor={`setting-${f.key}`}
-                    className="text-sm font-medium block mb-1.5"
-                    title={`Environment variable: ${f.key}`}
-                  >
-                    {f.label}
-                  </label>
-                  <input
-                    id={`setting-${f.key}`}
-                    type="text"
-                    placeholder={f.placeholder}
-                    value={values[f.key] || ""}
-                    onChange={(e) => setValues((v) => ({ ...v, [f.key]: e.target.value }))}
-                    className="w-full bg-bg-muted border border-border rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-accent/30 focus:border-accent"
-                  />
-                  <p className="text-xs text-text-muted mt-1">{f.help}</p>
-                </div>
-              ))}
-              <p className="text-xs text-text-muted border-t border-border pt-4">
-                Your profile, the notes your AI clients keep and your backups now live on the{" "}
-                <a
-                  href="/config?tab=profile"
-                  className="text-accent underline underline-offset-2 hover:no-underline"
-                >
-                  Profile
-                </a>{" "}
-                and{" "}
-                <a
-                  href="/config?tab=memory"
-                  className="text-accent underline underline-offset-2 hover:no-underline"
-                >
-                  Memory
-                </a>{" "}
-                pages.
-              </p>
-            </div>
-            <div className="mt-4 flex items-center gap-3">
-              <button
-                onClick={save}
-                disabled={saving}
-                className="bg-accent text-white text-sm font-medium px-5 py-2 rounded-md hover:bg-accent/90 disabled:opacity-60"
-              >
-                {saving ? "Saving..." : "Save settings"}
-              </button>
-              {saved && <span className="text-xs text-green">Saved</span>}
-              {error && <span className="text-xs text-red">{error}</span>}
-            </div>
-          </>
-        )}
-
-        {tab === "mcp" && <McpInstallPanel baseUrl={baseUrl} hasToken={hasAuthToken} />}
-
-        {tab === "advanced" && <AdvancedSection />}
-      </TabPanel>
+    <div className="grid grid-cols-1 gap-6 md:grid-cols-[12.5rem_minmax(0,1fr)] md:gap-10">
+      <SectionNav current={section} developer={developer} onDeveloperChange={onDeveloperChange} />
+      <section aria-labelledby="settings-section-title" className="min-w-0">
+        <div className="mb-6">
+          <h2 id="settings-section-title" className="text-lg font-semibold text-text">
+            {meta.label}
+          </h2>
+          <p className="text-sm text-text-dim mt-1">{meta.text}</p>
+        </div>
+        <div className={section === "general" ? "max-w-2xl" : ""}>{body}</div>
+      </section>
     </div>
   );
 }

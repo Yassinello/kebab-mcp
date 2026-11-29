@@ -437,7 +437,7 @@ async function consumeBudget(deviceId: string, budget: ProposalBudget, now: Date
     );
   }
   throw new ProposalError(
-    `This client reached its limit of ${budget.limit} proposals today (UTC). The owner can raise it in Kebab House → Devices.`,
+    `This client reached its limit of ${budget.limit} proposals today (UTC). The owner can raise it in Kebab House → AI clients.`,
     "budget"
   );
 }

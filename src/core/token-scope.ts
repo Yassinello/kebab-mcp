@@ -35,6 +35,7 @@ import {
 } from "./devices";
 import { getKVStore, getTenantKVStore } from "./kv-store";
 import type { DeviceBudgets } from "./devices";
+import type { CallerClient } from "./client-seen";
 import { intersectZones } from "./vault-zones";
 import { getCurrentTenantId } from "./request-context";
 import { CORE_CONNECTOR_IDS } from "./registry";
@@ -328,6 +329,11 @@ export interface CallerMeta {
   budgets?: DeviceBudgets | null;
   /** AGT-02: lifetime of this device's approval previews (shortest of root and tenant). */
   approvalTtlSeconds?: number;
+  /**
+   * AI clients (2026-11): what the request says about the calling client
+   * (clientInfo, User-Agent), set by the transport. Read by the audit.
+   */
+  client?: CallerClient | null;
 }
 
 function mergeBudgets(a: DeviceBudgets | null, b: DeviceBudgets): DeviceBudgets {

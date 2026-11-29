@@ -1,7 +1,6 @@
 import { getInstanceConfig } from "@/core/config";
 import { z } from "zod";
-import { getRecentLogs, getDurableLogs } from "@/core/logging";
-import { getConfig } from "@/core/config-facade";
+import { getRecentLogs, getDurableLogs, durableLogsEnabled } from "@/core/logging";
 
 export const mcpLogsSchema = {
   count: z.number().optional().describe("Number of recent logs to return (default: 20, max: 100)"),
@@ -15,7 +14,7 @@ export async function handleMcpLogs(params: {
   count?: number | undefined;
   filter?: "all" | "errors" | "success" | undefined;
 }) {
-  const durableEnabled = getConfig("KEBAB_DURABLE_LOGS") === "true";
+  const durableEnabled = durableLogsEnabled();
   const filter = params.filter ?? "all";
 
   let logs;

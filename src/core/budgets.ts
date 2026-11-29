@@ -162,5 +162,5 @@ export function budgetRefusalText(kind: BudgetKind, outcome: BudgetOutcome): str
   if (outcome.reason === "unavailable") {
     return `The daily budget of ${KIND_LABEL[kind]} of this unattended assistant cannot be checked right now (storage unavailable), so the call was refused. Try again later.`;
   }
-  return `This unattended assistant reached its daily budget of ${KIND_LABEL[kind]} (${outcome.limit} per UTC day). It resets at midnight UTC; the owner can raise it in Kebab House → Devices.`;
+  return `This unattended assistant reached its daily budget of ${KIND_LABEL[kind]} (${outcome.limit} per UTC day). It resets at midnight UTC; the owner can raise it in Kebab House → AI clients.`;
 }

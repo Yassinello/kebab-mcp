@@ -219,7 +219,7 @@ function OtherClients({ mcpUrl, tone }: { mcpUrl: string; tone: Tone }) {
         <li>
           <p className={`font-semibold mb-1 ${tone.strong}`}>Other clients</p>
           Clients that cannot sign in need a token instead. Give each one its own: open your
-          dashboard and go to <strong className={tone.strong}>Devices → Add device</strong>. Do not
+          dashboard and go to <strong className={tone.strong}>AI clients → Connect</strong>. Do not
           use your admin key in an AI client.
         </li>
       </ul>

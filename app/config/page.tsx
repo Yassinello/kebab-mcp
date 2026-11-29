@@ -7,7 +7,7 @@ import { isFirstRunMode, rehydrateBootstrapAsync, getBootstrapAuthToken } from "
 import { loadDocs } from "@/core/docs";
 import { getDisabledTools } from "@/core/tool-toggles";
 import { ConfigTabs } from "./tabs";
-import { resolveTab } from "./tab-aliases";
+import { legacyConfigRedirect, resolveSettingsSection, resolveTab } from "./tab-aliases";
 import { DryRunBanner } from "./dry-run-banner";
 import { DestructiveVarsBanner } from "./banner";
 import { cookies, headers } from "next/headers";
@@ -16,6 +16,10 @@ import packageJson from "../../package.json";
 import { getConfig } from "@/core/config-facade";
 
 export const dynamic = "force-dynamic";
+
+function asString(v: string | string[] | undefined): string | undefined {
+  return typeof v === "string" ? v : undefined;
+}
 
 const PAGE_META: Record<string, { title: string; subtitle: string }> = {
   overview: {
@@ -34,36 +38,26 @@ const PAGE_META: Record<string, { title: string; subtitle: string }> = {
     title: "Inbox",
     subtitle: "What your assistants are waiting for: messages to approve and proposed changes.",
   },
-  connectors: { title: "Connectors", subtitle: "Enable, configure, and test your connectors." },
-  tools: { title: "Tools", subtitle: "Browse and run any registered tool." },
+  connectors: {
+    title: "Connectors",
+    subtitle: "The services your AI clients can use: turn them on, add credentials, test them.",
+  },
   skills: {
     title: "Skills",
     subtitle: "Your personal skills library — one place, every AI client.",
   },
-  "custom-tools": {
-    title: "Custom Tools",
-    subtitle: "Compose existing tools into new MCP tools — declarative JSON, no code.",
-  },
-  playground: { title: "Playground", subtitle: "Try tools interactively." },
-  logs: { title: "Logs", subtitle: "Recent tool invocations." },
   activity: {
     title: "Activity",
-    subtitle: "What each unattended assistant did, and what came of it.",
-  },
-  documentation: {
-    title: "Documentation",
-    subtitle: `Guides and reference for ${PRODUCT.name}.`,
-  },
-  storage: { title: "Storage", subtitle: "Where your credentials and skills live." },
-  health: {
-    title: "Health",
-    subtitle: "Live instance diagnostics — bootstrap state, KV, rehydrate counters.",
+    subtitle: "What each AI client did, and what came of it.",
   },
   devices: {
-    title: "Devices",
-    subtitle: "The AI clients that can reach your hub: add, rename, rotate, revoke.",
+    title: "AI clients",
+    subtitle: "The AI apps that can reach your hub: connect, rename, rotate, revoke.",
   },
-  settings: { title: "Settings", subtitle: "Server-wide configuration." },
+  settings: {
+    title: "Settings",
+    subtitle: `Your details, storage, health and help for ${PRODUCT.name}.`,
+  },
 };
 
 /**
@@ -96,16 +90,19 @@ async function requestBaseUrl(): Promise<string> {
 export default async function ConfigPage({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string; tenant?: string; sub?: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const params = await searchParams;
-  // C1.5: Devices and Storage moved out of Settings into their own pages.
-  // Old Settings sub-tab links keep working.
-  if (params.tab === "settings" && (params.sub === "devices" || params.sub === "storage")) {
-    redirect(`/config?tab=${params.sub}`);
-  }
-  // UX audit 2026-11: ?tab=proposals opens the Inbox, ?tab=approvals the Activity log.
-  const tab = resolveTab(params.tab);
+  // Simplification 2026-11: Tools, Playground, Health, Storage,
+  // Documentation and Logs are sections of Settings now; their old links
+  // (and the C1.5 ?tab=settings&sub=devices|storage links) land there.
+  const legacy = legacyConfigRedirect(params);
+  if (legacy) redirect(legacy);
+  // UX audit 2026-11: ?tab=proposals opens the Inbox, ?tab=approvals the
+  // Activity log; ?tab=clients is the AI clients page (?tab=devices).
+  const rawTab = typeof params.tab === "string" ? params.tab : undefined;
+  const tab = resolveTab(rawTab);
+  const section = tab === "settings" ? resolveSettingsSection(asString(params.section)) : null;
   const meta = PAGE_META[tab] || PAGE_META.overview || { title: "Dashboard", subtitle: "" };
   const config = await getInstanceConfigAsync();
 
@@ -113,7 +110,7 @@ export default async function ConfigPage({
   // Validate that the tenant was deliberately configured (env var exists)
   // to prevent unauthenticated tenant impersonation.
   const cookieStore = await cookies();
-  const rawTenantId = cookieStore.get("mymcp-tenant")?.value || params.tenant || null;
+  const rawTenantId = cookieStore.get("mymcp-tenant")?.value || asString(params.tenant) || null;
   const tenantId =
     rawTenantId && getConfig(`MCP_AUTH_TOKEN_${rawTenantId.toUpperCase()}`) ? rawTenantId : null;
 
@@ -171,9 +168,9 @@ export default async function ConfigPage({
   const dryRunMode = isFirstRunMode();
 
   const vaultEnabled = registry.some((p) => p.manifest.id === "vault" && p.enabled);
-  // Documentation tab content is loaded lazily — only when the user
-  // navigates there. Keeps cold-start cost off other tabs.
-  const docs = tab === "documentation" ? loadDocs() : [];
+  // Documentation content is loaded only for the Settings → Documentation
+  // section. Keeps cold-start cost and payload off every other view.
+  const docs = section === "documentation" ? loadDocs() : [];
   // Token presence is exposed (so the Reveal button knows what to show)
   // but the value itself is fetched on click via /api/config/auth-token,
   // never serialized into the page payload.
@@ -194,20 +191,20 @@ export default async function ConfigPage({
 
   // Wide content area for tabs that benefit from it: documentation needs
   // room for the TOC + reading column; tools is dense with banners.
-  const wide = tab === "documentation" || tab === "tools" || tab === "memory";
+  const wide = tab === "settings" || tab === "memory";
 
   return (
     <AppShell
       title={meta.title}
       subtitle={meta.subtitle}
       displayName={config.displayName}
-      mcpUrl={`${baseUrl}/api/mcp`}
       wide={wide}
     >
       <DestructiveVarsBanner />
       {dryRunMode && <DryRunBanner />}
       <ConfigTabs
         activeTab={tab}
+        settingsSection={section ?? "general"}
         connectors={connectorSummaries}
         totalTools={totalTools}
         enabledCount={enabled.length}

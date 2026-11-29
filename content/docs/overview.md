@@ -45,9 +45,9 @@ Turn tools on by pasting their credentials. Each connector has a setup guide and
 
 → See [Connector setup](#connectors).
 
-### Devices
+### AI clients
 
-One entry per AI client. Clients that signed in (OAuth) appear here on their own; **Add device** creates a device token for the others. For each client: its access level, its profile, which skill tags and connectors it sees, rename, rotate, revoke.
+The keys and sign-ins your AI clients use, and which clients use each one (Kebab House recognises Claude, ChatGPT, Claude Code, Cursor… on its own). The **main key** is the one the instance was set up with. Clients that signed in (OAuth) appear here on their own; **Connect a client** gives any other tool its own key, or sets up an assistant that works without you. Open a row for its access level, its profile, which skill tags and connectors it sees, rename, rotate, suspend, revoke.
 
 Your **admin key** opens this dashboard. Do not paste it into an AI client: give each client its own device token.
 
@@ -77,7 +77,7 @@ Less frequent, more technical:
 ### "I want to connect another AI client"
 
 1. Claude, ChatGPT, Cursor, Claude Code: add your instance URL (`https://<your-instance>/api/mcp`) and sign in. On the consent page, pick the access level: *read only*, *read + my profile and notes* (recommended) or *everything*.
-2. Other clients: open **Devices → Add device** and paste the device token into the client.
+2. Other clients: open **AI clients → Connect a client → A tool that needs a key** and paste the key into the client.
 
 ### "I want to add a tool"
 
