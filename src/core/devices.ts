@@ -992,7 +992,9 @@ export class ReservedVaultZoneError extends Error {
 }
 
 /** AGT-08: refuse an `assist` write zone that holds a reserved path. */
-async function assertAssistWriteZone(zone: readonly string[] | null | undefined): Promise<void> {
+export async function assertAssistWriteZone(
+  zone: readonly string[] | null | undefined
+): Promise<void> {
   if (!zone || zone.length === 0) return;
   // Loaded lazily: only the `assist` path needs the instance settings.
   const [{ getInstanceConfigAsync }, { reservedZoneFolder, DEFAULT_CONTEXT_PATH }] =

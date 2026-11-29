@@ -12,6 +12,7 @@ Kebab House itself stays passive: it never starts a conversation or a task. The 
 Everything is in [`docs/examples/chief-of-staff/`](examples/chief-of-staff/README.md): a Docker image (Claude Code 2.1.331 or later, Bun, tmux, cron), the start script, the cron of the two rituals, the MCP and permission settings, and a step-by-step README with Railway as the reference host. In short:
 
 1. _AI clients → Connect a client → An assistant that works without you_ in your dashboard: a managed `assist` device with its tool list, its zone `Agents/<name>/`, the profiles `default` and `cos-rules`, 4-hour previews and daily budgets. Copy its token once, paste it in the variable `KEBAB_TOKEN` of your assistant's host (Railway: project → Variables), then redeploy.
+   Its **work folder** is `Agents/<name>/` by default; if it already keeps its notes elsewhere (say `Captain/`), set that folder in the flow's _Work folder_ field, or later with _Edit_ on the key's _Vault writes_ line (notes are not moved; outside `Agents/` they stay visible to your other AI clients' searches).
 2. _Skills → Templates_: install **Chief of staff brief** and **Chief of staff review**.
 3. A Telegram bot (BotFather), and a way for Claude Code to authenticate: a subscription token (`claude setup-token`) or an API key. The README says what each allows, including for Channels.
 4. Deploy the folder with a volume on `/data`, set the variables (listed in the README, never in the repository), pair the bot.

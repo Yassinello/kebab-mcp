@@ -4,10 +4,14 @@
  * AGT-11 — what the owner sees about one device in the Devices tab: its
  * level, how many tools it may use, its vault zones, its last call, today's
  * budget usage (for an unattended assistant) and its expiry. Suspend and
- * Resume sit next to it in the row.
+ * Resume sit next to it in the row. An unattended assistant's "Vault writes"
+ * line carries an "Edit" control (device-work-folder.tsx) when the row can
+ * save it.
  */
+import type { ReactNode } from "react";
 import type { AccessLevel } from "@/core/access-levels";
 import { ACCESS_LEVELS_GLOSSARY, BUDGETS_GLOSSARY, budgetLabel } from "../../components/glossary";
+import { WorkFolderEditor } from "./device-work-folder";
 
 export interface DeviceActivityView {
   lastCallAt: string | null;
@@ -37,10 +41,21 @@ function zones(list: string[] | null | undefined, none: string): string {
   return list.length ? list.join(", ") : "nothing";
 }
 
-export function DeviceAgentSummary({ row }: { row: DeviceAgentFields }) {
+export function DeviceAgentSummary({
+  row,
+  name = "",
+  busy = false,
+  onSaveWorkFolder,
+}: {
+  row: DeviceAgentFields;
+  name?: string | undefined;
+  busy?: boolean | undefined;
+  /** Change an unattended assistant's work folder (after its confirmation). */
+  onSaveWorkFolder?: ((folder: string) => Promise<void> | void) | undefined;
+}) {
   const access = row.access ?? "full";
   const assist = access === "assist";
-  const items: [string, string][] = [
+  const items: [string, ReactNode][] = [
     ["Level", ACCESS_LEVELS_GLOSSARY[access].label],
     [
       "Allowed tools",
@@ -52,7 +67,16 @@ export function DeviceAgentSummary({ row }: { row: DeviceAgentFields }) {
     ],
     [
       "Vault writes",
-      zones(row.vaultWrite, assist ? "nothing (no write folder)" : "anywhere its level allows"),
+      assist && onSaveWorkFolder ? (
+        <WorkFolderEditor
+          name={name}
+          folders={row.vaultWrite ?? []}
+          busy={busy}
+          onSave={onSaveWorkFolder}
+        />
+      ) : (
+        zones(row.vaultWrite, assist ? "nothing (no write folder)" : "anywhere its level allows")
+      ),
     ],
     ["Vault reads", zones(row.vaultRead, "everything")],
     ["Last call", fmt(row.activity?.lastCallAt ?? row.lastSeenAt)],

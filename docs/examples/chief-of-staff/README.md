@@ -57,7 +57,7 @@ Set them in your host's secret store. None has a value in this folder, and none 
 
 ## Step 1. The device in Kebab House (5 min)
 
-_AI clients → Connect a client → An assistant that works without you_. The preset creates a **managed** device at the `assist` level: reads of Google, Slack, Notion, the vault and Unipile; sends that wait for your approval; a write zone `Agents/<name>/`; profiles `default` and `cos-rules` (created empty if missing); previews valid 4 hours; daily budgets. Review the tool list, create it, and copy the token once: it is `KEBAB_TOKEN`.
+_AI clients → Connect a client → An assistant that works without you_. The preset creates a **managed** device at the `assist` level: reads of Google, Slack, Notion, the vault and Unipile; sends that wait for your approval; a write zone `Agents/<name>/`; profiles `default` and `cos-rules` (created empty if missing); previews valid 4 hours; daily budgets. Review the tool list, create it, and copy the token once: it is `KEBAB_TOKEN`. If your assistant already writes its notes in another folder (say `Captain/`), put it in the _Work folder_ field of that step; otherwise its writes there are refused.
 
 Then, in _Skills → Templates_, install **Chief of staff brief** and **Chief of staff review**: the cron runs them.
 

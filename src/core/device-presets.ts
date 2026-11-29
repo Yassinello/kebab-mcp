@@ -16,10 +16,11 @@
  * button of the Devices tab (COS-01).
  */
 import type { AccessLevel } from "./access-levels";
-import type { DeviceBudgets, ManagedDeviceInput } from "./devices";
+import { isVaultFolder, type DeviceBudgets, type ManagedDeviceInput } from "./devices";
 import { loadConnectorManifest } from "./registry";
 import { getScopeExemptConnectorIds } from "./token-scope";
 import { assistClassOf, type AccessGatedTool } from "./tool-access";
+import { normalizeZoneFolder } from "./vault-zones";
 
 export interface DevicePreset {
   id: string;
@@ -149,14 +150,33 @@ export function presetVaultZone(name: string): string {
 }
 
 /**
+ * A work folder the owner chose instead of `Agents/<name>/` (an assistant
+ * that already keeps its notes elsewhere, e.g. `Captain/`), normalised like
+ * every zone folder. The reserved folders (rule 7) are refused where the
+ * device is created.
+ */
+function chosenWorkFolder(folder: string): string {
+  let normalized: string;
+  try {
+    normalized = normalizeZoneFolder(folder.trim());
+  } catch (err) {
+    throw new Error(`Invalid work folder: ${(err as Error).message}`, { cause: err });
+  }
+  if (!isVaultFolder(normalized)) throw new Error("Invalid work folder: it is too long");
+  return normalized;
+}
+
+/**
  * The settings of a device created from a preset, ready for
  * `createManagedDevice`. The tool list is materialized now, from every
  * connector the preset names — set up or not, so connecting Google after
- * creating the agent does not require editing its list.
+ * creating the agent does not require editing its list. `workFolder`
+ * replaces the write zone `Agents/<name>/` when the owner chose one.
  */
 export async function presetDeviceSettings(
   preset: DevicePreset,
-  name: string
+  name: string,
+  workFolder?: string
 ): Promise<ManagedDeviceInput> {
   const ids = [...new Set([...preset.readConnectors, ...preset.approvedSendConnectors])];
   for (const id of getScopeExemptConnectorIds()) if (!ids.includes(id)) ids.push(id);
@@ -169,7 +189,7 @@ export async function presetDeviceSettings(
     label: name,
     access: preset.access,
     tools: materializePresetTools(preset, manifests),
-    vaultWrite: [presetVaultZone(name)],
+    vaultWrite: [workFolder === undefined ? presetVaultZone(name) : chosenWorkFolder(workFolder)],
     approvalTtlSeconds: preset.approvalTtlSeconds,
     budgets: { ...preset.budgets },
   };
