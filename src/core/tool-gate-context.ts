@@ -1,0 +1,32 @@
+/**
+ * AGT-01 — the context the access gate needs (src/core/tool-access.ts),
+ * built from the caller's metadata resolved once per request.
+ *
+ * Shared by the three places that run a tool for an MCP token — the
+ * transport's listing, the transport's call, and each step of a Custom Tool
+ * — so all three hand the gate the same level, tool list and approval mode.
+ */
+import { getApprovalMode } from "./approvals";
+import type { CallerMeta } from "./token-scope";
+import type { ToolGateContext } from "./tool-access";
+
+/**
+ * The gate context of a caller. No caller metadata (loopback, server code,
+ * tests) = full access without a tool list, as before.
+ */
+export function toolGateContext(meta: CallerMeta | null | undefined): ToolGateContext {
+  let approvalMode: ToolGateContext["approvalMode"];
+  try {
+    approvalMode = getApprovalMode();
+  } catch {
+    // silent-swallow-ok: an undetermined approval mode gets the restrictive
+    // answer (an `assist` device then sends nothing; other levels ignore it).
+    approvalMode = "confirm";
+  }
+  return {
+    access: meta?.access ?? "full",
+    tools: meta?.tools ?? null,
+    approvalMode,
+    exemptConnectors: meta?.toolListExempt,
+  };
+}

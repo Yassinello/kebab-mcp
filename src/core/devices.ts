@@ -22,6 +22,14 @@
  * (or corrupt) = no scope = full access (opt-in, fail-open). See
  * src/core/token-scope.ts for how it is resolved + enforced at request time.
  *
+ * Personal brain spec §7.4 (lot A) adds, all optional: `access: "assist"`,
+ * `deviceId`, `managed`, `tools`, `vaultWrite`, `vaultRead`, `profiles`,
+ * `suspendedAt`, `expiresAt`, `approvalTtlSeconds`, `budgets` (see
+ * DeviceAgentFields). A field that is present but malformed makes the entry
+ * corrupt. A MANAGED token (createManagedDevice: dashboard, invite, preset)
+ * must have a readable entry, written before the token is activated; legacy
+ * tokens keep "no entry = full access".
+ *
  * Reads go through `getContextKVStore()` so tenant isolation is
  * automatic. Writes to `MCP_AUTH_TOKEN` route through the Phase 48
  * env-store facade via `getEnvStore().write()`.
@@ -37,31 +45,56 @@ import { getEnvStore } from "./env-store";
 import { parseTokens, tokenId } from "./auth";
 import { kvScanAll } from "./kv-store";
 import { getKnownConnectorIds } from "./registry";
+import {
+  isAccessLevel,
+  isSelectableAccessLevel,
+  type AccessLevel,
+  type DeviceRefusal,
+} from "./access-levels";
+import { isManagedToken, mintManagedToken } from "./managed-token";
 
 /**
- * Audit 2026-11 — what a device may do with tools that change things.
- *   - `read`:   read-only tools only (load skills, read profile and notes).
- *   - `memory`: also tools whose only effect is writing the user's own
- *               profile, notes or skills (`memoryWrite` tools).
- *   - `full`:   every tool, including sends and third-party changes
- *               (outgoing messages still need out-of-band approval).
+ * Audit 2026-11 — what a device may do with tools that change things: see
+ * src/core/access-levels.ts (`read` < `memory` < `assist` < `full`).
  * Back-compat: legacy OAuth `writeAllowed: true` → "full", false/absent →
- * "read". Static tokens and dashboard-minted devices default to "full".
+ * "read". Static tokens without a level are "full".
  */
-export type AccessLevel = "read" | "memory" | "full";
+export {
+  ASSIST_LEVEL_SELECTABLE,
+  deviceRefusalMessage,
+  isAccessLevel,
+  isSelectableAccessLevel,
+  mostRestrictiveAccess,
+  type AccessLevel,
+  type DeviceRefusal,
+} from "./access-levels";
 
-export function isAccessLevel(v: unknown): v is AccessLevel {
-  return v === "read" || v === "memory" || v === "full";
+/**
+ * AGT-04 (spec §7.4) — daily ceilings of a device (UTC day). Stored and
+ * validated here; enforced by the budgets of lot A3.
+ */
+export interface DeviceBudgets {
+  outbound?: number;
+  proposals?: number;
+  external?: number;
+  egress?: number;
+  vaultWrites?: number;
 }
 
-const ACCESS_RANK: Record<AccessLevel, number> = { read: 0, memory: 1, full: 2 };
+const BUDGET_KEYS: readonly (keyof DeviceBudgets)[] = [
+  "outbound",
+  "proposals",
+  "external",
+  "egress",
+  "vaultWrites",
+];
 
-/** The most restrictive of several access levels (`full` for an empty list). */
-export function mostRestrictiveAccess(levels: readonly AccessLevel[]): AccessLevel {
-  let out: AccessLevel = "full";
-  for (const l of levels) if (ACCESS_RANK[l] < ACCESS_RANK[out]) out = l;
-  return out;
-}
+/** Bounds of `approvalTtlSeconds` (15 minutes to 24 hours). */
+export const APPROVAL_TTL_MIN_SECONDS = 900;
+export const APPROVAL_TTL_MAX_SECONDS = 86_400;
+
+/** A device may be bound to at most this many profiles (lot B). */
+export const DEVICE_PROFILES_MAX = 5;
 
 export interface DeviceRow {
   tokenId: string;
@@ -84,9 +117,59 @@ export interface DeviceRow {
   writeAllowed?: boolean;
   /** Audit 2026-11 — access level (see AccessLevel). */
   access?: AccessLevel;
+  /** AGT-04 — stable id (audit, budgets); survives rotation. `null` = the token id. */
+  deviceId?: string | null;
+  /** AGT-04 — managed token: a readable entry is mandatory. */
+  managed?: boolean;
+  /** AGT-04 — per-token tool list. `null` = no list. */
+  tools?: string[] | null;
+  /** AGT-04 — vault write / read folders (enforced by lot A2). `null` = no restriction. */
+  vaultWrite?: string[] | null;
+  vaultRead?: string[] | null;
+  /** AGT-04 — profiles served in order (lot B). `null` = `profile` applies. */
+  profiles?: string[] | null;
+  /** AGT-06a — set while the device is suspended. */
+  suspendedAt?: string | null;
+  /** AGT-06a — end of validity. `null` = never. */
+  expiresAt?: string | null;
+  /** AGT-04 — lifetime of this device's approval previews (lot A3). */
+  approvalTtlSeconds?: number | null;
+  /** AGT-04 — daily ceilings (lot A3). */
+  budgets?: DeviceBudgets | null;
 }
 
-interface DeviceKVEntry {
+/**
+ * Fields of spec §7.4 added by lot A. All optional; every writer that
+ * copies an entry field by field goes through `copyAgentFields`, so adding a
+ * field here is enough for it to survive rename, rotation and re-consent.
+ */
+interface DeviceAgentFields {
+  /** Stable id for audit and budgets; survives rotation. Absent = the token id. */
+  deviceId?: string;
+  /** Managed token: a readable entry is mandatory (no entry ⇒ 401). */
+  managed?: boolean;
+  /**
+   * Only these tools are listed and callable, plus the scope-exempt core
+   * connectors. Intersects with `connectors`. Absent = no list.
+   */
+  tools?: string[];
+  /** Vault write folders, with a trailing slash (enforced by lot A2). */
+  vaultWrite?: string[];
+  /** Vault read folders, with a trailing slash (enforced by lot A2). */
+  vaultRead?: string[];
+  /** Profiles served in order, max 5 (lot B). Absent = `profile` applies. */
+  profiles?: string[];
+  /** ISO date: the device is suspended (refused) until resumed. */
+  suspendedAt?: string;
+  /** ISO date: the device is refused from this moment on. */
+  expiresAt?: string;
+  /** Lifetime of this device's approval previews, 900 to 86 400 (lot A3). */
+  approvalTtlSeconds?: number;
+  /** Daily ceilings (lot A3). */
+  budgets?: DeviceBudgets;
+}
+
+interface DeviceKVEntry extends DeviceAgentFields {
   label: string;
   createdAt: string;
   /** Optional per-token connector allowlist. Absent = full access. */
@@ -122,8 +205,8 @@ interface DeviceKVEntry {
  * Parsed device entry.
  * - `absent`: no KV entry → no scope (full access; the documented
  *   default, and the case of the KV-only bootstrap token).
- * - `corrupt`: unparseable JSON, or a `connectors` / `skillTags` field that
- *   is present but not an array of strings → fail CLOSED (SEC-04).
+ * - `corrupt`: unparseable JSON, or a `connectors` / `skillTags` field or any
+ *   field of spec §7.4 that is present but malformed → fail CLOSED (SEC-04).
  */
 export type DeviceEntryState =
   | { kind: "absent" }
@@ -132,6 +215,100 @@ export type DeviceEntryState =
 
 function isStringArray(v: unknown): v is string[] {
   return Array.isArray(v) && v.every((c) => typeof c === "string");
+}
+
+const DEVICE_ID_RE = /^[a-z0-9][a-z0-9_-]{5,63}$/;
+const PROFILE_NAME_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;
+const TOOLS_MAX = 500;
+const VAULT_FOLDERS_MAX = 50;
+
+function isDeviceId(v: unknown): v is string {
+  return typeof v === "string" && DEVICE_ID_RE.test(v);
+}
+
+/** A tool list: non-empty names, no duplicates needed, bounded. */
+function isToolList(v: unknown): v is string[] {
+  return (
+    isStringArray(v) &&
+    v.length <= TOOLS_MAX &&
+    v.every((t) => t.length > 0 && t.length <= 100 && !/\s/.test(t))
+  );
+}
+
+/**
+ * A vault folder of a zone: relative, with a trailing slash, no empty, `.`
+ * or `..` segment and no backslash ("Agents/cos/"). Lot A2 normalizes paths
+ * the same way before comparing them.
+ */
+export function isVaultFolder(v: unknown): v is string {
+  if (typeof v !== "string" || v.length < 2 || v.length > 300) return false;
+  if (!v.endsWith("/") || v.startsWith("/") || v.includes("\\")) return false;
+  return v
+    .slice(0, -1)
+    .split("/")
+    .every((seg) => seg.length > 0 && seg !== "." && seg !== "..");
+}
+
+function isVaultFolderList(v: unknown): v is string[] {
+  return Array.isArray(v) && v.length <= VAULT_FOLDERS_MAX && v.every(isVaultFolder);
+}
+
+function isProfileList(v: unknown): v is string[] {
+  return (
+    isStringArray(v) && v.length <= DEVICE_PROFILES_MAX && v.every((p) => PROFILE_NAME_RE.test(p))
+  );
+}
+
+function isIsoDate(v: unknown): v is string {
+  return typeof v === "string" && v.length > 0 && Number.isFinite(Date.parse(v));
+}
+
+function isApprovalTtl(v: unknown): v is number {
+  return (
+    typeof v === "number" &&
+    Number.isInteger(v) &&
+    v >= APPROVAL_TTL_MIN_SECONDS &&
+    v <= APPROVAL_TTL_MAX_SECONDS
+  );
+}
+
+function isBudgets(v: unknown): v is DeviceBudgets {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return false;
+  for (const [k, n] of Object.entries(v)) {
+    if (!(BUDGET_KEYS as readonly string[]).includes(k)) return false;
+    if (typeof n !== "number" || !Number.isSafeInteger(n) || n < 0) return false;
+  }
+  return true;
+}
+
+/** Validators of the spec §7.4 fields, by field name. */
+const AGENT_FIELD_VALIDATORS: {
+  [K in keyof Required<DeviceAgentFields>]: (v: unknown) => boolean;
+} = {
+  deviceId: isDeviceId,
+  managed: (v) => typeof v === "boolean",
+  tools: isToolList,
+  vaultWrite: isVaultFolderList,
+  vaultRead: isVaultFolderList,
+  profiles: isProfileList,
+  suspendedAt: isIsoDate,
+  expiresAt: isIsoDate,
+  approvalTtlSeconds: isApprovalTtl,
+  budgets: isBudgets,
+};
+
+const AGENT_FIELDS = Object.keys(AGENT_FIELD_VALIDATORS) as (keyof DeviceAgentFields)[];
+
+/**
+ * Copy every spec §7.4 field from one entry to another. The single place the
+ * four field-by-field writers (update, rotation, OAuth consent, invite claim)
+ * share, so a field can never be dropped by one of them.
+ */
+function copyAgentFields(from: Partial<DeviceKVEntry>, to: DeviceKVEntry): void {
+  for (const k of AGENT_FIELDS) {
+    const v = from[k];
+    if (v !== undefined) (to as unknown as Record<string, unknown>)[k] = v;
+  }
 }
 
 export function parseDeviceEntry(raw: string | null): DeviceEntryState {
@@ -147,6 +324,11 @@ export function parseDeviceEntry(raw: string | null): DeviceEntryState {
   if (entry.connectors !== undefined && !isStringArray(entry.connectors))
     return { kind: "corrupt" };
   if (entry.skillTags !== undefined && !isStringArray(entry.skillTags)) return { kind: "corrupt" };
+  // AGT-04: a spec §7.4 field that is present but malformed makes the whole
+  // entry corrupt (fail closed), never silently ignored.
+  for (const k of AGENT_FIELDS) {
+    if (entry[k] !== undefined && !AGENT_FIELD_VALIDATORS[k](entry[k])) return { kind: "corrupt" };
+  }
   // A malformed profile is ignored (falls back to the default profile) —
   // it carries no access right, so it never makes the entry corrupt.
   if (entry.profile !== undefined && typeof entry.profile !== "string") delete entry.profile;
@@ -155,6 +337,37 @@ export function parseDeviceEntry(raw: string | null): DeviceEntryState {
 
 function isRevoked(entry: Partial<DeviceKVEntry>): boolean {
   return typeof entry.revokedAt === "string" && entry.revokedAt.length > 0;
+}
+
+export interface DeviceStateOptions {
+  /** The token is a managed one (see managed-token.ts): an entry is mandatory. */
+  managed?: boolean | undefined;
+  /** Clock, for tests. */
+  now?: number | undefined;
+}
+
+/**
+ * The refusal carried by one device entry, or `null` when the device may be
+ * served. Every resolver below goes through it, so a route that resolves a
+ * token in any way refuses a revoked, suspended or expired device.
+ */
+export function deviceRefusalOf(
+  state: DeviceEntryState,
+  opts: DeviceStateOptions = {}
+): DeviceRefusal | null {
+  if (state.kind !== "ok") return opts.managed ? "missing_entry" : null;
+  const e = state.entry;
+  if (isRevoked(e)) return "revoked";
+  if (e.suspendedAt !== undefined) return "suspended";
+  if (e.expiresAt !== undefined && Date.parse(e.expiresAt) <= (opts.now ?? Date.now())) {
+    return "expired";
+  }
+  return null;
+}
+
+/** True when the device entry must not be served (revoked, suspended, expired). */
+function isRefused(entry: Partial<DeviceKVEntry>): boolean {
+  return deviceRefusalOf({ kind: "ok", entry }) !== null;
 }
 
 /** Access level carried by a (non-revoked) device entry — see AccessLevel. */
@@ -167,24 +380,48 @@ export function accessLevelOf(entry: Partial<DeviceKVEntry>): AccessLevel {
 
 /**
  * Access level carried by one device entry, as seen from one KV namespace.
- * `null` = no restriction; an array = allowlist; "revoked" = refuse.
+ * `null` = no restriction; an array = allowlist; "revoked" = refuse (the
+ * device is revoked, suspended, expired, or managed without an entry).
  */
 export type DeviceAccess = "revoked" | string[] | null;
 
-export function deviceAccessFromState(state: DeviceEntryState): DeviceAccess {
+export function deviceAccessFromState(
+  state: DeviceEntryState,
+  opts: DeviceStateOptions = {}
+): DeviceAccess {
+  if (deviceRefusalOf(state, opts) !== null) return "revoked";
   if (state.kind === "absent") return null;
   if (state.kind === "corrupt") return [];
-  if (isRevoked(state.entry)) return "revoked";
   return state.entry.connectors ?? null;
+}
+
+/** Read and parse one device entry from a specific KV namespace. */
+export async function readDeviceState(
+  id: string,
+  kv: { get(key: string): Promise<string | null> }
+): Promise<DeviceEntryState> {
+  return parseDeviceEntry(await kv.get(`${DEVICE_KEY_PREFIX}${id}`));
+}
+
+/**
+ * AGT-04 — whether a token id belongs to a managed token of the current
+ * `MCP_AUTH_TOKEN` list. The prefix lives in the raw token, which only the
+ * env list holds; a writer that only knows the id asks here before it
+ * rebuilds an entry from nothing.
+ */
+export function isManagedTokenId(id: string): boolean {
+  return parseTokens(getConfig("MCP_AUTH_TOKEN")).some(
+    (t) => isManagedToken(t) && tokenId(t) === id
+  );
 }
 
 /**
  * Read-modify-write a device entry PRESERVING every field the mutator does
- * not touch (connectors, skillTags, revocation tombstone). All writers go
- * through this so adding a field can never be silently dropped by an
- * unrelated update — the pre-v0.23 setDeviceLabel rewrote {label,
- * createdAt} only and so wiped the token's connector scope on rename
- * (privilege escalation).
+ * not touch (connectors, skillTags, revocation tombstone, the spec §7.4
+ * fields). All writers go through this so adding a field can never be
+ * silently dropped by an unrelated update — the pre-v0.23 setDeviceLabel
+ * rewrote {label, createdAt} only and so wiped the token's connector scope
+ * on rename (privilege escalation).
  *
  * A corrupt entry is only overwritten when the caller is explicitly
  * (re)setting a scope (`allowCorruptReset`); a plain rename refuses, since
@@ -215,6 +452,13 @@ async function updateDeviceEntry(
     if (typeof prev.writeAllowed === "boolean") entry.writeAllowed = prev.writeAllowed;
     if (prev.access !== undefined) entry.access = accessLevelOf(prev);
     if (typeof prev.revokedAt === "string") entry.revokedAt = prev.revokedAt;
+    copyAgentFields(prev, entry);
+  } else if (isManagedTokenId(id)) {
+    // A managed token never falls back to an implicit "full": an entry
+    // rebuilt from nothing (it was lost, or it is corrupt and being reset)
+    // stays managed, at the lowest level, until the owner sets it again.
+    entry.managed = true;
+    entry.access = "read";
   }
   mutate(entry);
   await kv.set(key, JSON.stringify(entry));
@@ -230,7 +474,7 @@ export async function getDeviceSkillTagsFrom(
 ): Promise<string[] | null> {
   const state = parseDeviceEntry(await kv.get(`${DEVICE_KEY_PREFIX}${id}`));
   if (state.kind === "absent") return null;
-  if (state.kind === "corrupt" || isRevoked(state.entry)) return [];
+  if (state.kind === "corrupt" || isRefused(state.entry)) return [];
   return state.entry.skillTags ?? null;
 }
 
@@ -281,7 +525,7 @@ export async function getDeviceMetaFrom(
   kv: { get(key: string): Promise<string | null> }
 ): Promise<{ label: string | null; profile: string | null }> {
   const state = parseDeviceEntry(await kv.get(`${DEVICE_KEY_PREFIX}${id}`));
-  if (state.kind !== "ok" || isRevoked(state.entry)) return { label: null, profile: null };
+  if (state.kind !== "ok" || isRefused(state.entry)) return { label: null, profile: null };
   const label = typeof state.entry.label === "string" ? state.entry.label : null;
   const profile = typeof state.entry.profile === "string" ? state.entry.profile : null;
   return { label, profile };
@@ -377,6 +621,7 @@ export async function listDevices(): Promise<DeviceRow[]> {
     let skillTags: string[] | null = null;
     let profile: string | null = null;
     let access: AccessLevel = "full";
+    let agent = agentRowFields({});
     // Display what resolution enforces: a corrupt entry is fail-closed and a
     // tombstoned token (rotated/revoked, still in a not-yet-redeployed env)
     // is refused — never show either as "All connectors".
@@ -393,6 +638,7 @@ export async function listDevices(): Promise<DeviceRow[]> {
       skillTags = e.skillTags ?? null;
       profile = typeof e.profile === "string" ? e.profile : null;
       access = accessLevelOf(e);
+      agent = agentRowFields(e);
       if (isRevoked(e)) {
         label = `${label} (revoked — pending redeploy)`;
         connectors = [];
@@ -401,6 +647,17 @@ export async function listDevices(): Promise<DeviceRow[]> {
       }
     }
     if (state.kind === "corrupt") access = "read";
+    // AGT-04: a managed token is shown as such even when its entry is gone
+    // (it is refused until the owner revokes or re-creates it).
+    if (isManagedToken(t)) {
+      agent.managed = true;
+      if (state.kind === "absent") {
+        label = "missing entry (refused)";
+        connectors = [];
+        skillTags = [];
+        access = "read";
+      }
+    }
     const lastSeenAt = await getLastSeenAt(t);
     rows.push({
       tokenId: id,
@@ -412,10 +669,43 @@ export async function listDevices(): Promise<DeviceRow[]> {
       profile,
       access,
       writeAllowed: access === "full",
+      ...agent,
     });
   }
   rows.push(...(await listOAuthDevices()));
   return rows;
+}
+
+/** The spec §7.4 fields of an entry, as a DeviceRow exposes them. */
+function agentRowFields(
+  e: Partial<DeviceKVEntry>
+): Required<
+  Pick<
+    DeviceRow,
+    | "deviceId"
+    | "managed"
+    | "tools"
+    | "vaultWrite"
+    | "vaultRead"
+    | "profiles"
+    | "suspendedAt"
+    | "expiresAt"
+    | "approvalTtlSeconds"
+    | "budgets"
+  >
+> {
+  return {
+    deviceId: e.deviceId ?? null,
+    managed: e.managed === true,
+    tools: e.tools ?? null,
+    vaultWrite: e.vaultWrite ?? null,
+    vaultRead: e.vaultRead ?? null,
+    profiles: e.profiles ?? null,
+    suspendedAt: e.suspendedAt ?? null,
+    expiresAt: e.expiresAt ?? null,
+    approvalTtlSeconds: e.approvalTtlSeconds ?? null,
+    budgets: e.budgets ?? null,
+  };
 }
 
 /** Kebab House phase 1 — devices created by the OAuth flow (not revoked). */
@@ -440,6 +730,7 @@ export async function listOAuthDevices(): Promise<DeviceRow[]> {
       kind: "oauth",
       access: accessLevelOf(e),
       writeAllowed: accessLevelOf(e) === "full",
+      ...agentRowFields(e),
     });
   }
   return rows.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
@@ -449,6 +740,18 @@ export async function listOAuthDevices(): Promise<DeviceRow[]> {
 export async function isOAuthDevice(id: string): Promise<boolean> {
   const state = parseDeviceEntry(await getContextKVStore().get(`${DEVICE_KEY_PREFIX}${id}`));
   return state.kind === "ok" && Boolean(state.entry.oauth) && !isRevoked(state.entry);
+}
+
+/**
+ * The level an OAuth consent may grant. `assist` cannot be chosen on the
+ * consent page while ASSIST_LEVEL_SELECTABLE is off: a request for it keeps
+ * a device that already is `assist` as it is, and fails closed to "read"
+ * otherwise.
+ */
+function consentAccess(requested: unknown, current?: AccessLevel): AccessLevel {
+  if (isSelectableAccessLevel(requested)) return requested;
+  if (requested === "assist" && current === "assist") return "assist";
+  return "read";
 }
 
 /** Create the device entry of a newly authorized OAuth client. */
@@ -462,7 +765,13 @@ export async function createOAuthDevice(input: {
   profile: string | null;
   access: AccessLevel;
 }): Promise<void> {
-  const access: AccessLevel = isAccessLevel(input.access) ? input.access : "read";
+  const kv = getContextKVStore();
+  const key = `${DEVICE_KEY_PREFIX}${input.id}`;
+  // AGT-04: when an entry already sits under this id, its spec §7.4 fields
+  // (tool list, zones, suspension, expiry…) are carried over, never dropped.
+  const prev = parseDeviceEntry(await kv.get(key));
+  const prevEntry = prev.kind === "ok" ? prev.entry : null;
+  const access = consentAccess(input.access, prevEntry ? accessLevelOf(prevEntry) : undefined);
   const entry: DeviceKVEntry = {
     label: input.label.trim().slice(0, LABEL_MAX_LEN) || "OAuth client",
     createdAt: new Date().toISOString(),
@@ -473,7 +782,8 @@ export async function createOAuthDevice(input: {
   if (input.connectors !== null) entry.connectors = input.connectors;
   if (input.skillTags !== null) entry.skillTags = input.skillTags;
   if (input.profile) entry.profile = input.profile;
-  await getContextKVStore().set(`${DEVICE_KEY_PREFIX}${input.id}`, JSON.stringify(entry));
+  if (prevEntry) copyAgentFields(prevEntry, entry);
+  await kv.set(key, JSON.stringify(entry));
 }
 
 /** What an existing OAuth device of a client looks like (re-authorization). */
@@ -537,8 +847,8 @@ export async function applyOAuthConsent(input: {
   profile: string | null;
   access: AccessLevel;
 }): Promise<string> {
-  const access: AccessLevel = isAccessLevel(input.access) ? input.access : "read";
   const existing = await findOAuthDeviceByClientId(input.clientId);
+  const access = consentAccess(input.access, existing?.access);
   if (existing) {
     await updateDeviceEntry(existing.id, (e) => {
       e.label = input.label.trim().slice(0, LABEL_MAX_LEN) || e.label;
@@ -572,16 +882,199 @@ export async function applyOAuthConsent(input: {
 }
 
 /**
+ * AGT-05 — raised when a token that also opens the dashboard would become
+ * an unattended assistant: it could then approve its own actions.
+ */
+export class AdminTokenAssistError extends Error {
+  constructor() {
+    super(
+      "This key also opens the dashboard, so a client that holds it could approve its own actions: it cannot be an unattended assistant. Set a separate ADMIN_AUTH_TOKEN for the dashboard, or create a new device key for the assistant."
+    );
+    this.name = "AdminTokenAssistError";
+  }
+}
+
+/** AGT-05: refuse `assist` for a token id that opens the dashboard. */
+async function assertNotAdminToken(id: string): Promise<void> {
+  // Loaded lazily: only the `assist` path needs it.
+  const { isAdminTokenId } = await import("./admin-token-use");
+  if (await isAdminTokenId(id)) throw new AdminTokenAssistError();
+}
+
+/**
  * Set a device's access level (audit 2026-11). Works for static-token and
  * OAuth devices; `writeAllowed` is kept in sync on OAuth entries so older
- * readers see the same answer.
+ * readers see the same answer. AGT-05: a token that also opens the dashboard
+ * can never be set to `assist`.
  */
 export async function setDeviceAccessLevel(id: string, access: AccessLevel): Promise<void> {
   if (!isAccessLevel(access)) throw new Error("Invalid access level");
+  if (access === "assist") await assertNotAdminToken(id);
   await updateDeviceEntry(id, (e) => {
     e.access = access;
     if (e.oauth) e.writeAllowed = access === "full";
   });
+}
+
+/** Normalize a tool list: trimmed names, deduped, order kept. */
+function normalizeToolList(tools: unknown): string[] {
+  if (!Array.isArray(tools)) throw new Error("Invalid tools: must be an array of tool names");
+  const out: string[] = [];
+  for (const t of tools) {
+    const name = typeof t === "string" ? t.trim() : "";
+    if (!name) throw new Error("Invalid tools: tool names must be non-empty strings");
+    if (!out.includes(name)) out.push(name);
+  }
+  if (!isToolList(out)) throw new Error("Invalid tools: too many names, or a malformed name");
+  return out;
+}
+
+/**
+ * AGT-04 — set (or clear with `null`) a device's tool list. With a list,
+ * only these tools are listed and callable, plus the tools of the
+ * scope-exempt core connectors; it intersects with the connector scope. An
+ * empty list is a valid "core tools only" lock.
+ */
+export async function setDeviceTools(id: string, tools: string[] | null): Promise<void> {
+  const normalized = tools === null ? null : normalizeToolList(tools);
+  await updateDeviceEntry(id, (e) => {
+    if (normalized === null) delete e.tools;
+    else e.tools = normalized;
+  });
+}
+
+/**
+ * AGT-06a — suspend a device: every route refuses its token at once. No
+ * other setting is touched, so resuming restores access as it was.
+ */
+export async function suspendDevice(id: string): Promise<void> {
+  await updateDeviceEntry(id, (e) => {
+    if (e.suspendedAt === undefined) e.suspendedAt = new Date().toISOString();
+  });
+}
+
+/** AGT-06a — resume a suspended device (identical settings). */
+export async function resumeDevice(id: string): Promise<void> {
+  await updateDeviceEntry(id, (e) => {
+    delete e.suspendedAt;
+  });
+}
+
+/**
+ * AGT-06a — set (or clear with `null`) the moment a device stops being
+ * accepted. Stored as an ISO date.
+ */
+export async function setDeviceExpiry(id: string, expiresAt: string | null): Promise<void> {
+  let iso: string | null = null;
+  if (expiresAt !== null) {
+    if (!isIsoDate(expiresAt)) throw new Error("Invalid expiry: must be a date");
+    iso = new Date(expiresAt).toISOString();
+  }
+  await updateDeviceEntry(id, (e) => {
+    if (iso === null) delete e.expiresAt;
+    else e.expiresAt = iso;
+  });
+}
+
+/** Settings of a managed device created by the dashboard, an invite or a preset. */
+export interface ManagedDeviceInput {
+  label: string;
+  /** Explicit level: a managed device never falls back to an implicit "full". */
+  access: AccessLevel;
+  connectors?: string[] | null | undefined;
+  skillTags?: string[] | null | undefined;
+  profile?: string | null | undefined;
+  tools?: string[] | null | undefined;
+  vaultWrite?: string[] | null | undefined;
+  vaultRead?: string[] | null | undefined;
+  profiles?: string[] | null | undefined;
+  expiresAt?: string | null | undefined;
+  approvalTtlSeconds?: number | null | undefined;
+  budgets?: DeviceBudgets | null | undefined;
+}
+
+/**
+ * AGT-04 — create a managed device: mint a prefixed token, write its entry,
+ * and only then activate the token in `MCP_AUTH_TOKEN`.
+ *
+ * Order matters: a managed token must never authenticate without its entry.
+ * If the entry cannot be written (or read back), creation fails and nothing
+ * is activated; if the activation fails, the entry is removed again.
+ *
+ * AGT-05: an `assist` device is refused while every MCP token also opens
+ * the dashboard (no separate ADMIN_AUTH_TOKEN).
+ */
+export async function createManagedDevice(
+  input: ManagedDeviceInput
+): Promise<{ token: string; tokenId: string; deviceId: string }> {
+  const label = typeof input.label === "string" ? input.label.trim() : "";
+  if (label.length === 0 || label.length > LABEL_MAX_LEN || /[\r\n]/.test(label)) {
+    throw new Error(`Invalid label: must be 1-${LABEL_MAX_LEN} chars on one line`);
+  }
+  if (!isAccessLevel(input.access)) throw new Error("Invalid access level");
+  if (input.access === "assist") {
+    const { mcpTokensOpenDashboard } = await import("./admin-token-use");
+    if (mcpTokensOpenDashboard()) throw new AdminTokenAssistError();
+  }
+
+  const deviceId = `dev_${randomBytes(8).toString("hex")}`;
+  const entry: DeviceKVEntry = {
+    label,
+    createdAt: new Date().toISOString(),
+    access: input.access,
+    managed: true,
+    deviceId,
+  };
+  if (input.connectors) {
+    const known = new Set(getKnownConnectorIds());
+    for (const c of input.connectors) {
+      if (typeof c !== "string" || !known.has(c)) {
+        throw new Error(`Unknown connector id: ${JSON.stringify(c)}`);
+      }
+    }
+    entry.connectors = [...new Set(input.connectors)];
+  }
+  if (input.skillTags) entry.skillTags = input.skillTags;
+  if (input.profile) entry.profile = input.profile;
+  if (input.tools) entry.tools = normalizeToolList(input.tools);
+  if (input.vaultWrite) entry.vaultWrite = input.vaultWrite;
+  if (input.vaultRead) entry.vaultRead = input.vaultRead;
+  if (input.profiles) entry.profiles = input.profiles;
+  if (input.expiresAt) {
+    if (!isIsoDate(input.expiresAt)) throw new Error("Invalid expiry: must be a date");
+    entry.expiresAt = new Date(input.expiresAt).toISOString();
+  }
+  if (input.approvalTtlSeconds != null) entry.approvalTtlSeconds = input.approvalTtlSeconds;
+  if (input.budgets) entry.budgets = input.budgets;
+
+  // Validate exactly as the reader will: a malformed field would make the
+  // entry corrupt, and a managed token with a corrupt entry is refused.
+  const serialized = JSON.stringify(entry);
+  if (parseDeviceEntry(serialized).kind !== "ok") throw new Error("Invalid device settings");
+
+  const token = mintManagedToken();
+  const id = tokenId(token);
+  const kv = getContextKVStore();
+  const key = `${DEVICE_KEY_PREFIX}${id}`;
+
+  // 1) The entry first. A failed write or an unreadable read-back aborts:
+  //    no token has been activated yet.
+  await kv.set(key, serialized);
+  const stored = parseDeviceEntry(await kv.get(key));
+  if (stored.kind !== "ok" || stored.entry.managed !== true) {
+    throw new Error("Device entry could not be stored; no token was created");
+  }
+
+  // 2) Then activate the token.
+  try {
+    const current = parseTokens(getConfig("MCP_AUTH_TOKEN"));
+    await getEnvStore().write({ MCP_AUTH_TOKEN: [...current, token].join(",") });
+  } catch (err) {
+    // The token never became valid: drop its entry (best effort).
+    await kv.delete(key).catch(() => undefined);
+    throw err;
+  }
+  return { token, tokenId: id, deviceId };
 }
 
 /** Toggle write access of an OAuth device (TRU-05). Back-compat: true = "full", false = "read". */
@@ -606,7 +1099,7 @@ export async function getDeviceAccessLevelFrom(
 ): Promise<AccessLevel> {
   const state = parseDeviceEntry(await kv.get(`${DEVICE_KEY_PREFIX}${id}`));
   if (state.kind === "absent") return "full";
-  if (state.kind === "corrupt" || isRevoked(state.entry)) return "read";
+  if (state.kind === "corrupt" || isRefused(state.entry)) return "read";
   return accessLevelOf(state.entry);
 }
 
@@ -783,7 +1276,10 @@ export async function rotateDeviceToken(
     throw new Error(`not_found: tokenId ${id} is not in the current MCP_AUTH_TOKEN list`);
   }
   const oldToken = tokens[matchIdx]!;
-  const newToken = randomBytes(32).toString("hex");
+  // AGT-04: a managed token rotates into a managed token (prefix kept); a
+  // legacy token stays a legacy 64-hex token.
+  const managed = isManagedToken(oldToken);
+  const newToken = managed ? mintManagedToken() : randomBytes(32).toString("hex");
   const newTokenId = tokenId(newToken);
 
   // SEC-06: carry the old entry's label + scope over to the NEW tokenId
@@ -793,33 +1289,31 @@ export async function rotateDeviceToken(
   const oldKey = `${DEVICE_KEY_PREFIX}${id}`;
   const newKey = `${DEVICE_KEY_PREFIX}${newTokenId}`;
   const oldState = parseDeviceEntry(await kv.get(oldKey));
-  let label = "unnamed";
-  let connectors: string[] | undefined;
-  let skillTags: string[] | undefined;
-  let profile: string | undefined;
-  let access: AccessLevel | undefined;
+  const newEntry: DeviceKVEntry = { label: "unnamed", createdAt: new Date().toISOString() };
   if (oldState.kind === "ok") {
-    if (typeof oldState.entry.label === "string" && oldState.entry.label.length > 0) {
-      label = oldState.entry.label;
-    }
+    const prev = oldState.entry;
+    if (typeof prev.label === "string" && prev.label.length > 0) newEntry.label = prev.label;
     // Preserve the connector scope across rotation — a rotated team token
     // must keep its allowlist, else rotation would silently re-grant full
     // access (privilege escalation).
-    connectors = oldState.entry.connectors;
-    skillTags = oldState.entry.skillTags;
-    if (typeof oldState.entry.profile === "string") profile = oldState.entry.profile;
+    if (prev.connectors !== undefined) newEntry.connectors = prev.connectors;
+    if (prev.skillTags !== undefined) newEntry.skillTags = prev.skillTags;
+    if (typeof prev.profile === "string") newEntry.profile = prev.profile;
     // Audit 2026-11: a lowered access level survives rotation too.
-    if (oldState.entry.access !== undefined) access = accessLevelOf(oldState.entry);
-  } else if (oldState.kind === "corrupt") {
-    connectors = []; // fail closed, mirrors token-scope resolution
-    skillTags = [];
-    access = "read";
+    if (prev.access !== undefined) newEntry.access = accessLevelOf(prev);
+    // AGT-04: so do the tool list, zones, suspension, expiry, budgets…
+    copyAgentFields(prev, newEntry);
+    // The stable id survives rotation: audit and budgets keep counting on
+    // the same device. An entry that had none is pinned to its old token id.
+    newEntry.deviceId = prev.deviceId ?? id;
+  } else if (oldState.kind === "corrupt" || managed) {
+    // Fail closed, mirrors token-scope resolution (a managed token without
+    // a readable entry is refused: it restarts from nothing).
+    newEntry.connectors = [];
+    newEntry.skillTags = [];
+    newEntry.access = "read";
   }
-  const newEntry: DeviceKVEntry = { label, createdAt: new Date().toISOString() };
-  if (connectors !== undefined) newEntry.connectors = connectors;
-  if (skillTags !== undefined) newEntry.skillTags = skillTags;
-  if (profile !== undefined) newEntry.profile = profile;
-  if (access !== undefined) newEntry.access = access;
+  if (managed) newEntry.managed = true;
   await kv.set(newKey, JSON.stringify(newEntry));
 
   // Splice env list.

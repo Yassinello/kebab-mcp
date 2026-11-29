@@ -63,6 +63,7 @@ export const contextConnector: ConnectorManifest = {
       handler: async (args) => handleMyContextUpdate(args),
       destructive: true,
       memoryWrite: true,
+      effect: "memory",
     }),
     // Kebab House phase 1 (ONB-02..05) — guided setup from the AI client.
     defineTool({
@@ -96,6 +97,7 @@ export const contextConnector: ConnectorManifest = {
       handler: async (args) => handleSkillTemplateInstall(args),
       destructive: true,
       memoryWrite: true,
+      effect: "memory",
       openWorld: false,
     }),
   ],

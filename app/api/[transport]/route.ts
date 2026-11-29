@@ -21,8 +21,9 @@ import {
   runWithCallerMeta,
   getCallerMeta,
 } from "@/core/token-scope";
-import { isToolAllowedForAccess } from "@/core/tool-access";
-import type { AccessLevel } from "@/core/devices";
+import { accessRefusalText, decideToolAccess, isToolAllowedForAccess } from "@/core/tool-access";
+import { toolGateContext } from "@/core/tool-gate-context";
+import { deviceRefusalMessage } from "@/core/access-levels";
 import { addsNote, isFailedResult, recordToolCall, skillForUsage } from "@/core/usage";
 import { noteAdminTokenMcpUse } from "@/core/admin-token-use";
 import {
@@ -115,21 +116,6 @@ async function primeDynamicCaches(
   return promise;
 }
 
-/**
- * Audit 2026-11 — the refusal a device gets when it calls a tool its access
- * level does not allow (the same tools are absent from its tools/list).
- */
-function accessRefusalText(toolName: string, adminOnly: boolean, access: AccessLevel): string {
-  if (adminOnly) {
-    return `Tool "${toolName}" is an owner tool and this client does not have full access. The owner can change this in Kebab House → Devices.`;
-  }
-  const can =
-    access === "memory"
-      ? "can read and save to your profile, notes and skills only"
-      : "can only read";
-  return `Tool "${toolName}" changes things and this client ${can}. The owner can change this in Kebab House → Devices.`;
-}
-
 /** Test-only: reset the prime cache. */
 export function __resetPrimeCacheForTests(): void {
   primeCache.clear();
@@ -192,9 +178,10 @@ async function buildHandler(
   // env.changed which already invalidates the cache below.
   await primeDynamicCaches(enabledPacks);
 
-  // TRU-05 / audit 2026-11: the caller's access level (resolved once per
-  // request). No caller meta (loopback, tests) = full access.
-  const accessLevel: AccessLevel = getCallerMeta()?.access ?? "full";
+  // TRU-05 / audit 2026-11 / AGT-01: what the access gate knows about the
+  // caller — level, tool list, approval mode — resolved once per request.
+  // No caller meta (loopback, tests) = full access.
+  const gate = toolGateContext(getCallerMeta());
 
   return createMcpHandler(
     (server) => {
@@ -205,9 +192,9 @@ async function buildHandler(
         if (!isConnectorAllowed(connectorScope, pack.manifest.id)) continue;
 
         for (const tool of pack.manifest.tools) {
-          // TRU-05 / audit 2026-11: a device only sees the tools its access
-          // level allows (and is refused below if it calls another one).
-          if (!isToolAllowedForAccess(tool, accessLevel)) continue;
+          // TRU-05 / audit 2026-11 / AGT-01: a device only sees the tools the
+          // gate allows (and is refused below if it calls another one).
+          if (!isToolAllowedForAccess(tool, gate, pack.manifest.id)) continue;
           const desc = tool.deprecated
             ? `[DEPRECATED: ${tool.deprecated}] ${tool.description}`
             : tool.description;
@@ -253,15 +240,17 @@ async function buildHandler(
                 };
               }
               // Defense in depth (same request, same ambient caller meta):
-              // re-read the level at invocation like the connector scope.
-              const callAccess: AccessLevel = getCallerMeta()?.access ?? accessLevel;
-              if (!isToolAllowedForAccess(tool, callAccess)) {
+              // re-read the gate context at invocation like the connector scope.
+              const callMeta = getCallerMeta();
+              const callGate = callMeta?.access ? toolGateContext(callMeta) : gate;
+              const decision = decideToolAccess(tool, callGate, pack.manifest.id);
+              if (!decision.allowed) {
                 return {
                   content: [
                     {
                       type: "text" as const,
                       text: JSON.stringify({
-                        error: accessRefusalText(tool.name, tool.adminOnly === true, callAccess),
+                        error: accessRefusalText(tool.name, decision.reason, callGate.access),
                       }),
                     },
                   ],
@@ -493,9 +482,13 @@ async function serveTransport(ctx: PipelineContext): Promise<Response> {
   // SEC-04 / SEC-06: resolve the caller token's access once per request.
   // A rotated/revoked token is refused outright — on Vercel it can still
   // be present in the env until the next deploy.
-  const access = await resolveTokenAccess(ctx.tokenId);
+  // AGT-04 / AGT-06a: so is a suspended or expired device, and a managed
+  // token whose entry is gone (the auth step already refuses them; this is
+  // the transport's own check).
+  const managed = ctx.tokenManaged === true;
+  const access = await resolveTokenAccess(ctx.tokenId, { managed });
   if (access.kind === "revoked") {
-    const res = new Response("Unauthorized: this token has been revoked or rotated", {
+    const res = new Response(deviceRefusalMessage(access.reason), {
       status: 401,
     });
     res.headers.set("x-request-id", ctx.requestId);
@@ -511,7 +504,7 @@ async function serveTransport(ctx: PipelineContext): Promise<Response> {
     resolveTokenSkillScope(ctx.tokenId),
     // Kebab House phase 0: the caller's bound profile (my_context) and
     // device label (usage counters), resolved once per request.
-    resolveCallerMeta(ctx.tokenId),
+    resolveCallerMeta(ctx.tokenId, { managed }),
   ]);
   return runWithCallerMeta(callerMeta, () =>
     runWithSkillScope(skillScope, async () => {

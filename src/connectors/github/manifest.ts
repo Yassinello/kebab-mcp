@@ -62,6 +62,7 @@ A GitHub account and at least one repository. Works with both personal and org r
       schema: githubCreateIssueSchema,
       handler: async (args) => handleGithubCreateIssue(args),
       destructive: true,
+      effect: "outbound",
     }),
     defineTool({
       name: "github_update_issue",
@@ -70,6 +71,7 @@ A GitHub account and at least one repository. Works with both personal and org r
       schema: githubUpdateIssueSchema,
       handler: async (args) => handleGithubUpdateIssue(args),
       destructive: true,
+      effect: "outbound",
     }),
     defineTool({
       name: "github_add_comment",
@@ -78,6 +80,7 @@ A GitHub account and at least one repository. Works with both personal and org r
       schema: githubAddCommentSchema,
       handler: async (args) => handleGithubAddComment(args),
       destructive: true,
+      effect: "outbound",
     }),
     defineTool({
       name: "github_search_issues",

@@ -94,13 +94,23 @@ export interface ProposerScope {
   /** Device id of the caller; a restricted caller may only change its own row. */
   selfId: string | null;
   restricted: boolean;
+  /**
+   * AGT-10: the caller's access level. An `assist` caller (an agent running
+   * without supervision) may not propose any change to a client or a tool.
+   */
+  access?: AccessLevel | undefined;
 }
 
 const ACCESS_WORDS: Record<AccessLevel, string> = {
   read: "read only",
   memory: "read + profile and notes",
+  assist: "unattended assistant (sends only with approval, listed tools only)",
   full: "full (can also send messages and change things)",
 };
+
+/** AGT-10: what an `assist` caller is told when it proposes to change a client or a tool. */
+export const ASSIST_NO_SELF_ELEVATION =
+  "This client is an unattended assistant: it cannot propose changes to AI clients (access, profile, name) or turn tools on or off. The owner makes these changes in the dashboard (Devices, Tools).";
 
 const DISPLAY_NAME_MAX = 60;
 const LABEL_MAX = 40;
@@ -214,7 +224,12 @@ async function validateDevice(
   const change: DeviceChange = { id };
   const lines: ChangeLine[] = [];
   if (input.access !== undefined) {
-    if (!isAccessLevel(input.access)) return fail('Access must be "read", "memory" or "full".');
+    // AGT-10: `assist` is never proposable from a conversation, whoever asks.
+    if (!isAccessLevel(input.access) || input.access === "assist") {
+      return fail(
+        'Access must be "read", "memory" or "full". The unattended assistant level is only set in the dashboard (Devices).'
+      );
+    }
     const from = device.access ?? "full";
     if (input.access !== from) {
       change.access = input.access;
@@ -301,6 +316,9 @@ export async function validateConfigChange(
     return fail("Propose exactly one change at a time: instance, device or tool.");
   }
   const kind = kinds[0]!;
+  // AGT-10 (no self-elevation): an `assist` caller cannot touch a client —
+  // its own included — or a tool toggle.
+  if (scope.access === "assist" && kind !== "instance") return fail(ASSIST_NO_SELF_ELEVATION);
   const body = c[kind];
   if (!body || typeof body !== "object") return fail(`"${kind}" must be an object.`);
   try {

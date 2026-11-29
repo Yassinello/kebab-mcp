@@ -111,6 +111,17 @@ export const apiToolSchema = z.object({
 
 export type ApiTool = z.infer<typeof apiToolSchema>;
 
+/**
+ * AGT-03 — a tool that does not `GET` changes something on the other side.
+ * Stored tools are never rewritten, so an older one may still say
+ * `destructive: false` with a POST/PUT/PATCH/DELETE method: the editor shows
+ * it as inconsistent, and an `assist` device never gets it (its effect is
+ * derived from the method when the manifest is built, see manifest.ts).
+ */
+export function isInconsistentApiTool(tool: Pick<ApiTool, "method" | "destructive">): boolean {
+  return tool.method !== "GET" && !tool.destructive;
+}
+
 export const apiToolCreateSchema = apiToolSchema.omit({
   id: true,
   createdAt: true,
@@ -364,18 +375,21 @@ export function createApiTool(input: ApiToolCreateInput): Promise<ApiTool> {
       throw new Error(`A tool named "${parsed.name}" already exists on this connection`);
     }
     const now = new Date().toISOString();
+    const method = parsed.method ?? "GET";
     const tool: ApiTool = {
       id: genId("tool"),
       connectionId: parsed.connectionId,
       name: parsed.name,
       description: parsed.description ?? "",
-      method: parsed.method ?? "GET",
+      method,
       pathTemplate: parsed.pathTemplate ?? "",
       arguments: parsed.arguments ?? [],
       queryTemplate: parsed.queryTemplate ?? {},
       bodyTemplate: parsed.bodyTemplate ?? "",
       readOrWrite: parsed.readOrWrite ?? "read",
-      destructive: parsed.destructive ?? false,
+      // AGT-03: a NEW tool that does not GET is always stored destructive,
+      // whatever the caller sent (it used to default to false).
+      destructive: method !== "GET" ? true : (parsed.destructive ?? false),
       timeoutMs: parsed.timeoutMs ?? 30000,
       ...(parsed.outputSchema !== undefined ? { outputSchema: parsed.outputSchema } : {}),
       createdAt: now,

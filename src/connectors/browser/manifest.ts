@@ -58,6 +58,7 @@ Two accounts:
         return handleWebBrowse(args);
       },
       destructive: false,
+      egress: true,
     }),
     defineTool({
       name: "web_extract",
@@ -69,6 +70,7 @@ Two accounts:
         return handleWebExtract(args);
       },
       destructive: false,
+      egress: true,
     }),
     defineTool({
       name: "web_act",
@@ -80,6 +82,8 @@ Two accounts:
         return handleWebAct(args);
       },
       destructive: true,
+      effect: "open",
+      egress: true,
     }),
     defineTool({
       name: "web_observe",
@@ -91,6 +95,7 @@ Two accounts:
         return handleWebObserve(args);
       },
       destructive: false,
+      egress: true,
     }),
     defineTool({
       name: "web_agent",
@@ -102,6 +107,8 @@ Two accounts:
         return handleWebAgent(args);
       },
       destructive: true,
+      effect: "open",
+      egress: true,
     }),
     defineTool({
       name: "extract_links",
@@ -113,6 +120,7 @@ Two accounts:
         return handleExtractLinks(args);
       },
       destructive: false,
+      egress: true,
     }),
     defineTool({
       name: "linkedin_feed",
@@ -124,6 +132,7 @@ Two accounts:
         return handleLinkedinFeed(args);
       },
       destructive: false,
+      egress: true,
     }),
   ],
 };

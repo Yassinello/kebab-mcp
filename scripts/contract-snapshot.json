@@ -23,6 +23,7 @@
       "table"
     ],
     "destructive": true,
+    "effect": "external",
     "annotations": {
       "title": "Airtable create record",
       "readOnlyHint": false,
@@ -122,6 +123,7 @@
       "table"
     ],
     "destructive": true,
+    "effect": "external",
     "annotations": {
       "title": "Airtable update record",
       "readOnlyHint": false,
@@ -136,6 +138,7 @@
       "url"
     ],
     "destructive": false,
+    "egress": true,
     "annotations": {
       "title": "Apify fetch doc",
       "readOnlyHint": true,
@@ -150,6 +153,7 @@
       "url"
     ],
     "destructive": false,
+    "egress": true,
     "annotations": {
       "title": "Apify linkedin company",
       "readOnlyHint": true,
@@ -164,6 +168,7 @@
       "url"
     ],
     "destructive": false,
+    "egress": true,
     "annotations": {
       "title": "Apify linkedin company insights",
       "readOnlyHint": true,
@@ -179,6 +184,7 @@
       "url"
     ],
     "destructive": false,
+    "egress": true,
     "annotations": {
       "title": "Apify linkedin company posts",
       "readOnlyHint": true,
@@ -193,6 +199,7 @@
       "url"
     ],
     "destructive": false,
+    "egress": true,
     "annotations": {
       "title": "Apify linkedin post",
       "readOnlyHint": true,
@@ -207,6 +214,7 @@
       "url"
     ],
     "destructive": false,
+    "egress": true,
     "annotations": {
       "title": "Apify linkedin profile",
       "readOnlyHint": true,
@@ -222,6 +230,7 @@
       "url"
     ],
     "destructive": false,
+    "egress": true,
     "annotations": {
       "title": "Apify linkedin profile posts",
       "readOnlyHint": true,
@@ -237,6 +246,8 @@
       "input"
     ],
     "destructive": true,
+    "effect": "open",
+    "egress": true,
     "annotations": {
       "title": "Apify run actor",
       "readOnlyHint": false,
@@ -251,6 +262,7 @@
       "query"
     ],
     "destructive": false,
+    "egress": true,
     "annotations": {
       "title": "Apify search actors",
       "readOnlyHint": true,
@@ -268,6 +280,7 @@
       "source"
     ],
     "destructive": false,
+    "egress": true,
     "annotations": {
       "title": "Apify search docs",
       "readOnlyHint": true,
@@ -288,6 +301,7 @@
       "summary"
     ],
     "destructive": true,
+    "effect": "outbound",
     "annotations": {
       "title": "Calendar create",
       "readOnlyHint": false,
@@ -304,6 +318,7 @@
       "event_id"
     ],
     "destructive": true,
+    "effect": "outbound",
     "annotations": {
       "title": "Calendar delete",
       "readOnlyHint": false,
@@ -353,6 +368,7 @@
       "response"
     ],
     "destructive": true,
+    "effect": "outbound",
     "annotations": {
       "title": "Calendar rsvp",
       "readOnlyHint": false,
@@ -374,6 +390,7 @@
       "summary"
     ],
     "destructive": true,
+    "effect": "outbound",
     "annotations": {
       "title": "Calendar update",
       "readOnlyHint": false,
@@ -390,6 +407,7 @@
       "params"
     ],
     "destructive": true,
+    "effect": "open",
     "annotations": {
       "title": "Composio action",
       "readOnlyHint": false,
@@ -471,6 +489,7 @@
       "url"
     ],
     "destructive": false,
+    "egress": true,
     "annotations": {
       "title": "Extract links",
       "readOnlyHint": true,
@@ -487,6 +506,7 @@
       "repo"
     ],
     "destructive": true,
+    "effect": "outbound",
     "annotations": {
       "title": "Github add comment",
       "readOnlyHint": false,
@@ -506,6 +526,7 @@
       "title"
     ],
     "destructive": true,
+    "effect": "outbound",
     "annotations": {
       "title": "Github create issue",
       "readOnlyHint": false,
@@ -577,6 +598,7 @@
       "title"
     ],
     "destructive": true,
+    "effect": "outbound",
     "annotations": {
       "title": "Github update issue",
       "readOnlyHint": false,
@@ -612,6 +634,7 @@
       "to"
     ],
     "destructive": true,
+    "effect": "external",
     "annotations": {
       "title": "Gmail draft",
       "readOnlyHint": false,
@@ -645,6 +668,7 @@
       "remove"
     ],
     "destructive": true,
+    "effect": "external",
     "annotations": {
       "title": "Gmail label",
       "readOnlyHint": false,
@@ -678,6 +702,8 @@
       "preview_id"
     ],
     "destructive": true,
+    "effect": "outbound",
+    "approval": "own",
     "annotations": {
       "title": "Gmail reply",
       "readOnlyHint": false,
@@ -715,6 +741,8 @@
       "to"
     ],
     "destructive": true,
+    "effect": "outbound",
+    "approval": "own",
     "annotations": {
       "title": "Gmail send",
       "readOnlyHint": false,
@@ -730,6 +758,7 @@
       "message_id"
     ],
     "destructive": true,
+    "effect": "open",
     "annotations": {
       "title": "Gmail trash",
       "readOnlyHint": false,
@@ -780,6 +809,8 @@
       "text"
     ],
     "destructive": true,
+    "effect": "outbound",
+    "approval": "own",
     "annotations": {
       "title": "Google chat send message",
       "readOnlyHint": false,
@@ -859,6 +890,7 @@
       "title"
     ],
     "destructive": true,
+    "effect": "outbound",
     "annotations": {
       "title": "Linear create issue",
       "readOnlyHint": false,
@@ -942,6 +974,7 @@
       "title"
     ],
     "destructive": true,
+    "effect": "outbound",
     "annotations": {
       "title": "Linear update issue",
       "readOnlyHint": false,
@@ -960,6 +993,8 @@
       "preview_id"
     ],
     "destructive": true,
+    "effect": "outbound",
+    "approval": "own",
     "annotations": {
       "title": "Linkedin cancel invitation",
       "readOnlyHint": false,
@@ -979,6 +1014,8 @@
       "text"
     ],
     "destructive": true,
+    "effect": "outbound",
+    "approval": "own",
     "annotations": {
       "title": "Linkedin comment post",
       "readOnlyHint": false,
@@ -997,6 +1034,8 @@
       "text"
     ],
     "destructive": true,
+    "effect": "outbound",
+    "approval": "own",
     "annotations": {
       "title": "Linkedin create post",
       "readOnlyHint": false,
@@ -1021,6 +1060,8 @@
       "profile_url"
     ],
     "destructive": true,
+    "effect": "outbound",
+    "approval": "own",
     "annotations": {
       "title": "Linkedin engage",
       "readOnlyHint": false,
@@ -1035,6 +1076,7 @@
       "max_posts"
     ],
     "destructive": false,
+    "egress": true,
     "annotations": {
       "title": "Linkedin feed",
       "readOnlyHint": true,
@@ -1050,6 +1092,7 @@
       "identifier"
     ],
     "destructive": false,
+    "egress": true,
     "annotations": {
       "title": "Linkedin get profile",
       "readOnlyHint": true,
@@ -1150,6 +1193,8 @@
       "reaction"
     ],
     "destructive": true,
+    "effect": "outbound",
+    "approval": "own",
     "annotations": {
       "title": "Linkedin react post",
       "readOnlyHint": false,
@@ -1187,6 +1232,8 @@
       "text"
     ],
     "destructive": true,
+    "effect": "outbound",
+    "approval": "own",
     "annotations": {
       "title": "Linkedin reply",
       "readOnlyHint": false,
@@ -1242,6 +1289,8 @@
       "profile_url"
     ],
     "destructive": true,
+    "effect": "outbound",
+    "approval": "own",
     "annotations": {
       "title": "Linkedin send connection",
       "readOnlyHint": false,
@@ -1264,6 +1313,8 @@
       "text"
     ],
     "destructive": true,
+    "effect": "outbound",
+    "approval": "own",
     "annotations": {
       "title": "Linkedin send inmail",
       "readOnlyHint": false,
@@ -1284,6 +1335,8 @@
       "text"
     ],
     "destructive": true,
+    "effect": "outbound",
+    "approval": "own",
     "annotations": {
       "title": "Linkedin send message",
       "readOnlyHint": false,
@@ -1298,6 +1351,7 @@
       "scope"
     ],
     "destructive": true,
+    "effect": "open",
     "annotations": {
       "title": "Mcp cache evict",
       "readOnlyHint": false,
@@ -1340,6 +1394,7 @@
       "mode"
     ],
     "destructive": true,
+    "effect": "memory",
     "annotations": {
       "title": "My context update",
       "readOnlyHint": false,
@@ -1361,6 +1416,7 @@
       "title"
     ],
     "destructive": true,
+    "effect": "external",
     "annotations": {
       "title": "Notion create",
       "readOnlyHint": false,
@@ -1447,6 +1503,7 @@
       "replace_content"
     ],
     "destructive": true,
+    "effect": "external",
     "annotations": {
       "title": "Notion update",
       "readOnlyHint": false,
@@ -1461,6 +1518,7 @@
       "url"
     ],
     "destructive": false,
+    "egress": true,
     "annotations": {
       "title": "Read paywalled",
       "readOnlyHint": true,
@@ -1478,6 +1536,8 @@
       "url"
     ],
     "destructive": true,
+    "effect": "memory",
+    "egress": true,
     "annotations": {
       "title": "Save article",
       "readOnlyHint": false,
@@ -1522,6 +1582,7 @@
       "name"
     ],
     "destructive": true,
+    "effect": "memory",
     "annotations": {
       "title": "Install a ritual template",
       "readOnlyHint": false,
@@ -1643,6 +1704,8 @@
       "thread_ts"
     ],
     "destructive": true,
+    "effect": "outbound",
+    "approval": "own",
     "annotations": {
       "title": "Slack send",
       "readOnlyHint": false,
@@ -1660,6 +1723,8 @@
       "to"
     ],
     "destructive": true,
+    "effect": "outbound",
+    "approval": "own",
     "annotations": {
       "title": "Slack send dm",
       "readOnlyHint": false,
@@ -1693,6 +1758,7 @@
       "separator"
     ],
     "destructive": true,
+    "effect": "memory",
     "annotations": {
       "title": "Vault append",
       "readOnlyHint": false,
@@ -1736,6 +1802,7 @@
       "path"
     ],
     "destructive": true,
+    "effect": "open",
     "annotations": {
       "title": "Vault delete",
       "readOnlyHint": false,
@@ -1782,6 +1849,7 @@
       "to"
     ],
     "destructive": true,
+    "effect": "memory",
     "annotations": {
       "title": "Vault move",
       "readOnlyHint": false,
@@ -1861,6 +1929,7 @@
       "sha"
     ],
     "destructive": true,
+    "effect": "memory",
     "annotations": {
       "title": "Vault write",
       "readOnlyHint": false,
@@ -1878,6 +1947,8 @@
       "url"
     ],
     "destructive": true,
+    "effect": "open",
+    "egress": true,
     "annotations": {
       "title": "Web act",
       "readOnlyHint": false,
@@ -1896,6 +1967,8 @@
       "url"
     ],
     "destructive": true,
+    "effect": "open",
+    "egress": true,
     "annotations": {
       "title": "Web agent",
       "readOnlyHint": false,
@@ -1913,6 +1986,7 @@
       "url"
     ],
     "destructive": false,
+    "egress": true,
     "annotations": {
       "title": "Web browse",
       "readOnlyHint": true,
@@ -1932,6 +2006,7 @@
       "url"
     ],
     "destructive": false,
+    "egress": true,
     "annotations": {
       "title": "Web extract",
       "readOnlyHint": true,
@@ -1950,6 +2025,7 @@
       "url"
     ],
     "destructive": false,
+    "egress": true,
     "annotations": {
       "title": "Web observe",
       "readOnlyHint": true,
@@ -2081,6 +2157,8 @@
       "text"
     ],
     "destructive": true,
+    "effect": "outbound",
+    "approval": "own",
     "annotations": {
       "title": "Whatsapp send message",
       "readOnlyHint": false,

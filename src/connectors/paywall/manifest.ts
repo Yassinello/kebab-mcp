@@ -54,6 +54,7 @@ export const paywallConnector: ConnectorManifest = {
         schema: readPaywalledSchema,
         handler: async (args) => handleReadPaywalled(args),
         destructive: false,
+        egress: true,
       }),
     ];
     if (isBrowserPackConfigured()) {
@@ -65,6 +66,7 @@ export const paywallConnector: ConnectorManifest = {
           schema: readPaywalledHardSchema,
           handler: async (args) => handleReadPaywalledHard(args),
           destructive: false,
+          egress: true,
         })
       );
     }
