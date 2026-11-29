@@ -20,13 +20,15 @@ import type { ConnectorManifest, ToolDefinition, ToolEffect } from "@/core/types
 
 /**
  * Spec §7.1 — the 43 destructive tools of the default registry, plus
- * `skill_propose` (lot B, PRP-03: a memory tool that only proposes).
+ * `skill_propose` (lot B, PRP-03: a memory tool that only proposes), and
+ * `memory_remember` / `memory_forget` (lot C, MEM-02 / MEM-04).
  */
 const EXPECTED_EFFECT: Record<string, ToolEffect> = {
   // memory — writes or replaces a part of the brain; never deletes.
   my_context_update: "memory",
   skill_template_install: "memory",
   skill_propose: "memory",
+  memory_remember: "memory",
   vault_write: "memory",
   vault_append: "memory",
   vault_move: "memory",
@@ -71,6 +73,7 @@ const EXPECTED_EFFECT: Record<string, ToolEffect> = {
   composio_action: "open",
   apify_run_actor: "open",
   mcp_cache_evict: "open",
+  memory_forget: "open",
 };
 
 /** Opt-in tool (KEBAB_MCP_BACKUP_TOOLS=1), listed in the spec table too. */
@@ -146,11 +149,11 @@ describe("AGT-01 — tool effects (contract)", () => {
     }
   });
 
-  it("AGT-01 / PRP-03 — the 44 destructive tools have the effect of the spec table", () => {
+  it("AGT-01 / PRP-03 / MEM-02 / MEM-04 — the 46 destructive tools have the effect of the spec table", () => {
     const actual = Object.fromEntries(
       tools.filter((t) => t.destructive).map((t) => [t.name, t.effect])
     );
-    expect(Object.keys(EXPECTED_EFFECT)).toHaveLength(44);
+    expect(Object.keys(EXPECTED_EFFECT)).toHaveLength(46);
     expect(actual).toEqual(EXPECTED_EFFECT);
   });
 

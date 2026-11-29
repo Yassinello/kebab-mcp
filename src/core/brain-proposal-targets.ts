@@ -9,6 +9,10 @@
  *   (which would switch it back to inline).
  * - `skill`: creates the skill, or saves version N+1 of it, with the
  *   proposing agent recorded as the author of the version.
+ * - `fact` (lot C, MEM-02): adds an observation line to `Memory/<slug>.md`
+ *   (creating the note), or replaces the line it names, through the vault
+ *   backend with the version read just before. Additions can be accepted in
+ *   a batch; a replacement cannot.
  *
  * Profiles and skills live in the tenant namespace the proposal was made
  * in (`target.tenant`); the proposal itself lives in the root namespace.
@@ -17,6 +21,8 @@ import {
   ABSENT_BASE,
   digestOf,
   type CurrentTarget,
+  type FactPayload,
+  type FactProposal,
   type ProfileProposal,
   type ProposalHandler,
   type ProposalType,
@@ -222,7 +228,138 @@ const skillHandler: ProposalHandler = {
   },
 };
 
+// ── fact (lot C) ────────────────────────────────────────────────────────
+
+/**
+ * What a fact proposal depends on in its note — the `base` of a fact
+ * proposal. An addition only depends on the same fact not being there yet
+ * (other facts may come and go: additions stay conflict-free, so they can
+ * be accepted in a batch); a replacement on the replaced line still being
+ * there.
+ */
+export function factDigest(
+  content: string | null,
+  payload: Pick<FactPayload, "category" | "fact">,
+  replaces: string | null,
+  format: Pick<typeof import("@/connectors/memory/lib/format"), "parseMemoryNote" | "sameFact">
+): string {
+  const facts = content === null ? [] : format.parseMemoryNote(content).facts;
+  if (replaces !== null) {
+    return digestOf({ fact: "replace", replaces, present: facts.some((f) => f.id === replaces) });
+  }
+  const duplicate = facts.some((f) =>
+    format.sameFact(f, { category: payload.category, text: payload.fact })
+  );
+  return digestOf({ fact: "append", duplicate });
+}
+
+async function readFactNote(path: string): Promise<{ content: string; sha: string } | null> {
+  try {
+    const file = await (await vaultBackend()).read(path);
+    return { content: file.content, sha: file.sha };
+  } catch (err) {
+    if (/not found/i.test(toMsg(err))) return null;
+    throw err;
+  }
+}
+
+/** The note once the proposal is applied (`null`: the replaced line is gone). */
+function appliedFact(
+  format: typeof import("@/connectors/memory/lib/format"),
+  p: FactProposal,
+  content: string | null,
+  line: string
+): string | null {
+  const t = p.target;
+  if (t.replaces !== null) {
+    return content === null
+      ? null
+      : format.replaceObservation(content, t.replaces, line, p.payload.date);
+  }
+  return content === null
+    ? format.newMemoryNote(t.subject, line, p.payload.date)
+    : format.appendObservation(content, line, p.payload.date);
+}
+
+function factLine(
+  format: typeof import("@/connectors/memory/lib/format"),
+  p: FactProposal,
+  edited: string | null
+): string {
+  if (edited === null) return p.payload.line;
+  return format.formatObservation({
+    category: p.payload.category,
+    text: edited,
+    tags: p.payload.tags,
+    source: p.payload.source,
+    date: p.payload.date,
+  });
+}
+
+async function currentFact(p: FactProposal): Promise<CurrentTarget> {
+  const format = await import("@/connectors/memory/lib/format");
+  const { factsOf, nearbyFacts } = await import("@/connectors/memory/lib/recall");
+  return inTenant(p.target.tenant, async () => {
+    const note = await readFactNote(p.target.path);
+    const content = note?.content ?? null;
+    const facts = content === null ? [] : factsOf({ path: p.target.path, content });
+    const raw = new Map(
+      (content === null ? [] : format.parseMemoryNote(content).facts).map((f) => [f.id, f.raw])
+    );
+    const near = nearbyFacts(facts, p.payload.fact, 5, p.target.replaces ?? undefined).map((f) => ({
+      id: f.id,
+      line: (raw.get(f.id) ?? "").replace(/\r$/, ""),
+    }));
+    const preview = appliedFact(format, p, content, p.payload.line);
+    return {
+      digest: factDigest(content, p.payload, p.target.replaces, format),
+      text: content ?? "",
+      ...(preview !== null ? { preview } : {}),
+      facts: near,
+    };
+  });
+}
+
+async function applyFact(p: FactProposal, edited: string | null): Promise<string> {
+  const format = await import("@/connectors/memory/lib/format");
+  return inTenant(p.target.tenant, async () => {
+    const path = p.target.path;
+    const note = await readFactNote(path);
+    const content = note?.content ?? null;
+    // Version check: the note must still be in the state the owner saw,
+    // and the write is refused if it changes in between.
+    if (factDigest(content, p.payload, p.target.replaces, format) !== p.base) {
+      throw new Error("The memory note changed (version conflict).");
+    }
+    const next = appliedFact(format, p, content, factLine(format, p, edited));
+    if (next === null) throw new Error("The replaced fact is gone (version conflict).");
+    await (
+      await vaultBackend()
+    ).write(path, next, {
+      message: `Accept fact proposal ${p.id} from ${p.author.label}`,
+      ...(note ? { expectedVersion: note.sha } : {}),
+    });
+    if (p.target.replaces !== null) return `Fact replaced in "${path}".`;
+    return note ? `Fact added to "${path}".` : `Note "${path}" created with the fact.`;
+  });
+}
+
+const factHandler: ProposalHandler = {
+  batchable: true,
+  batchableProposal: (p) => p.type === "fact" && p.target.replaces === null,
+  current: (p) => currentFact(p as FactProposal),
+  apply: (p, edited) => applyFact(p as FactProposal, edited),
+  editableText: (p) => (p as FactProposal).payload.fact,
+  validateEdit: (_p, edited) => {
+    if (!edited.trim()) return "The fact cannot be empty.";
+    if (/[\r\n]/.test(edited)) return "A fact is one line.";
+    if (edited.length > 500) return "The fact is too long (max 500 characters).";
+    return null;
+  },
+};
+
 export const PROPOSAL_HANDLERS: Record<ProposalType, ProposalHandler> = {
   profile: profileHandler,
   skill: skillHandler,
+  fact: factHandler,
 };

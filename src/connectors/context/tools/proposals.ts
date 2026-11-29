@@ -358,7 +358,12 @@ function summarize(e: ProposalEntry, withAuthor: boolean) {
   return {
     id: p.id,
     type: p.type,
-    target: p.target.kind === "profile" ? p.target.profile : p.target.name,
+    target:
+      p.target.kind === "profile"
+        ? p.target.profile
+        : p.target.kind === "fact"
+          ? p.target.subject
+          : p.target.name,
     status: statusOf(e),
     created_at: p.createdAt,
     ...(e.decision ? { decided_at: e.decision.decidedAt, outcome: e.decision.outcome } : {}),

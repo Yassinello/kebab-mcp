@@ -148,6 +148,17 @@ export const ALL_CONNECTOR_LOADERS: ConnectorLoaderEntry[] = [
     loader: () => import("@/connectors/context/manifest").then((m) => m.contextConnector),
   },
   {
+    // Personal brain lot C (MEM-02..04): facts in Memory/, through the
+    // vault backend even when the vault connector is disabled.
+    id: "memory",
+    label: "Facts",
+    description: "Dated, sourced facts about people, projects and you, shared by every AI client.",
+    requiredEnvVars: [],
+    toolCount: 3,
+    core: true,
+    loader: () => import("@/connectors/memory/manifest").then((m) => m.memoryConnector),
+  },
+  {
     id: "house",
     label: "Kebab House views",
     description: "Interactive views (MCP Apps) and the weekly recap.",
