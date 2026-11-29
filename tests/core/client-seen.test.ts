@@ -141,6 +141,23 @@ describe("the seen-clients record", () => {
     expect(seen.map((s) => [s.name, s.calls])).toEqual([["VS Code", 1]]);
   });
 
+  it("writes a new client and its first call at once, then at most once a minute", async () => {
+    const t = Date.UTC(2026, 10, 29, 10, 0);
+    const c = identifyRequestClient("aaaa1111", ua("Cursor/1.7"), init("cursor-vscode"));
+    noteClientRequest({ keyId: "aaaa1111", client: c, toolCalls: 0, kv, now: t });
+    await settle();
+    const later = identifyRequestClient("aaaa1111", ua("Cursor/1.7"), call());
+    noteClientRequest({ keyId: "aaaa1111", client: later, toolCalls: 1, kv, now: t + 1000 });
+    await settle();
+    expect((await readSeenClients("aaaa1111", kv))[0]?.calls).toBe(1);
+    noteClientRequest({ keyId: "aaaa1111", client: later, toolCalls: 1, kv, now: t + 2000 });
+    await settle();
+    expect((await readSeenClients("aaaa1111", kv))[0]?.calls).toBe(1);
+    noteClientRequest({ keyId: "aaaa1111", client: later, toolCalls: 1, kv, now: t + 70_000 });
+    await settle();
+    expect((await readSeenClients("aaaa1111", kv))[0]?.calls).toBe(3);
+  });
+
   it("keeps at most 8 clients and 8 User-Agents, the least recent dropped", () => {
     let rec = parseSeenRecord(null);
     for (let i = 0; i < 12; i++) {

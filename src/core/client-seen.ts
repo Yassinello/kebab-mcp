@@ -169,6 +169,8 @@ interface Pending {
   lastFlushAt: number;
   /** Names already written from this lambda (a new one is flushed at once). */
   known: Set<string>;
+  /** Names whose tool calls were already written (the first call is flushed at once). */
+  called: Set<string>;
 }
 
 const pendingByKey = new Map<string, Pending>();
@@ -339,7 +341,13 @@ export function noteClientRequest(input: NoteClientInput): void {
   const now = input.now ?? Date.now();
   let pending = pendingByKey.get(keyId);
   if (!pending) {
-    pending = { clients: new Map(), ua: new Map(), lastFlushAt: 0, known: new Set() };
+    pending = {
+      clients: new Map(),
+      ua: new Map(),
+      lastFlushAt: 0,
+      known: new Set(),
+      called: new Set(),
+    };
     pendingByKey.set(keyId, pending);
   }
   const p = pending;
@@ -354,7 +362,7 @@ export function noteClientRequest(input: NoteClientInput): void {
     } else {
       p.clients.set(name, { kind, calls: input.toolCalls, first: now, last: now });
     }
-    let fresh = !p.known.has(name);
+    let fresh = !p.known.has(name) || (input.toolCalls > 0 && !p.called.has(name));
     if (client.declared && client.uaHash) {
       const known = p.ua.get(client.uaHash);
       if (!known || known.name !== name) fresh = true;
@@ -366,7 +374,10 @@ export function noteClientRequest(input: NoteClientInput): void {
     p.clients.clear();
     p.ua.clear();
     p.lastFlushAt = now;
-    for (const n of clients.keys()) p.known.add(n);
+    for (const [n, c] of clients) {
+      p.known.add(n);
+      if (c.calls > 0) p.called.add(n);
+    }
     await flush(keyId, clients, ua, input.kv);
   }, "clients.seen");
 }
