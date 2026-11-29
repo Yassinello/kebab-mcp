@@ -136,13 +136,12 @@ export function GeneralSection({
   return (
     <div className="space-y-8">
       <div>
-        {scopeBadge && (
+        {/* Only a tenant override is worth a mention; the global scope is the norm. */}
+        {scopeBadge && scopeBadge.mode !== "global" && (
           <div className="mb-3 flex items-center gap-2 text-xs">
             <span className="text-text-dim">Scope:</span>
             <span className="font-mono bg-bg-muted border border-border rounded px-2 py-0.5">
-              {scopeBadge.mode === "global"
-                ? "Global (root)"
-                : `Tenant ${scopeBadge.tenantId ?? "?"} (override)`}
+              {`Tenant ${scopeBadge.tenantId ?? "?"} (override)`}
             </span>
           </div>
         )}
