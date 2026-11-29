@@ -2,6 +2,13 @@
 
 All notable changes to Kebab House (formerly Kebab MCP).
 
+## [0.1.21](https://github.com/Yassinello/kebab-mcp/compare/v0.1.20...v0.1.21) (2026-11-29)
+
+
+### Features
+
+* **ui:** owner Inbox, assistant-first Overview, dark theme and UX audit fixes ([#96](https://github.com/Yassinello/kebab-mcp/issues/96)) ([16d68b3](https://github.com/Yassinello/kebab-mcp/commit/16d68b30c4ed1b15c70494a3475ae66eff183aba))
+
 ## [0.1.20](https://github.com/Yassinello/kebab-mcp/compare/v0.1.19...v0.1.20) (2026-11-29)
 
 
