@@ -47,6 +47,7 @@
     "test:watch": "vitest",
     "size:check": "npx tsx scripts/check-bundle-size.ts",
     "test:csp-e2e": "npx tsx scripts/csp-e2e-check.ts",
+    "test:mobile-overflow": "npx tsx scripts/check-mobile-overflow.ts",
     "test:doc-counts": "npx tsx scripts/check-doc-counts.ts",
     "test:coverage": "vitest run --coverage",
     "test:stress": "vitest run tests/stress/",
