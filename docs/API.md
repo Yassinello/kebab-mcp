@@ -56,7 +56,7 @@ Routes below are grouped by concern (9 groups).
 
 ---
 
-## /api/admin/* — Admin surface
+## /api/admin/\* — Admin surface
 
 All routes in this group: admin cookie required (HttpOnly `kebab_admin_token` or legacy `mymcp_admin_token`). Non-GET requests additionally pass the Origin-header CSRF check (`src/core/auth.ts#checkCsrf`).
 
@@ -102,9 +102,38 @@ All routes in this group: admin cookie required (HttpOnly `kebab_admin_token` or
 - **Auth:** admin
 - **Response:** admin-token-presence confirmation (used by dashboard pre-flight).
 
+### GET|POST|DELETE /api/admin/devices
+
+- **Auth:** admin, root scope only (`403 root_only` with a tenant).
+- **GET:** `{ devices: DeviceRow[] }`. Each row carries the spec §7.4 fields (`access`, `deviceId`, `managed`, `tools`, `vaultWrite`, `vaultRead`, `profiles`, `suspendedAt`, `expiresAt`, `approvalTtlSeconds`, `budgets`) and, since lot A3, `activity` — for an `assist` device `{ lastCallAt, budget: [{ kind, used, limit }] }` (today's UTC usage of `outbound`, `proposals`, `external`, `egress`, `vaultWrites`), `null` at the other levels (AGT-11).
+- **POST** `{ action, … }`: `rotate`, `rename`, `set-connectors`, `set-skill-tags`, `set-profile`, `set-profiles`, `set-write-allowed`, `set-access` (`read` | `memory` | `assist` | `full`; `assist` → `409 admin_token_assist` for a key that opens the dashboard), `set-tools`, `suspend`, `resume`, `set-expiry`, `set-vault-zones`, `invite` (the invite may carry `assist`), and (COS-01):
+  - `preset-settings` `{ label }` → `{ preset, settings }`: what a "Chief of staff" device would get — level `assist`, the materialized tool list, `vaultWrite: ["Agents/<slug>/"]`, `approvalTtlSeconds`, `budgets`, `profiles: ["default", "cos-rules"]`. Nothing is created.
+  - `create-preset` `{ label, tools? }` → `{ token, tokenId, deviceId }`: creates that managed device (with `tools` when the owner edited the list), and the empty `cos-rules` profile when missing. `409 admin_token_assist` when the device keys also open the dashboard.
+- **DELETE** `?tokenId=` revokes a device.
+
+### GET /api/admin/approvals
+
+- **Auth:** admin (`withAdminAuth`), root scope only.
+- **Response:** `{ pending: [entry + approvalUrl], history: [entry] }`, newest first. An entry is the approval index (`approvals:index:<id>`, root namespace): `{ id, tool, deviceId, requestedBy, tenant, status, createdAt, expiresAt, decidedAt?, consumedAt? }`, `status` ∈ `pending` | `approved` | `consumed` | `rejected` | `expired` — **never** the message text. `approvalUrl` is the signed `/approve/<id>` link, given to the owner only. Entries are kept 30 days after expiry. Used by the **Approvals** tab (AGT-07).
+
+### GET /api/admin/audit/devices
+
+- **Auth:** admin (`withAdminAuth`), root scope only.
+- **Query:** `deviceId` (optional, one device), `limit` (default 200, max 1000).
+- **Response:** `{ events: [{ id, deviceId, at, kind, tool?, effect?, outcome, target?, reason? }] }`, newest first. `kind` ∈ `tool_call` | `approval` | `proposal` | `egress`; `target` is content-free (note path, hostname, `preview:<id>`, proposal id). Retention: 90 days, 14 for plain reads (AGT-07).
+
+### POST /api/approvals/:id
+
+- **Auth:** dashboard cookie of a same-origin browser session only (`browserSessionStep`: no `Authorization`, no `?token=`), admin, link signature in the body; refused for a session whose key is an `assist` device (AGT-05).
+- **Body:** `{ decision: "approve" | "reject", sig, tenant? }`. Reject deletes the stored payload and marks the approval index `rejected` (the trace stays).
+
+### MCP transport: `preview_id` for an `assist` device
+
+For an `assist` caller, every `outbound` tool without its own approval step (`calendar_*` writes, `github_create_issue`, `github_update_issue`, `github_add_comment`, `linear_create_issue`, `linear_update_issue`) gets an optional `preview_id` in its `tools/list` schema. First call → `{ approval_required: true, executed: false, preview_id, expires_at, next_step }` (no link); call with an approved `preview_id` → the stored arguments run once (`approval.ignored_arguments` lists what was ignored). Refusals: `error_approval_pending`, `error_approval_already_used`, `error_approval_other_device`, `error_approval_not_found`, `error_budget_exhausted`, `error_budget_unavailable`. Other levels see the unchanged schema and execute directly. An `assist` request over `KEBAB_RATE_LIMIT_RPM` gets `429` even when instance rate limiting is off.
+
 ---
 
-## /api/welcome/* — First-run mint flow
+## /api/welcome/\* — First-run mint flow
 
 The first-run path. `INSTANCE_MODE=personal` deploys with no `MCP_AUTH_TOKEN` set redirect to `/welcome`. These endpoints provision the operator's admin token.
 
@@ -147,7 +176,7 @@ The first-run path. `INSTANCE_MODE=personal` deploys with no `MCP_AUTH_TOKEN` se
 
 ---
 
-## /api/setup/* — Connector setup
+## /api/setup/\* — Connector setup
 
 Used by the dashboard's connector-credential wizard. These routes test + persist connector creds against `src/core/env-store.ts` (FilesystemEnvStore dev) or Vercel env (prod, auto-magic).
 
@@ -166,7 +195,7 @@ Used by the dashboard's connector-credential wizard. These routes test + persist
 
 ---
 
-## /api/config/* — Dashboard UI backend
+## /api/config/\* — Dashboard UI backend
 
 The dashboard at `/config` is an SPA; these are its data-plane endpoints. All gated by admin cookie + CSRF on mutations.
 
@@ -231,7 +260,7 @@ The dashboard at `/config` is an SPA; these are its data-plane endpoints. All ga
 - **Auth:** admin
 - **Response:** storage-mode detection (Phase 38 `src/core/storage-mode.ts`) — Upstash/Filesystem/Memory/Auto-magic.
 
-### GET|POST|DELETE /api/config/skills/*
+### GET|POST|DELETE /api/config/skills/\*
 
 - **Auth:** admin
 - **Endpoints:**
@@ -251,7 +280,7 @@ The dashboard at `/config` is an SPA; these are its data-plane endpoints. All ga
 
 ---
 
-## /api/auth/google/* — OAuth flow
+## /api/auth/google/\* — OAuth flow
 
 Google OAuth is handled specially (not a regular connector credential form) because of the state parameter + PKCE handshake.
 
@@ -269,7 +298,7 @@ Google OAuth is handled specially (not a regular connector credential form) beca
 
 ---
 
-## /api/storage/* — Storage backend operations
+## /api/storage/\* — Storage backend operations
 
 ### GET /api/storage/status
 
@@ -317,9 +346,9 @@ Google OAuth is handled specially (not a regular connector credential form) beca
 - [CONNECTOR-AUTHORING.md](CONNECTOR-AUTHORING.md) — zero-to-live walkthrough for adding your own.
 - [HOSTING.md](HOSTING.md) — deployment modes + degraded-mode contract.
 - [TROUBLESHOOTING.md](TROUBLESHOOTING.md) — FAQ + the 17 catalogued bugs from v0.10 hardening.
-- [SECURITY-ADVISORIES.md](SECURITY-ADVISORIES.md) — SEC-* findings timeline.
+- [SECURITY-ADVISORIES.md](SECURITY-ADVISORIES.md) — SEC-\* findings timeline.
 - [CONTRIBUTING.md](CONTRIBUTING.md) — coverage philosophy + dev loop.
 
 ---
 
-*Last updated: Phase 50 (v0.12). This is a living document — rough edges are filed as issues rather than blocking releases.*
+_Last updated: Phase 50 (v0.12). This is a living document — rough edges are filed as issues rather than blocking releases._
