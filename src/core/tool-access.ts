@@ -10,7 +10,9 @@
  * | read with `egress`      | yes  | yes    | only if on the device tool list | yes  |
  * | effect `memory`         | no   | yes    | vault writes in its zones, and  | yes  |
  * |                         |      |        | proposal-backed tools (lot B)   |      |
- * | effect `outbound`       | no   | no     | own approval gate + link mode   | yes  |
+ * | effect `outbound`       | no   | no     | under approval, link mode only: | yes  |
+ * |                         |      |        | its own gate, or the transport's|      |
+ * |                         |      |        | generic gate (AGT-02)           |      |
  * | effect `external`       | no   | no     | only if on the device tool list | yes  |
  * | effect `open`           | no   | no     | no                              | yes  |
  * | `adminOnly`             | no   | no     | no                              | yes  |
@@ -63,6 +65,13 @@ export interface ToolGateContext {
    * Only read for `assist`.
    */
   vaultWriteZone?: boolean | undefined;
+  /**
+   * AGT-02: the caller is the MCP transport, which puts every `outbound`
+   * tool without its own gate under the generic approval gate
+   * (`needsTransportApproval`). Only read for `assist`: without it (Custom
+   * Tools steps) such a tool stays refused.
+   */
+  transportApproval?: boolean | undefined;
 }
 
 /**
@@ -144,13 +153,30 @@ function decideForAssist(tool: AccessGatedTool, ctx: ToolGateContext): ToolAcces
       }
       return refuse("assist_memory");
     case "outbound":
-      if (tool.approval !== "own") return refuse("assist_outbound");
-      return ctx.approvalMode === "link" ? ALLOWED : refuse("assist_confirm_mode");
+      // AGT-02: always under approval — the tool's own gate, or the
+      // transport's generic one. Never in confirm mode.
+      if (ctx.approvalMode !== "link") return refuse("assist_confirm_mode");
+      if (tool.approval !== "own" && ctx.transportApproval !== true) {
+        return refuse("assist_outbound");
+      }
+      return ALLOWED;
     case "external":
       return listed ? ALLOWED : refuse("assist_external");
     case "open":
       return refuse("assist_open");
   }
+}
+
+/**
+ * AGT-02 — whether the transport must put this call under its generic
+ * approval gate: an `assist` caller, an `outbound` tool, no gate of its own.
+ * For every other level (and every other tool) the call runs directly, as
+ * before.
+ */
+export function needsTransportApproval(tool: AccessGatedTool, access: AccessLevel): boolean {
+  return (
+    access === "assist" && assistClassOf(tool).effect === "outbound" && tool.approval !== "own"
+  );
 }
 
 /**
@@ -229,7 +255,7 @@ export function accessRefusalText(
         ? `Tool "${toolName}" writes vault notes, and this client is an unattended assistant without a vault write folder: it cannot write notes. The owner can give it a folder (for example Agents/<name>/). ${WHERE}`
         : `Tool "${toolName}" writes to the owner's profile or skills, and this client is an unattended assistant: it cannot write there yet. A client with "Read + profile and notes" or full access can. ${WHERE}`;
     case "assist_outbound":
-      return `Tool "${toolName}" reaches other people without an approval step, and this client is an unattended assistant: it may only use sending tools that wait for the owner's approval. A client with full access can use it. ${WHERE}`;
+      return `Tool "${toolName}" reaches other people and has no approval step here (only the MCP transport puts it under the owner's approval), and this client is an unattended assistant. Call it directly as an MCP tool, or use a client with full access. ${WHERE}`;
     case "assist_confirm_mode":
       return `Tool "${toolName}" sends to other people, and this instance does not ask for the owner's approval in the browser (KEBAB_APPROVAL_MODE=confirm): an unattended assistant cannot send. The owner can switch the approval mode to "link", or use a client with full access.`;
     case "assist_external":

@@ -4,10 +4,10 @@
 
 Only the latest minor release of Kebab House receives security updates.
 
-| Version | Supported          |
-| ------- | ------------------ |
-| 0.x (latest) | :white_check_mark: |
-| < 0.x (older minor) | :x: |
+| Version             | Supported          |
+| ------------------- | ------------------ |
+| 0.x (latest)        | :white_check_mark: |
+| < 0.x (older minor) | :x:                |
 
 ## Reporting a Vulnerability
 
@@ -77,13 +77,18 @@ When self-hosting Kebab House, follow these guidelines:
 
 ### Access levels
 
-Each client has an access level. A client that signs in chooses it on the consent page; device tokens created in the dashboard start at *everything* and can be lowered in Devices.
+Each client has an access level. A client that signs in chooses it on the consent page; device tokens created in the dashboard start at _everything_ and can be lowered in Devices.
 
-| Level | What the client can do |
-|---|---|
-| **Read only** | Read tools only: profile, skills, notes, and the reads of your connectors. Nothing that writes or sends. |
-| **Read + my profile and notes** (recommended) | Read, plus writing **your own** profile, notes and skills (`my_context_update`, `skill_template_install`, `vault_write`, `vault_append`, `vault_move`, `save_article`). No deletes, no sends, no writes to other services. |
-| **Everything** | Every tool, including sends (which still wait for your approval, below), deletes, writes to other services and the admin tools. |
+| Level                                         | What the client can do                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Read only**                                 | Read tools only: profile, skills, notes, and the reads of your connectors. Nothing that writes or sends.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| **Read + my profile and notes** (recommended) | Read, plus writing **your own** profile, notes and skills (`my_context_update`, `skill_template_install`, `vault_write`, `vault_append`, `vault_move`, `save_article`). No deletes, no sends, no writes to other services.                                                                                                                                                                                                                                                                                                                                                                           |
+| **Unattended assistant** (`assist`)           | For an agent that runs without you watching (a "chief of staff"). Reads; every message to someone else (mail, chat, calendar invitations, GitHub and Linear issues) **only after your approval** in the browser; notes only in its own folder (`Agents/<name>/`); profile and skills only as **proposals** you accept; tools that load a URL or change another app only when you put them on its tool list; never anything that deletes or acts without limits. Daily budgets, a per-request rate limit and an audit trail apply. See [3d](#3d-unattended-assistants-approval-budgets-audit-lot-a3). |
+| **Everything**                                | Every tool, including sends (which still wait for your approval, below), deletes, writes to other services and the admin tools.                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+
+**Effects.** Every tool that changes something declares one effect, and the access gate (`src/core/tool-access.ts`) decides from it: `memory` (writes part of your brain: profile, notes, skills), `outbound` (reaches another person, or changes what others see), `external` (changes a third-party workspace without notifying anyone: drafts, Notion pages, Airtable rows), `open` (unbounded or irreversible: deletes, browser actions, Composio, Apify actors, API connections that are not `GET`). Separately, `egress` marks a tool that loads a URL chosen by the model or spends a paid quota. A destructive tool without a declared effect is treated as `open`, and a contract test fails the build.
+
+An admin key (one that opens the dashboard) can never be an unattended assistant, and `kebab_config` can never propose that level: only you set it, in Devices or on the consent page.
 
 ### Environment Variable Hygiene
 
@@ -101,19 +106,19 @@ Each client has an access level. A client that signs in chooses it on the consen
 
 These behaviours are on by default; each has an explicit opt-out documented in `.env.example`.
 
-| Area | Default | Opt-out |
-|---|---|---|
-| MCP backup tools | `mcp_backup_export` / `mcp_backup_import` are not exposed over MCP; even when enabled they never export or import `cred:*`, first-run material, API connection auth or `devices:*` | `KEBAB_MCP_BACKUP_TOOLS=1` (still redacted) |
-| Scoped tokens | `admin` is only reachable when listed in the token's scope; scopes apply whatever tenant header is sent; corrupt scope entries fail closed; rotated/revoked tokens are refused immediately (tombstone) | — |
-| Custom Tools | Every step re-checks the caller's connector scope, the per-tool toggles and the target tool's schema | — |
-| First run | Claims are persisted atomically in KV; claim cookies expire server-side and stop working once another claim owns the instance | `KEBAB_SETUP_TOKEN` adds a deploy-time secret |
-| Outbound fetches | Redirects re-validated hop by hop (SSRF guard incl. IPv6 embeddings); credentials dropped on origin change; templated paths/bodies encoded | `KEBAB_API_CONN_ALLOW_LOCAL=1` (dev only) |
-| Webhooks | Signature required | `KEBAB_WEBHOOK_ALLOW_UNSIGNED=1` |
-| Dashboard | In production `MCP_AUTH_TOKEN` is not an admin credential | `KEBAB_ADMIN_TOKEN_FALLBACK=1` |
-| Browser | `web_act` / `web_agent` refuse the logged-in `linkedin` context | `KEBAB_BROWSER_LINKEDIN_WRITE=1` |
-| Vault | No writes under `.github/` or `.git*`; GitHub search qualifiers stripped | — |
-| Outgoing messages | Gmail sends and replies, Slack and Google Chat messages, and Unipile sends, posts, comments, reactions, invitations and withdrawals need the user's approval on a signed `/approve/<id>` page; the model's `confirm: true` alone is refused | `KEBAB_APPROVAL_MODE=confirm` |
-| New OAuth clients | Choose an access level on the consent page (default: read + my profile and notes) | — |
+| Area              | Default                                                                                                                                                                                                                                     | Opt-out                                       |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| MCP backup tools  | `mcp_backup_export` / `mcp_backup_import` are not exposed over MCP; even when enabled they never export or import `cred:*`, first-run material, API connection auth or `devices:*`                                                          | `KEBAB_MCP_BACKUP_TOOLS=1` (still redacted)   |
+| Scoped tokens     | `admin` is only reachable when listed in the token's scope; scopes apply whatever tenant header is sent; corrupt scope entries fail closed; rotated/revoked tokens are refused immediately (tombstone)                                      | —                                             |
+| Custom Tools      | Every step re-checks the caller's connector scope, the per-tool toggles and the target tool's schema                                                                                                                                        | —                                             |
+| First run         | Claims are persisted atomically in KV; claim cookies expire server-side and stop working once another claim owns the instance                                                                                                               | `KEBAB_SETUP_TOKEN` adds a deploy-time secret |
+| Outbound fetches  | Redirects re-validated hop by hop (SSRF guard incl. IPv6 embeddings); credentials dropped on origin change; templated paths/bodies encoded                                                                                                  | `KEBAB_API_CONN_ALLOW_LOCAL=1` (dev only)     |
+| Webhooks          | Signature required                                                                                                                                                                                                                          | `KEBAB_WEBHOOK_ALLOW_UNSIGNED=1`              |
+| Dashboard         | In production `MCP_AUTH_TOKEN` is not an admin credential                                                                                                                                                                                   | `KEBAB_ADMIN_TOKEN_FALLBACK=1`                |
+| Browser           | `web_act` / `web_agent` refuse the logged-in `linkedin` context                                                                                                                                                                             | `KEBAB_BROWSER_LINKEDIN_WRITE=1`              |
+| Vault             | No writes under `.github/` or `.git*`; GitHub search qualifiers stripped                                                                                                                                                                    | —                                             |
+| Outgoing messages | Gmail sends and replies, Slack and Google Chat messages, and Unipile sends, posts, comments, reactions, invitations and withdrawals need the user's approval on a signed `/approve/<id>` page; the model's `confirm: true` alone is refused | `KEBAB_APPROVAL_MODE=confirm`                 |
+| New OAuth clients | Choose an access level on the consent page (default: read + my profile and notes)                                                                                                                                                           | —                                             |
 
 Known accepted risks: DNS rebinding between the SSRF check and the socket connect (no IP pinning). What the model may and may not be trusted with is described in [Trust model](#trust-model). See `docs/audits/2026-11-cdc-remediation.md`.
 
@@ -155,7 +160,7 @@ Provenance is a **label**, not a signature: anyone who can write the note — yo
 
 A device may carry vault folders (`vaultWrite`, `vaultRead`; folders with a trailing slash, e.g. `Agents/cos/`, set with `POST /api/admin/devices` `set-vault-zones`). Every vault tool and `vault://` resource goes through a backend wrapped for the calling token (`src/connectors/vault/lib/scoped.ts`):
 
-- **Writes, moves (both ends) and deletes** need a path inside `vaultWrite` when the device has one — and always for an *unattended assistant* (`assist`): without a folder it writes nothing (the vault write tools are not even listed). **Reads and listings** only see `vaultRead` (plus the write folders) when it is set.
+- **Writes, moves (both ends) and deletes** need a path inside `vaultWrite` when the device has one — and always for an _unattended assistant_ (`assist`): without a folder it writes nothing (the vault write tools are not even listed). **Reads and listings** only see `vaultRead` (plus the write folders) when it is set.
 - Paths are compared after normalisation (Unicode NFC, repeated and leading slashes collapsed); `.` and `..` segments, backslashes, NUL bytes and `%`-escapes are refused, never resolved. Zone folders are case-sensitive.
 - An `assist` device can **never** write `Memory/` or the profile note (`KEBAB_CONTEXT_PATH`, default `System/context.md`), compared case-insensitively: refused when the folders are set, when the device is switched to `assist`, and again at each write.
 - Every note an `assist` device writes gets `agent: <device label>` in its frontmatter and `provenance: assistant` — or `external` when the note or the new content already says so (never downgraded). A frontmatter it cannot parse is refused. A note that carries `agent:` is framed as untrusted when read back (`vault_read`, `vault_batch_read`, `vault://`), and so is a `vault_search` with a result under `Agents/`.
@@ -167,7 +172,7 @@ Not covered: `vault_move` of a note inside the zone does not add `agent:` to it 
 
 ### 3c. URLs at the `assist` level (AGT-14, AGT-15)
 
-- A tool that loads a URL or spends a paid quota is only available to an `assist` device when it is on its tool list. Each call counts against its daily `egress` budget (default 200), and the **hostname** of each URL the instance validates for it (first URL and every redirect hop the SSRF guard sees) is logged as `[Kebab MCP] egress <deviceId> <hostname>` — never the path or the query. Lot A3 turns this line into an audit event.
+- A tool that loads a URL or spends a paid quota is only available to an `assist` device when it is on its tool list. Each call counts against its daily `egress` budget (default 200), and the **hostname** of each URL the instance validates for it (first URL and every redirect hop the SSRF guard sees) is logged as `[Kebab MCP] egress <deviceId> <hostname>` and recorded as an `egress` event of the device's audit (3d) — never the path or the query.
 - Browser tools refuse `context_name` (the owner's persistent browser contexts), and `linkedin_feed` (which always runs in the owner's LinkedIn context) is refused.
 - `gmail_label` cannot add `TRASH` or `SPAM`; `notion_update` cannot use `replace_content` or `archive`. Other levels are unchanged.
 
@@ -178,9 +183,41 @@ Not covered: `vault_move` of a note inside the zone does not add `agent:` to it 
 
 Only the origins known at run time are recognised (request origin, `KEBAB_PUBLIC_URL`, Vercel URLs, localhost on the current port); an alias or custom domain that is not configured is not.
 
+### 3d. Unattended assistants: approval, budgets, audit (lot A3)
+
+**Approval applied by the transport (AGT-02).** The tools that carry their own approval step declare it (`approval: "own"`: Gmail, Slack, Google Chat, Unipile). For every other `outbound` tool — `calendar_create`, `calendar_update`, `calendar_delete`, `calendar_rsvp`, `github_create_issue`, `github_update_issue`, `github_add_comment`, `linear_create_issue`, `linear_update_issue` — called by an `assist` device, the MCP transport applies a generic gate:
+
+1. the first call stores the arguments exactly as given and returns a `preview_id`, **without** the approval link: the agent is told to ask you to open **Kebab House → Approvals** (the link the agent relays could imitate your instance; the tab, opened from your own bookmark, cannot);
+2. you open the preview from the Approvals tab (signed `/approve/<id>` page: tool, connector, every argument) and approve or reject it;
+3. the agent calls again with `preview_id`: the **stored** arguments run once; arguments passed on that call are ignored and reported back.
+
+`preview_id` is added to these tools' schema in the `tools/list` of an `assist` device only (the manifests and the contract snapshot are unchanged). At the other levels these tools execute directly, as before. In `KEBAB_APPROVAL_MODE=confirm` an `assist` device gets no sending tool at all. A contract test checks that every `outbound` tool is either `approval: "own"` or covered by this gate.
+
+**Bound to its device.** A preview records the stable id of the device that asked for it (`deviceId`, kept across token rotation); only that device can consume it — for the self-gated tools too. Its lifetime is the device's `approvalTtlSeconds` (900 to 86 400 s; the chief-of-staff preset uses 4 hours), 15 minutes otherwise.
+
+**Budgets (AGT-06b).** Per device and per UTC day, in the root namespace (`budget:<deviceId>:<day>:<kind>`, 48 h): `outbound` (previews created, default 30), `proposals` (100), `external` (calls of an `external` tool, 100), `egress` (200), `vaultWrites` (500). The device's own `budgets` replace the defaults; other levels have none. Over the ceiling the call is refused with a message saying which budget and when it resets. An unreadable or unavailable counter refuses the call (fail closed). Neither a tenant header nor a token rotation resets them. An `assist` device is also rate limited per request (`KEBAB_RATE_LIMIT_RPM`, default 60/min) even when instance rate limiting is off, once its level is known (fail closed on a storage error).
+
+**Audit (AGT-07).** One KV key per event, `audit:<deviceId>:<timestamp>-<random>`, in the root namespace:
+
+- every tool call of an `assist` device: tool, effect, outcome (`started`, `executed`, `failed`, `refused`, `approval_requested`) and a target **without content** — a note path, a hostname, a preview or proposal id. Never the arguments, never a message text. For any tool that is not a plain read the event is written and **awaited before** the tool runs: if it cannot be written, the tool is not executed;
+- every preview created, approved, rejected, consumed or expired; every brain proposal created, decided or refused; every hostname reached.
+
+Retention: writes, approvals and refusals 90 days; plain reads 14 days. The approval index (`approvals:index:<id>`: tool, device, tenant, dates, status — never the text) is kept 30 days after the preview's expiry; rejecting a preview deletes its text but keeps this trace. Audit and index are excluded from `kebab-house.json` exports and from backups (they are neither exported nor restored nor erased by an import). The **Approvals** tab shows the pending previews with their decision link, the history, and the activity of each device; the **Devices** tab shows, per device, its level, number of allowed tools, zones, last call, today's budget usage, Suspend / Resume and expiry. Admin read routes: `GET /api/admin/approvals`, `GET /api/admin/audit/devices` (docs/API.md).
+
+**Threat model.** The attacker is content the agent reads (a trapped e-mail, web page, Slack or WhatsApp message, note) that steers it. What it can still do with an `assist` token: read what the token can read; prepare messages you then see before approving; write notes in its own folder (tagged `agent:` and framed as untrusted when read back); file proposals you see as a diff; use the third-party tools you listed, within their daily budget. What it cannot do: send anything without you, delete, drive a browser, run an unlisted URL tool, change its own settings or tools (AGT-10), approve its own previews (an admin key is never `assist`, AGT-05), or erase its trail.
+
+**Residual risks (spec §7.8), said plainly.**
+
+- **Exfiltration through reads.** As soon as an `egress` tool is on an `assist` device's list, trapped content can make it send out anything that device can read (in a URL or a query string). Nothing here prevents it. Reduce it by keeping those tools off the list, restricting `vaultRead`, and watching the hostnames in the audit.
+- **The link relayed by the agent.** For the self-gated tools the agent still receives an approval link to give you; a compromised agent can send you a link that imitates your instance. The safe path is the Approvals tab, opened from your own bookmark.
+- **Archiving.** `gmail_label`, when listed, can remove an e-mail from the inbox (not trash or spam). Reversible, but it can hide an alert.
+- **Redirects.** Refusing the instance's own origins (AGT-05) covers the origins known at run time; it cannot enumerate every alias or custom domain.
+- **A call to a tool that is not listed** is rejected by the MCP SDK before Kebab's code runs: it shows in the request log, not in the device's audit.
+- **Approved means approved.** The preview shows the stored arguments; a mistaken approval executes them.
+
 ### 4. What is NOT protected
 
-- **Other write tools** act on the model's call alone: Gmail drafts, Calendar events, Notion, Linear, GitHub issues, Airtable, vault writes and deletes, Custom Tools, browser actions, API connections. Give a client *read only* or *read + my profile and notes* (above), or use token scopes and tool toggles, if it should not have them.
+- **Other write tools** act on the model's call alone for the _read_, _memory_ and _everything_ levels: Gmail drafts, Calendar events, Notion, Linear, GitHub issues, Airtable, vault writes and deletes, Custom Tools, browser actions, API connections. Give a client _read only_, _read + my profile and notes_ or _unattended assistant_ (above), or use token scopes and tool toggles, if it should not have them.
 - **Reads leak into the conversation.** Anything a tool returns is visible to the model and to the AI provider, and a steered model can try to smuggle it into a later write. For Unipile sends you see that text on the approval page; for the other write tools you do not.
 - **The approval page shows what will be sent, not whether it is wise.** You are the check. A message approved by mistake is sent.
 - **Framing and provenance are advisory.** They inform the model; they do not stop it.

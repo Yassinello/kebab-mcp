@@ -19,6 +19,8 @@ import {
 import { DeviceInviteModal } from "./device-invite-modal";
 import { DeviceInstallSnippet } from "./device-install-snippet";
 import { DeviceProfilesPicker } from "./device-profiles-picker";
+import { DeviceAgentSummary, type DeviceActivityView } from "./device-agent-summary";
+import { DevicePresetModal } from "./device-preset-modal";
 import { accessLevelOptions, type AccessLevel } from "@/core/access-levels";
 
 interface DeviceRow {
@@ -44,6 +46,11 @@ interface DeviceRow {
   expiresAt?: string | null;
   /** AGT-04 — per-token tool list. null = no list. */
   tools?: string[] | null;
+  /** AGT-08 — vault folders. null = no restriction. */
+  vaultWrite?: string[] | null;
+  vaultRead?: string[] | null;
+  /** AGT-11 — last call and today's budget usage (`assist` only). */
+  activity?: DeviceActivityView | null;
 }
 
 const SMALL_BTN =
@@ -134,6 +141,7 @@ export function DevicesTab({
   const [rows, setRows] = useState<DeviceRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [inviteOpen, setInviteOpen] = useState(false);
+  const [presetOpen, setPresetOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editValue, setEditValue] = useState("");
   const [rotated, setRotated] = useState<{ label: string; token: string } | null>(null);
@@ -406,6 +414,7 @@ export function DevicesTab({
                 Revoke
               </button>
             </div>
+            <DeviceAgentSummary row={r} />
             <ScopeEditor
               row={r}
               isEditing={open}
@@ -427,13 +436,23 @@ export function DevicesTab({
         title="AI clients and devices"
         description="The ones that signed in (Claude, ChatGPT, Cursor…) and the device keys you created. Open a row to choose what it sees, rename, rotate or revoke it."
         actions={
-          <button
-            type="button"
-            onClick={() => setInviteOpen(true)}
-            className="px-3 py-1.5 text-sm font-medium rounded-lg bg-accent text-white hover:bg-accent/90 whitespace-nowrap"
-          >
-            + Add device
-          </button>
+          <div className="flex gap-2">
+            {/* COS-01: an unattended assistant from the chief-of-staff preset. */}
+            <button
+              type="button"
+              onClick={() => setPresetOpen(true)}
+              className={`${SMALL_BTN} whitespace-nowrap`}
+            >
+              + Chief of staff
+            </button>
+            <button
+              type="button"
+              onClick={() => setInviteOpen(true)}
+              className="px-3 py-1.5 text-sm font-medium rounded-lg bg-accent text-white hover:bg-accent/90 whitespace-nowrap"
+            >
+              + Add device
+            </button>
+          </div>
         }
       >
         {error && error !== "root_only" && (
@@ -460,6 +479,16 @@ export function DevicesTab({
           onClose={() => {
             setInviteOpen(false);
             // fire-and-forget OK: UI refresh after invite modal close
+            void load();
+          }}
+        />
+      )}
+      {presetOpen && (
+        <DevicePresetModal
+          baseUrl={resolvedBaseUrl}
+          onClose={() => {
+            setPresetOpen(false);
+            // fire-and-forget OK: UI refresh after the preset modal closes
             void load();
           }}
         />

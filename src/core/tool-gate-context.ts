@@ -14,7 +14,10 @@ import type { ToolGateContext } from "./tool-access";
  * The gate context of a caller. No caller metadata (loopback, server code,
  * tests) = full access without a tool list, as before.
  */
-export function toolGateContext(meta: CallerMeta | null | undefined): ToolGateContext {
+export function toolGateContext(
+  meta: CallerMeta | null | undefined,
+  opts: { transport?: boolean } = {}
+): ToolGateContext {
   let approvalMode: ToolGateContext["approvalMode"];
   try {
     approvalMode = getApprovalMode();
@@ -31,5 +34,7 @@ export function toolGateContext(meta: CallerMeta | null | undefined): ToolGateCo
     // AGT-08: an `assist` device may use the vault write tools only with a
     // write zone (the scoped vault backend checks each path).
     ...((meta?.vaultWrite?.length ?? 0) > 0 ? { vaultWriteZone: true } : {}),
+    // AGT-02: only the transport applies the generic approval gate.
+    ...(opts.transport === true ? { transportApproval: true } : {}),
   };
 }

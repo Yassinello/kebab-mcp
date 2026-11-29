@@ -71,7 +71,7 @@ export {
 
 /**
  * AGT-04 (spec §7.4) — daily ceilings of a device (UTC day). Stored and
- * validated here; enforced by the budgets of lot A3.
+ * validated here; enforced by src/core/budgets.ts (AGT-06b).
  */
 export interface DeviceBudgets {
   outbound?: number;

@@ -19,12 +19,25 @@
  *                       └─────reject (deleted)──┘
  * Consumption is guarded by a separate SETNX marker so two concurrent
  * executions of the same approved preview cannot both win.
+ *
+ * AGT-02: a preview records the stable id of the device that asked for it
+ * (`requesterDeviceId`); only that device may consume it (checked by
+ * src/core/approval-gate.ts). Its lifetime is the device's
+ * `approvalTtlSeconds` when it has one.
+ *
+ * AGT-07 (spec §7.6): every preview also has a METADATA entry in the ROOT
+ * namespace, `approvals:index:<id>` — tool, device, tenant, dates, status,
+ * never the message text — kept 30 days after its expiry. Rejecting a
+ * preview deletes the record (and its text) but only updates the index, so
+ * the trace stays. Each transition is an event of the device's audit.
  */
 
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { getConfig } from "./config-facade";
+import { getKVStore, kvScanAll, type KVStore } from "./kv-store";
 import { getContextKVStore, getCurrentTenantId } from "./request-context";
 import { getSigningSecret } from "./signing-secret";
+import { recordAuditEvent, writeAuditEvent } from "./audit";
 
 export type ApprovalMode = "link" | "confirm";
 
@@ -75,6 +88,12 @@ export interface ApprovalRecord {
   consumedAt?: number;
   /** Device label / token id of the MCP caller, for display. */
   requestedBy: string | null;
+  /**
+   * AGT-02: stable id of the device that asked (deviceId, else its token
+   * id). Only that device may consume the preview. Absent / `null` for a
+   * preview made without an MCP caller (loopback, server code).
+   */
+  requesterDeviceId?: string | null;
   summary: ApprovalSummary;
   /** Opaque, tool-defined payload executed once approved. */
   payload: Record<string, unknown>;
@@ -167,12 +186,150 @@ export async function buildApprovalUrl(
 
 // ── store ────────────────────────────────────────────────────────────
 
+// ── index (AGT-07): metadata only, root namespace ────────────────────
+
+export const APPROVAL_INDEX_PREFIX = "approvals:index:";
+/** An index entry outlives its preview by 30 days. */
+export const APPROVAL_INDEX_RETENTION_SECONDS = 30 * 24 * 3600;
+
+export type ApprovalIndexStatus = ApprovalStatus | "rejected" | "expired";
+
+/** What the Approvals tab knows about a preview. Never the message text. */
+export interface ApprovalIndexEntry {
+  id: string;
+  tool: string;
+  /** Stable device id of the requester, `null` without an MCP caller. */
+  deviceId: string | null;
+  /** Device label (display). */
+  requestedBy: string | null;
+  /** Tenant namespace of the preview record (`null` = root). */
+  tenant: string | null;
+  status: ApprovalIndexStatus;
+  createdAt: number;
+  expiresAt: number;
+  decidedAt?: number;
+  consumedAt?: number;
+}
+
+function indexKey(id: string): string {
+  return `${APPROVAL_INDEX_PREFIX}${id}`;
+}
+
+function indexTtl(entry: ApprovalIndexEntry, now = Date.now()): number {
+  return Math.max(60, Math.ceil((entry.expiresAt - now) / 1000) + APPROVAL_INDEX_RETENTION_SECONDS);
+}
+
+function parseIndex(raw: string | null): ApprovalIndexEntry | null {
+  if (!raw) return null;
+  try {
+    const v = JSON.parse(raw) as Partial<ApprovalIndexEntry>;
+    if (!isApprovalId(v.id) || typeof v.tool !== "string" || typeof v.status !== "string") {
+      return null;
+    }
+    if (typeof v.createdAt !== "number" || typeof v.expiresAt !== "number") return null;
+    return v as ApprovalIndexEntry;
+  } catch {
+    return null;
+  }
+}
+
+async function writeIndex(entry: ApprovalIndexEntry, kv: KVStore = getKVStore()): Promise<void> {
+  await kv.set(indexKey(entry.id), JSON.stringify(entry), indexTtl(entry));
+}
+
+/**
+ * Move an index entry to a new status and record the audit event. Best
+ * effort (never throws): the record itself is the source of truth for
+ * executing a preview, the index is the trace.
+ */
+async function transitionIndex(
+  id: string,
+  patch: Partial<ApprovalIndexEntry> & { status: ApprovalIndexStatus },
+  audit: string
+): Promise<void> {
+  try {
+    const kv = getKVStore();
+    const cur = parseIndex(await kv.get(indexKey(id)));
+    if (!cur) return;
+    const next: ApprovalIndexEntry = { ...cur, ...patch };
+    await writeIndex(next, kv);
+    if (next.deviceId) {
+      recordAuditEvent({
+        deviceId: next.deviceId,
+        kind: "approval",
+        tool: next.tool,
+        outcome: audit,
+        target: `preview:${id}`,
+      });
+    }
+  } catch {
+    // silent-swallow-ok: the trace is best effort once the preview exists.
+  }
+}
+
+/**
+ * The approval index, newest first. A pending preview past its expiry is
+ * marked `expired` (once, with its audit event). Entries past the 30-day
+ * retention are dropped.
+ */
+export async function listApprovalIndex(
+  opts: { now?: number; kv?: KVStore } = {}
+): Promise<ApprovalIndexEntry[]> {
+  const kv = opts.kv ?? getKVStore();
+  const now = opts.now ?? Date.now();
+  const keys = (await kvScanAll(kv, `${APPROVAL_INDEX_PREFIX}*`)).filter((k) =>
+    isApprovalId(k.slice(k.lastIndexOf(":") + 1))
+  );
+  const raws = kv.mget ? await kv.mget(keys) : await Promise.all(keys.map((k) => kv.get(k)));
+  const out: ApprovalIndexEntry[] = [];
+  for (let i = 0; i < keys.length; i++) {
+    const e = parseIndex(raws[i] ?? null);
+    if (!e) continue;
+    if (now - e.expiresAt > APPROVAL_INDEX_RETENTION_SECONDS * 1000) {
+      await kv.delete(keys[i]!).catch(() => undefined);
+      continue;
+    }
+    if ((e.status === "pending" || e.status === "approved") && e.expiresAt <= now) {
+      const expired: ApprovalIndexEntry = { ...e, status: "expired" };
+      await writeIndex(expired, kv).catch(() => undefined);
+      if (e.deviceId) {
+        recordAuditEvent({
+          deviceId: e.deviceId,
+          kind: "approval",
+          tool: e.tool,
+          outcome: "expired",
+          target: `preview:${e.id}`,
+        });
+      }
+      out.push(expired);
+      continue;
+    }
+    out.push(e);
+  }
+  return out.sort((a, b) => b.createdAt - a.createdAt);
+}
+
+export async function getApprovalIndexEntry(id: string): Promise<ApprovalIndexEntry | null> {
+  if (!isApprovalId(id)) return null;
+  return parseIndex(await getKVStore().get(indexKey(id)));
+}
+
+// ── store ────────────────────────────────────────────────────────────
+
 export async function createPreview(input: {
   tool: string;
   summary: ApprovalSummary;
   payload: Record<string, unknown>;
   requestedBy?: string | null;
+  /** AGT-02: stable id of the requesting device (only it may consume). */
+  requesterDeviceId?: string | null;
   ttlSeconds?: number;
+  /**
+   * AGT-07: the trace (index entry + audit event) must be written, or the
+   * preview is not created. Set for `assist` devices (§7.5 rule 1); for the
+   * other callers the trace is best effort.
+   */
+  traceRequired?: boolean;
 }): Promise<ApprovalRecord> {
   const now = Date.now();
   const ttl = input.ttlSeconds ?? APPROVAL_TTL_SECONDS;
@@ -183,9 +340,38 @@ export async function createPreview(input: {
     createdAt: now,
     expiresAt: now + ttl * 1000,
     requestedBy: input.requestedBy ?? null,
+    ...(input.requesterDeviceId ? { requesterDeviceId: input.requesterDeviceId } : {}),
     summary: input.summary,
     payload: input.payload,
   };
+  const entry: ApprovalIndexEntry = {
+    id: rec.id,
+    tool: rec.tool,
+    deviceId: input.requesterDeviceId ?? null,
+    requestedBy: rec.requestedBy,
+    tenant: getCurrentTenantId(),
+    status: "pending",
+    createdAt: rec.createdAt,
+    expiresAt: rec.expiresAt,
+  };
+  const trace = async () => {
+    await writeIndex(entry);
+    if (entry.deviceId) {
+      await writeAuditEvent({
+        deviceId: entry.deviceId,
+        kind: "approval",
+        tool: rec.tool,
+        outcome: "created",
+        target: `preview:${rec.id}`,
+      });
+    }
+  };
+  if (input.traceRequired) {
+    await trace();
+  } else {
+    // silent-swallow-ok: best-effort trace for callers outside `assist`.
+    await trace().catch(() => undefined);
+  }
   await getContextKVStore().set(recordKey(rec.id), JSON.stringify(rec), ttl);
   return rec;
 }
@@ -208,7 +394,9 @@ export type DecideResult =
 
 /**
  * Record the user's decision. `approve` marks a pending preview approved
- * (idempotent); `reject` deletes it. A consumed preview cannot be changed.
+ * (idempotent); `reject` deletes the record (and its text) and marks its
+ * index entry rejected — the trace stays (AGT-07). A consumed preview
+ * cannot be changed.
  */
 export async function decide(id: string, decision: "approve" | "reject"): Promise<DecideResult> {
   const rec = await getPreview(id);
@@ -217,11 +405,13 @@ export async function decide(id: string, decision: "approve" | "reject"): Promis
   const kv = getContextKVStore();
   if (decision === "reject") {
     await kv.delete(recordKey(id));
+    await transitionIndex(id, { status: "rejected", decidedAt: Date.now() }, "rejected");
     return { ok: true, record: null };
   }
   if (rec.status === "approved") return { ok: true, record: rec };
   const next: ApprovalRecord = { ...rec, status: "approved", decidedAt: Date.now() };
   await kv.set(recordKey(id), JSON.stringify(next), remainingTtl(next));
+  await transitionIndex(id, { status: "approved", decidedAt: next.decidedAt! }, "approved");
   return { ok: true, record: next };
 }
 
@@ -268,5 +458,6 @@ export async function consume(id: string, tool: string): Promise<ConsumeResult> 
     payload: {},
   };
   await kv.set(recordKey(id), JSON.stringify(tombstone), remainingTtl(consumed));
+  await transitionIndex(id, { status: "consumed", consumedAt: consumed.consumedAt! }, "consumed");
   return { ok: true, record: consumed };
 }

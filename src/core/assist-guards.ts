@@ -11,6 +11,8 @@
  *     which always runs in the owner's LinkedIn context, is refused; every
  *     egress call counts against the device's daily `egress` budget (fail
  *     closed). The hostnames reached are recorded by src/core/egress.ts.
+ *   - AGT-06b — every call of an `external` tool counts against the daily
+ *     `external` budget (fail closed).
  *
  * Other levels are unchanged: every function returns `null` for them.
  */
@@ -76,12 +78,14 @@ export function assistParameterRefusal(
 /** Hooks, for tests. */
 export interface AssistCallDeps {
   consumeEgress?: (deviceId: string, limit: number) => Promise<BudgetOutcome>;
+  consumeExternal?: (deviceId: string, limit: number) => Promise<BudgetOutcome>;
 }
 
 /**
  * The refusal text for an `assist` call the gate allowed, or `null` when it
- * may run. Counts one `egress` use for an egress tool (the use is spent
- * even if the tool then fails).
+ * may run. Counts one `egress` use for an egress tool, and (AGT-06b) one
+ * `external` use for a tool that changes a connected app; a use is spent
+ * even if the tool then fails.
  */
 export async function assistCallRefusal(
   tool: AccessGatedTool & { name: string },
@@ -92,8 +96,16 @@ export async function assistCallRefusal(
   if (!meta || meta.access !== "assist") return null;
   const param = assistParameterRefusal(tool.name, args);
   if (param) return param;
-  if (!assistClassOf(tool).egress) return null;
+  const { effect, egress } = assistClassOf(tool);
   const deviceId = meta.deviceId ?? meta.tokenId ?? "unknown";
+  if (effect === "external") {
+    const limit = assistBudgetLimit(meta.budgets, "external");
+    const outcome = await (deps.consumeExternal
+      ? deps.consumeExternal(deviceId, limit)
+      : consumeBudget({ deviceId, kind: "external", limit }));
+    if (!outcome.ok) return budgetRefusalText("external", outcome);
+  }
+  if (!egress) return null;
   const limit = assistBudgetLimit(meta.budgets, "egress");
   const outcome = await (deps.consumeEgress
     ? deps.consumeEgress(deviceId, limit)

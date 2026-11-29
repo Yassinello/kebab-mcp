@@ -67,6 +67,31 @@ function deriveKey(keyFrom: RateLimitKeyFrom, request: Request, tokenId: string 
   }
 }
 
+function rateLimitedResponse(resetAt: number): Response {
+  return new Response(JSON.stringify({ error: "Rate limit exceeded" }), {
+    status: 429,
+    headers: {
+      "Content-Type": "application/json",
+      "Retry-After": String(Math.max(1, Math.ceil((resetAt - Date.now()) / 1000))),
+      "X-RateLimit-Remaining": "0",
+    },
+  });
+}
+
+/**
+ * AGT-06b (personal brain spec §7.4) — the per-request limit of an `assist`
+ * device, applied by the transport once the level is resolved (this step
+ * runs before it is known). When the instance limiter is on, the MCP step
+ * already counted this request in the same bucket: nothing more to do.
+ * Otherwise the same limit (`KEBAB_RATE_LIMIT_RPM`, default 60/min) applies
+ * here, and a store error refuses (fail closed, §7.5 rule 1).
+ */
+export async function enforceAssistRateLimit(tokenId: string | null): Promise<Response | null> {
+  if (getConfig("MYMCP_RATE_LIMIT_ENABLED") === "true") return null;
+  const result = await checkRateLimit(tokenId ?? "unknown", { scope: "mcp", failClosed: true });
+  return result.allowed ? null : rateLimitedResponse(result.resetAt);
+}
+
 export function rateLimitStep(options: RateLimitStepOptions): Step {
   const envKey = options.enabledEnv ?? "MYMCP_RATE_LIMIT_ENABLED";
   return async (ctx, next) => {

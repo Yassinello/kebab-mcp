@@ -130,6 +130,12 @@ const ALLOWLIST = new Set<string>([
   // (`budget:<deviceId>:<day>:<kind>`) live in the ROOT namespace, so a
   // tenant header can never reset them.
   "src/core/budgets.ts",
+  // Personal brain spec §7.6 (lot A3, AGT-07): the device audit trail
+  // (`audit:<deviceId>:<ts>-<rand>`) and the approval index
+  // (`approvals:index:<id>`) live in the ROOT namespace, so a tenant header
+  // can neither hide nor erase what a device did.
+  "src/core/audit.ts",
+  "src/core/approvals.ts",
   // Scripts (not runtime server code)
   "scripts/kv-compact.ts",
 ]);

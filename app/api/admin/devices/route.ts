@@ -2,13 +2,21 @@
  * Phase 52 / DEV-03 — /api/admin/devices admin route.
  *
  * GET    → list devices (root-scope only); each device carries its
- *          optional connector allowlist (`connectors: string[] | null`).
+ *          optional connector allowlist (`connectors: string[] | null`) and,
+ *          for an `assist` device, `activity: { lastCallAt, budget: [{ kind,
+ *          used, limit }] }` (AGT-11; `null` at the other levels).
  * POST   → { action: "rotate" | "rename" | "set-connectors" | "set-skill-tags" | "set-profile"
  *            | "set-access" | "set-write-allowed" | "set-tools" | "suspend" | "resume"
- *            | "set-expiry" | "set-vault-zones" | "invite", ... }
- *          set-access: { tokenId, access: "read" | "memory" | "full" } (audit 2026-11).
- *            `assist` is refused while ASSIST_LEVEL_SELECTABLE is off, and
- *            always for a key that also opens the dashboard (AGT-05).
+ *            | "set-expiry" | "set-vault-zones" | "invite" | "preset-settings"
+ *            | "create-preset", ... }
+ *          set-access: { tokenId, access: "read" | "memory" | "assist" | "full" }
+ *            (audit 2026-11). `assist` is refused for a key that also opens
+ *            the dashboard (AGT-05).
+ *          preset-settings: { label } — the settings a "Chief of staff"
+ *            device would get, nothing created (COS-01).
+ *          create-preset: { label, tools? } — create it (managed, `assist`,
+ *            Agents/<name>/, profiles default + cos-rules) → { token, tokenId,
+ *            deviceId } (COS-01).
  *          set-connectors: { tokenId, connectors: string[] | null } — pin or
  *          clear a token's per-connector scope (v0.20). null = full access.
  *          set-tools: { tokenId, tools: string[] | null } — per-token tool list (AGT-04).
@@ -74,7 +82,13 @@ import {
   isAccessLevel,
   isSelectableAccessLevel,
   AdminTokenAssistError,
+  createManagedDevice,
+  type DeviceRow,
 } from "@/core/devices";
+import { CHIEF_OF_STAFF_PRESET, presetDeviceSettings } from "@/core/device-presets";
+import { BUDGET_KINDS, budgetLimitFor, readBudgetUsage } from "@/core/budgets";
+import { lastToolCallAt } from "@/core/audit";
+import { profileExists, saveProfile } from "@/core/profiles";
 import { mintDeviceInvite } from "@/core/device-invite";
 import { SigningSecretUnavailableError } from "@/core/signing-secret";
 import { parseTokens, tokenId } from "@/core/auth";
@@ -97,10 +111,38 @@ function rootOnlyGuard(): Response | null {
 
 // ── GET ────────────────────────────────────────────────────────────────
 
+/**
+ * AGT-11: what an unattended assistant did today — its last call (from the
+ * audit) and its budget usage against its ceilings. Other levels have no
+ * budget and no audit: `activity` is `null`.
+ */
+async function activityOf(row: DeviceRow): Promise<DeviceActivity | null> {
+  if (row.access !== "assist") return null;
+  const deviceId = row.deviceId ?? row.tokenId;
+  const [lastCallAt, used] = await Promise.all([
+    lastToolCallAt(deviceId).catch(() => null),
+    readBudgetUsage(deviceId),
+  ]);
+  const budget = BUDGET_KINDS.map((kind) => ({
+    kind,
+    used: used[kind],
+    limit: budgetLimitFor("assist", row.budgets, kind),
+  }));
+  return { lastCallAt, budget };
+}
+
+interface DeviceActivity {
+  lastCallAt: string | null;
+  budget: { kind: string; used: number | null; limit: number | null }[];
+}
+
 async function getHandler(_ctx: PipelineContext): Promise<Response> {
   const guard = rootOnlyGuard();
   if (guard) return guard;
-  const devices = await listDevices();
+  const rows = await listDevices();
+  const devices = await Promise.all(
+    rows.map(async (r) => ({ ...r, activity: await activityOf(r) }))
+  );
   return NextResponse.json({ devices });
 }
 
@@ -130,7 +172,7 @@ async function handleSetAccess(body: PostBody): Promise<Response> {
   if (!isAccessLevel(body.access)) {
     return NextResponse.json({ error: "invalid_access" }, { status: 400 });
   }
-  // AGT-01: `assist` cannot be chosen by hand until lot A3 turns it on.
+  // AGT-01: a level a human may not pick (none since lot A3 turned `assist` on).
   if (!isSelectableAccessLevel(body.access)) {
     return NextResponse.json(
       {
@@ -455,6 +497,83 @@ async function handleInvite(body: PostBody): Promise<Response> {
   }
 }
 
+/** COS-01: the profiles a chief of staff serves, in order. */
+const COS_PROFILES = ["default", "cos-rules"];
+
+function presetName(body: PostBody): string | null {
+  const label = typeof body.label === "string" ? body.label.trim() : "";
+  return label.length > 0 && label.length <= 40 && !/[\r\n]/.test(label) ? label : null;
+}
+
+/**
+ * COS-01 — the settings a "Chief of staff" device would get (nothing is
+ * created): level, materialized tool list, zone, budgets, preview lifetime,
+ * profiles. The Devices tab shows them so the owner can edit the tool list.
+ */
+async function handlePresetSettings(body: PostBody): Promise<Response> {
+  const name = presetName(body);
+  if (!name) return NextResponse.json({ error: "invalid_label" }, { status: 400 });
+  try {
+    const settings = await presetDeviceSettings(CHIEF_OF_STAFF_PRESET, name);
+    return NextResponse.json({
+      preset: CHIEF_OF_STAFF_PRESET.id,
+      settings: { ...settings, profiles: COS_PROFILES },
+    });
+  } catch (err) {
+    return NextResponse.json({ error: "invalid_label", message: toMsg(err) }, { status: 400 });
+  }
+}
+
+/**
+ * COS-01 — create a managed `assist` device from the chief-of-staff preset
+ * (CHIEF_OF_STAFF_PRESET): its rules materialized into a tool list (the
+ * owner may have edited it: `tools`), the zone Agents/<name>/, the preset's
+ * budgets and preview lifetime, the profiles `default` + `cos-rules`
+ * (`cos-rules` created empty when missing). Refused (AGT-05) when the
+ * device keys also open the dashboard.
+ */
+async function handleCreatePreset(body: PostBody): Promise<Response> {
+  const name = presetName(body);
+  if (!name) return NextResponse.json({ error: "invalid_label" }, { status: 400 });
+  if (body.tools !== undefined && !Array.isArray(body.tools)) {
+    return NextResponse.json({ error: "invalid_tools" }, { status: 400 });
+  }
+  try {
+    const settings = await presetDeviceSettings(CHIEF_OF_STAFF_PRESET, name);
+    if (!(await profileExists("cos-rules"))) {
+      await saveProfile("cos-rules", "", { by: "Kebab House" });
+    }
+    const created = await createManagedDevice({
+      ...settings,
+      ...(Array.isArray(body.tools) ? { tools: body.tools } : {}),
+      profiles: COS_PROFILES,
+    });
+    return NextResponse.json({
+      token: created.token,
+      tokenId: created.tokenId,
+      deviceId: created.deviceId,
+    });
+  } catch (err) {
+    if (err instanceof AdminTokenAssistError) {
+      return NextResponse.json(
+        { error: "admin_token_assist", message: err.message },
+        { status: 409 }
+      );
+    }
+    if (err instanceof ReservedVaultZoneError) {
+      return NextResponse.json(
+        { error: "reserved_vault_zone", message: err.message },
+        { status: 409 }
+      );
+    }
+    const msg = toMsg(err);
+    if (/^Invalid/.test(msg)) {
+      return NextResponse.json({ error: "invalid_preset", message: msg }, { status: 400 });
+    }
+    return NextResponse.json({ error: "create_preset_failed", message: msg }, { status: 500 });
+  }
+}
+
 async function postHandler(ctx: PipelineContext): Promise<Response> {
   const guard = rootOnlyGuard();
   if (guard) return guard;
@@ -497,6 +616,10 @@ async function postHandler(ctx: PipelineContext): Promise<Response> {
       return handleSetVaultZones(body);
     case "invite":
       return handleInvite(body);
+    case "preset-settings":
+      return handlePresetSettings(body);
+    case "create-preset":
+      return handleCreatePreset(body);
     default:
       return NextResponse.json({ error: "unknown_action" }, { status: 400 });
   }

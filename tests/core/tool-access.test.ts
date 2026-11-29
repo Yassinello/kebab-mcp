@@ -103,13 +103,23 @@ describe("AGT-01 — assist and the approval mode", () => {
     );
   });
 
-  it("AGT-01 — an outbound tool without its own approval gate is refused in both modes", () => {
+  // Lot A3 (AGT-02) changed this row: an outbound tool without its own gate
+  // is allowed at the TRANSPORT (which puts it under its generic approval
+  // gate) in link mode; elsewhere (Custom Tools steps) it stays refused, and
+  // confirm mode refuses it everywhere.
+  it("AGT-02 — an outbound tool without its own approval gate: allowed under the transport gate in link mode only", () => {
+    expect(
+      reason(ROWS.outboundBare, ctx("assist", { approvalMode: "link", transportApproval: true }))
+    ).toBeNull();
+    expect(
+      reason(ROWS.outboundBare, ctx("assist", { approvalMode: "confirm", transportApproval: true }))
+    ).toBe("assist_confirm_mode");
     for (const approvalMode of ["link", "confirm"] as const) {
-      expect(reason(ROWS.outboundBare, ctx("assist", { approvalMode }))).toBe("assist_outbound");
-      // Being on the tool list does not lift it (the transport gate of lot A3 will).
+      // Outside the transport (no generic gate there), being on the tool list
+      // does not lift it.
       expect(
         reason(ROWS.outboundBare, ctx("assist", { approvalMode, tools: new Set(["t_invite"]) }))
-      ).toBe("assist_outbound");
+      ).toBe(approvalMode === "link" ? "assist_outbound" : "assist_confirm_mode");
     }
   });
 

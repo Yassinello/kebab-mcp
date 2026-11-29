@@ -67,6 +67,9 @@ const EXCLUDED_PREFIXES = [
   "global:update-check",
   // Personal brain spec §7.6: daily budget counters (root namespace).
   "budget:",
+  // AGT-07: the device audit trail and the approval index (root namespace).
+  "audit:",
+  "approvals:index:",
 ];
 
 function relativeKey(key: string): string {

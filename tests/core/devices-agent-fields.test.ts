@@ -609,8 +609,10 @@ describe("AGT-05 — a key that opens the dashboard cannot become an unattended 
   });
 });
 
-describe("AGT-01 — assist is not selectable through the OAuth consent yet", () => {
-  it("AGT-01 — a new OAuth client asking for assist fails closed to read", async () => {
+// Lot A3 made `assist` selectable on the consent page (ASSIST_LEVEL_SELECTABLE):
+// this block used to assert that a new client asking for it got "read".
+describe("AGT-01 — assist through the OAuth consent", () => {
+  it("AGT-01 — a new OAuth client asking for assist gets it (selectable since lot A3)", async () => {
     await createOAuthDevice({
       id: "0f0f0f0f",
       label: "Agent",
@@ -621,7 +623,7 @@ describe("AGT-01 — assist is not selectable through the OAuth consent yet", ()
       profile: null,
       access: "assist",
     });
-    expect(entryOf("0f0f0f0f").access).toBe("read");
+    expect(entryOf("0f0f0f0f").access).toBe("assist");
   });
 
   it("AGT-01 — a device that already is assist keeps it on re-consent", async () => {

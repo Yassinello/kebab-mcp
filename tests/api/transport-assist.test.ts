@@ -333,13 +333,13 @@ const DYNAMIC_ALL = [
 describe("AGT-01 — an assist token at the transport", () => {
   it("AGT-01 — without a tool list, tools/list has no open, external, egress or memory tool", async () => {
     const tools = await listTools(TOKENS.assist);
-    // Plain reads, and the send that waits for the owner's approval.
-    expect(tools).toEqual(["core_read", "other_read", "pb_read", "pb_send"].sort());
+    // Plain reads, and the sends that wait for the owner's approval: its own
+    // gate (pb_send) or, since lot A3 (AGT-02), the transport's (pb_invite).
+    expect(tools).toEqual(["core_read", "other_read", "pb_invite", "pb_read", "pb_send"].sort());
     for (const hidden of [
       "pb_browse", // egress read
       "core_fetch", // egress read of a core connector
       "pb_note", // memory
-      "pb_invite", // outbound without its own approval gate
       "pb_draft", // external
       "other_draft",
       "pb_delete", // open
@@ -351,10 +351,14 @@ describe("AGT-01 — an assist token at the transport", () => {
   });
 
   it("AGT-01 — every hidden tool is refused when called by name, and nothing runs", async () => {
-    for (const name of ["pb_note", "pb_invite", "pb_draft", "pb_delete", "pb_operator"]) {
+    for (const name of ["pb_note", "pb_draft", "pb_delete", "pb_operator"]) {
       const res = await callTool(TOKENS.assist, name);
       expect(res.isError, name).toBe(true);
     }
+    // Lot A3 (AGT-02): pb_invite is no longer refused — it is put under
+    // approval, and still nothing runs.
+    const invite = await callTool(TOKENS.assist, "pb_invite");
+    expect(JSON.parse(invite.text)).toMatchObject({ approval_required: true, executed: false });
     expect(ran).toEqual([]);
     const ok = await callTool(TOKENS.assist, "pb_send");
     expect(ok.isError).toBe(false);

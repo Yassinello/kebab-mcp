@@ -150,7 +150,7 @@ export default async function ApprovePage({
     return (
       <Notice
         title="This approval has expired"
-        body="Approval links are valid for 15 minutes and disappear once rejected. Ask the assistant to prepare the action again."
+        body="Approval links expire (15 minutes unless the device has a longer lifetime) and disappear once rejected. Ask the assistant to prepare the action again. Kebab House → Approvals keeps the trace."
       />
     );
   }
