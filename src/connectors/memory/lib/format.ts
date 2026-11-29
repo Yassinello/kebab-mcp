@@ -127,8 +127,11 @@ export function parseObservationLine(raw: string, lineIndex = 0): MemoryFact | n
   let date: string | null = null;
   const s = SOURCE_CONTEXT_RE.exec(context);
   if (s) {
-    source = (s[1] ?? "").trim() || null;
     date = s[2] ?? null;
+    // U14: a line written before the fix may carry its date twice
+    // (`source: Telegram, 2026-11-29, 2026-11-29`): read the source without
+    // the repeated date. The line itself is never rewritten.
+    source = stripTrailingDate((s[1] ?? "").trim(), date) || null;
   }
   return { id: factId(raw), line: lineIndex, raw, category, text, tags, context, source, date };
 }
@@ -255,12 +258,33 @@ export function cleanFactText(text: string): string {
   return t;
 }
 
-/** `- [category] text #tag (source: X, YYYY-MM-DD)` */
+const TRAILING_DATE_RE = /[,;]?\s*(\d{4}-\d{2}-\d{2})$/;
+
+/** The source without a trailing date equal to `date` (U14). */
+function stripTrailingDate(source: string, date: string | null): string {
+  if (date === null) return source;
+  const m = TRAILING_DATE_RE.exec(source);
+  const head = m && m[1] === date ? source.slice(0, m.index).trim() : "";
+  return head || source;
+}
+
+/**
+ * `- [category] text #tag (source: X, YYYY-MM-DD)`
+ *
+ * U14: a source that already ends with a date (`Telegram, 2026-11-29`) is
+ * not given a second one — its own date is the fact's date.
+ */
 export function formatObservation(f: NewFact): string {
   const tags = (f.tags ?? []).map(cleanTag).filter(Boolean);
   const parts = [`- [${cleanCategory(f.category) || "fact"}]`, cleanFactText(f.text)];
   for (const t of tags) parts.push(`#${t}`);
-  parts.push(`(source: ${cleanSource(f.source)}, ${f.date})`);
+  const source = cleanSource(f.source);
+  const dated = TRAILING_DATE_RE.exec(source);
+  if (dated && source.slice(0, dated.index).trim()) {
+    parts.push(`(source: ${source.slice(0, dated.index).trim()}, ${dated[1]})`);
+  } else {
+    parts.push(`(source: ${source}, ${f.date})`);
+  }
   return parts.join(" ");
 }
 
