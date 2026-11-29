@@ -46,7 +46,9 @@ import {
   isFailedResult,
   isoWeek,
   recentWeeks,
+  recordSkillLoad,
   recordToolCall,
+  readSkillLastUsed,
   readWeekUsage,
   skillForUsage,
   usageKeysFor,
@@ -110,6 +112,65 @@ describe("recordToolCall", () => {
     const keys = usageKeysFor({ tool: "a:b", client: "my laptop:1" }, "2026-W46");
     expect(keys).toContain("usage:2026-W46:tool:a_b");
     expect(keys).toContain("usage:2026-W46:client:my_laptop_1");
+  });
+});
+
+describe("SKX-07 — native skill loads and last use", () => {
+  it("SKX-07 — a native load counts in the per-skill counter, like skill_load", async () => {
+    recordToolCall({ tool: "skill_load", client: "Claude", skill: "meeting-prep" });
+    recordSkillLoad("meeting-prep");
+    recordSkillLoad("weekly-review");
+    await flush();
+    const u = await readWeekUsage(isoWeek());
+    expect(u.skills).toEqual([
+      { name: "meeting-prep", count: 2 },
+      { name: "weekly-review", count: 1 },
+    ]);
+    // A native load is not a tool call: total, tools and clients are those of the tools.
+    expect(u.total).toBe(1);
+    expect(u.tools).toEqual([{ name: "skill_load", count: 1 }]);
+    expect(u.clients).toEqual([{ name: "Claude", count: 1 }]);
+  });
+
+  it("SKX-07 — last use is recorded for tool calls and native loads, names and times only", async () => {
+    const t0 = Date.now();
+    recordToolCall({ tool: "skill_load", client: "Claude", skill: "meeting-prep" });
+    recordSkillLoad("weekly-review");
+    recordToolCall({ tool: "my_context", client: "Claude" }); // not a skill
+    await flush();
+    const last = await readSkillLastUsed();
+    expect(Object.keys(last).sort()).toEqual(["meeting-prep", "weekly-review"]);
+    for (const at of Object.values(last)) {
+      expect(Date.parse(at)).toBeGreaterThanOrEqual(t0);
+      expect(Date.parse(at)).toBeLessThanOrEqual(Date.now());
+    }
+    const week = isoWeek();
+    for (const k of store.keys()) expect(k.startsWith(`usage:${week}:`)).toBe(true);
+  });
+
+  it("SKX-07 — the most recent week wins, and unreadable values are ignored", async () => {
+    const [thisWeek, lastWeek, older] = recentWeeks(3) as [string, string, string];
+    store.set(`usage:${lastWeek}:last:skill:meeting-prep`, "2026-11-20T10:00:00.000Z");
+    store.set(`usage:${thisWeek}:last:skill:meeting-prep`, "2026-11-27T10:00:00.000Z");
+    store.set(`usage:${older}:last:skill:old-skill`, "2026-11-12T10:00:00.000Z");
+    store.set(`usage:${thisWeek}:last:skill:broken`, "not a date");
+    expect(await readSkillLastUsed()).toEqual({
+      "meeting-prep": "2026-11-27T10:00:00.000Z",
+      "old-skill": "2026-11-12T10:00:00.000Z",
+    });
+    expect(await readSkillLastUsed(1)).toEqual({ "meeting-prep": "2026-11-27T10:00:00.000Z" });
+  });
+
+  it("SKX-07 — recordSkillLoad never throws and honours KEBAB_USAGE_COUNTERS=off", async () => {
+    incrFails = true;
+    expect(() => recordSkillLoad("meeting-prep")).not.toThrow();
+    await flush();
+    incrFails = false;
+    envVars.KEBAB_USAGE_COUNTERS = "off";
+    recordSkillLoad("meeting-prep");
+    recordSkillLoad("");
+    await flush();
+    expect(store.size).toBe(0);
   });
 });
 

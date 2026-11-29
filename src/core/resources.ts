@@ -74,6 +74,23 @@ export class ResourceDispatchError extends Error {
 }
 
 /**
+ * SKX-03 — a URI inside a provider's scheme that names nothing it serves.
+ * Carries the JSON-RPC code the MCP specification assigns to an unknown
+ * resource (`-32602`, Invalid params). The SDK answers with the numeric
+ * `code` of a thrown error, so a provider throwing this gets the right wire
+ * error without importing the SDK; any other thrown error stays `-32603`.
+ */
+export class ResourceNotFoundError extends Error {
+  public readonly code = -32602;
+  public readonly data: { uri: string };
+  constructor(uri: string, message = `Resource not found: ${uri}`) {
+    super(message);
+    this.name = "ResourceNotFoundError";
+    this.data = { uri };
+  }
+}
+
+/**
  * Register resource providers on an `McpServer`. Wires up:
  *  - resources/list → concat of every provider's list() output
  *  - resources/read → dispatches by URI scheme to the matching provider

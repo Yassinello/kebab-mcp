@@ -10,8 +10,8 @@ import {
   skillsListPayload,
   skillLoadText,
   skillReadFile,
-  skillResourceProvider,
 } from "./lib/library";
+import { registerSkillsExtension, skillResources } from "./lib/native";
 
 /** Ids whose legacy tool name would collide with a library tool. */
 export const RESERVED_SKILL_IDS = new Set(["load", "read_file"]);
@@ -164,7 +164,10 @@ export const skillsConnector: ConnectorManifest = {
     }
     return [...libraryTools(), ...legacy];
   },
-  resources: skillResourceProvider,
+  // skill:// resources: the 2025 provider for a 2025 request, the MCP
+  // skills extension's shape for a 2026-07-28 request (lib/native.ts).
+  resources: skillResources,
+  registerExtensions: registerSkillsExtension,
   instructions: () => buildSkillsInstructions(getCurrentSkillScope()),
   // Prime the KV-backed sync cache so `tools` returns fresh data on the
   // first cold-lambda request (critical for Upstash where the sync file

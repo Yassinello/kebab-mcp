@@ -9,6 +9,7 @@ import { BundleImportModal } from "./skills-bundle-import-modal";
 import { KEBAB_SKILL_PANEL, KebabSkillPanel, SkillsEverywherePanel } from "./skills-everywhere";
 import { SkillTemplatesSection } from "./skills-templates";
 import { OutlineIcon } from "../../components/outline-icon";
+import { formatRelativeTime } from "@/core/relative-time";
 import { UnderlineTabs, TabPanel, useSubTab } from "../../components/page-tabs";
 import {
   ListSection,
@@ -119,6 +120,10 @@ function SkillsListView({
   const [tagFilter, setTagFilter] = useState<string | null>(null);
   const [composerOpen, setComposerOpen] = useState(false);
   const [versionMap, setVersionMap] = useState<Record<string, number>>({});
+  // SKX-04 / SKX-07: per skill id, why it is not served through the MCP
+  // skills extension, and when it was last used.
+  const [nativeIssues, setNativeIssues] = useState<Record<string, string>>({});
+  const [lastUsed, setLastUsed] = useState<Record<string, string>>({});
   const [historyOpen, setHistoryOpen] = useState<string | null>(null);
   const [historyData, setHistoryData] = useState<SkillVersionSummary[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
@@ -181,6 +186,8 @@ function SkillsListView({
       if (data.ok) {
         const skillList = data.skills || [];
         setSkills(skillList);
+        setNativeIssues(data.nativeIssues || {});
+        setLastUsed(data.lastUsed || {});
         loadVersions(skillList.map((s: Skill) => s.id));
       }
     } finally {
@@ -519,6 +526,8 @@ function SkillsListView({
                         (t) => (skill.syncState ?? {})[t]?.lastSyncStatus === "ok"
                       )}
                       version={versionMap[skill.id] ?? 0}
+                      nativeIssue={nativeIssues[skill.id] ?? null}
+                      lastUsed={lastUsed[skill.id] ?? null}
                       syncTargets={syncTargets}
                       refreshing={refreshing === skill.id}
                       syncing={syncing === skill.id}
@@ -654,10 +663,11 @@ function SkillsHelp({ open, onToggle }: { open: boolean; onToggle: () => void })
               Every client connected to Kebab gets your catalogue (name + description) and loads a
               skill on demand with <code className="text-text">skill_load</code> — so 50 skills cost
               3 tools, not 50. Skills also appear as prompts (slash commands) and{" "}
-              <code>skill://</code> resources. Older skills, or ones you opt in, additionally keep a
-              dedicated <code className="text-text">skill_&lt;name&gt;</code> tool. The{" "}
-              <strong>description</strong> is what the model reads to decide when to use a skill, so
-              make it precise.
+              <code>skill://</code> resources, and clients that support MCP skills (Claude, Claude
+              Code, VS Code) list and load them natively. Older skills, or ones you opt in,
+              additionally keep a dedicated <code className="text-text">skill_&lt;name&gt;</code>{" "}
+              tool. The <strong>description</strong> is what the model reads to decide when to use a
+              skill, so make it precise.
             </p>
           </div>
           <div>
@@ -695,6 +705,8 @@ function SkillRow({
   drift,
   syncedTargets,
   version,
+  nativeIssue,
+  lastUsed,
   syncTargets,
   refreshing,
   syncing,
@@ -716,6 +728,10 @@ function SkillRow({
   drift: { stale: boolean; targets: string[] };
   syncedTargets: string[];
   version: number;
+  /** SKX-04: why the MCP skills extension cannot serve this skill, if so. */
+  nativeIssue: string | null;
+  /** SKX-07: ISO time of the last use (tool call or native load), if known. */
+  lastUsed: string | null;
   syncTargets: SyncTarget[];
   refreshing: boolean;
   syncing: boolean;
@@ -802,12 +818,25 @@ function SkillRow({
                 #{t}
               </span>
             ))}
+            {nativeIssue && (
+              <span
+                className="text-[11px] px-1.5 py-0.5 rounded border border-border text-text-dim"
+                title={`${nativeIssue}. Clients that load skills natively (MCP skills extension) do not see this skill; it still works through skill_load and skills_list. Create it again under a valid name to fix this.`}
+              >
+                Tools only
+              </span>
+            )}
           </div>
           <p className="text-[13px] text-text-dim mt-0.5 line-clamp-2 md:line-clamp-none md:truncate">
             {skill.description || <em className="text-text-muted">no description</em>}
           </p>
         </div>
         <div className="ml-auto flex items-center gap-3 shrink-0">
+          {lastUsed && (
+            <span title={`Last used ${new Date(lastUsed).toLocaleString()}`}>
+              <RowMeta>Used {formatRelativeTime(lastUsed)}</RowMeta>
+            </span>
+          )}
           {version > 0 && <RowMeta>v{version}</RowMeta>}
           <div
             className="relative shrink-0"

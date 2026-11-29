@@ -54,7 +54,8 @@ export default helloManifest;
 
 **Optional fields:**
 - `testConnection` — the dashboard's "Test" button calls this with draft credentials BEFORE they're persisted (Phase 43 `loadConnectorManifest(id)` escape hatch).
-- `resources` (Phase 50) — expose a `ResourceProvider` for `resources/list` + `resources/read` MCP capability.
+- `resources` (Phase 50) — expose a `ResourceProvider` for `resources/list` + `resources/read` MCP capability. Throw `ResourceNotFoundError` (from `@/core/resources`) for a URI you do not serve: the client gets `-32602`, not an internal error.
+- `registerExtensions(server)` — register an MCP protocol extension (custom methods + an `extensions` capability). Called only for requests of the 2026-07-28 protocol generation; `src/connectors/skills/lib/native.ts` is the reference.
 - `isActive(env)` — custom predicate to override default requiredEnvVars check.
 
 ---

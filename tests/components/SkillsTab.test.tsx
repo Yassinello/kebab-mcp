@@ -109,6 +109,48 @@ describe("SkillsTab", () => {
       expect(screen.getByText("weekly-status")).toBeInTheDocument();
       expect(screen.getByText("Draft a weekly status report")).toBeInTheDocument();
     });
+    // Nothing to flag, never used: no badge, no "Used …".
+    expect(screen.queryByText("Tools only")).toBeNull();
+    expect(screen.queryByText(/^Used /)).toBeNull();
+  });
+
+  it("SKX-04 / SKX-07 — flags a skill the MCP skills extension cannot serve, and shows the last use", async () => {
+    const skill = (id: string, name: string) => ({
+      id,
+      name,
+      description: `Do ${name}`,
+      content: "body",
+      arguments: [],
+      source: { type: "inline" },
+      createdAt: "2026-01-01",
+      updatedAt: "2026-01-01",
+    });
+    vi.mocked(globalThis.fetch).mockResolvedValue({
+      ok: true,
+      json: () =>
+        Promise.resolve({
+          ok: true,
+          skills: [skill("bad__name", "Bad name"), skill("meeting_prep", "Meeting prep")],
+          nativeIssues: { bad__name: '"bad--name" is not a valid Agent Skills name' },
+          lastUsed: { meeting_prep: new Date(Date.now() - 3 * 86_400_000).toISOString() },
+        }),
+    } as unknown as Response);
+
+    render(<SkillsTab />);
+
+    // SKX-04: one badge, on the invalid-name skill, explaining what still works.
+    const badge = await screen.findByText("Tools only");
+    expect(screen.getAllByText("Tools only")).toHaveLength(1);
+    expect(badge.closest("li")).toHaveTextContent("Bad name");
+    expect(badge).toHaveAttribute(
+      "title",
+      expect.stringContaining('"bad--name" is not a valid Agent Skills name')
+    );
+    expect(badge.getAttribute("title")).toContain("skill_load");
+    // SKX-07: last use, on the skill that was used.
+    const used = screen.getByText("Used 3d ago");
+    expect(used.closest("li")).toHaveTextContent("Meeting prep");
+    expect(screen.getAllByText(/^Used /)).toHaveLength(1);
   });
 
   it("shows a skill as a row; its chevron opens the details and history", async () => {

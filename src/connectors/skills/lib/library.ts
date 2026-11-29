@@ -3,19 +3,25 @@
  *
  *  - `skills_list` / `skill_load` / `skill_read_file` payload builders
  *  - MCP server instructions (catalogue)
- *  - `skill://` resource provider (SEP-2640-style resource binding)
+ *  - `skill://` resource provider, as served to the 2025 protocol
+ *    generation (the 2026-07-28 generation is served by `./native.ts`)
  *
  * Every entry point applies the caller token's tag scope
  * (`getCurrentSkillScope()`), so an out-of-scope skill is indistinguishable
  * from a missing one.
  */
 
-import type { ResourceContent, ResourceProvider, ResourceSpec } from "@/core/resources";
+import {
+  ResourceNotFoundError,
+  type ResourceContent,
+  type ResourceProvider,
+  type ResourceSpec,
+} from "@/core/resources";
 import { getCurrentSkillScope, isSkillVisible } from "@/core/token-scope";
 import { getSkillFiles, listSkills, listSkillsSync, type Skill } from "../store";
 import { maybeRefreshRemote } from "./remote-fetcher";
 import { renderSkill } from "./render";
-import { normalizeTag, serializeSkillMd, toAgentName, toKebabId } from "./bundle";
+import { normalizeTag, serializeSkillMd, toAgentName, toKebabId, type SkillDoc } from "./bundle";
 
 export const MAX_INSTRUCTION_SKILLS = 60;
 const MAX_INSTRUCTIONS_CHARS = 8000;
@@ -231,18 +237,23 @@ export function buildSkillsInstructions(scope: string[] | null): string {
 
 // ── skill:// resources ──────────────────────────────────────────────────
 
-export function skillMdFor(skill: Skill): string {
-  return serializeSkillMd({
+/** A skill as the SKILL.md document it is served as. */
+export function skillDocFor(skill: Skill): SkillDoc {
+  return {
     name: toAgentName(skill.id),
     description: skill.description || skill.name,
     body: bodyOf(skill),
     tags: skill.tags ?? [],
     arguments: skill.arguments,
     metadata: { source: "kebab-mcp", kebab_id: skill.id, title: skill.name },
-  });
+  };
 }
 
-function mimeFor(path: string): string {
+export function skillMdFor(skill: Skill): string {
+  return serializeSkillMd(skillDocFor(skill));
+}
+
+export function mimeFor(path: string): string {
   if (/\.(md|markdown)$/i.test(path)) return "text/markdown";
   if (/\.json$/i.test(path)) return "application/json";
   return "text/plain";
@@ -270,19 +281,34 @@ export const skillResourceProvider: ResourceProvider = {
     }
     return out;
   },
-  async read(uri: string): Promise<ResourceContent> {
-    const m = uri.match(/^skill:\/\/([^/]+)\/(.+)$/);
-    if (!m) throw new Error(`Invalid skill URI: ${uri}`);
-    const [, name, path] = m as unknown as [string, string, string];
-    const skill = findSkill(visibleSkills(await listSkills()), name);
-    if (!skill) throw new Error(`Unknown skill: ${name}`);
-    if (path === "SKILL.md") {
-      const ready = await maybeRefreshRemote(skill);
-      return { uri, mimeType: "text/markdown", text: skillMdFor(ready) };
-    }
-    const files = await getSkillFiles(skill.id);
-    const text = files[path];
-    if (text === undefined) throw new Error(`Unknown file: ${path}`);
-    return { uri, mimeType: mimeFor(path), text };
-  },
+  read: async (uri: string): Promise<ResourceContent> => (await readSkillResource(uri)).content,
 };
+
+/** A `skill://` read: the content, and the skill it loaded, if any. */
+export interface SkillResourceRead {
+  content: ResourceContent;
+  /** Name of the skill whose SKILL.md was read (a load, see SKX-07), else `null`. */
+  loaded: string | null;
+}
+
+export async function readSkillResource(uri: string): Promise<SkillResourceRead> {
+  // SKX-03: a skill:// URI that names nothing served to this token is an
+  // unknown resource (-32602), never an internal error (-32603). An
+  // out-of-scope skill and a missing one get the same answer.
+  const m = uri.match(/^skill:\/\/([^/]+)\/(.+)$/);
+  if (!m) throw new ResourceNotFoundError(uri, `Invalid skill URI: ${uri}`);
+  const [, name, path] = m as unknown as [string, string, string];
+  const skill = findSkill(visibleSkills(await listSkills()), name);
+  if (!skill) throw new ResourceNotFoundError(uri, `Unknown skill: ${name}`);
+  if (path === "SKILL.md") {
+    const ready = await maybeRefreshRemote(skill);
+    return {
+      content: { uri, mimeType: "text/markdown", text: skillMdFor(ready) },
+      loaded: toAgentName(skill.id),
+    };
+  }
+  const files = await getSkillFiles(skill.id);
+  const text = files[path];
+  if (text === undefined) throw new ResourceNotFoundError(uri, `Unknown file: ${path}`);
+  return { content: { uri, mimeType: mimeFor(path), text }, loaded: null };
+}

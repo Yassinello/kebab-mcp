@@ -96,3 +96,26 @@ jobs:
           # is fine for CI but blocked in prod by default — opt in here so
           # the deep-health endpoint stays reachable with the bearer token.
           KEBAB_ADMIN_TOKEN_FALLBACK: "1"
+
+  # SKX-05 (docs/specs/personal-brain-cdc.md, lot D): the official MCP
+  # conformance suite for the skills extension (io.modelcontextprotocol/skills,
+  # SEP-2640), against a real `next start` server. The script seeds a skill
+  # with bundled files, runs the three server scenarios with a PINNED suite
+  # version, and fails if any check is SKIPPED or failed (the suite alone
+  # exits 0 when the extension is not declared or the listing is empty).
+  # Its own job: a red suite is one named check, apart from the build matrix.
+  skills-conformance:
+    # CI-10: run only in upstream (see the `build` job).
+    if: github.repository == 'Yassinello/kebab-mcp'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --include=optional
+      - run: npm run build
+      - name: MCP skills extension conformance
+        run: npm run test:skills-conformance

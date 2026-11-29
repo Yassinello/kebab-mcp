@@ -5,16 +5,38 @@ import {
   createSkillVersioned,
 } from "@/connectors/skills/store";
 import { refreshNow } from "@/connectors/skills/lib/remote-fetcher";
+import { nativeSkillIssue, toAgentName } from "@/connectors/skills/lib/bundle";
+import { readSkillLastUsed } from "@/core/usage";
 import { getEnabledPacksLazy } from "@/core/registry";
 import { withAdminAuth } from "@/core/with-admin-auth";
 import type { PipelineContext } from "@/core/pipeline";
 import { toMsg } from "@/core/error-utils";
 
-/** GET /api/config/skills — list all skills. */
+/**
+ * GET /api/config/skills — list all skills, plus, keyed by skill id:
+ *  - `nativeIssues` (SKX-04): why a skill is not served through the MCP
+ *    skills extension (its name breaks the Agent Skills naming rules);
+ *  - `lastUsed` (SKX-07): ISO time of its last use, by a tool or natively.
+ */
 async function getHandler() {
   try {
     const skills = await listSkills();
-    return NextResponse.json({ ok: true, skills });
+    const nativeIssues: Record<string, string> = {};
+    for (const s of skills) {
+      const issue = nativeSkillIssue(s);
+      if (issue) nativeIssues[s.id] = issue;
+    }
+    const lastUsed: Record<string, string> = {};
+    try {
+      const byName = await readSkillLastUsed();
+      for (const s of skills) {
+        const at = byName[toAgentName(s.id)];
+        if (at) lastUsed[s.id] = at;
+      }
+    } catch {
+      // Usage counters are best effort: never fail the listing for them.
+    }
+    return NextResponse.json({ ok: true, skills, nativeIssues, lastUsed });
   } catch (err) {
     return NextResponse.json({ ok: false, error: toMsg(err) }, { status: 500 });
   }

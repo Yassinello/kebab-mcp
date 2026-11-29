@@ -26,6 +26,7 @@ Routes below are grouped by concern (9 groups).
 - **Response:** Streamable HTTP response forwarded from `mcp-handler` 2.x — JSON or a one-event SSE stream
 - **Protocol generations:** 2026-07-28 clients (`server/discover`, per-request `_meta` envelope + `MCP-Protocol-Version` / `Mcp-Method` / `Mcp-Name` headers) and 2025-era clients (`initialize`, served statelessly) on the same URL — see [ADR 0005](adr/0005-mcp-protocol-generation.md)
 - **Example methods:** `tools/list`, `tools/call`, `resources/list`, `resources/read` (Phase 50), `prompts/list`, `prompts/get`
+- **Skills extension (2026-07-28 generation only):** `io.modelcontextprotocol/skills` is declared in `server/discover`, with `skills/list`, `skills/get` and `resources/directory/read`. A 2025 `initialize` result does not carry it. See [Connect your clients](CLIENTS.md#native-skills-mcp-skills-extension)
 - **Path:** only `/api/mcp` is served; any other `[transport]` value (including the retired HTTP+SSE paths `/api/sse` and `/api/message`) answers `404 Not found` after auth
 
 ### GET / DELETE /api/[transport]

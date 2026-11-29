@@ -39,6 +39,11 @@ import { toMsg } from "@/core/error-utils";
 import { registerResources, type ResourceProvider } from "@/core/resources";
 import { toolAnnotations } from "@/core/tool-annotations";
 import { frameUntrustedResult } from "@/core/untrusted-content";
+import {
+  getProtocolGeneration,
+  protocolGenerationOf,
+  runWithProtocolGeneration,
+} from "@/core/protocol-generation";
 
 // NIT-03: Log the registry state once at module load, then re-log only
 // when env.changed fires. Previous behavior logged on every MCP request,
@@ -360,6 +365,20 @@ async function buildHandler(
           console.info(`[Kebab MCP] registerResources failed: ${toMsg(err)}`);
         }
       }
+
+      // SKX-01: protocol extensions (io.modelcontextprotocol/skills) exist
+      // only in the 2026-07-28 generation. They are never declared for a
+      // 2025 request, whose `initialize` result stays as it was.
+      if (getProtocolGeneration() === "2026") {
+        for (const pack of enabledPacks) {
+          if (!isConnectorAllowed(connectorScope, pack.manifest.id)) continue;
+          try {
+            pack.manifest.registerExtensions?.(server);
+          } catch (err) {
+            console.info(`[Kebab MCP] ${pack.manifest.id}.registerExtensions threw: ${toMsg(err)}`);
+          }
+        }
+      }
     },
     {
       serverInfo: {
@@ -437,8 +456,8 @@ async function resolveTransportSegment(ctx: PipelineContext): Promise<string | n
  * the arguments. Without it a request that runs into the 90 s limit leaves
  * no trace of what it was (kebab-mcp-yass, 16 Nov 2026).
  */
-async function logRpcCall(request: Request, requestId: string): Promise<void> {
-  if (request.method !== "POST") return;
+async function logRpcCall(request: Request, requestId: string): Promise<unknown> {
+  if (request.method !== "POST") return undefined;
   try {
     const body: unknown = JSON.parse(await request.clone().text());
     const calls = (Array.isArray(body) ? body : [body]) as {
@@ -455,16 +474,23 @@ async function logRpcCall(request: Request, requestId: string): Promise<void> {
       )
       .filter(Boolean);
     if (parts.length) console.info(`[Kebab MCP] rpc ${parts.join(", ")} (${requestId})`);
+    return body;
   } catch {
     // not JSON — mcp-handler answers the parse error itself
+    return undefined;
   }
 }
 
 async function transportHandler(ctx: PipelineContext): Promise<Response> {
-  await logRpcCall(ctx.request, ctx.requestId);
+  const body = await logRpcCall(ctx.request, ctx.requestId);
+  // SKX-01: classify the request once (2025 or 2026-07-28 generation) from
+  // the body parsed above and the protocol headers.
+  const generation = protocolGenerationOf(ctx.request, body);
   // Contract 5 (2026-11 audit): tool handlers that hand the model an
   // absolute link (dashboard, approval page) read this instance's origin.
-  return runWithRequestOrigin(publicOrigin(ctx.request), () => serveTransport(ctx));
+  return runWithRequestOrigin(publicOrigin(ctx.request), () =>
+    runWithProtocolGeneration(generation, () => serveTransport(ctx))
+  );
 }
 
 async function serveTransport(ctx: PipelineContext): Promise<Response> {
