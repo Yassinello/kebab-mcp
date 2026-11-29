@@ -10,6 +10,7 @@ import { getBootstrapState, getLastRehydrateAt } from "@/core/first-run";
 import { getActiveDestructiveVars } from "@/core/env-safety";
 import { getConfig } from "@/core/config-facade";
 import { toMsg } from "@/core/error-utils";
+import { classifyHealthMessage, type HealthReason } from "@/core/connector-status";
 
 /**
  * Public health endpoint.
@@ -149,9 +150,16 @@ export async function GET(request: Request) {
   // SEC-01b (v0.10): tenant-scoped via getContextKVStore + 7-day TTL to
   // stop unbounded key growth. Pre-v0.10, samples lived globally under
   // `health:sample:<ts>` with no TTL.
-  const connectorMap: Record<string, { ok: boolean; latencyMs: number }> = {};
+  // UX audit U22: a failed check keeps WHY (a classified code, never the
+  // raw message) so Connectors and Health can say "token rejected".
+  const connectorMap: Record<string, { ok: boolean; latencyMs: number; reason?: HealthReason }> =
+    {};
   for (const c of checks) {
-    connectorMap[c.connector] = { ok: c.ok, latencyMs: c.durationMs };
+    connectorMap[c.connector] = {
+      ok: c.ok,
+      latencyMs: c.durationMs,
+      ...(c.ok ? {} : { reason: classifyHealthMessage(c.message) }),
+    };
   }
   const sampleTs = Date.now();
   const sample = { ts: sampleTs, overall, connectors: connectorMap };

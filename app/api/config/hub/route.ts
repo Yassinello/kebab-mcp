@@ -10,6 +10,12 @@ import { listSkills } from "@/connectors/skills/store";
 import { templateCatalog } from "@/connectors/skills/lib/templates";
 import { getVaultBackend } from "@/connectors/vault/lib/select";
 import { readSetupState, setupStateKey } from "@/connectors/context/tools/setup";
+import { loadMemoryNotes } from "@/connectors/memory/lib/store";
+import { parseMemoryNote } from "@/connectors/memory/lib/format";
+import { listProposalEntries, type ProposalType } from "@/core/brain-proposals";
+import { listAuditEvents } from "@/core/audit";
+import { VAULT_ZONED_WRITE_TOOLS } from "@/core/tool-access";
+import { overviewDeviceName } from "@/core/device-label";
 
 /**
  * 2026-11 audit (C1.1) — GET /api/config/hub: the state behind the
@@ -63,6 +69,13 @@ interface HubSummary {
     seen: string[];
   } | null;
   notes: { count: number; backend: string } | null;
+  /** UX audit U20: facts saved in Memory/ (one note per subject). */
+  facts: { count: number } | null;
+  /**
+   * UX audit U20: what changed in the brain over the last 7 days and who
+   * changed it (device names, never token ids).
+   */
+  week: Record<BrainArea, BrainChange> | null;
   /** ISO time an AI client last used the admin key (contract 2), else null. */
   adminKeyUsedAt: string | null;
   /** Conversational onboarding ("Set up my Kebab House"), default profile. */
@@ -71,6 +84,14 @@ interface HubSummary {
   kebabSkillAddedAt: string | null;
   errors: string[];
 }
+
+type BrainArea = "profile" | "facts" | "skills" | "notes";
+interface BrainChange {
+  count: number;
+  by: string[];
+}
+
+const WEEK_MS = 7 * 24 * 3600 * 1000;
 
 async function settle<T>(label: string, errors: string[], fn: () => Promise<T>): Promise<T | null> {
   try {
@@ -158,6 +179,76 @@ async function notesPart(): Promise<HubSummary["notes"]> {
   return { count: stats.totalNotes, backend: backend.kind };
 }
 
+async function factsPart(): Promise<HubSummary["facts"]> {
+  const { notes } = await withTimeout(
+    loadMemoryNotes(getVaultBackend()),
+    NOTES_TIMEOUT_MS,
+    "Facts"
+  );
+  return { count: notes.reduce((n, note) => n + parseMemoryNote(note.content).facts.length, 0) };
+}
+
+const AREA_OF: Record<ProposalType, BrainArea> = {
+  profile: "profile",
+  fact: "facts",
+  skill: "skills",
+};
+
+/**
+ * Accepted proposals (profile, facts, skills) and the assistants' note
+ * writes of the last 7 days, plus the profile's own "updated by" and this
+ * week's notes counter.
+ */
+async function weekPart(profile: HubSummary["profile"]): Promise<HubSummary["week"]> {
+  const now = Date.now();
+  const week: Record<BrainArea, { count: number; by: Set<string> }> = {
+    profile: { count: 0, by: new Set() },
+    facts: { count: 0, by: new Set() },
+    skills: { count: 0, by: new Set() },
+    notes: { count: 0, by: new Set() },
+  };
+  const root = getCurrentTenantId() === null;
+  const [entries, events, devices, usage] = await Promise.all([
+    listProposalEntries().catch(() => []),
+    root ? listAuditEvents({ limit: 1000 }).catch(() => []) : Promise.resolve([]),
+    root ? listDevices().catch(() => []) : Promise.resolve([] as DeviceRow[]),
+    usageCountersEnabled()
+      ? readWeekUsage(recentWeeks(1)[0]!, 1).catch(() => null)
+      : Promise.resolve(null),
+  ]);
+  for (const { proposal, decision } of entries) {
+    if (!decision || decision.status === "rejected") continue;
+    if (now - Date.parse(decision.decidedAt) > WEEK_MS) continue;
+    const area = week[AREA_OF[proposal.type]];
+    area.count++;
+    area.by.add(overviewDeviceName(proposal.author.label, proposal.author.deviceId));
+  }
+  const names = new Map(
+    devices.map((d) => [
+      d.deviceId ?? d.tokenId,
+      overviewDeviceName(d.label, d.deviceId ?? d.tokenId),
+    ])
+  );
+  for (const e of events) {
+    if (now - Date.parse(e.at) > WEEK_MS) continue;
+    if (e.kind !== "tool_call" || e.outcome !== "executed") continue;
+    if (e.tool === undefined || !VAULT_ZONED_WRITE_TOOLS.has(e.tool)) continue;
+    week.notes.count++;
+    week.notes.by.add(names.get(e.deviceId) ?? overviewDeviceName(null, e.deviceId));
+  }
+  // The weekly counter also sees notes written by every other client.
+  if (usage && usage.notes > week.notes.count) week.notes.count = usage.notes;
+  if (profile?.updatedAt && now - Date.parse(profile.updatedAt) <= WEEK_MS) {
+    week.profile.count = Math.max(week.profile.count, 1);
+    if (profile.by) week.profile.by.add(overviewDeviceName(profile.by, ""));
+  }
+  const out = {} as Record<BrainArea, BrainChange>;
+  for (const k of Object.keys(week) as BrainArea[]) {
+    out[k] = { count: week[k].count, by: [...week[k].by].sort() };
+  }
+  return out;
+}
+
 async function adminKeyPart(): Promise<string | null> {
   const raw = await getContextKVStore().get(ADMIN_TOKEN_MCP_LAST_KEY);
   const v = (raw ?? "").trim();
@@ -201,11 +292,17 @@ async function getHandler(): Promise<Response> {
       settle("setup", errors, setupPart),
       settle("Kebab House skill", errors, kebabSkillPart),
     ]);
+  const [facts, week] = await Promise.all([
+    settle("facts", errors, factsPart),
+    settle("week", errors, () => weekPart(profile)),
+  ]);
   const body: HubSummary = {
     profile,
     skills,
     clients,
     notes,
+    facts,
+    week,
     adminKeyUsedAt,
     setup,
     kebabSkillAddedAt,
