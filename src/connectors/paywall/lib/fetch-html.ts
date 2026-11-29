@@ -1,5 +1,6 @@
 import { fetchWithByteCap } from "@/core/fetch-utils";
 import { isPublicUrl } from "@/core/url-safety";
+import { toolUrlSafety } from "@/core/instance-origins";
 
 const USER_AGENT =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36";
@@ -26,7 +27,9 @@ const MAX_REDIRECTS = 5;
  *      169.254.169.254 / 10.x / loopback is refused.
  */
 async function assertPublicUrl(url: string): Promise<void> {
-  const safety = await isPublicUrl(url, { resolveDns: true });
+  // AGT-05: called for every hop, so a redirect back to this instance is
+  // refused like a direct request to it.
+  const safety = await isPublicUrl(url, toolUrlSafety({ resolveDns: true }));
   if (!safety.ok) {
     throw new Error(`URL rejected (SSRF guard): ${safety.error.message}`);
   }

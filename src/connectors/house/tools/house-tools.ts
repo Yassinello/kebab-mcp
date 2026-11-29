@@ -49,7 +49,8 @@ function usageSeg(raw: string): string {
 
 function hasFullAccess(meta: CallerMeta | null): boolean {
   if (!meta) return true;
-  // `access` ("read" | "memory" | "full") when the transport provides it.
+  // `access` ("read" | "memory" | "assist" | "full") when the transport
+  // provides it. An `assist` client only sees its own activity.
   return meta.access === "full";
 }
 

@@ -22,6 +22,7 @@ import {
   readProposalOutcome,
   takeProposalSlot,
   validateConfigChange,
+  type ProposerScope,
 } from "@/core/config-proposals";
 import { toMsg } from "@/core/error-utils";
 import { dashboardLink } from "@/connectors/context/tools/setup";
@@ -55,6 +56,8 @@ export const kebabConfigSchema = {
   device: z
     .object({
       id: z.string().max(64).describe('Client id from action "get".'),
+      // AGT-10: "assist" (unattended assistant) is deliberately absent — it
+      // is never proposable from a conversation, only set in the dashboard.
       access: z.enum(["read", "memory", "full"]).optional(),
       profile: z.string().max(64).optional().describe("Profile this client uses."),
       label: z.string().max(200).optional().describe("New name of the client."),
@@ -99,10 +102,15 @@ function json(data: Record<string, unknown>, isError = false): ToolResult {
   };
 }
 
-/** Restricted callers (read / memory access, or a connector scope) only see and change their own client. */
-function proposerScope(): { selfId: string | null; restricted: boolean } {
+/**
+ * Restricted callers (read / memory / assist access, or a connector scope)
+ * only see their own client. AGT-10: an `assist` caller cannot propose any
+ * change to a client or a tool (validateConfigChange refuses it).
+ */
+function proposerScope(): ProposerScope {
   const view = callerView();
-  return { selfId: getCallerMeta()?.tokenId ?? null, restricted: !view.full };
+  const meta = getCallerMeta();
+  return { selfId: meta?.tokenId ?? null, restricted: !view.full, access: meta?.access };
 }
 
 function clientRow(d: DeviceRow, selfId: string | null) {

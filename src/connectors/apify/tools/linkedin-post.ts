@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { runActor } from "../lib/client";
 import { safeFetch } from "@/core/safe-fetch";
+import { toolUrlSafety } from "@/core/instance-origins";
 
 export const APIFY_LINKEDIN_POST_ACTOR = "supreme_coder/linkedin-post";
 
@@ -34,10 +35,11 @@ export async function resolveLinkedinShortlink(url: string): Promise<string> {
   if (!isShortlink(url)) return url;
   try {
     // SEC-08: hops are re-validated by the SSRF guard (was redirect:"follow").
+    // AGT-05: no hop may land on this instance itself.
     const { response: res, finalUrl } = await safeFetch(
       url,
       {},
-      { timeoutMs: RESOLVE_TIMEOUT_MS, maxRedirects: 5 }
+      { timeoutMs: RESOLVE_TIMEOUT_MS, maxRedirects: 5, urlSafety: toolUrlSafety() }
     );
     if (finalUrl && !isShortlink(finalUrl)) {
       await res.body?.cancel().catch(() => undefined);

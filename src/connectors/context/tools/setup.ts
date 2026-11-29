@@ -113,8 +113,10 @@ export function dashboardLink(
  * Read-only clients do not have those tools at all.
  */
 function canWriteMemory(): boolean {
-  // `access` is the device access level ("read" | "memory" | "full") when the
-  // transport provides it; older callers only carry `writeAllowed`.
+  // `access` is the device access level ("read" | "memory" | "assist" |
+  // "full") when the transport provides it; older callers only carry
+  // `writeAllowed`. An `assist` client cannot write the profile or install
+  // rituals (AGT-10): like a read-only one, it does not have those tools.
   const meta = getCallerMeta();
   if (!meta) return true;
   if (typeof meta.access === "string") return meta.access === "memory" || meta.access === "full";
@@ -297,6 +299,19 @@ export async function handleKebabSetup(args: {
   action?: "status" | "complete" | "goto" | "reset" | undefined;
   step?: SetupStep | undefined;
 }): Promise<ToolResult> {
+  // AGT-10: setting up Kebab House (profile, rituals, onboarding state) is
+  // the owner's conversation, never an unattended agent's.
+  if (getCallerMeta()?.access === "assist") {
+    return {
+      content: [
+        {
+          type: "text",
+          text: 'kebab_setup is not available to this client: it is an unattended assistant, and setting up Kebab House (profile, rituals) is done by the owner, from a client with at least "Read + profile and notes" access or in the dashboard. Nothing was changed.',
+        },
+      ],
+      isError: true,
+    };
+  }
   const action = args.action ?? "status";
   const saved = await readSetupState();
   let step = saved.step;

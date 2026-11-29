@@ -10,6 +10,10 @@
  * the server signed, so a guessed or swapped id is refused even for an
  * authenticated admin.
  *
+ * AGT-05: a session whose key belongs to an `assist` device (a degraded
+ * setup: the admin key was given to an unattended agent) cannot decide
+ * anything — the agent would be approving its own actions.
+ *
  * Settings changes proposed by `kebab_config` are applied right here on
  * approve (the stored change, re-validated now, once); see
  * src/core/config-proposals.ts. Every other tool's preview is only
@@ -26,6 +30,7 @@ import {
 import { decide, isApprovalId, verifyApprovalSignature } from "@/core/approvals";
 import { runWithTenant } from "@/core/request-context";
 import { decideConfigProposal, isConfigProposal } from "@/core/config-proposals";
+import { assistSessionRefusal } from "@/core/admin-token-use";
 
 interface RouteContext {
   params: Promise<{ id: string }>;
@@ -36,6 +41,8 @@ async function postHandler(ctx: PipelineContext): Promise<Response> {
   if (!isApprovalId(id)) {
     return NextResponse.json({ ok: false, error: "not_found" }, { status: 404 });
   }
+  const refusal = await assistSessionRefusal(ctx.request);
+  if (refusal) return refusal;
 
   let body: { decision?: unknown; sig?: unknown; tenant?: unknown };
   try {
