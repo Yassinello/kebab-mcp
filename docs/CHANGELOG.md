@@ -2,6 +2,19 @@
 
 All notable changes to Kebab House (formerly Kebab MCP).
 
+## [0.1.20](https://github.com/Yassinello/kebab-mcp/compare/v0.1.19...v0.1.20) (2026-11-29)
+
+
+### Features
+
+* **agent:** transport approvals, budgets, audit and Approvals tab; assist selectable (lot A3) ([#94](https://github.com/Yassinello/kebab-mcp/issues/94)) ([e2ce594](https://github.com/Yassinello/kebab-mcp/commit/e2ce59468a4eb873b7c5b333eb454137c58398f3))
+* **brain:** proposal queue for profile and skill changes (lot B) ([#92](https://github.com/Yassinello/kebab-mcp/issues/92)) ([b77e703](https://github.com/Yassinello/kebab-mcp/commit/b77e7030df452883a5f86263c06071f71ed767c6))
+* **cos:** chief-of-staff kit — projections, runtime template, unattended rituals (lot E) ([#95](https://github.com/Yassinello/kebab-mcp/issues/95)) ([866d4a2](https://github.com/Yassinello/kebab-mcp/commit/866d4a2a6fd4b71605cdb6752727c8f566e52d47))
+* **memory:** dated, sourced facts in Memory/ (lot C) ([#93](https://github.com/Yassinello/kebab-mcp/issues/93)) ([ff06c6c](https://github.com/Yassinello/kebab-mcp/commit/ff06c6ca20e89500ecc5f547b4f805b4462543ac))
+* personal brain spec + assist access level and tool gate (lot A1) ([#88](https://github.com/Yassinello/kebab-mcp/issues/88)) ([292e5ef](https://github.com/Yassinello/kebab-mcp/commit/292e5ef54129230b5389610fa090963ed7955ac0))
+* **skills:** serve skills through the MCP skills extension (lot D) ([#90](https://github.com/Yassinello/kebab-mcp/issues/90)) ([cec69a9](https://github.com/Yassinello/kebab-mcp/commit/cec69a914be2159198cc3528f6e44cb38a092870))
+* **vault:** zones, agent notes and URL guards for assist devices (lot A2) ([#91](https://github.com/Yassinello/kebab-mcp/issues/91)) ([0de1172](https://github.com/Yassinello/kebab-mcp/commit/0de11724b4db009436f09be3a80c0e8fd0453b8a))
+
 ## [0.1.19](https://github.com/Yassinello/kebab-mcp/compare/v0.1.18...v0.1.19) (2026-11-21)
 
 
