@@ -7,6 +7,7 @@ import { getRehydrateCount } from "@/core/first-run";
 import { getKVLatencySamples } from "@/core/kv-store";
 import { getEnvPresence } from "@/core/env-safety";
 import { toMsg } from "@/core/error-utils";
+import { getConfig } from "@/core/config-facade";
 
 const logger = getLogger("diagnose");
 
@@ -64,6 +65,8 @@ async function getHandler() {
 
   return Response.json({
     version: VERSION,
+    // UX audit U21: the Health tab's server section shows the commit.
+    commitSha: getConfig("VERCEL_GIT_COMMIT_SHA")?.slice(0, 8) || null,
     packs,
     totalTools,
     config: {

@@ -18,36 +18,39 @@ export function LatencyBarChart({ tools }: LatencyBarChartProps) {
   return (
     <div
       style={{
-        background: "#111827",
-        border: "1px solid #1f2937",
+        background: "var(--color-bg)",
+        border: "1px solid var(--color-border)",
         borderRadius: "6px",
         padding: "12px 16px",
       }}
     >
       <div style={{ fontWeight: 600, marginBottom: "8px" }}>p95 latency — slowest tools</div>
       {tools.length === 0 ? (
-        <div style={{ color: "#6b7280", fontSize: "14px", padding: "32px 8px" }}>
+        <div style={{ color: "var(--color-text-muted)", fontSize: "14px", padding: "32px 8px" }}>
           No latency data yet.
         </div>
       ) : (
         <ResponsiveContainer width="100%" aspect={1.5}>
           <BarChart data={tools} layout="vertical" margin={{ left: 20, right: 20 }}>
-            <CartesianGrid stroke="#1f2937" strokeDasharray="3 3" horizontal={false} />
-            <XAxis type="number" stroke="#6b7280" fontSize={11} unit="ms" />
+            <CartesianGrid stroke="var(--color-border)" strokeDasharray="3 3" horizontal={false} />
+            <XAxis type="number" stroke="var(--color-text-muted)" fontSize={11} unit="ms" />
             <YAxis
               dataKey="name"
               type="category"
-              stroke="#6b7280"
+              stroke="var(--color-text-muted)"
               fontSize={11}
               width={150}
               interval={0}
             />
             <Tooltip
-              contentStyle={{ background: "#111827", border: "1px solid #1f2937" }}
-              labelStyle={{ color: "#e5e7eb" }}
+              contentStyle={{
+                background: "var(--color-bg)",
+                border: "1px solid var(--color-border)",
+              }}
+              labelStyle={{ color: "var(--color-text)" }}
               formatter={(value: number) => [`${value} ms`, "p95"]}
             />
-            <Bar dataKey="p95Ms" fill="#f59e0b" />
+            <Bar dataKey="p95Ms" fill="var(--color-chart-2)" />
           </BarChart>
         </ResponsiveContainer>
       )}

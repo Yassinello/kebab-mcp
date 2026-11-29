@@ -32,15 +32,15 @@ export function RateLimitPanel({ buckets }: RateLimitPanelProps) {
   return (
     <div
       style={{
-        background: "#111827",
-        border: "1px solid #1f2937",
+        background: "var(--color-bg)",
+        border: "1px solid var(--color-border)",
         borderRadius: "6px",
         padding: "12px 16px",
       }}
     >
       <div style={{ fontWeight: 600, marginBottom: "8px" }}>Rate-limit buckets</div>
       {buckets.length === 0 ? (
-        <div style={{ color: "#6b7280", fontSize: "14px", padding: "16px 0" }}>
+        <div style={{ color: "var(--color-text-muted)", fontSize: "14px", padding: "16px 0" }}>
           No active rate-limit buckets in this minute window.
         </div>
       ) : (
@@ -52,7 +52,13 @@ export function RateLimitPanel({ buckets }: RateLimitPanelProps) {
           }}
         >
           <thead>
-            <tr style={{ textAlign: "left", color: "#6b7280", borderBottom: "1px solid #1f2937" }}>
+            <tr
+              style={{
+                textAlign: "left",
+                color: "var(--color-text-muted)",
+                borderBottom: "1px solid var(--color-border)",
+              }}
+            >
               <th style={{ padding: "4px 8px" }}>Tenant</th>
               <th style={{ padding: "4px 8px" }}>Scope</th>
               <th style={{ padding: "4px 8px", textAlign: "right" }}>Current</th>
@@ -63,18 +69,37 @@ export function RateLimitPanel({ buckets }: RateLimitPanelProps) {
           <tbody>
             {buckets.map((b, i) => {
               const pct = b.max > 0 ? Math.round((b.current / b.max) * 100) : 0;
-              const tone = pct >= 90 ? "#fca5a5" : pct >= 75 ? "#fcd34d" : "#e5e7eb";
+              const tone =
+                pct >= 90
+                  ? "var(--color-red)"
+                  : pct >= 75
+                    ? "var(--color-orange)"
+                    : "var(--color-text)";
               return (
                 <tr key={`${b.tenantIdMasked}:${b.scope}:${i}`}>
-                  <td style={{ padding: "4px 8px", color: "#9ca3af" }}>{b.tenantIdMasked}</td>
+                  <td style={{ padding: "4px 8px", color: "var(--color-text-muted)" }}>
+                    {b.tenantIdMasked}
+                  </td>
                   <td style={{ padding: "4px 8px" }}>{b.scope}</td>
                   <td style={{ padding: "4px 8px", textAlign: "right", color: tone }}>
                     {b.current}
                   </td>
-                  <td style={{ padding: "4px 8px", textAlign: "right", color: "#6b7280" }}>
+                  <td
+                    style={{
+                      padding: "4px 8px",
+                      textAlign: "right",
+                      color: "var(--color-text-muted)",
+                    }}
+                  >
                     {b.max}
                   </td>
-                  <td style={{ padding: "4px 8px", textAlign: "right", color: "#6b7280" }}>
+                  <td
+                    style={{
+                      padding: "4px 8px",
+                      textAlign: "right",
+                      color: "var(--color-text-muted)",
+                    }}
+                  >
                     {formatReset(b.resetAt)}
                   </td>
                 </tr>

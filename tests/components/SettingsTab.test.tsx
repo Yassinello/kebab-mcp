@@ -77,4 +77,21 @@ describe("SettingsTab", () => {
       "/config?tab=profile"
     );
   });
+
+  it("U30 — every tab's aria-controls points at the panel that exists", () => {
+    renderTab();
+    for (const tab of screen.getAllByRole("tab")) {
+      const id = tab.getAttribute("aria-controls");
+      expect(id).toBeTruthy();
+      expect(document.getElementById(id!)).not.toBeNull();
+    }
+    expect(screen.getByRole("tabpanel")).toHaveAttribute("aria-labelledby", "settings-tab-user");
+  });
+
+  it("U29 — links inside the text are underlined, not told apart by colour only", () => {
+    renderTab();
+    for (const name of ["Profile", "Memory"]) {
+      expect(screen.getByRole("link", { name }).className).toMatch(/(^|\s)underline(\s|$)/);
+    }
+  });
 });

@@ -3,7 +3,7 @@
  *
  * An unattended agent never changes the profile or a skill by itself: it
  * PROPOSES a change, and the owner accepts, edits or rejects it in the
- * dashboard (Proposals tab). This is its own store, not a layer over the
+ * dashboard (Inbox). This is its own store, not a layer over the
  * 15-minute approval previews.
  *
  * Storage (ROOT namespace — `getKVStore()`, never the tenant store, so a
@@ -499,7 +499,7 @@ export async function createProposal<P extends Proposal>(
   ) {
     refuse(
       new ProposalError(
-        `This client already has ${MAX_PENDING_PER_DEVICE} proposals waiting for the owner. Ask them to review the Proposals tab of Kebab House before proposing more.`,
+        `This client already has ${MAX_PENDING_PER_DEVICE} proposals waiting for the owner. Ask them to review the Inbox of Kebab House before proposing more.`,
         "device_cap"
       )
     );
@@ -507,7 +507,7 @@ export async function createProposal<P extends Proposal>(
   if (pending.length >= MAX_PENDING_PER_INSTANCE) {
     refuse(
       new ProposalError(
-        `${MAX_PENDING_PER_INSTANCE} proposals are already waiting for the owner. Ask them to review the Proposals tab of Kebab House before proposing more.`,
+        `${MAX_PENDING_PER_INSTANCE} proposals are already waiting for the owner. Ask them to review the Inbox of Kebab House before proposing more.`,
         "instance_cap"
       )
     );
@@ -687,8 +687,7 @@ export async function decideProposal(
     return {
       ok: false,
       error: "digest_mismatch",
-      message:
-        "What was shown is not this proposal any more. Reload the Proposals tab and decide again.",
+      message: "What was shown is not this proposal any more. Reload the Inbox and decide again.",
     };
   }
   const handler = await proposalHandler(p.type);

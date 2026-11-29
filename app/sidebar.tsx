@@ -8,6 +8,7 @@ import { KebabLogo } from "./components/kebab-logo";
 import { StorageModeBadge } from "./components/storage-mode-badge";
 import { OutlineIcon } from "./components/outline-icon";
 import { ConnectClaudeDialog } from "./components/connect-claude-dialog";
+import { resolveTab } from "./config/tab-aliases";
 
 const VERSION = `v${pkg.version}`;
 
@@ -30,7 +31,12 @@ interface NavGroup {
 export const NAV_GROUPS: NavGroup[] = [
   {
     label: null,
-    items: [{ href: "/config", tab: "overview", label: "Overview", icon: "grid" }],
+    items: [
+      { href: "/config", tab: "overview", label: "Overview", icon: "grid" },
+      // UX audit 2026-11 (U1, chantier 2): what waits for the owner, with
+      // its count. The Proposals tab is part of it (?tab=proposals lands here).
+      { href: "/config?tab=inbox", tab: "inbox", label: "Inbox", icon: "inbox" },
+    ],
   },
   {
     label: "Your hub",
@@ -38,7 +44,6 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: "/config?tab=profile", tab: "profile", label: "Profile", icon: "user" },
       { href: "/config?tab=skills", tab: "skills", label: "Skills", icon: "sparkles" },
       { href: "/config?tab=memory", tab: "memory", label: "Memory", icon: "notebook" },
-      { href: "/config?tab=proposals", tab: "proposals", label: "Proposals", icon: "inbox" },
     ],
   },
   {
@@ -52,8 +57,8 @@ export const NAV_GROUPS: NavGroup[] = [
     label: "Activity",
     items: [
       { href: "/config?tab=logs", tab: "logs", label: "Logs", icon: "activity" },
-      // AGT-07: previews waiting for the owner, and what each device did.
-      { href: "/config?tab=approvals", tab: "approvals", label: "Approvals", icon: "shield" },
+      // AGT-07 / U3: what each assistant did (?tab=approvals lands here).
+      { href: "/config?tab=activity", tab: "activity", label: "Activity", icon: "shield" },
     ],
   },
 ];
@@ -81,10 +86,13 @@ function NavLink({
   item,
   active,
   disabled,
+  badge,
 }: {
   item: NavItem;
   active: boolean;
   disabled: boolean;
+  /** Pending count shown after the label (Inbox). */
+  badge?: number | null | undefined;
 }) {
   return (
     <li>
@@ -106,6 +114,15 @@ function NavLink({
           <OutlineIcon name={item.icon} />
         </span>
         <span className="flex-1">{item.label}</span>
+        {!disabled && badge ? (
+          <span
+            data-testid={`nav-badge-${item.tab}`}
+            className="min-w-5 rounded-full bg-accent px-1.5 py-0.5 text-center text-[11px] font-semibold leading-none text-white tabular-nums"
+          >
+            <span aria-hidden="true">{badge > 99 ? "99+" : badge}</span>
+            <span className="sr-only">{`, ${badge} waiting`}</span>
+          </span>
+        ) : null}
         {disabled && (
           <span className="text-[10px] bg-bg-nav-active text-text-muted px-1.5 py-0.5 rounded uppercase tracking-wide">
             Locked
@@ -126,10 +143,59 @@ function getInitials(name: string): string {
 
 function useCurrentTab(): string {
   const searchParams = useSearchParams();
-  const rawTab = searchParams?.get("tab") || "overview";
+  // Legacy ids (?tab=proposals, ?tab=approvals) highlight their new tab.
+  const rawTab = resolveTab(searchParams?.get("tab"));
   // The legacy `?tab=custom-tools` URL resolves to the Tools tab's
   // "custom" sub-tab — highlight the Tools item for it.
   return rawTab === "custom-tools" ? "tools" : rawTab;
+}
+
+/** Fired by the Inbox after a decision (app/config/tabs/inbox.tsx). */
+const INBOX_CHANGED_EVENT = "kebab:inbox-changed";
+const INBOX_REFRESH_MS = 60_000;
+const TITLE_COUNT_RE = /^\(\d+\+?\)\s+/;
+
+/**
+ * U1 (UX audit 2026-11): how many things wait for the owner (pending
+ * previews + pending brain proposals), from GET /api/admin/inbox/summary.
+ * Refreshed on window focus, every 60 s and after an Inbox decision; also
+ * written in the document title as `(N) <title>`. `null` until known or
+ * when the route is not reachable (signed out, setup mode).
+ */
+function useInboxCount(enabled: boolean): number | null {
+  const [count, setCount] = useState<number | null>(null);
+  useEffect(() => {
+    if (!enabled) return;
+    let cancelled = false;
+    const refresh = async () => {
+      try {
+        const res = await fetch("/api/admin/inbox/summary", { credentials: "include" });
+        if (!res.ok) return;
+        const body = (await res.json()) as { total?: unknown };
+        if (!cancelled && typeof body.total === "number") setCount(body.total);
+      } catch {
+        // silent-swallow-ok: the badge keeps its last value; the next refresh retries.
+      }
+    };
+    const onFocus = () => void refresh();
+    // fire-and-forget OK: first count; refresh() never throws.
+    void refresh();
+    const timer = setInterval(onFocus, INBOX_REFRESH_MS);
+    window.addEventListener("focus", onFocus);
+    window.addEventListener(INBOX_CHANGED_EVENT, onFocus);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+      window.removeEventListener("focus", onFocus);
+      window.removeEventListener(INBOX_CHANGED_EVENT, onFocus);
+    };
+  }, [enabled]);
+  useEffect(() => {
+    if (count === null || typeof document === "undefined") return;
+    const base = document.title.replace(TITLE_COUNT_RE, "");
+    document.title = count > 0 ? `(${count > 99 ? "99+" : count}) ${base}` : base;
+  }, [count]);
+  return count;
 }
 
 export function Sidebar({
@@ -146,6 +212,7 @@ export function Sidebar({
   const currentTab = useCurrentTab();
   const onConfig = pathname === "/config";
   const disabled = setupMode && pathname !== "/welcome";
+  const inboxCount = useInboxCount(!setupMode);
   // C1.5: the Advanced group is collapsed by default, open when one of its
   // pages is the current one, and remembers the user's last choice.
   const inAdvanced = onConfig && ADVANCED_NAV.some((i) => i.tab === currentTab);
@@ -184,7 +251,7 @@ export function Sidebar({
         title="Instance settings"
         className={`hidden md:flex items-center gap-2.5 rounded-lg px-2 py-2 mb-4 hover:bg-bg-nav-hover transition-colors ${FOCUS_RING}`}
       >
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-text">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-logo-bg text-logo-fg">
           <KebabLogo size={20} className="text-amber-400" />
         </span>
         <span className="flex-1 min-w-0">
@@ -215,6 +282,7 @@ export function Sidebar({
                     item={item}
                     active={onConfig && currentTab === item.tab}
                     disabled={disabled}
+                    badge={item.tab === "inbox" ? inboxCount : null}
                   />
                 ))}
               </ul>
@@ -392,7 +460,7 @@ function TopBar({
         href="/config"
         className={`md:hidden flex items-center gap-2 min-w-0 rounded-md ${FOCUS_RING}`}
       >
-        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-text">
+        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-logo-bg text-logo-fg">
           <KebabLogo size={16} className="text-amber-400" />
         </span>
         <span className="text-sm font-semibold text-text truncate">{serverName}</span>

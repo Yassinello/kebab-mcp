@@ -107,3 +107,101 @@ describe("theme tokens — WCAG AA contrast", () => {
     });
   }
 });
+
+/**
+ * UX audit 2026-11 (U18): the dark theme redefines the same tokens. The
+ * `prefers-color-scheme` block and the `data-theme="dark"` block must be
+ * identical, and every pair above must also hold in dark — buttons use
+ * `on-accent` (dark text on the light accent) instead of white.
+ */
+function block(selector: string): string {
+  const start = css.indexOf(selector);
+  if (start < 0) throw new Error(`${selector} not found`);
+  const open = css.indexOf("{", start);
+  const close = css.indexOf("}", open);
+  return css.slice(open + 1, close);
+}
+
+function tokensOf(body: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const m of body.matchAll(/--color-([a-z0-9-]+):\s*(#[0-9a-fA-F]{6})\s*;/g)) {
+    out[m[1]!] = m[2]!.toLowerCase();
+  }
+  return out;
+}
+
+describe("dark theme tokens — WCAG AA contrast", () => {
+  const media = tokensOf(block(':root:not([data-theme="light"])'));
+  const forced = tokensOf(block(':root[data-theme="dark"]'));
+  const d = (name: string) => {
+    const v = forced[name];
+    if (!v) throw new Error(`dark token --color-${name} not found`);
+    return v;
+  };
+
+  it("the media-query block and the data-theme block are the same", () => {
+    expect(media).toEqual(forced);
+  });
+
+  it("redefines every colour token of the light theme", () => {
+    const light = tokensOf(block("@theme"));
+    expect(Object.keys(forced).sort()).toEqual(Object.keys(light).sort());
+  });
+
+  const pairs: Array<[string, string, string | (() => string)]> = [
+    ["text", "bg", "bg"],
+    ["text-dim", "bg", "bg"],
+    ["text-muted", "bg", "bg"],
+    ["text-dim", "bg-muted", "bg-muted"],
+    ["text-muted", "bg-muted", "bg-muted"],
+    ["text-muted", "bg-sidebar", "bg-sidebar"],
+    ["text", "bg-app", "bg-app"],
+    ["text-muted", "bg-app", "bg-app"],
+    ["text-muted", "bg-card", "bg-card"],
+    ["text-muted", "bg-soft", "bg-soft"],
+    ["accent", "bg", "bg"],
+    ["accent", "bg-app", "bg-app"],
+    ["accent", "bg-muted", "bg-muted"],
+    ["text", "bg-nav-active", "bg-nav-active"],
+    ["text-muted", "bg-nav-active", "bg-nav-active"],
+    ["text-dim", "bg-nav-hover", "bg-nav-hover"],
+    ["accent", "accent/10 over bg-sidebar", () => over(d("accent"), d("bg-sidebar"), 0.1)],
+    ["on-accent", "accent", "accent"],
+    ["on-accent", "green", "green"],
+    ["on-accent", "red", "red"],
+    ["green", "bg", "bg"],
+    ["green", "green-bg", "green-bg"],
+    ["orange", "bg", "bg"],
+    ["orange", "orange-bg", "orange-bg"],
+    ["orange-dark", "orange/5 over bg", () => over(d("orange"), d("bg"), 0.05)],
+    ["red", "bg", "bg"],
+    ["red", "red-bg", "red-bg"],
+    ["red", "red/5 over bg", () => over(d("red"), d("bg"), 0.05)],
+    ["diff-added-fg", "diff-added-bg", "diff-added-bg"],
+    ["diff-removed-fg", "diff-removed-bg", "diff-removed-bg"],
+  ];
+
+  for (const [fg, label, bg] of pairs) {
+    it(`${fg} on ${label} ≥ ${AA}:1`, () => {
+      const back = typeof bg === "function" ? bg() : d(bg);
+      expect(contrast(d(fg), back)).toBeGreaterThanOrEqual(AA);
+    });
+  }
+
+  it("light diff tokens and on-accent hold too", () => {
+    expect(contrast(token("diff-added-fg"), token("diff-added-bg"))).toBeGreaterThanOrEqual(AA);
+    expect(contrast(token("diff-removed-fg"), token("diff-removed-bg"))).toBeGreaterThanOrEqual(AA);
+    expect(contrast(token("on-accent"), token("accent"))).toBeGreaterThanOrEqual(AA);
+  });
+});
+
+describe("sign-in page tokens (U26)", () => {
+  it("are the dashboard's own tokens, in both themes", async () => {
+    const { THEME_TOKENS, SIGN_IN_TOKEN_NAMES } = await import("@/core/constants/theme-tokens");
+    const dark = tokensOf(block(':root[data-theme="dark"]'));
+    for (const n of SIGN_IN_TOKEN_NAMES) {
+      expect(THEME_TOKENS.light[n], `light ${n}`).toBe(token(n));
+      expect(THEME_TOKENS.dark[n], `dark ${n}`).toBe(dark[n]);
+    }
+  });
+});

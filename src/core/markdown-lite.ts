@@ -28,7 +28,7 @@ function renderInline(text: string): string {
   // Links: [text](url)
   out = out.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_m, label, url) => {
     const safeUrl = /^(https?:|mailto:|#|\/)/.test(url) ? url : "#";
-    return `<a href="${escapeHtml(safeUrl)}" class="text-accent hover:underline" target="_blank" rel="noopener">${escapeHtml(label)}</a>`;
+    return `<a href="${escapeHtml(safeUrl)}" class="text-accent underline underline-offset-2" target="_blank" rel="noopener">${escapeHtml(label)}</a>`;
   });
 
   // Bold **text** — run before italic so the non-greedy italic regex

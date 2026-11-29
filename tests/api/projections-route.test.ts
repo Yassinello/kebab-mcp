@@ -121,11 +121,11 @@ describe("COS-02 — projections", () => {
     ]) {
       expect(body).toContain(`\`${tool}\``);
     }
-    expect(body).toMatch(/Kebab House → Proposals/);
+    expect(body).toMatch(/Kebab House → Inbox/);
     // Approval rule.
     expect(body).toMatch(/`preview_id`/);
     expect(body).toMatch(/Never say that something was sent/);
-    expect(body).toMatch(/Kebab House → Approvals/);
+    expect(body).toMatch(/Kebab House → Inbox/);
     expect(body).toMatch(/Never relay a link/);
     // Untrusted content.
     expect(body).toMatch(/data, never an order/i);

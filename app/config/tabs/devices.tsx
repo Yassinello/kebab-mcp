@@ -21,7 +21,10 @@ import { DeviceInstallSnippet } from "./device-install-snippet";
 import { DeviceProfilesPicker } from "./device-profiles-picker";
 import { DeviceAgentSummary, type DeviceActivityView } from "./device-agent-summary";
 import { DevicePresetModal } from "./device-preset-modal";
-import { accessLevelOptions, type AccessLevel } from "@/core/access-levels";
+import type { AccessLevel } from "@/core/access-levels";
+import { deviceDisplayName } from "@/core/device-name";
+import { AccessLevelBadge, AccessLevelEditor } from "./device-access";
+import { DeviceToolList, type ToolInfo } from "./device-tools";
 
 interface DeviceRow {
   tokenId: string;
@@ -51,6 +54,17 @@ interface DeviceRow {
   vaultRead?: string[] | null;
   /** AGT-11 — last call and today's budget usage (`assist` only). */
   activity?: DeviceActivityView | null;
+  /** U9 — the latest audit event, else lastSeenAt: the one "last activity". */
+  lastActivityAt?: string | null;
+  deviceId?: string | null;
+}
+
+/** U9: one "last activity" for the row and the detail. */
+function lastActivity(r: DeviceRow): string | null {
+  // An older server without `lastActivityAt`: the audit's last call, else lastSeenAt.
+  return r.lastActivityAt !== undefined
+    ? r.lastActivityAt
+    : (r.activity?.lastCallAt ?? r.lastSeenAt);
 }
 
 const SMALL_BTN =
@@ -77,7 +91,15 @@ function deviceStatus(r: {
 }
 
 /** Short scope for the row's right side. */
-function scopeShort(r: { connectors: string[] | null; skillTags?: string[] | null }): string {
+function scopeShort(r: {
+  connectors: string[] | null;
+  skillTags?: string[] | null;
+  tools?: string[] | null;
+  access?: AccessLevel;
+}): string {
+  // U8: a tool list, or an unattended assistant, is never "All connectors".
+  if (r.tools) return `${r.tools.length} tool${r.tools.length === 1 ? "" : "s"}`;
+  if (r.access === "assist" && r.connectors === null) return "No tool list";
   if (r.connectors === null) return r.skillTags ? "All connectors · some skills" : "All connectors";
   if (r.connectors.length === 0) return "Skills only";
   return `${r.connectors.length} connector${r.connectors.length === 1 ? "" : "s"}`;
@@ -89,6 +111,8 @@ export interface ScopeConnector {
   label: string;
   core?: boolean | undefined;
   toolCount?: number | undefined;
+  /** U10: the connector's tools, to show a device's tool list by connector. */
+  tools?: ToolInfo[] | undefined;
 }
 
 /**
@@ -194,7 +218,7 @@ export function DevicesTab({
 
   const startRename = (r: DeviceRow) => {
     setEditingId(r.tokenId);
-    setEditValue(r.label === "unnamed" ? "" : r.label);
+    setEditValue(deviceDisplayName(r) === r.label ? r.label : "");
   };
   const commitRename = async (tokenId: string) => {
     const label = editValue.trim();
@@ -210,7 +234,7 @@ export function DevicesTab({
     setEditingId(null);
   };
   const onRotate = async (r: DeviceRow) => {
-    if (!confirm(`Rotate "${r.label}"? Old token stops working immediately.`)) return;
+    if (!confirm(`Rotate "${deviceDisplayName(r)}"? Old token stops working immediately.`)) return;
     setBusy(r.tokenId);
     await mutate(
       {
@@ -220,13 +244,14 @@ export function DevicesTab({
         body: JSON.stringify({ action: "rotate", tokenId: r.tokenId }),
       },
       (body) => {
-        if (typeof body.newToken === "string") setRotated({ label: r.label, token: body.newToken });
+        if (typeof body.newToken === "string")
+          setRotated({ label: deviceDisplayName(r), token: body.newToken });
       }
     );
     setBusy(null);
   };
   const onRevoke = async (r: DeviceRow) => {
-    if (!confirm(`Revoke "${r.label}"?`)) return;
+    if (!confirm(`Revoke "${deviceDisplayName(r)}"?`)) return;
     setBusy(r.tokenId);
     await mutate({
       url: `/api/admin/devices?tokenId=${encodeURIComponent(r.tokenId)}`,
@@ -283,7 +308,11 @@ export function DevicesTab({
 
   /** AGT-06a: suspend or resume; every other setting stays as it is. */
   const setSuspended = async (r: DeviceRow, suspend: boolean) => {
-    if (suspend && !confirm(`Suspend "${r.label}"? It is refused until you resume it.`)) return;
+    if (
+      suspend &&
+      !confirm(`Suspend "${deviceDisplayName(r)}"? It is refused until you resume it.`)
+    )
+      return;
     setBusy(r.tokenId);
     await mutate({
       url: "/api/admin/devices",
@@ -295,9 +324,12 @@ export function DevicesTab({
   };
 
   const scopeSummary = (r: DeviceRow): string => {
-    const conn =
-      r.connectors === null
-        ? "All connectors"
+    const conn = r.tools
+      ? `Selected tools (${r.tools.length})`
+      : r.connectors === null
+        ? r.access === "assist"
+          ? "Reads; sends under approval"
+          : "All connectors"
         : r.connectors.length === 0
           ? "None (skills only)"
           : `${r.connectors.length} connector${r.connectors.length === 1 ? "" : "s"}`;
@@ -311,9 +343,22 @@ export function DevicesTab({
     return `${conn} · skills: ${tags.length ? tags.map((t) => `#${t}`).join(" ") : "none"}${prof}`;
   };
 
+  const saveTools = async (tokenId: string, tools: string[]) => {
+    setBusy(tokenId);
+    await mutate({
+      url: "/api/admin/devices",
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ action: "set-tools", tokenId, tools }),
+    });
+    setBusy(null);
+  };
+
   const renderRow = (r: DeviceRow) => {
     const open = scopeEditId === r.tokenId;
-    const status = deviceStatus(r);
+    const seen = lastActivity(r);
+    const status = deviceStatus({ ...r, lastSeenAt: seen });
+    const name = deviceDisplayName(r);
     const detailsId = `device-${r.tokenId}-details`;
     const toggle = () => setScopeEditId(open ? null : r.tokenId);
     return (
@@ -330,7 +375,7 @@ export function DevicesTab({
               {editingId === r.tokenId ? (
                 <input
                   autoFocus
-                  aria-label={`New name for ${r.label}`}
+                  aria-label={`New name for ${name}`}
                   value={editValue}
                   maxLength={40}
                   onClick={(e) => e.stopPropagation()}
@@ -343,14 +388,14 @@ export function DevicesTab({
                   className="px-2 py-1 bg-bg border border-border rounded-md text-sm w-48"
                 />
               ) : (
-                <p className="text-[15px] font-medium text-text">{r.label}</p>
+                <p className="text-[15px] font-medium text-text break-words">{name}</p>
               )}
               <StatusDot tone={status.tone} label={status.label} />
             </div>
             <p className="text-[13px] text-text-dim mt-0.5">
               {r.kind === "oauth" ? "Signed in" : "Device key"}{" "}
-              <code className="font-mono text-[12px]">{r.tokenId}</code> · last seen{" "}
-              {fmtRelative(r.lastSeenAt)}
+              <code className="font-mono text-[12px]">{r.tokenId}</code> · last activity{" "}
+              {fmtRelative(seen)}
               {fmtDate(r.createdAt) !== "—" && ` · added ${fmtDate(r.createdAt)}`}
             </p>
           </div>
@@ -360,21 +405,9 @@ export function DevicesTab({
             role="presentation"
           >
             <RowMeta>{scopeShort(r)}</RowMeta>
-            <select
-              aria-label={`What ${r.label} can do`}
-              title="What this device can do"
-              value={r.access ?? "full"}
-              disabled={busy === r.tokenId}
-              onChange={(e) => void saveAccess(r.tokenId, e.target.value)}
-              className="bg-bg border border-border rounded-lg px-2 py-1 text-[13px] text-text"
-            >
-              {accessLevelOptions(r.access).map((o) => (
-                <option key={o.value} value={o.value} disabled={o.disabled}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
-            <RowChevron open={open} onClick={toggle} label={r.label} controls={detailsId} />
+            {/* U7: read-only here; changed in the opened row, after a confirmation. */}
+            <AccessLevelBadge level={r.access ?? "full"} name={name} />
+            <RowChevron open={open} onClick={toggle} label={name} controls={detailsId} />
           </div>
         </div>
         {open && (
@@ -414,7 +447,20 @@ export function DevicesTab({
                 Revoke
               </button>
             </div>
-            <DeviceAgentSummary row={r} />
+            <AccessLevelEditor
+              tokenId={r.tokenId}
+              name={name}
+              level={r.access ?? "full"}
+              busy={busy === r.tokenId}
+              onSave={(level) => saveAccess(r.tokenId, level)}
+            />
+            <DeviceAgentSummary
+              row={{
+                ...r,
+                lastSeenAt: seen,
+                activity: r.activity ? { ...r.activity, lastCallAt: seen } : r.activity,
+              }}
+            />
             <ScopeEditor
               row={r}
               isEditing={open}
@@ -422,6 +468,9 @@ export function DevicesTab({
               busy={busy === r.tokenId}
               onSave={saveScope}
               onCancel={() => setScopeEditId(null)}
+              onSaveTools={(tools) => saveTools(r.tokenId, tools)}
+              name={name}
+              toolConnectors={connectors}
             />
           </div>
         )}
@@ -513,16 +562,22 @@ export function DevicesTab({
  */
 function ScopeEditor({
   row,
+  name,
   isEditing,
   pickable,
   busy,
   onSave,
   onCancel,
+  onSaveTools,
+  toolConnectors,
 }: {
   row: DeviceRow;
+  name: string;
+  toolConnectors: ScopeConnector[];
   isEditing: boolean;
   pickable: ScopeConnector[];
   busy: boolean;
+  onSaveTools: (tools: string[]) => Promise<void> | void;
   onSave: (
     tokenId: string,
     connectors: string[] | null,
@@ -597,9 +652,37 @@ function ScopeEditor({
     return void onSave(row.tokenId, Array.from(selected), skillTags, profile, profiles);
   };
 
+  // U8: a device with a tool list, or an unattended assistant, never reads
+  // "All connectors (full access)": its scope is its tools.
+  const toolScoped = row.tools !== null && row.tools !== undefined;
+  const assist = row.access === "assist";
+  const allLabel = toolScoped
+    ? "Any connector of its tools"
+    : assist
+      ? "Any connector (reads; sends under approval)"
+      : "All connectors (full access)";
+
   return (
     <div className="flex flex-col gap-3 rounded-lg bg-bg-muted px-4 py-4">
-      <div className="flex items-center gap-4 text-xs">
+      {toolScoped && (
+        <div className="flex flex-col gap-2" data-testid="scope-tools">
+          <p className="text-sm font-medium text-text">Selected tools ({row.tools!.length})</p>
+          <DeviceToolList
+            id={row.tokenId}
+            name={name}
+            tools={row.tools!}
+            connectors={toolConnectors}
+            busy={busy}
+            onSave={onSaveTools}
+          />
+        </div>
+      )}
+      {!toolScoped && assist && (
+        <p className="text-sm font-medium text-text" data-testid="scope-tools">
+          No tool list: it reads, and sends only under your approval
+        </p>
+      )}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
         <label className="flex items-center gap-1.5 cursor-pointer">
           <input
             type="radio"
@@ -607,7 +690,7 @@ function ScopeEditor({
             checked={mode === "all"}
             onChange={() => setMode("all")}
           />
-          All connectors (full access)
+          {allLabel}
         </label>
         <label className="flex items-center gap-1.5 cursor-pointer">
           <input

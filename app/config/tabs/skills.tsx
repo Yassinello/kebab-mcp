@@ -429,34 +429,33 @@ function SkillsListView({
                         {syncingAll ? "Syncing..." : "Sync all"}
                       </button>
                     )}
-                    <button onClick={() => setComposerOpen(true)} className={secondaryBtn}>
-                      Compose
-                    </button>
-                    <button
-                      onClick={() => setBundleImportOpen(true)}
-                      className={secondaryBtn}
-                      title="Import SKILL.md or .zip (Claude, ChatGPT, Codex, git…)"
-                      aria-label="Import SKILL.md or zip"
-                    >
-                      Import
-                    </button>
-                    <button
-                      onClick={() => setImportOpen(true)}
-                      className={secondaryBtn}
-                      title="Keep a skill in sync with a public URL (GitHub raw, Gist…)"
-                      aria-label="Import from URL"
-                    >
-                      From URL
-                    </button>
-                    {skills.length > 0 && (
-                      <button
-                        onClick={() => download("/api/config/skills/export-all")}
-                        className={secondaryBtn}
-                        title="Download the whole library as Agent Skills folders (.zip)"
-                      >
-                        Export all
-                      </button>
-                    )}
+                    {/* U25: one primary action; the other ways to add or
+                        export skills sit in a "More" menu. */}
+                    <LibraryMoreMenu
+                      buttonClass={secondaryBtn}
+                      items={[
+                        { label: "Compose", onSelect: () => setComposerOpen(true) },
+                        {
+                          label: "Import SKILL.md or zip",
+                          title: "Import SKILL.md or .zip (Claude, ChatGPT, Codex, git…)",
+                          onSelect: () => setBundleImportOpen(true),
+                        },
+                        {
+                          label: "Import from URL",
+                          title: "Keep a skill in sync with a public URL (GitHub raw, Gist…)",
+                          onSelect: () => setImportOpen(true),
+                        },
+                        ...(skills.length > 0
+                          ? [
+                              {
+                                label: "Export all",
+                                title: "Download the whole library as Agent Skills folders (.zip)",
+                                onSelect: () => download("/api/config/skills/export-all"),
+                              },
+                            ]
+                          : []),
+                      ]}
+                    />
                     <button onClick={startCreate} className={primaryBtn}>
                       + New skill
                     </button>
@@ -779,11 +778,11 @@ function SkillRow({
   const isRemote = skill.source.type === "remote";
   const remoteHasError = skill.source.type === "remote" && !!skill.source.lastError;
   const callName = skill.exposeAsTool !== false ? `skill_${skill.id}` : agentName(skill.id);
-  const status: { tone: RowTone; label: string } = remoteHasError
+  const status: { tone: RowTone; label: string } | null = remoteHasError
     ? { tone: "warn", label: "Fetch error" }
     : drift.stale
       ? { tone: "warn", label: "Out of sync" }
-      : { tone: "ok", label: syncedTargets.length > 0 ? "Live · synced" : "Live" };
+      : null; // U25: a live skill needs no pill; only a state that asks for attention gets one.
   const detailsId = `skill-${skill.id}-details`;
   const fileCount = skill.files?.length ?? 0;
   const toolCount = skill.toolsAllowed?.length ?? 0;
@@ -812,7 +811,8 @@ function SkillRow({
             >
               {skill.name}
             </button>
-            <StatusDot tone={status.tone} label={status.label} />
+            {status && <StatusDot tone={status.tone} label={status.label} />}
+            {syncedTargets.length > 0 && !status && <RowMeta>Synced</RowMeta>}
             {(skill.tags ?? []).map((t) => (
               <span key={t} className="text-[11px] px-1.5 py-0.5 rounded bg-bg-muted text-text-dim">
                 #{t}
@@ -1033,5 +1033,79 @@ function SkillRow({
         </div>
       )}
     </li>
+  );
+}
+
+/**
+ * U25 — the secondary library actions (compose, import, export) in one
+ * menu next to the primary "New skill" button.
+ */
+function LibraryMoreMenu({
+  items,
+  buttonClass,
+}: {
+  items: { label: string; title?: string; onSelect: () => void }[];
+  buttonClass: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDoc = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setOpen(false);
+        buttonRef.current?.focus();
+      }
+    };
+    document.addEventListener("mousedown", onDoc);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDoc);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+  return (
+    <div className="relative" ref={ref}>
+      <button
+        ref={buttonRef}
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        className={`${buttonClass} inline-flex items-center gap-1`}
+      >
+        More
+        <span aria-hidden="true" className={`inline-flex ${open ? "rotate-180" : ""}`}>
+          <OutlineIcon name="chevron-down" size={12} />
+        </span>
+      </button>
+      {open && (
+        <div
+          role="menu"
+          aria-label="More skill actions"
+          className="absolute right-0 top-full mt-1 w-56 bg-bg border border-border rounded-lg shadow-lg overflow-hidden z-10 py-1"
+        >
+          {items.map((it) => (
+            <button
+              key={it.label}
+              type="button"
+              role="menuitem"
+              title={it.title}
+              onClick={() => {
+                setOpen(false);
+                it.onSelect();
+              }}
+              className="w-full text-left text-sm px-3 py-2 text-text-dim hover:bg-bg-muted hover:text-text"
+            >
+              {it.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }

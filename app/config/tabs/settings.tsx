@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
-import { UnderlineTabs } from "../../components/page-tabs";
+import { TabPanel, UnderlineTabs } from "../../components/page-tabs";
 import type { InstanceConfig } from "@/core/types";
 import { McpInstallPanel } from "./settings/mcp-install-panel";
 import { AdvancedSection } from "./settings/advanced-section";
@@ -124,72 +124,81 @@ export function SettingsTab({
         }
       />
 
-      {tab === "user" && (
-        <>
-          {scopeBadge && (
-            <div className="mb-3 flex items-center gap-2 text-xs">
-              <span className="text-text-dim">Scope:</span>
-              {scopeBadge.mode === "global" ? (
-                <span className="font-mono bg-bg-muted border border-border rounded px-2 py-0.5">
-                  Global (root)
-                </span>
-              ) : (
-                <span className="font-mono bg-bg-muted border border-border rounded px-2 py-0.5">
-                  Tenant {scopeBadge.tenantId ?? "?"} (override)
-                </span>
-              )}
-            </div>
-          )}
-          <div className="border border-border rounded-lg p-5 space-y-5">
-            {USER_FIELDS.map((f) => (
-              <div key={f.key}>
-                <label
-                  htmlFor={`setting-${f.key}`}
-                  className="text-sm font-medium block mb-1.5"
-                  title={`Environment variable: ${f.key}`}
-                >
-                  {f.label}
-                </label>
-                <input
-                  id={`setting-${f.key}`}
-                  type="text"
-                  placeholder={f.placeholder}
-                  value={values[f.key] || ""}
-                  onChange={(e) => setValues((v) => ({ ...v, [f.key]: e.target.value }))}
-                  className="w-full bg-bg-muted border border-border rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-accent/30 focus:border-accent"
-                />
-                <p className="text-xs text-text-muted mt-1">{f.help}</p>
+      {/* U30: the tab row's aria-controls points at this panel. */}
+      <TabPanel idBase="settings" value={tab}>
+        {tab === "user" && (
+          <>
+            {scopeBadge && (
+              <div className="mb-3 flex items-center gap-2 text-xs">
+                <span className="text-text-dim">Scope:</span>
+                {scopeBadge.mode === "global" ? (
+                  <span className="font-mono bg-bg-muted border border-border rounded px-2 py-0.5">
+                    Global (root)
+                  </span>
+                ) : (
+                  <span className="font-mono bg-bg-muted border border-border rounded px-2 py-0.5">
+                    Tenant {scopeBadge.tenantId ?? "?"} (override)
+                  </span>
+                )}
               </div>
-            ))}
-            <p className="text-xs text-text-muted border-t border-border pt-4">
-              Your profile, the notes your AI clients keep and your backups now live on the{" "}
-              <a href="/config?tab=profile" className="text-accent hover:underline">
-                Profile
-              </a>{" "}
-              and{" "}
-              <a href="/config?tab=memory" className="text-accent hover:underline">
-                Memory
-              </a>{" "}
-              pages.
-            </p>
-          </div>
-          <div className="mt-4 flex items-center gap-3">
-            <button
-              onClick={save}
-              disabled={saving}
-              className="bg-accent text-white text-sm font-medium px-5 py-2 rounded-md hover:bg-accent/90 disabled:opacity-60"
-            >
-              {saving ? "Saving..." : "Save settings"}
-            </button>
-            {saved && <span className="text-xs text-green">Saved</span>}
-            {error && <span className="text-xs text-red">{error}</span>}
-          </div>
-        </>
-      )}
+            )}
+            <div className="border border-border rounded-lg p-5 space-y-5">
+              {USER_FIELDS.map((f) => (
+                <div key={f.key}>
+                  <label
+                    htmlFor={`setting-${f.key}`}
+                    className="text-sm font-medium block mb-1.5"
+                    title={`Environment variable: ${f.key}`}
+                  >
+                    {f.label}
+                  </label>
+                  <input
+                    id={`setting-${f.key}`}
+                    type="text"
+                    placeholder={f.placeholder}
+                    value={values[f.key] || ""}
+                    onChange={(e) => setValues((v) => ({ ...v, [f.key]: e.target.value }))}
+                    className="w-full bg-bg-muted border border-border rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-accent/30 focus:border-accent"
+                  />
+                  <p className="text-xs text-text-muted mt-1">{f.help}</p>
+                </div>
+              ))}
+              <p className="text-xs text-text-muted border-t border-border pt-4">
+                Your profile, the notes your AI clients keep and your backups now live on the{" "}
+                <a
+                  href="/config?tab=profile"
+                  className="text-accent underline underline-offset-2 hover:no-underline"
+                >
+                  Profile
+                </a>{" "}
+                and{" "}
+                <a
+                  href="/config?tab=memory"
+                  className="text-accent underline underline-offset-2 hover:no-underline"
+                >
+                  Memory
+                </a>{" "}
+                pages.
+              </p>
+            </div>
+            <div className="mt-4 flex items-center gap-3">
+              <button
+                onClick={save}
+                disabled={saving}
+                className="bg-accent text-white text-sm font-medium px-5 py-2 rounded-md hover:bg-accent/90 disabled:opacity-60"
+              >
+                {saving ? "Saving..." : "Save settings"}
+              </button>
+              {saved && <span className="text-xs text-green">Saved</span>}
+              {error && <span className="text-xs text-red">{error}</span>}
+            </div>
+          </>
+        )}
 
-      {tab === "mcp" && <McpInstallPanel baseUrl={baseUrl} hasToken={hasAuthToken} />}
+        {tab === "mcp" && <McpInstallPanel baseUrl={baseUrl} hasToken={hasAuthToken} />}
 
-      {tab === "advanced" && <AdvancedSection />}
+        {tab === "advanced" && <AdvancedSection />}
+      </TabPanel>
     </div>
   );
 }

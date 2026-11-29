@@ -40,9 +40,9 @@ function formatHour(ts: number): string {
 }
 
 function cellFill(errors: number, total: number, maxErrors: number): string {
-  if (total === 0) return "#1f2937"; // dark gray - no activity
-  if (errors === 0) return "#1f2937aa"; // slightly lighter gray - active no errors
-  if (maxErrors <= 0) return "#1f2937";
+  if (total === 0) return "var(--color-bg-soft)"; // no activity
+  if (errors === 0) return "var(--color-border)"; // active, no errors
+  if (maxErrors <= 0) return "var(--color-bg-soft)";
   // log-scale intensity: 1 error vs 100 errors stay distinguishable.
   const numerator = Math.log10(errors + 1);
   const denominator = Math.log10(maxErrors + 1) || 1;
@@ -69,14 +69,14 @@ export function ErrorHeatmap({ connectors }: ErrorHeatmapProps) {
     return (
       <div
         style={{
-          background: "#111827",
-          border: "1px solid #1f2937",
+          background: "var(--color-bg)",
+          border: "1px solid var(--color-border)",
           borderRadius: "6px",
           padding: "12px 16px",
         }}
       >
         <div style={{ fontWeight: 600, marginBottom: "8px" }}>Errors by connector</div>
-        <div style={{ color: "#6b7280", fontSize: "14px", padding: "24px 8px" }}>
+        <div style={{ color: "var(--color-text-muted)", fontSize: "14px", padding: "24px 8px" }}>
           No connector activity reported in the 24h window.
         </div>
       </div>
@@ -103,9 +103,12 @@ export function ErrorHeatmap({ connectors }: ErrorHeatmapProps) {
 
   return (
     <div
+      tabIndex={0}
+      role="region"
+      aria-label="Errors by connector and hour"
       style={{
-        background: "#111827",
-        border: "1px solid #1f2937",
+        background: "var(--color-bg)",
+        border: "1px solid var(--color-border)",
         borderRadius: "6px",
         padding: "12px 16px",
         position: "relative",
@@ -115,13 +118,13 @@ export function ErrorHeatmap({ connectors }: ErrorHeatmapProps) {
       <div style={{ fontWeight: 600, marginBottom: "8px" }}>Errors by connector × hour</div>
       <svg width={width} height={height} style={{ fontFamily: "ui-monospace, monospace" }}>
         {/* header row — show "24h ago" / "now" markers */}
-        <text x={LABEL_WIDTH} y={12} fill="#6b7280" fontSize={10}>
+        <text x={LABEL_WIDTH} y={12} fill="var(--color-text-muted)" fontSize={10}>
           24h ago
         </text>
         <text
           x={LABEL_WIDTH + (hoursCount - 1) * (CELL_WIDTH + CELL_GAP)}
           y={12}
-          fill="#6b7280"
+          fill="var(--color-text-muted)"
           fontSize={10}
           textAnchor="end"
         >
@@ -134,7 +137,7 @@ export function ErrorHeatmap({ connectors }: ErrorHeatmapProps) {
           const y = 20 + rowIdx * (CELL_HEIGHT + CELL_GAP);
           return (
             <g key={c.connectorId}>
-              <text x={0} y={y + CELL_HEIGHT / 2 + 4} fill="#9ca3af" fontSize={11}>
+              <text x={0} y={y + CELL_HEIGHT / 2 + 4} fill="var(--color-text-muted)" fontSize={11}>
                 {c.connectorId}
               </text>
               {hoursLR.map((h, hIdx) => (
@@ -160,11 +163,11 @@ export function ErrorHeatmap({ connectors }: ErrorHeatmapProps) {
             position: "fixed",
             left: tooltip.x + 12,
             top: tooltip.y + 12,
-            background: "#111827",
-            border: "1px solid #1f2937",
+            background: "var(--color-bg)",
+            border: "1px solid var(--color-border)",
             borderRadius: "4px",
             padding: "4px 8px",
-            color: "#e5e7eb",
+            color: "var(--color-text)",
             fontSize: "12px",
             pointerEvents: "none",
             zIndex: 50,

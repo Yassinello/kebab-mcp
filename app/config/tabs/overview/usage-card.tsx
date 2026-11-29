@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { overviewDeviceName } from "@/core/device-label";
 
 interface Item {
   name: string;
@@ -25,6 +26,9 @@ function delta(now: number, before: number | undefined): string {
 /**
  * Kebab House phase 0 (USE-04) — "This week" card: calls, most loaded
  * skills, active clients, notes added, compared with last week.
+ *
+ * UX audit 2026-11 (U23): shown only once there is something to show; the
+ * 8-week strip is compact and only drawn when at least two weeks had calls.
  */
 export function UsageCard() {
   const [weeks, setWeeks] = useState<WeekUsage[] | null>(null);
@@ -49,34 +53,25 @@ export function UsageCard() {
   }, []);
 
   const [cur, prev] = weeks ?? [];
+  if (!enabled || !cur || cur.total === 0) return null;
+  const activeWeeks = (weeks ?? []).filter((w) => w.total > 0).length;
 
   return (
     <section>
-      <h2 className="text-[10px] font-semibold text-text-muted uppercase tracking-[0.1em] mb-3">
-        This week {cur ? <span className="normal-case tracking-normal">· {cur.week}</span> : null}
+      <h2 className="text-base font-semibold text-text mb-3">
+        This week <span className="text-sm font-normal text-text-muted">· {cur.week}</span>
       </h2>
-      <div className="border border-border rounded-lg p-4">
-        {!enabled ? (
-          <p className="text-xs text-text-muted">
-            Usage counters are off (<code className="font-mono">KEBAB_USAGE_COUNTERS=off</code>).
-          </p>
-        ) : !cur ? (
-          <p className="text-xs text-text-muted">Loading…</p>
-        ) : cur.total === 0 ? (
-          <p className="text-xs text-text-muted">
-            No tool call yet this week. Ask one of your AI clients to load a skill or read your
-            profile to see it here.
-          </p>
-        ) : (
+      <div className="border border-border rounded-lg bg-bg-card p-4">
+        {
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
             <div>
-              <p className="text-2xl font-bold font-mono text-accent">{cur.total}</p>
+              <p className="text-2xl font-semibold tabular-nums text-text">{cur.total}</p>
               <p className="text-text-muted">tool calls · {delta(cur.total, prev?.total)}</p>
-              <p className="mt-2 font-mono text-text">{cur.notes}</p>
+              <p className="mt-2 font-semibold tabular-nums text-text">{cur.notes}</p>
               <p className="text-text-muted">notes added · {delta(cur.notes, prev?.notes)}</p>
             </div>
             <div>
-              <p className="text-text-muted uppercase tracking-wide text-[10px] mb-1">Top skills</p>
+              <p className="text-text-dim font-medium text-xs mb-1">Top skills</p>
               {cur.skills.length === 0 ? (
                 <p className="text-text-muted">No skill loaded yet.</p>
               ) : (
@@ -84,29 +79,29 @@ export function UsageCard() {
                   {cur.skills.slice(0, 5).map((s) => (
                     <li key={s.name} className="flex justify-between gap-2">
                       <span className="font-mono truncate">{s.name}</span>
-                      <span className="text-text-muted">{s.count}</span>
+                      <span className="text-text-muted tabular-nums">{s.count}</span>
                     </li>
                   ))}
                 </ul>
               )}
             </div>
             <div>
-              <p className="text-text-muted uppercase tracking-wide text-[10px] mb-1">Clients</p>
+              <p className="text-text-dim font-medium text-xs mb-1">Clients</p>
               <ul className="space-y-0.5">
                 {cur.clients.slice(0, 5).map((c) => (
                   <li key={c.name} className="flex justify-between gap-2">
-                    <span className="truncate">{c.name}</span>
-                    <span className="text-text-muted">{c.count}</span>
+                    <span className="truncate">{overviewDeviceName(c.name, "")}</span>
+                    <span className="text-text-muted tabular-nums">{c.count}</span>
                   </li>
                 ))}
               </ul>
             </div>
           </div>
-        )}
-        {weeks && weeks.length > 2 && (
+        }
+        {weeks && activeWeeks >= 2 && (
           <div className="mt-4 pt-3 border-t border-border">
-            <p className="text-text-muted uppercase tracking-wide text-[10px] mb-2">Last 8 weeks</p>
-            <div className="flex items-end gap-1.5 h-12" aria-label="Tool calls per week">
+            <p className="text-text-muted text-xs mb-1.5">Last 8 weeks</p>
+            <div className="flex items-end gap-1 h-6" role="img" aria-label="Tool calls per week">
               {[...weeks].reverse().map((w) => {
                 const max = Math.max(1, ...weeks.map((x) => x.total));
                 return (

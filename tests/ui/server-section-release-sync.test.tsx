@@ -9,7 +9,9 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
-import { OverviewTab } from "@/../app/config/tabs/overview";
+// UX audit 2026-11 (U21): the update widget moved from the Overview to the
+// Health tab's server section.
+import { ServerSection } from "@/../app/config/tabs/health/server-section";
 
 const props = {
   baseUrl: "http://localhost",
@@ -67,10 +69,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("OverviewTab — release-sync mode", () => {
+describe("ServerSection — release-sync mode", () => {
   it("shows the mode and offers the latest release", async () => {
     stubFetch(AVAILABLE);
-    render(<OverviewTab {...props} />);
+    render(<ServerSection {...props} />);
     expect(await screen.findByText("Kebab House v0.1.17 available")).toBeInTheDocument();
     expect(screen.getByText(/You run v0\.1\.16/)).toBeInTheDocument();
     expect(screen.getByText("Release sync (copies each upstream release)")).toBeInTheDocument();
@@ -88,7 +90,7 @@ describe("OverviewTab — release-sync mode", () => {
         manualUrl: "https://github.com/Yassinello/kebab-mcp/compare/v0.1.16...v0.1.17",
       },
     });
-    render(<OverviewTab {...props} />);
+    render(<ServerSection {...props} />);
     fireEvent.click(await screen.findByRole("button", { name: "Update now" }));
     await waitFor(() => expect(screen.getByText(/Nothing was written/)).toBeInTheDocument());
     expect(screen.getByText("src/core/auth.ts")).toBeInTheDocument();
@@ -100,13 +102,13 @@ describe("OverviewTab — release-sync mode", () => {
 
   it("says a fork uses merge-upstream", async () => {
     stubFetch({ ...AVAILABLE, mode: "github-api", available: false, status: "identical" });
-    render(<OverviewTab {...props} />);
+    render(<ServerSection {...props} />);
     expect(await screen.findByText("Fork sync (GitHub merge-upstream)")).toBeInTheDocument();
   });
 
   it("explains how to add the token when none is configured", async () => {
     stubFetch({ mode: "github-api", available: false, reason: "no-token", tokenConfigured: false });
-    render(<OverviewTab {...props} />);
+    render(<ServerSection {...props} />);
     expect(await screen.findByText(/Not set up — needs an update token/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /add an update token/i })).toBeInTheDocument();
   });
@@ -114,7 +116,7 @@ describe("OverviewTab — release-sync mode", () => {
 
 // UPD-12 (docs/specs/cdc-instances-testeurs.md): without a token, the
 // dashboard still says when a newer upstream release is out.
-describe("OverviewTab — new release without an update token", () => {
+describe("ServerSection — new release without an update token", () => {
   const NO_TOKEN = {
     mode: "github-api",
     reason: "no-token",
@@ -131,7 +133,7 @@ describe("OverviewTab — new release without an update token", () => {
       releaseUrl: "https://github.com/Yassinello/kebab-mcp/releases/tag/v0.1.19",
       checkedAt: new Date().toISOString(),
     });
-    render(<OverviewTab {...props} />);
+    render(<ServerSection {...props} />);
     expect(await screen.findByText("Kebab House v0.1.19 available")).toBeInTheDocument();
     expect(screen.getByText(/You run v0\.1\.16/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /what's new/i })).toHaveAttribute(
@@ -149,7 +151,7 @@ describe("OverviewTab — new release without an update token", () => {
 
   it("shows no release banner when already on the latest release", async () => {
     stubFetch({ ...NO_TOKEN, available: false, latestVersion: "0.1.16" });
-    render(<OverviewTab {...props} />);
+    render(<ServerSection {...props} />);
     expect(await screen.findByText(/Not set up — needs an update token/)).toBeInTheDocument();
     expect(screen.queryByText(/^Kebab House v.* available$/)).not.toBeInTheDocument();
   });

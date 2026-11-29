@@ -53,11 +53,13 @@ describe("ErrorHeatmap", () => {
     expect(withFill.length).toBeGreaterThanOrEqual(1);
   });
 
-  it("paints zero-error cells with the gray placeholder fill", () => {
+  it("paints zero-activity cells with the neutral placeholder fill", () => {
     const { container } = render(<ErrorHeatmap connectors={[connector("notion", [0], [0])]} />);
     const rects = Array.from(container.querySelectorAll("rect"));
     // At least 24 cells for notion all in zero state.
-    const gray = rects.filter((r) => (r.getAttribute("fill") ?? "").startsWith("#1f2937"));
+    const gray = rects.filter((r) =>
+      (r.getAttribute("fill") ?? "").startsWith("var(--color-bg-soft)")
+    );
     expect(gray.length).toBeGreaterThanOrEqual(24);
   });
 });

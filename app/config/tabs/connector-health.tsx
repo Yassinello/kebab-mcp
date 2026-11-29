@@ -1,10 +1,14 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
+import type { HealthReason } from "@/core/connector-status";
+import { connectorStatusText } from "../../components/glossary";
 
 interface ConnectorSample {
   ok: boolean;
   latencyMs: number;
+  /** UX audit U22: why the check failed (classified, no raw message). */
+  reason?: HealthReason;
 }
 
 interface HealthSample {
@@ -69,7 +73,8 @@ function Badge({
   lastCheck?: string | undefined;
 }) {
   const colors: Record<typeof status, string> = {
-    ok: "bg-green/15 text-green border-green/30",
+    // U28: green on the light green token (>= 4.5:1 at 11px), not on a 15% tint.
+    ok: "bg-green-bg text-green border-green/30",
     degraded: "bg-orange/15 text-orange-dark border-orange/30",
     down: "bg-red/15 text-red border-red/30",
     "no-data": "bg-bg-soft text-text-muted border-border",
@@ -156,10 +161,8 @@ export function ConnectorHealthWidget() {
 
   return (
     <section>
-      <h2 className="text-[10px] font-semibold text-text-muted uppercase tracking-[0.1em] mb-3">
-        Connector health
-      </h2>
-      <div className="border border-border rounded-lg px-5 py-4">
+      <h3 className="text-sm font-semibold text-text mb-2">Connector health</h3>
+      <div className="border border-border rounded-lg bg-bg-card px-5 py-4">
         {state.kind === "loading" && (
           <p className="text-xs text-text-muted">Loading health data...</p>
         )}
@@ -200,10 +203,11 @@ function ConnectorGrid({ samples }: { samples: HealthSample[] }) {
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between">
-        <p className="text-[10px] text-text-muted uppercase tracking-wide">
-          Last check: {lastCheckTime}
-        </p>
-        <OverallBadge overall={latest.overall} />
+        <p className="text-xs text-text-muted">Last check: {lastCheckTime}</p>
+        <OverallBadge
+          overall={latest.overall}
+          failing={Object.values(latest.connectors).filter((c) => !c.ok).length}
+        />
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
         {[...connectorIds].sort().map((id) => {
@@ -220,7 +224,16 @@ function ConnectorGrid({ samples }: { samples: HealthSample[] }) {
             .filter((v): v is number => v !== undefined);
 
           const sparkColor =
-            status === "ok" ? "#22c55e" : status === "down" ? "#ef4444" : "#94a3b8";
+            status === "ok"
+              ? "var(--color-green)"
+              : status === "down"
+                ? "var(--color-red)"
+                : "var(--color-dot-off)";
+          // U22: the same words as the Connectors tab ("Not working · token rejected").
+          const why =
+            latestState && !latestState.ok
+              ? connectorStatusText({ state: "degraded", reason: latestState.reason }).label
+              : null;
 
           return (
             <div
@@ -233,6 +246,7 @@ function ConnectorGrid({ samples }: { samples: HealthSample[] }) {
                   label={id}
                   lastCheck={latestState ? `${latestState.latencyMs}ms` : undefined}
                 />
+                {why && <p className="mt-1 text-[11px] font-medium text-red">{why}</p>}
               </div>
               <Sparkline values={latencies} color={sparkColor} />
             </div>
@@ -243,7 +257,13 @@ function ConnectorGrid({ samples }: { samples: HealthSample[] }) {
   );
 }
 
-function OverallBadge({ overall }: { overall: "ok" | "degraded" | "down" }) {
+function OverallBadge({
+  overall,
+  failing,
+}: {
+  overall: "ok" | "degraded" | "down";
+  failing: number;
+}) {
   const colors: Record<typeof overall, string> = {
     ok: "text-green",
     degraded: "text-orange-dark",
@@ -251,7 +271,7 @@ function OverallBadge({ overall }: { overall: "ok" | "degraded" | "down" }) {
   };
   const labels: Record<typeof overall, string> = {
     ok: "All systems operational",
-    degraded: "Degraded",
+    degraded: `${failing} ${failing === 1 ? "connector" : "connectors"} not working`,
     down: "Down",
   };
   return <span className={`text-[11px] font-medium ${colors[overall]}`}>{labels[overall]}</span>;

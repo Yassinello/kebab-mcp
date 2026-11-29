@@ -6,8 +6,9 @@
  *   - per device: level, number of allowed tools, zones, last call, today's
  *     budget usage, expiry (Suspend / Resume are tested in
  *     devices-assist.test.tsx);
- *   - "Chief of staff": prepare the preset for a name, edit the tool list,
- *     create, and see the key once; the API's refusal is shown.
+ *   - "Chief of staff": the preset is prepared for the name as soon as the
+ *     flow opens (UX audit U11, step 1), edit the tool list, create, and
+ *     see the key once (step 2); the API's refusal is shown.
  */
 import "../components/setup";
 import { describe, it, expect, vi, beforeEach } from "vitest";
@@ -107,6 +108,89 @@ describe("DevicesTab — AGT-11 what each device may do and did today", () => {
   });
 });
 
+describe("DevicesTab — U8 / U9 / U10 scope, tool list and last activity", () => {
+  const connectors = [
+    {
+      id: "google",
+      label: "Google Workspace",
+      tools: [
+        { name: "gmail_inbox", destructive: false },
+        { name: "gmail_send", destructive: true, effect: "outbound" as const },
+        { name: "calendar_create", destructive: true, effect: "external" as const },
+        { name: "gmail_draft", destructive: true, effect: "external" as const },
+      ],
+    },
+  ];
+
+  it("U8 — a device with a tool list reads 'Selected tools (N)', never 'All connectors (full access)'", async () => {
+    render(<DevicesTab connectors={connectors} />);
+    expect(await screen.findByText("3 tools")).toBeTruthy();
+    fireEvent.click(screen.getByText("Cos"));
+    const scope = await screen.findByTestId("scope-tools");
+    expect(scope).toHaveTextContent("Selected tools (3)");
+    expect(screen.queryByText("All connectors (full access)")).toBeNull();
+  });
+
+  it("U8 — an unattended assistant without a list is not shown as full access either", async () => {
+    devices = [{ ...cos, tools: null }];
+    render(<DevicesTab connectors={connectors} />);
+    fireEvent.click(await screen.findByText("Cos"));
+    expect(await screen.findByTestId("scope-tools")).toHaveTextContent("No tool list");
+    expect(screen.queryByText("All connectors (full access)")).toBeNull();
+  });
+
+  it("U10 — the tool list, by connector, with each tool's effect; remove and add after a confirmation", async () => {
+    const asked: string[] = [];
+    vi.stubGlobal("confirm", (m: string) => {
+      asked.push(m);
+      return true;
+    });
+    render(<DevicesTab connectors={connectors} />);
+    fireEvent.click(await screen.findByText("Cos"));
+    const list = await screen.findByTestId("device-tool-list");
+    expect(list).toHaveTextContent("Google Workspace (3)");
+    const send = within(list).getByText("gmail_send").closest("li")!;
+    expect(send).toHaveTextContent("Sends messages (after your approval)");
+    expect(within(list).getByText("gmail_inbox").closest("li")).toHaveTextContent("Reads");
+    fireEvent.click(within(list).getByRole("button", { name: "Remove gmail_send" }));
+    await waitFor(() =>
+      expect(posts()).toContainEqual({
+        action: "set-tools",
+        tokenId: "0a1b2c3d",
+        tools: ["gmail_inbox", "calendar_create"],
+      })
+    );
+    fireEvent.change(within(list).getByLabelText("Tool to add"), {
+      target: { value: "gmail_draft" },
+    });
+    fireEvent.click(within(list).getByRole("button", { name: "Add" }));
+    await waitFor(() =>
+      expect(posts()).toContainEqual({
+        action: "set-tools",
+        tokenId: "0a1b2c3d",
+        tools: ["gmail_inbox", "gmail_send", "calendar_create", "gmail_draft"],
+      })
+    );
+    expect(asked).toHaveLength(2);
+  });
+
+  it("U9 — the row and the detail show the same last activity", async () => {
+    devices = [{ ...cos, lastSeenAt: null, lastActivityAt: "2026-11-29T09:24:00Z" }];
+    render(<DevicesTab connectors={connectors} />);
+    const row = await screen.findByText(/Device key/);
+    expect(row).not.toHaveTextContent("last activity never");
+    expect(screen.queryByText("Not seen yet")).toBeNull();
+    fireEvent.click(screen.getByText("Cos"));
+    const panel = await screen.findByTestId("device-agent-summary");
+    expect(within(panel).getByText("Last call").nextSibling?.textContent).toBe(
+      new Date("2026-11-29T09:24:00Z").toLocaleString(undefined, {
+        dateStyle: "medium",
+        timeStyle: "short",
+      })
+    );
+  });
+});
+
 describe("DevicesTab — COS-01 the Chief of staff preset", () => {
   const settings = {
     label: "Chief of staff",
@@ -118,7 +202,7 @@ describe("DevicesTab — COS-01 the Chief of staff preset", () => {
     profiles: ["default", "cos-rules"],
   };
 
-  it("COS-01 — prepare, edit the tool list, create; the key is shown once", async () => {
+  it("COS-01 — review, edit the tool list, create; the key is shown once", async () => {
     postHandler = (b) =>
       b.action === "preset-settings"
         ? { status: 200, body: { preset: "chief-of-staff", settings } }
@@ -126,10 +210,9 @@ describe("DevicesTab — COS-01 the Chief of staff preset", () => {
     render(<DevicesTab />);
     fireEvent.click(await screen.findByRole("button", { name: "+ Chief of staff" }));
     const dialog = screen.getByRole("dialog");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Prepare" }));
     expect(await within(dialog).findByText("Agents/chief-of-staff/")).toBeTruthy();
     expect(within(dialog).getByText(/default \+ cos-rules/)).toBeTruthy();
-    expect(within(dialog).getByText("Tools (4 of 4)")).toBeTruthy();
+    expect(within(dialog).getByText("Tools it may use (4 of 4)")).toBeTruthy();
     fireEvent.click(within(dialog).getByLabelText("gmail_draft"));
     fireEvent.click(within(dialog).getByRole("button", { name: "Create" }));
     await waitFor(() =>
@@ -139,7 +222,7 @@ describe("DevicesTab — COS-01 the Chief of staff preset", () => {
         tools: ["calendar_create", "gmail_inbox", "gmail_send"],
       })
     );
-    expect(await screen.findByText(new RegExp("kbm_9{8}"))).toBeTruthy();
+    expect(await screen.findByDisplayValue(new RegExp("kbm_9{8}"))).toBeTruthy();
   });
 
   it("COS-01 — the refusal of the API (a key that opens the dashboard) is shown", async () => {
@@ -156,7 +239,6 @@ describe("DevicesTab — COS-01 the Chief of staff preset", () => {
     render(<DevicesTab />);
     fireEvent.click(await screen.findByRole("button", { name: "+ Chief of staff" }));
     const dialog = screen.getByRole("dialog");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Prepare" }));
     await within(dialog).findByText("Agents/chief-of-staff/");
     fireEvent.click(within(dialog).getByRole("button", { name: "Create" }));
     expect(await within(dialog).findByText(/separate ADMIN_AUTH_TOKEN/)).toBeTruthy();

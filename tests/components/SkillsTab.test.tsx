@@ -47,20 +47,22 @@ describe("SkillsTab", () => {
     });
   });
 
-  it("renders Import from URL button", async () => {
+  // U25: one primary "New skill"; Compose, Import and From URL sit in "More".
+  it("renders Import from URL in the More menu", async () => {
     render(<SkillsTab />);
 
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: /import from url/i })).toBeInTheDocument();
-    });
+    fireEvent.click(await screen.findByRole("button", { name: "More" }));
+    expect(screen.getByRole("menuitem", { name: /import from url/i })).toBeInTheDocument();
   });
 
-  it("renders the Agent Skills import button (SKILL.md / zip)", async () => {
+  it("renders the Agent Skills import (SKILL.md / zip) in the More menu", async () => {
     render(<SkillsTab />);
 
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: /import skill\.md or zip/i })).toBeInTheDocument();
-    });
+    fireEvent.click(await screen.findByRole("button", { name: "More" }));
+    expect(screen.getByRole("menuitem", { name: /import skill\.md or zip/i })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Compose" })).toBeInTheDocument();
+    // Only one primary action in the bar.
+    expect(screen.queryByRole("button", { name: "Compose" })).toBeNull();
   });
 
   it("shows the 'use your skills in every AI client' guide", async () => {
@@ -198,7 +200,11 @@ describe("SkillsTab", () => {
     });
     render(<SkillsTab />);
     expect(await screen.findByRole("tab", { name: /^Library/ })).toHaveTextContent("1");
-    expect(await screen.findByText("Live")).toBeInTheDocument();
+    // U25: no "Live" pill on a live skill; only a state that needs attention gets one.
+    expect(
+      await screen.findByRole("button", { name: "Show details for weekly-status" })
+    ).toBeTruthy();
+    expect(screen.queryByText("Live")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Show details for weekly-status" }));
     expect(await screen.findByText("Version history")).toBeInTheDocument();
     expect(screen.getByText("skill_weekly")).toBeInTheDocument();

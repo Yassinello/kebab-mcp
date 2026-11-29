@@ -6,7 +6,8 @@
  * budget usage (for an unattended assistant) and its expiry. Suspend and
  * Resume sit next to it in the row.
  */
-import { ACCESS_LEVEL_LABELS, type AccessLevel } from "@/core/access-levels";
+import type { AccessLevel } from "@/core/access-levels";
+import { ACCESS_LEVELS_GLOSSARY, BUDGETS_GLOSSARY, budgetLabel } from "../../components/glossary";
 
 export interface DeviceActivityView {
   lastCallAt: string | null;
@@ -22,14 +23,6 @@ export interface DeviceAgentFields {
   lastSeenAt: string | null;
   activity?: DeviceActivityView | null | undefined;
 }
-
-const BUDGET_LABEL: Record<string, string> = {
-  outbound: "Approvals asked",
-  proposals: "Proposals",
-  external: "App changes",
-  egress: "Web / paid calls",
-  vaultWrites: "Note writes",
-};
 
 function fmt(iso: string | null | undefined): string {
   if (!iso) return "never";
@@ -48,7 +41,7 @@ export function DeviceAgentSummary({ row }: { row: DeviceAgentFields }) {
   const access = row.access ?? "full";
   const assist = access === "assist";
   const items: [string, string][] = [
-    ["Level", ACCESS_LEVEL_LABELS[access]],
+    ["Level", ACCESS_LEVELS_GLOSSARY[access].label],
     [
       "Allowed tools",
       row.tools === null || row.tools === undefined
@@ -75,14 +68,19 @@ export function DeviceAgentSummary({ row }: { row: DeviceAgentFields }) {
           </div>
         ))}
       </dl>
+      <p className="mt-2 text-xs text-text-muted">{ACCESS_LEVELS_GLOSSARY[access].description}</p>
       {row.activity && row.activity.budget.length > 0 && (
         <div className="mt-3">
           <p className="text-xs font-medium mb-1">Today&apos;s budget (UTC)</p>
           <ul className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-[12px]">
             {row.activity.budget.map((b) => (
-              <li key={b.kind} className="rounded-md bg-bg-muted px-2 py-1.5">
-                <span className="block text-text-muted">{BUDGET_LABEL[b.kind] ?? b.kind}</span>
-                <span className="font-medium" data-budget={b.kind}>
+              <li
+                key={b.kind}
+                className="rounded-md bg-bg-muted px-2 py-1.5"
+                title={BUDGETS_GLOSSARY[b.kind]?.description}
+              >
+                <span className="block text-text-muted">{budgetLabel(b.kind)}</span>
+                <span className="font-medium tabular-nums" data-budget={b.kind}>
                   {b.used === null ? "?" : b.used}
                   {b.limit !== null ? ` / ${b.limit}` : ""}
                 </span>

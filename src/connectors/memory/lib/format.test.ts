@@ -215,3 +215,44 @@ describe("MEM-01 — writing a line", () => {
     expect(subjectPath("!!!")).toBeNull();
   });
 });
+
+describe("U14 — a fact's date is written once", () => {
+  it("U14 — a source that already ends with the date does not get it twice", () => {
+    const line = formatObservation({
+      category: "preference",
+      text: "Prefers morning meetings",
+      source: "Telegram, 2026-11-29",
+      date: "2026-11-29",
+    });
+    expect(line).toBe("- [preference] Prefers morning meetings (source: Telegram, 2026-11-29)");
+    expect(parseMemoryNote(line).facts[0]).toMatchObject({
+      source: "Telegram",
+      date: "2026-11-29",
+    });
+  });
+
+  it("U14 — a source dated another day keeps its own date, once", () => {
+    const line = formatObservation({
+      category: "event",
+      text: "Kickoff held",
+      source: "kickoff notes 2026-11-20",
+      date: "2026-11-29",
+    });
+    expect(line).toBe("- [event] Kickoff held (source: kickoff notes, 2026-11-20)");
+    expect(parseMemoryNote(line).facts[0]).toMatchObject({
+      source: "kickoff notes",
+      date: "2026-11-20",
+    });
+  });
+
+  it("U14 — a line written before the fix stays readable and is kept byte for byte", () => {
+    const old = "- [preference] Prefers mornings (source: Telegram, 2026-11-29, 2026-11-29)";
+    const note = parseMemoryNote(old);
+    expect(note.facts[0]).toMatchObject({
+      source: "Telegram",
+      date: "2026-11-29",
+      raw: old,
+    });
+    expect(serializeMemoryNote(note)).toBe(old);
+  });
+});

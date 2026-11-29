@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import type { ToolLog } from "@/core/logging";
 import type { InstanceConfig } from "@/core/types";
 import { TabErrorBoundary } from "./error-boundary";
+import { resolveTab } from "./tab-aliases";
 
 // PERF-02 (v0.11 Phase 43):
 // Overview stays eager — it's the default landing. Any `next/dynamic`
@@ -82,17 +83,18 @@ const StorageTab = dynamic(
   () => import("./tabs/storage").then((m) => ({ default: m.StorageTab })),
   { ssr: false, loading: () => <TabLoadingSkeleton label="Storage" /> }
 );
-// PRP-04: the brain proposal queue (profile, skills), decided by the owner.
-const ProposalsTab = dynamic(
-  () => import("./tabs/proposals").then((m) => ({ default: m.ProposalsTab })),
+// Inbox (UX audit 2026-11): everything that waits for the owner — outgoing
+// actions to approve and brain proposals. `?tab=proposals` lands here.
+const InboxTab = dynamic(
+  () => import("./tabs/inbox").then((m) => ({ default: m.InboxTab })),
   // ssr: false — the queue is fetched and decided client-side.
-  { ssr: false, loading: () => <TabLoadingSkeleton label="Proposals" /> }
+  { ssr: false, loading: () => <TabLoadingSkeleton label="Inbox" /> }
 );
-// AGT-07: pending previews, their history and the per-device audit.
-const ApprovalsTab = dynamic(
-  () => import("./tabs/approvals").then((m) => ({ default: m.ApprovalsTab })),
+// AGT-07 / U3: what each assistant did (audit). `?tab=approvals` lands here.
+const ActivityTab = dynamic(
+  () => import("./tabs/activity").then((m) => ({ default: m.ActivityTab })),
   // ssr: false — fetched client-side from the admin routes.
-  { ssr: false, loading: () => <TabLoadingSkeleton label="Approvals" /> }
+  { ssr: false, loading: () => <TabLoadingSkeleton label="Activity" /> }
 );
 const HealthTab = dynamic(
   () => import("./tabs/health").then((m) => ({ default: m.HealthTab })),
@@ -120,6 +122,8 @@ export interface ConnectorSummary {
     description: string;
     deprecated?: string | undefined;
     destructive: boolean;
+    /** What the tool does when it is not a read (U10). */
+    effect?: "memory" | "outbound" | "external" | "open" | undefined;
   }[];
 }
 
@@ -161,7 +165,7 @@ export function ConfigTabs({
   let tab: React.ReactNode;
   let section: string;
 
-  switch (activeTab) {
+  switch (resolveTab(activeTab)) {
     case "connectors":
       section = "Connectors";
       tab = <ConnectorsTab connectors={connectors} />;
@@ -230,13 +234,14 @@ export function ConfigTabs({
       section = "Memory";
       tab = <MemoryTab />;
       break;
-    case "proposals":
-      section = "Proposals";
-      tab = <ProposalsTab />;
+    // The old Proposals and Approvals URLs keep working (tab-aliases.ts).
+    case "inbox":
+      section = "Inbox";
+      tab = <InboxTab />;
       break;
-    case "approvals":
-      section = "Approvals";
-      tab = <ApprovalsTab />;
+    case "activity":
+      section = "Activity";
+      tab = <ActivityTab />;
       break;
     case "health":
       section = "Health";

@@ -2,15 +2,17 @@
  * @vitest-environment jsdom
  */
 /**
- * PRP-04 / PRP-07 — the Proposals tab: list by type, diff, source,
- * author, date; accept, reject, edit then accept; conflict state;
- * agent content as plain text with hidden characters made visible.
+ * PRP-04 / PRP-07 — brain proposals, now shown as cards of the owner's
+ * Inbox (UX audit 2026-11, chantier 2; ?tab=proposals lands there): list
+ * by type, the change first, source, author, date; accept, reject, edit
+ * then accept; conflict state; agent content as plain text with hidden
+ * characters made visible.
  */
 import "../components/setup";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { ProposalsTab } from "../../app/config/tabs/proposals";
-import { lineDiff, revealSegments } from "@/core/proposal-text";
+import { InboxTab } from "../../app/config/tabs/inbox";
+import { contextDiff, lineDiff, revealSegments } from "@/core/proposal-text";
 
 type Row = Record<string, unknown>;
 let rows: Row[] = [];
@@ -96,31 +98,45 @@ beforeEach(() => {
         json: () => Promise.resolve(postReply.body),
       } as unknown as Response;
     }
+    const u = String(_url);
+    const body = u.includes("/api/admin/approvals")
+      ? { pending: [], history: [] }
+      : u.includes("/api/admin/devices")
+        ? { devices: [] }
+        : { proposals: rows, stats: STATS };
     return {
       ok: true,
       status: 200,
-      json: () => Promise.resolve({ proposals: rows, stats: STATS }),
+      json: () => Promise.resolve(body),
     } as unknown as Response;
   });
 });
 
 async function renderTab() {
-  render(<ProposalsTab />);
-  return screen.findByRole("list", { name: "Proposals" });
+  render(<InboxTab />);
+  return screen.findByRole("list", { name: "Inbox" });
 }
 
-describe("PRP-04 — Proposals tab", () => {
-  it("PRP-04 — lists pending proposals with type, author, date, the source claimed by the agent and a diff", async () => {
+describe("PRP-04 — proposals in the Inbox", () => {
+  it("PRP-04 — lists pending proposals with type, author, date, the source claimed by the agent and the change first", async () => {
     const list = await renderTab();
     const card = within(list).getByRole("listitem", { name: "Proposal prp_0000000000000001" });
-    expect(card).toHaveTextContent('Profile "work"');
-    expect(card).toHaveTextContent("from Chief of staff");
-    expect(card).toHaveTextContent("Source, claimed by the agent: the user said so");
+    expect(card).toHaveTextContent('Add to profile "work"');
+    expect(card).toHaveTextContent("Asked by Chief of staff");
+    expect(card).toHaveTextContent("Why (source, claimed by the agent): the user said so");
     const diff = within(card).getByRole("region", { name: "Profile diff" });
     expect(diff.querySelectorAll('[data-diff="add"]')).toHaveLength(2);
     expect(diff.querySelector('[data-diff="same"]')).toHaveTextContent("# Work");
-    // The skill shows its SKILL.md and each file.
+    // The change comes before the source.
+    const text = card.textContent ?? "";
+    expect(text.indexOf("Likes tea.")).toBeLessThan(text.indexOf("Why (source"));
+    // The skill shows its frontmatter and its files; the diff is collapsible.
     const skill = within(list).getByRole("listitem", { name: "Proposal prp_0000000000000002" });
+    expect(within(skill).getByTestId("skill-frontmatter")).toHaveTextContent("name: meeting-prep");
+    expect(within(skill).getByTestId("skill-files")).toHaveTextContent(
+      "SKILL.md, references/style.md (new)"
+    );
+    expect(within(skill).getByText("Show the diff").closest("details")).not.toHaveAttribute("open");
     expect(within(skill).getByRole("region", { name: "SKILL.md diff" })).toHaveTextContent(
       "name: meeting-prep"
     );
@@ -131,8 +147,8 @@ describe("PRP-04 — Proposals tab", () => {
 
   it("PRP-04 — filters by type", async () => {
     await renderTab();
-    fireEvent.click(screen.getByRole("button", { name: "Skills" }));
-    const list = screen.getByRole("list", { name: "Proposals" });
+    fireEvent.click(screen.getByRole("radio", { name: /^Skills/ }));
+    const list = screen.getByRole("list", { name: "Inbox" });
     expect(within(list).getAllByRole("listitem")).toHaveLength(1);
     expect(list).toHaveTextContent('New skill "meeting-prep"');
   });
@@ -232,7 +248,7 @@ describe("PRP-04 — Proposals tab", () => {
 
   it("PRP-07 — shows the processed-proposal rate", async () => {
     await renderTab();
-    expect(screen.getByTestId("proposal-stats")).toHaveTextContent("2 of 4 processed (50%)");
+    expect(await screen.findByTestId("proposal-stats")).toHaveTextContent("2 of 4 processed (50%)");
   });
 });
 
@@ -263,6 +279,18 @@ describe("PRP-04 — plain-text helpers", () => {
       { kind: "add", text: "d" },
     ]);
     expect(lineDiff("", "x")).toEqual([{ kind: "add", text: "x" }]);
+  });
+
+  it("U15 — contextDiff keeps the changed lines with 2 lines of context, the rest as gaps", () => {
+    const before = ["a", "b", "c", "d", "e", "f", "g", "h"].join("\n");
+    const after = ["a", "b", "c", "d", "e", "f", "g", "h", "new"].join("\n");
+    expect(contextDiff(lineDiff(before, after), 2)).toEqual([
+      { kind: "gap", count: 6 },
+      { kind: "same", text: "g" },
+      { kind: "same", text: "h" },
+      { kind: "add", text: "new" },
+    ]);
+    expect(contextDiff(lineDiff("a\nb", "a\nb"))).toEqual([]);
   });
 });
 
@@ -309,23 +337,25 @@ function factRow(n: number, over: { replaces?: string | null; conflict?: boolean
   };
 }
 
-describe("MEM-02 — fact proposals in the Proposals tab", () => {
-  it("MEM-02 — a fact proposal shows its line, the nearby facts and the note diff, as plain text", async () => {
+describe("MEM-02 — fact proposals in the Inbox", () => {
+  it("MEM-02 / U16 — a fact proposal shows its line once and the nearby facts, as plain text", async () => {
     rows = [factRow(1)];
     const list = await renderTab();
     const card = within(list).getByRole("listitem", { name: "Proposal prp_0000000000000001" });
-    expect(card).toHaveTextContent('New fact on "Maria Dupont" · Memory/maria-dupont.md');
+    expect(card).toHaveTextContent('New fact on "Maria Dupont"');
+    expect(card).toHaveTextContent("Memory/maria-dupont.md");
     expect(within(card).getByTestId("fact-line")).toHaveTextContent("<b>bold</b>");
     expect(card.querySelector("b")).toBeNull();
+    // U16: the fact is shown once — no note diff, no second "Fact" line.
+    expect(card.textContent!.split("Fact 1 <b>bold</b>")).toHaveLength(2);
+    expect(within(card).queryByRole("region", { name: "Memory note diff" })).toBeNull();
     const nearby = within(card).getByTestId("nearby-facts");
     expect(nearby).toHaveTextContent("Already known on this subject (1 nearest)");
     expect(nearby).toHaveTextContent("abcd1234");
     expect(nearby).toHaveTextContent("- [role] Director");
-    const diff = within(card).getByRole("region", { name: "Memory note diff" });
-    expect(diff.querySelectorAll('[data-diff="add"]')).toHaveLength(1);
     // A single fact: no batch bar.
     expect(screen.queryByTestId("fact-batch")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Facts" }));
+    fireEvent.click(screen.getByRole("radio", { name: /^Facts/ }));
     expect(within(list).getAllByRole("listitem", { name: /^Proposal / })).toHaveLength(1);
   });
 
@@ -350,10 +380,11 @@ describe("MEM-02 — fact proposals in the Proposals tab", () => {
     const list = await renderTab();
     const bar = await screen.findByTestId("fact-batch");
     // Checkboxes on the two additions only: not the replacement, the conflict or the profile.
+    // Inbox order: newest first.
     const boxes = within(list).getAllByRole("checkbox");
     expect(boxes.map((b) => b.getAttribute("aria-label"))).toEqual([
-      "Select proposal prp_0000000000000001 for batch acceptance",
       "Select proposal prp_0000000000000002 for batch acceptance",
+      "Select proposal prp_0000000000000001 for batch acceptance",
     ]);
     const replaced = within(list).getByRole("listitem", { name: "Proposal prp_0000000000000003" });
     expect(replaced).toHaveTextContent("Replaces: - [preference] Old fact");
@@ -365,8 +396,8 @@ describe("MEM-02 — fact proposals in the Proposals tab", () => {
       url: "/api/config/proposals/batch",
       body: {
         items: [
-          { id: "prp_0000000000000001", payloadDigest: "1".repeat(64), base: "f".repeat(64) },
           { id: "prp_0000000000000002", payloadDigest: "2".repeat(64), base: "f".repeat(64) },
+          { id: "prp_0000000000000001", payloadDigest: "1".repeat(64), base: "f".repeat(64) },
         ],
       },
     });
