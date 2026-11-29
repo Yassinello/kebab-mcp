@@ -48,6 +48,16 @@ const catalog = [
     status: "available",
     installed: false,
   },
+  {
+    id: "chief-of-staff-brief",
+    name: "chief-of-staff-brief",
+    title: "Chief of staff brief",
+    description: "Use when an unattended assistant runs the daily brief…",
+    summary: "Your unattended assistant's daily message.",
+    example: "Run the chief of staff brief",
+    status: "available",
+    installed: false,
+  },
 ];
 vi.mock("@/connectors/skills/lib/templates", () => ({
   templateCatalog: async () => catalog,
@@ -204,6 +214,13 @@ describe("kebab_setup — profile step", () => {
 });
 
 describe("kebab_setup — rituals and done", () => {
+  it("COS-04 — does not suggest the unattended chief-of-staff rituals", async () => {
+    await handleKebabSetup({ action: "goto", step: "rituals" });
+    const text = t(await handleKebabSetup({}));
+    expect(text).toMatch(/Morning brief/);
+    expect(text).not.toMatch(/chief-of-staff-brief|Chief of staff/);
+  });
+
   it("lists rituals with the human summary and the phrase to say", async () => {
     await handleKebabSetup({ action: "goto", step: "rituals" });
     const text = t(await handleKebabSetup({}));
