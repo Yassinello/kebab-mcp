@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { adminMisconfiguredResponse } from "@/core/admin-misconfigured";
+import { themeCssVars } from "@/core/constants/theme-tokens";
 import type { NextRequest } from "next/server";
 import {
   ensureBootstrapRehydratedFromUpstash,
@@ -103,6 +104,12 @@ function escHtml(s: string): string {
 }
 
 /**
+ * UX audit 2026-11 (U26): the sidebar's logo mark (app/components/kebab-logo.tsx,
+ * monochrome mode), as static SVG for the Edge-rendered sign-in page.
+ */
+const SIGN_IN_LOGO_SVG = `<svg width="20" height="20" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg"><line x1="16" y1="2" x2="16" y2="30" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" opacity="0.85"/><circle cx="16" cy="3.2" r="1.4" fill="currentColor"/><path d="M8 7 Q16 5 24 7 L17.5 23.5 Q16 24.5 14.5 23.5 Z" fill="currentColor"/><line x1="16" y1="6.5" x2="16" y2="23.5" stroke="currentColor" stroke-width="0.5" opacity="0.2"/></svg>`;
+
+/**
  * Render a self-contained sign-in page when an unauthenticated browser
  * lands on /config or /config/*. Replaces the prior text/plain 401 that
  * left users stranded with no recoverable action.
@@ -132,96 +139,101 @@ function renderSignInPage(returnPath: string): string {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sign in — Kebab House</title>
 <style>
-  :root {
-    --bg: #fafaf7;
-    --fg: #1c1c1c;
-    --muted: #6b7280;
-    --border: #e5e5e0;
-    --accent: #d97706;
-    --accent-hover: #b45309;
-  }
+  /* UX audit 2026-11 (U26): the dashboard's tokens, logo mark and type scale. */
+  :root { color-scheme: light; ${themeCssVars("light")} }
   @media (prefers-color-scheme: dark) {
-    :root { --bg: #0c0c0c; --fg: #f5f5f0; --muted: #9ca3af; --border: #2a2a26; }
+    :root:not([data-theme="light"]) { color-scheme: dark; ${themeCssVars("dark")} }
   }
+  :root[data-theme="dark"] { color-scheme: dark; ${themeCssVars("dark")} }
   * { box-sizing: border-box; }
   body {
     margin: 0;
-    font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
-    background: var(--bg);
-    color: var(--fg);
+    font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "Inter", system-ui, sans-serif;
+    background: var(--color-bg-app);
+    color: var(--color-text);
     min-height: 100vh;
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 20px;
+    padding: 16px;
+    -webkit-font-smoothing: antialiased;
   }
   .card {
     width: 100%;
     max-width: 420px;
-    background: var(--bg);
-    border: 1px solid var(--border);
+    background: var(--color-bg);
+    border: 1px solid var(--color-border);
     border-radius: 12px;
     padding: 32px;
   }
-  .logo { font-size: 32px; line-height: 1; margin-bottom: 16px; }
-  h1 { font-size: 20px; margin: 0 0 8px; font-weight: 600; }
-  p { margin: 0 0 20px; color: var(--muted); font-size: 14px; }
-  label { display: block; font-size: 13px; font-weight: 500; margin-bottom: 6px; }
+  .brand { display: flex; align-items: center; gap: 10px; margin-bottom: 24px; }
+  .mark {
+    width: 36px; height: 36px; border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    background: var(--color-logo-bg); color: var(--color-logo-fg);
+  }
+  .brand-name { font-size: 14px; font-weight: 500; }
+  h1 { font-size: 26px; line-height: 1.2; letter-spacing: -0.01em; margin: 0 0 6px; font-weight: 400; }
+  p { margin: 0 0 20px; color: var(--color-text-dim); font-size: 14px; }
+  label { display: block; font-size: 14px; font-weight: 500; margin-bottom: 6px; }
   input[type="password"] {
     width: 100%;
-    padding: 10px 12px;
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    font: inherit;
-    background: var(--bg);
-    color: var(--fg);
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    padding: 9px 12px;
+    border: 1px solid var(--color-border);
+    border-radius: 6px;
+    background: var(--color-bg);
+    color: var(--color-text);
+    font-family: "SF Mono", "Fira Code", "JetBrains Mono", "Consolas", monospace;
     font-size: 13px;
   }
-  input[type="password"]:focus {
-    outline: none;
-    border-color: var(--accent);
-    box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.15);
+  input[type="password"]::placeholder { color: var(--color-text-muted); opacity: 1; }
+  input[type="password"]:focus-visible, button:focus-visible, a:focus-visible, summary:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
   }
   button {
     margin-top: 16px;
     width: 100%;
-    padding: 10px 16px;
-    background: var(--accent);
-    color: white;
+    padding: 9px 16px;
+    background: var(--color-accent);
+    color: var(--color-on-accent);
     border: 0;
-    border-radius: 8px;
+    border-radius: 6px;
     font: inherit;
     font-weight: 500;
     cursor: pointer;
   }
-  button:hover { background: var(--accent-hover); }
-  details { margin-top: 24px; font-size: 13px; color: var(--muted); }
-  summary { cursor: pointer; font-weight: 500; color: var(--fg); }
+  button:hover { opacity: 0.9; }
+  details { margin-top: 24px; font-size: 13px; color: var(--color-text-dim); }
+  summary { cursor: pointer; font-weight: 500; color: var(--color-text); border-radius: 4px; }
   details ul { padding-left: 20px; margin: 8px 0 0; }
   details li { margin-bottom: 4px; }
-  details a { color: var(--accent); }
+  details a { color: var(--color-accent); text-decoration: underline; text-underline-offset: 2px; }
   code {
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-family: "SF Mono", "Fira Code", "JetBrains Mono", "Consolas", monospace;
     font-size: 12px;
-    background: var(--border);
-    padding: 1px 5px;
+    background: var(--color-bg-muted);
+    border: 1px solid var(--color-border);
+    padding: 0 4px;
     border-radius: 4px;
   }
 </style>
 </head>
 <body>
 <main class="card">
-  <div class="logo">🥙</div>
-  <h1>Sign in to Kebab House</h1>
-  <p>Paste your admin token to access the dashboard.</p>
+  <div class="brand">
+    <span class="mark" aria-hidden="true">${SIGN_IN_LOGO_SVG}</span>
+    <span class="brand-name">Kebab House</span>
+  </div>
+  <h1>Sign in</h1>
+  <p>Paste your admin token to open your dashboard.</p>
   <form method="get" action="${safeReturn}" autocomplete="off">${hiddenFields}
     <label for="token">Admin token</label>
     <input
       id="token"
       name="token"
       type="password"
-      placeholder="kebab-mcp_..."
+      placeholder="Paste your admin token"
       required
       autofocus
       spellcheck="false"

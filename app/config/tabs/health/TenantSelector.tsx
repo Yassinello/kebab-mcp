@@ -35,7 +35,7 @@ export function TenantSelector({ tenantIds, value, onChange, rootScope }: Tenant
         alignItems: "center",
         gap: "8px",
         fontSize: "13px",
-        color: "#9ca3af",
+        color: "var(--color-text-muted)",
       }}
     >
       Tenant
@@ -43,9 +43,9 @@ export function TenantSelector({ tenantIds, value, onChange, rootScope }: Tenant
         value={value}
         onChange={handleChange}
         style={{
-          background: "#111827",
-          color: "#e5e7eb",
-          border: "1px solid #1f2937",
+          background: "var(--color-bg)",
+          color: "var(--color-text)",
+          border: "1px solid var(--color-border)",
           borderRadius: "4px",
           padding: "4px 8px",
           fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
