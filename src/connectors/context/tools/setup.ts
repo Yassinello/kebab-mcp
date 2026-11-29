@@ -6,6 +6,7 @@ import { DEFAULT_PROFILE, listProfiles } from "@/core/profiles";
 import { getPublicOrigin } from "@/core/approvals";
 import { toMsg } from "@/core/error-utils";
 import { installSkillTemplate, templateCatalog } from "@/connectors/skills/lib/templates";
+import { isUnattendedTemplate } from "@/connectors/skills/lib/unattended-templates";
 import { listConnectorStatuses, type ConnectorStatus } from "@/core/config-proposals";
 import { readActiveProfile } from "./my-context";
 
@@ -184,7 +185,8 @@ async function guidance(step: SetupStep, connectors: ConnectorStatus[] | null): 
     case "profile":
       return profileGuidance(profileName);
     case "rituals": {
-      const catalog = await templateCatalog();
+      // COS-04: the chief-of-staff rituals are for an unattended assistant.
+      const catalog = (await templateCatalog()).filter((t) => !isUnattendedTemplate(t.id));
       const lines = catalog.map(
         (t) => `- ${t.name} (${t.status}): ${t.summary} The user says: "${t.example}".`
       );

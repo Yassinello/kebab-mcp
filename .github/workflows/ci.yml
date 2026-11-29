@@ -119,3 +119,18 @@ jobs:
       - run: npm run build
       - name: MCP skills extension conformance
         run: npm run test:skills-conformance
+
+  # COS-03 (docs/specs/personal-brain-cdc.md, lot E): the chief-of-staff
+  # runtime template builds, and its scripts pass shellcheck. Cheap: one
+  # image, no push, no secret, nothing run.
+  chief-of-staff-image:
+    # CI-10: run only in upstream (see the `build` job).
+    if: github.repository == 'Yassinello/kebab-mcp'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - name: shellcheck the kit's scripts
+        run: shellcheck -x docs/examples/chief-of-staff/start.sh docs/examples/chief-of-staff/scripts/*.sh
+      - name: Build the chief-of-staff image
+        run: docker build --pull -t kebab-chief-of-staff:ci docs/examples/chief-of-staff

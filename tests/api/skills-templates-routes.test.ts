@@ -44,6 +44,8 @@ const EXPECTED = [
   "read-later",
   "handoff",
 ];
+/** COS-04: the dashboard catalogue also lists the unattended rituals. */
+const EXPECTED_ALL = [...EXPECTED, "chief-of-staff-brief", "chief-of-staff-review"];
 
 let tmpDir = "";
 beforeEach(async () => {
@@ -85,6 +87,14 @@ describe("/api/welcome/starter-skills", () => {
       expect(typeof s.example).toBe("string");
       expect(s.installed).toBe(false);
     }
+  });
+
+  it("COS-04 — the welcome page does not offer the unattended chief-of-staff rituals", async () => {
+    const res = await welcome.GET(new Request("http://localhost/api/welcome/starter-skills"));
+    const data = (await res.json()) as { skills: { id: string }[] };
+    const ids = data.skills.map((s) => s.id);
+    expect(ids).not.toContain("chief-of-staff-brief");
+    expect(ids).not.toContain("chief-of-staff-review");
   });
 
   it("POST { id } installs once, then reports unchanged (idempotent)", async () => {
@@ -132,7 +142,7 @@ describe("/api/config/skills/templates", () => {
       templates: { id: string; status: string; tags: string[] }[];
     };
     expect(data.ok).toBe(true);
-    expect(data.templates.map((t) => t.id)).toEqual(EXPECTED);
+    expect(data.templates.map((t) => t.id)).toEqual(EXPECTED_ALL);
     expect(data.templates.every((t) => t.status === "available")).toBe(true);
     expect(data.templates.every((t) => t.tags.includes("rituals"))).toBe(true);
   });

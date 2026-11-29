@@ -133,6 +133,16 @@ For an `assist` caller, every `outbound` tool without its own approval step (`ca
 
 ---
 
+## /api/projections/[format] — Agent instructions from the device's profiles
+
+### GET /api/projections/:format
+
+- **Auth:** MCP token in `Authorization: Bearer <token>` only (no `?token=`, no cookie). A revoked, suspended or expired device, a managed token without an entry, an unknown token → `401`; an `assist` or managed token with a tenant header → `403`. Rate limited like the MCP endpoint (`assist`: always).
+- **Formats:** `claude-md` (`CLAUDE.md`, Claude Code), `agents-md` (`AGENTS.md`), `soul-md` (`SOUL.md`, Hermes: identity, the rules profiles, the contract), `user-md` (`USER.md`, Hermes: the owner's profile, the first bound profile). Anything else → `404`.
+- **Response:** `text/markdown`, `Cache-Control: no-store`. The profiles bound to the token (device `profiles`, else `profile`, else `default`), each under `# Profile: <name>`, then a generated `# Kebab House contract`: startup sequence (`my_context`, then `state.md` and `inbox.md` in the device's zone), proposal rule (`memory_remember`, `my_context_update`, `skill_propose`), approval rule (`preview_id`, Kebab House → Approvals, never relay a link), working zone, untrusted content. Never a token or a configuration value (COS-02).
+
+---
+
 ## /api/welcome/\* — First-run mint flow
 
 The first-run path. `INSTANCE_MODE=personal` deploys with no `MCP_AUTH_TOKEN` set redirect to `/welcome`. These endpoints provision the operator's admin token.

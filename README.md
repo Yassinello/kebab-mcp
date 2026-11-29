@@ -75,13 +75,18 @@
 
 **What it is.** A self-hosted hub that equips the AI clients you already use. You keep one library of skills, one profile of who you are and one memory vault, and every client you connect gets the same ingredients over MCP. Deploys to the Vercel free tier. Open source, AGPL-3.0.
 
-**What it isn't.** Not an autonomous agent: Kebab House never acts on its own, schedules work or starts a conversation. Claude, Cursor, Codex or ChatGPT does the thinking; Kebab House serves them your skills, your context and your tools when they ask. Not a hosted product either: it runs on your own Vercel account (or Docker), with your keys.
+**What it isn't.** Not an autonomous agent: Kebab House never acts on its own, schedules work or starts a conversation (the optional chief of staff below is a separate runtime that calls it). Claude, Cursor, Codex or ChatGPT does the thinking; Kebab House serves them your skills, your context and your tools when they ask. Not a hosted product either: it runs on your own Vercel account (or Docker), with your keys.
 
 **Why it exists.** Skills are siloed per client. A skill you write in Claude doesn't exist in Cursor or Codex, and there is no API to sync them. Kebab House is the one place you keep them, and every client reads from it.
 
 **Who it's for.** People who use two or more AI clients and want them to share the same skills and context. If you use a single AI client and its native skills and memory are enough, you don't need this.
 
 **What you need.** A GitHub account and a free Vercel account; about 10 minutes, no code. The one-click deploy also creates a free Upstash database. It runs on your Vercel and Upstash free plans.
+
+**Two steps.**
+
+1. **The brain alone, about 10 minutes.** The Vercel button, then connect your AI clients and say “Set up my Kebab House”. Your skills, profile, notes and facts follow you everywhere. This is all most people need.
+2. **Then, if you want, a chief of staff, one to two hours.** The [chief-of-staff kit](docs/CHIEF-OF-STAFF.md) runs Claude Code on a small always-on server (Railway as the reference, any Docker host works) that you talk to on Telegram, with Kebab House as its brain. It reads your mail and calendar, sends you a morning brief, and proposes what it learns; every message it prepares waits for your approval in the dashboard. It needs a Claude subscription or an API key, and some command-line work.
 
 ---
 
@@ -453,6 +458,7 @@ See [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) for how to add tools, connector
 Ordered by reader journey — discover, deploy, use, author, contribute.
 
 - [docs/CONNECT-CLAUDE.md](docs/CONNECT-CLAUDE.md) — set it up from Claude: connect Claude, say one sentence, confirm changes in your browser
+- [docs/CHIEF-OF-STAFF.md](docs/CHIEF-OF-STAFF.md) — step two: an always-on assistant on Telegram with Kebab House as its brain (kit, recipe T1 to T10, Hermes)
 - [content/docs/skills.md](content/docs/skills.md) — the skills library: channels per client, tags, import and export
 - [docs/API.md](docs/API.md) — route-by-route API reference (all 42 endpoints)
 - [docs/CONNECTORS.md](docs/CONNECTORS.md) — per-connector setup and env var reference

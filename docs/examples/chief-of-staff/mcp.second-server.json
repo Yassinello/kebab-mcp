@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "second": {
+      "type": "http",
+      "url": "${SECOND_MCP_URL}",
+      "headers": {
+        "Authorization": "Bearer ${SECOND_MCP_TOKEN}"
+      }
+    }
+  }
+}

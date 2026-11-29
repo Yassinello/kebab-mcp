@@ -4,6 +4,11 @@ Kebab House is one MCP endpoint, `https://<your-instance>/api/mcp`, shared by ev
 
 Once a client is connected, type **“Set up my Kebab House”** in it to run the guided setup (interview, profile, rituals, connectors). You can run it again at any time.
 
+## Two steps: your clients, then a chief of staff
+
+1. **The brain alone** (about 10 minutes from the Vercel button): connect the clients you already use, below. Each one reads the same profile, skills, notes and facts.
+2. **A chief of staff** (one to two hours): an assistant that runs without you, on a small server, reachable on Telegram, is one more client of the same endpoint. It connects with a device token at the **unattended assistant** level (_Devices → Chief of staff_), reads its instructions from `GET /api/projections/claude-md` (or `agents-md`, `soul-md`, `user-md`), and every message it prepares waits for your approval. Kit and recipe: [Chief of staff](CHIEF-OF-STAFF.md).
+
 ## Your admin key is not for AI clients
 
 The **admin key** (minted by the welcome page, or `ADMIN_AUTH_TOKEN`) opens your dashboard and approves outgoing messages. Keep it to yourself: **never paste it into an AI client.** Each client gets its own identity instead, one of the two below. If a client calls Kebab House with the admin key, Overview shows a warning.
@@ -29,6 +34,7 @@ Whatever the level, messages sent through Kebab House — e-mail (Gmail), Slack,
 | **Cursor**                                 | Full       | The dashboard's _Add to Cursor_ button, or `~/.cursor/mcp.json` with `{ "url": "…/api/mcp" }`                         | Yes               |
 | **Codex**                                  | Full       | Device token, then `~/.codex/config.toml`: `[mcp_servers.kebab]`, `url = "…/api/mcp"`, `bearer_token_env_var = "KEBAB_TOKEN"` | No: text only     |
 | **ChatGPT**                                | Partial    | Developer mode → custom MCP connector with OAuth, web only. Write actions need a Business or Enterprise plan.         | Yes               |
+| **Chief of staff** (Claude Code on a server, or Hermes) | Unattended | Device token from _Devices → Chief of staff_ (`assist` level); kit in [`examples/chief-of-staff`](examples/chief-of-staff/README.md) | No: text only |
 | **VS Code, Windsurf, n8n, any MCP client** | Compatible | Streamable HTTP endpoint, sign-in where supported, otherwise a device token                                           | VS Code: yes      |
 
 The full configuration snippets are in the [README](../README.md#connect-your-ai-client).

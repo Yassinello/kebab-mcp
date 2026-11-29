@@ -28,6 +28,9 @@ const ORDER = [
   "weekly-review",
   "read-later",
   "handoff",
+  // COS-04 (personal brain lot E): unattended rituals of a chief of staff.
+  "chief-of-staff-brief",
+  "chief-of-staff-review",
 ];
 
 export interface SkillTemplate {

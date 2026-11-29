@@ -118,6 +118,17 @@ async function readProfileNamed(name: string): Promise<ActiveProfile> {
   return { name, mode: "inline", content: (await getProfileContent(name)) ?? "" };
 }
 
+/**
+ * COS-02 — every bound profile that exists, in the device's order, read
+ * wherever it is stored (the projections render them as files). Same
+ * resolution as `my_context`; empty profiles are kept (the caller decides).
+ */
+export async function readBoundProfiles(): Promise<ActiveProfile[]> {
+  const out: ActiveProfile[] = [];
+  for (const name of await existingBoundProfiles()) out.push(await readProfileNamed(name));
+  return out;
+}
+
 export const myContextSchema = {};
 
 export async function handleMyContext(): Promise<ToolResult> {

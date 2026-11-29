@@ -1,3 +1,5 @@
+import { REPO_URL } from "./deploy-url";
+
 const STEPS: {
   n: number;
   title: string;
@@ -100,6 +102,29 @@ export default function HowItWorks() {
             </li>
           ))}
         </ol>
+
+        {/* COS-07: the second step, optional and honest about its cost. */}
+        <div
+          id="chief-of-staff"
+          className="mt-4 rounded-xl border border-slate-800 bg-slate-900/30 p-4 sm:p-5"
+        >
+          <h3 className="text-white font-semibold text-base">
+            Then, if you want: a chief of staff (one to two hours)
+          </h3>
+          <p className="text-slate-400 text-sm leading-relaxed mt-1">
+            A step for later, not needed for the rest. The chief-of-staff kit runs Claude Code on a
+            small always-on server that you talk to on Telegram, with your Kebab House as its brain.
+            It sends you a morning brief and proposes what it learns; every message it prepares
+            waits for your approval in your dashboard. You need a Claude subscription or an API key,
+            and some command-line work.{" "}
+            <a
+              href={`${REPO_URL}/blob/main/docs/CHIEF-OF-STAFF.md`}
+              className="text-blue-300 hover:text-blue-200 underline underline-offset-2"
+            >
+              The kit and its test recipe
+            </a>
+          </p>
+        </div>
       </div>
     </section>
   );
