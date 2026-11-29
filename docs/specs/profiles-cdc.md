@@ -1,10 +1,29 @@
 # Cahier des charges — Profiles
 
-> Statut : **v2, relue trois fois** (produit, sécurité, faisabilité), à valider par le propriétaire (§10). Rédigée le 29/11/2026. Base : `main` @ `9d43b5b` (v0.1.22).
+> Statut : **v2, relue trois fois** (produit, sécurité, faisabilité), **amendée par les retours du propriétaire du 30/11** (section suivante) ; v3 à écrire. Rédigée le 29/11/2026. Base : `main` @ `9d43b5b` (v0.1.22).
 > Vision : [`profiles-brief.md`](./profiles-brief.md). Remplace `espaces-cdc.md`.
 > Vocabulaire produit en anglais : **About you**, **Profile**, **AI client** (une connexion), **Workspace** (réservé à l'équipe, plus tard).
 > Contrainte dure : aucun droit élargi par la migration ; aucun changement de comportement pour une instance existante, sauf les deux durcissements listés au §4.6.
 > Ce lot n'est pas lancé. L'ordre proposé est au §7.
+
+## Retours du propriétaire sur la v2 (30/11/2026) — v3 à écrire
+
+La v2 ci-dessous est **dépassée sur quatre points**. Elle reste la référence pour la migration (§4), les invariants de sécurité 3, 5, 6 et 7 (§2.4) et le découpage. Une v3 sera écrite puis relue (sécurité, faisabilité) une fois la question ouverte tranchée.
+
+| Sujet                | v2                                        | Retour du propriétaire, retenu pour la v3                                                                                                                                                                                                 |
+| -------------------- | ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Où vivent les droits | Sur le client (Acts directly, Asks first) | **Sur le profil**, capacité par capacité, avec quelques droits transverses (mémoire, About you, skills, budgets)                                                                                                                          |
+| Taxonomie            | Deux niveaux + « Limit this client »      | Celle de Claude, par outil : **Always allow · Needs approval · Blocked**, réglable par groupe (« Read-only tools », « Write tools »). Les quatre niveaux actuels deviennent quatre **préréglages au même rang** qui remplissent la grille |
+| Page Profiles        | Pas d'onglet, carte dans AI clients       | **Une page Profiles** : liste, et pour chaque profil ses connecteurs et permissions, ses skills, sa mémoire, ses clients                                                                                                                  |
+| Profil par défaut    | Fixe, toujours complet                    | Complet par défaut, **modifiable** comme les autres                                                                                                                                                                                       |
+
+Ce que cela implique, à instruire dans la v3 :
+
+- « Needs approval » s'appuie sur la validation générique du transport (`src/core/approval-gate.ts`, `transportApproval` dans `src/core/tool-access.ts`), aujourd'hui réservée aux envois d'un client `assist`. Il faut l'étendre à tout outil qui écrit. La validation est celle du propriétaire (lien ou Inbox), pas une fenêtre dans le client.
+- Les réglages propres à un assistant autonome (règles, dossier de travail, budgets, liste d'outils) retournent sur le profil. Les documents `asks-first` et le dossier de travail « sur le client » de la v2 disparaissent.
+- Une clé qui ouvre le dashboard n'est limitée par aucun profil (invariant 4, inchangé). Un profil ne limite donc vraiment que les clients qui ont leur propre connexion : connexion OAuth ou clé dédiée.
+- **Question ouverte** : un même assistant utilisé sous surveillance (Claude Desktop) et seul (bot). Option A, recommandée : deux profils, le parcours « bot » crée le sien avec le préréglage « Ask before acting ». Option B : un seul profil, et un client peut être réglé plus strict que son profil, jamais plus large.
+- Nom du profil par défaut : « Lead dog » proposé par le propriétaire, à décider avec le chantier de nom du produit. Le nom reste un champ libre.
 
 ## 0. En bref
 
