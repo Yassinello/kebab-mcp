@@ -139,13 +139,10 @@ export function HealthTab({ rootScope = true, tenantIds = [] }: HealthTabProps =
 
   return (
     <div className="max-w-5xl space-y-8">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg font-semibold text-text">Health</h2>
-        <span className="text-xs text-text-muted">
-          Auto-refresh every {REFRESH_MS / 1000}s
-          {lastRefreshAt && ` · last ${lastRefreshAt.toLocaleTimeString()}`}
-        </span>
-      </div>
+      <p className="text-xs text-text-muted">
+        Auto-refresh every {REFRESH_MS / 1000}s
+        {lastRefreshAt && ` · last ${lastRefreshAt.toLocaleTimeString()}`}
+      </p>
 
       <ServerSection
         baseUrl={origin}

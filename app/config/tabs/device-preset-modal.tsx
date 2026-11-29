@@ -275,7 +275,8 @@ export function DevicePresetModal({ baseUrl, onClose }: { baseUrl: string; onClo
         {step === 0 && (
           <div className="mt-4 space-y-4" data-testid="preset-step-1">
             <p className="text-sm text-text-dim">
-              {assist.label}: {assist.description}
+              <strong className="font-medium text-text">{assist.label}.</strong>{" "}
+              {assist.description}
             </p>
             <div>
               <label className="block text-sm font-medium text-text" htmlFor="preset-name">

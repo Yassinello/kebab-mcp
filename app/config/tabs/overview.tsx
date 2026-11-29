@@ -65,7 +65,11 @@ export function OverviewTab({ baseUrl, tenantId }: OverviewTabProps) {
     // its summary answers.
     // fire-and-forget OK: without an answer the cards link to Approvals / Proposals
     void fetch("/api/admin/inbox/summary", { credentials: "include" })
-      .then((r) => setInboxAvailable(r.ok))
+      .then(async (r) => {
+        setInboxAvailable(r.ok);
+        // Only the status matters: release the body (a 404 page) right away.
+        await r.body?.cancel();
+      })
       .catch(() => setInboxAvailable(false));
     return () => clearInterval(id);
   }, [loadAssistants]);

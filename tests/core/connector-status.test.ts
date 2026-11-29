@@ -18,6 +18,7 @@ describe("classifyHealthMessage", () => {
     ["GitHub API 401: Bad credentials", "token_rejected"],
     ["invalid_grant: Token has been expired or revoked.", "token_rejected"],
     ["HTTP 403 Forbidden", "token_rejected"],
+    ["GitHub token is invalid or expired", "token_rejected"],
     ["missing env: SLACK_BOT_TOKEN", "not_configured"],
     ["getaddrinfo ENOTFOUND api.notion.com", "unreachable"],
     ["fetch failed", "unreachable"],

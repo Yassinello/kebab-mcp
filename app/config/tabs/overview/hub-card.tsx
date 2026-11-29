@@ -175,7 +175,7 @@ export function HubSection({
             <CopyPhrase value={action.copy} className={`self-start shrink-0 ${actionCls}`} />
           ) : null}
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+        <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
           <ProfileTile hub={hub} />
           <Tile
             title="Facts"
@@ -420,10 +420,9 @@ function AdminKeyWarning({ at }: { at: string }) {
 }
 
 /** "This week: +3 by Chief of staff" — what changed and who changed it. */
-function weekLine(w: BrainChange | undefined, verb: "added" | "updated"): string | null {
+function weekLine(w: BrainChange | undefined): string | null {
   if (!w || w.count === 0) return null;
-  const what = verb === "added" ? `+${w.count}` : "updated";
-  return `This week: ${what}${w.by.length ? ` by ${w.by.join(", ")}` : ""}`;
+  return `This week: +${w.count}${w.by.length ? ` by ${w.by.join(", ")}` : ""}`;
 }
 
 function Tile({
@@ -432,16 +431,14 @@ function Tile({
   value,
   detail,
   week,
-  weekVerb = "added",
 }: {
   title: string;
   href: string;
   value: string;
   detail: string;
   week?: BrainChange | undefined;
-  weekVerb?: "added" | "updated";
 }) {
-  const line = weekLine(week, weekVerb);
+  const line = weekLine(week);
   return (
     <a
       href={href}
@@ -473,16 +470,7 @@ function ProfileTile({ hub }: { hub: HubData }) {
       detail = [formatBytes(p.bytes), when ? `${when}${by}` : ""].filter(Boolean).join(" · ");
     }
   }
-  return (
-    <Tile
-      title="Profile"
-      href={LINKS.profile}
-      value={value}
-      detail={detail}
-      week={hub.week?.profile}
-      weekVerb="updated"
-    />
-  );
+  return <Tile title="Profile" href={LINKS.profile} value={value} detail={detail} />;
 }
 
 function ClientsTile({ hub }: { hub: HubData }) {

@@ -237,10 +237,16 @@ async function weekPart(profile: HubSummary["profile"]): Promise<HubSummary["wee
     week.notes.by.add(names.get(e.deviceId) ?? overviewDeviceName(null, e.deviceId));
   }
   // The weekly counter also sees notes written by every other client.
-  if (usage && usage.notes > week.notes.count) week.notes.count = usage.notes;
+  if (usage && usage.notes > week.notes.count) {
+    week.notes.count = usage.notes;
+    week.notes.by.add("other clients");
+  }
   if (profile?.updatedAt && now - Date.parse(profile.updatedAt) <= WEEK_MS) {
     week.profile.count = Math.max(week.profile.count, 1);
-    if (profile.by) week.profile.by.add(overviewDeviceName(profile.by, ""));
+    if (profile.by) {
+      // "Chief of staff (proposal)": the profile meta notes how it changed.
+      week.profile.by.add(overviewDeviceName(profile.by.replace(/\s*\(proposal\)$/, ""), ""));
+    }
   }
   const out = {} as Record<BrainArea, BrainChange>;
   for (const k of Object.keys(week) as BrainArea[]) {

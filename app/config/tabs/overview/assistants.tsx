@@ -142,7 +142,7 @@ function AssistantCard({
       {a.budget.length > 0 && (
         <div>
           <p className="text-xs font-medium text-text-dim mb-1">Today&apos;s budget (UTC)</p>
-          <ul className="grid grid-cols-2 gap-x-4 gap-y-1.5 sm:grid-cols-3">
+          <ul className="grid grid-cols-2 gap-x-4 gap-y-1.5">
             {a.budget.map((b) => (
               <BudgetMeter key={b.kind} {...b} />
             ))}

@@ -169,7 +169,6 @@ describe("<OverviewTab /> — assistant cards", () => {
     render(<OverviewTab baseUrl="https://house.example.org" />);
     expect(await screen.findByText("This week: +2 by Chief of staff")).toBeTruthy();
     expect(screen.getByText("This week: +3 by Chief of staff, Unnamed device · a0a8")).toBeTruthy();
-    expect(screen.getByText("This week: updated by Chief of staff")).toBeTruthy();
     // The checklist's second part: the chief of staff exists and has called.
     const create = document.querySelector('li[data-step="cos-create"]') as HTMLElement;
     expect(within(create).getByText("Create a chief of staff")).toHaveClass("line-through");

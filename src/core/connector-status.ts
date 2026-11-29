@@ -31,7 +31,7 @@ export function classifyHealthMessage(message: string | null | undefined): Healt
     return "not_configured";
   }
   if (
-    /\b40[13]\b|unauthori[sz]ed|forbidden|invalid[_ ]?(token|grant|auth|api key|credentials)|bad credentials|token (rejected|expired|revoked)|expired token|authentication failed|invalid_client/.test(
+    /\b40[13]\b|unauthori[sz]ed|forbidden|invalid[_ ]?(token|grant|auth|api key|credentials)|bad credentials|token\b[^.]{0,20}\b(invalid|rejected|expired|revoked)|expired token|authentication failed|invalid_client/.test(
       m
     )
   ) {
