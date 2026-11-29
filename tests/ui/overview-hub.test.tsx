@@ -4,8 +4,9 @@
  * the admin-key warning (contract 2).
  *
  * "Set it all up from Claude": the checklist is connect a client → say the
- * setup phrase → add the Kebab House skill → a second client, and the
- * "Connect Claude" card leads until a client has connected.
+ * setup phrase → add the Kebab House skill → a second client. Since the
+ * 2026-11 simplification, connecting a client has one entry point: the
+ * AI clients page's chooser (header button and the first step).
  */
 /// <reference lib="dom" />
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
@@ -21,8 +22,6 @@ import {
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
-
-const MCP_URL = "https://house.example.org/api/mcp";
 
 function hub(overrides: Partial<HubData> = {}): HubData {
   return {
@@ -92,7 +91,7 @@ describe("hub-state", () => {
     expect(steps.map((s) => s.done)).toEqual([false, false, false, false]);
     expect(nextAction(h)).toMatchObject({
       label: "Connect an AI client",
-      href: "#connect-claude",
+      href: "/config?tab=devices&connect=1",
     });
   });
 
@@ -160,31 +159,18 @@ describe("hub-state", () => {
 });
 
 describe("<HubSection />", () => {
-  it("leads with the Connect Claude card while no client is connected", async () => {
+  it("simplification 2026-11 — no Connect Claude card: connecting a client has one entry point", async () => {
     stubHub(hub());
-    render(<HubSection mcpUrl={MCP_URL} />);
-    const card = await screen.findByRole("region", { name: "Connect Claude" });
-    const button = within(card).getByRole("link", { name: /^Connect Claude/ });
-    const href = new URL(button.getAttribute("href")!);
-    expect(href.searchParams.get("connectorUrl")).toBe(MCP_URL);
-    expect(within(card).getByText("Set up my Kebab House")).toBeInTheDocument();
-    expect(within(card).getByRole("link", { name: "add the Kebab House skill" })).toHaveAttribute(
-      "href",
-      "/config?tab=skills&panel=kebab-skill"
-    );
-    // The card comes before the hub summary.
-    const hubTitle = screen.getByText("Your Kebab House");
-    expect(card.compareDocumentPosition(hubTitle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    // The checklist's first item points at the card.
-    const links = screen.getAllByRole("link", { name: "Connect an AI client" });
-    expect(links.every((l) => l.getAttribute("href") === "#connect-claude")).toBe(true);
-  });
-
-  it("hides the Connect Claude card once a client has connected", async () => {
-    stubHub(hub({ clients: ONE_CLIENT }));
-    render(<HubSection mcpUrl={MCP_URL} />);
+    render(<HubSection />);
     await screen.findByText("Getting started");
+    // The header's "Connect an AI client" and the checklist's first step
+    // both open the AI clients page's chooser; no second card here.
     expect(screen.queryByRole("region", { name: "Connect Claude" })).toBeNull();
+    const links = screen.getAllByRole("link", { name: "Connect an AI client" });
+    expect(links.length).toBeGreaterThan(0);
+    expect(links.every((l) => l.getAttribute("href") === "/config?tab=devices&connect=1")).toBe(
+      true
+    );
   });
 
   it("shows the hub card, one next action and the checklist for a new user", async () => {
@@ -310,9 +296,9 @@ describe("<HubSection />", () => {
     render(<HubSection />);
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent(
-      "An AI client uses your admin key. Give it its own device token (Devices → Add device), so it cannot approve its own messages."
+      "An AI client uses your admin key. Give it its own key (AI clients → Connect), so it cannot approve its own messages."
     );
-    expect(screen.getByRole("link", { name: "Open Devices" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Open AI clients" })).toHaveAttribute(
       "href",
       "/config?tab=devices"
     );

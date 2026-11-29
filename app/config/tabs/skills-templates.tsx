@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import { StatusDot } from "../../components/list-rows";
 
 /**
- * Kebab House RIT-02 — ritual templates in the Skills tab. Install goes
+ * Kebab House RIT-02 — ritual templates, listed in the Skills page's
+ * "Add a skill" chooser (simplification 2026-11). Install goes
  * through POST /api/config/skills/templates (regular import path:
  * versioning, update instead of duplicate).
  */
@@ -56,6 +57,8 @@ export function SkillTemplatesSection({
   }
 
   const installedCount = templates.filter((t) => t.status !== "available").length;
+  // Installed templates are skills in the list; only the others show here.
+  const listed = templates.filter((t) => t.status !== "installed");
 
   const install = async (t: TemplateEntry) => {
     if (
@@ -91,77 +94,80 @@ export function SkillTemplatesSection({
 
   return (
     <section aria-label="Templates">
-      <div className="mb-4 max-w-2xl">
-        <h2 className="text-base font-semibold text-text">Templates</h2>
-        <p className="text-sm text-text-dim mt-1">
-          Ready-made skills that use your profile and notes. Install one, then edit it like any
-          skill. {installedCount} of {templates.length} installed.
+      <p className="text-sm text-text-dim mb-3">
+        Install one, then edit it like any skill. {installedCount} of {templates.length} installed.
+      </p>
+      {listed.length === 0 && (
+        <p className="text-sm text-text-dim border-t border-border py-4">
+          Every template is installed: find them in your skills.
         </p>
-      </div>
-      <ul className="border-t border-border">
-        {templates.map((t) => {
-          const installed = t.status === "installed";
-          return (
-            <li
-              key={t.id}
-              className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border px-1 sm:px-2 py-4"
-            >
-              <span
-                className="text-lg leading-none w-5 text-center shrink-0 self-start mt-0.5"
-                aria-hidden="true"
+      )}
+      {listed.length > 0 && (
+        <ul className="border-t border-border">
+          {listed.map((t) => {
+            const installed = t.status === "installed";
+            return (
+              <li
+                key={t.id}
+                className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border px-1 sm:px-2 py-4"
               >
-                {t.icon}
-              </span>
-              <div className="flex-1 min-w-[11rem]">
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <p className="text-[15px] font-medium text-text">{t.title}</p>
-                  <code className="text-[12px] text-text-muted">{t.name}</code>
-                  <StatusDot
-                    tone={installed ? "ok" : t.status === "modified" ? "warn" : "off"}
-                    label={
-                      installed
-                        ? "Installed"
-                        : t.status === "modified"
-                          ? "Changed"
-                          : "Not installed"
-                    }
-                  />
+                <span
+                  className="text-lg leading-none w-5 text-center shrink-0 self-start mt-0.5"
+                  aria-hidden="true"
+                >
+                  {t.icon}
+                </span>
+                <div className="flex-1 min-w-[11rem]">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <p className="text-[15px] font-medium text-text">{t.title}</p>
+                    <code className="text-[12px] text-text-muted">{t.name}</code>
+                    <StatusDot
+                      tone={installed ? "ok" : t.status === "modified" ? "warn" : "off"}
+                      label={
+                        installed
+                          ? "Installed"
+                          : t.status === "modified"
+                            ? "Changed"
+                            : "Not installed"
+                      }
+                    />
+                  </div>
+                  <p className="text-[13px] text-text-dim mt-0.5" title={t.description}>
+                    {t.summary ?? t.description}
+                  </p>
+                  {t.example ? (
+                    <p className="text-[13px] text-text-muted mt-0.5">Say: “{t.example}”</p>
+                  ) : null}
                 </div>
-                <p className="text-[13px] text-text-dim mt-0.5" title={t.description}>
-                  {t.summary ?? t.description}
-                </p>
-                {t.example ? (
-                  <p className="text-[13px] text-text-muted mt-0.5">Say: “{t.example}”</p>
-                ) : null}
-              </div>
-              <button
-                type="button"
-                onClick={() => !installed && install(t)}
-                disabled={installed || busy === t.id}
-                aria-label={`${installed ? "Installed" : t.status === "modified" ? "Update" : "Install"} ${t.name}`}
-                title={
-                  t.status === "modified"
-                    ? "Your copy differs from the template: update it (saved as a new version)"
-                    : undefined
-                }
-                className={`ml-auto shrink-0 text-sm font-medium px-3 py-1.5 rounded-lg border whitespace-nowrap ${
-                  installed
-                    ? "border-border text-text-muted bg-bg-muted cursor-default"
-                    : "border-border bg-bg text-accent hover:bg-accent/5 disabled:opacity-60"
-                }`}
-              >
-                {installed
-                  ? "Installed"
-                  : busy === t.id
-                    ? "Installing…"
-                    : t.status === "modified"
-                      ? "Update"
-                      : "Install"}
-              </button>
-            </li>
-          );
-        })}
-      </ul>
+                <button
+                  type="button"
+                  onClick={() => !installed && install(t)}
+                  disabled={installed || busy === t.id}
+                  aria-label={`${installed ? "Installed" : t.status === "modified" ? "Update" : "Install"} ${t.name}`}
+                  title={
+                    t.status === "modified"
+                      ? "Your copy differs from the template: update it (saved as a new version)"
+                      : undefined
+                  }
+                  className={`ml-auto shrink-0 text-sm font-medium px-3 py-1.5 rounded-lg border whitespace-nowrap ${
+                    installed
+                      ? "border-border text-text-muted bg-bg-muted cursor-default"
+                      : "border-border bg-bg text-accent hover:bg-accent/5 disabled:opacity-60"
+                  }`}
+                >
+                  {installed
+                    ? "Installed"
+                    : busy === t.id
+                      ? "Installing…"
+                      : t.status === "modified"
+                        ? "Update"
+                        : "Install"}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
       {error && <p className="text-xs text-red mt-3">{error}</p>}
     </section>
   );

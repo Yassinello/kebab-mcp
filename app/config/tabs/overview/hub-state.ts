@@ -86,8 +86,8 @@ export function parseHub(raw: unknown): HubData {
 }
 
 export const LINKS = {
-  /** The "Connect Claude" card, shown at the top of the Overview until a client connects. */
-  connectClient: "#connect-claude",
+  /** The AI clients page with its "connect a client" chooser open (also the header button). */
+  connectClient: "/config?tab=devices&connect=1",
   profile: "/config?tab=profile",
   skills: "/config?tab=skills",
   kebabSkill: "/config?tab=skills&panel=kebab-skill",
@@ -107,11 +107,6 @@ export interface HubStep {
   /** The owner can tick the step by hand (nothing to detect it). */
   manual?: boolean;
   done: boolean;
-}
-
-/** True when any AI client (device token or signed-in app) has been seen. */
-export function hasConnectedClient(hub: HubData): boolean {
-  return (hub.clients?.connected ?? 0) >= 1;
 }
 
 /**

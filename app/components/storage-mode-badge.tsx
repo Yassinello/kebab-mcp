@@ -29,7 +29,7 @@ const META: Record<EffectiveMode, { label: string; tone: "ok" | "warn" | "error"
 /**
  * Compact badge surfacing the live storage mode. Shown in the sidebar so
  * the user always knows what backend their saves are hitting (or whether
- * saves are blocked entirely). Click → /config?tab=storage.
+ * saves are blocked entirely). Click → Settings → Storage.
  *
  * Auto-refreshes every 30s in degraded states only — stable modes (kv/file)
  * don't need polling.
@@ -111,7 +111,7 @@ export function StorageModeBadge() {
 
   return (
     <a
-      href="/config?tab=storage"
+      href="/config?tab=settings&section=storage"
       title={meta.title}
       className={`text-[9px] px-1.5 py-0.5 rounded uppercase tracking-wide ${toneClass} hover:opacity-80 transition-opacity`}
     >
