@@ -4,8 +4,9 @@
  *
  *  AGT-10: `validateConfigChange` refuses, for an `assist` caller, any change
  *  that targets a client or a tool toggle; `assist` is never an accepted
- *  value of a kebab_config proposal; at `assist`, kebab_setup,
- *  skill_template_install and my_context_update are refused.
+ *  value of a kebab_config proposal; at `assist`, kebab_setup and
+ *  skill_template_install are refused (my_context_update only proposes
+ *  since lot B, PRP-02).
  *
  *  AGT-05 (a): if a key that opens the dashboard is an `assist` device anyway
  *  (degraded setup), the dashboard session carrying it cannot decide an
@@ -339,7 +340,19 @@ describe("AGT-10 — kebab_setup, skill_template_install and my_context_update a
     expect([...kvStore.keys()]).toEqual([]);
   });
 
-  it.each(["skill_template_install", "my_context_update"])(
+  // Lot B (PRP-02) changed my_context_update: at assist it is allowed and
+  // only files a profile proposal (see tests/core/brain-proposals-tools.test.ts).
+  // skill_template_install stays refused.
+  it("PRP-02 — my_context_update passes the gate at assist (it only proposes), not at read", () => {
+    const tool = toolOf("my_context_update");
+    expect(tool.effect).toBe("memory");
+    expect(isToolAllowedForAccess(tool, gate("read"), "context")).toBe(false);
+    expect(isToolAllowedForAccess(tool, gate("memory"), "context")).toBe(true);
+    expect(isToolAllowedForAccess(tool, gate("assist"), "context")).toBe(true);
+    expect(isToolAllowedForAccess(tool, gate("full"), "context")).toBe(true);
+  });
+
+  it.each(["skill_template_install"])(
     "AGT-10 — %s is refused by the gate at assist (and at read), allowed at memory and full",
     (name) => {
       const tool = toolOf(name);

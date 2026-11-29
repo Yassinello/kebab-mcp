@@ -93,3 +93,7 @@ The Actions menu on each skill card groups: Edit, History, Refresh (remote skill
 - Use clear argument names — they show up in the MCP tool input schema and the LLM has to pick them.
 - Test in your client: invoke `skill_<name>` with sample inputs and watch the rendered output.
 - Bundle a skill with `Allowed tools` to constrain which integrations it touches — useful for governance and review.
+
+## Skills proposed by an AI client
+
+A client cannot write your library directly: `skill_propose` files a **proposal** (the whole `SKILL.md`, with only `name`, `description`, `tags` and `arguments` in its frontmatter, and optional text files — never scripts, never `allowed-tools`). It waits in `/config → Proposals`, where you see the full `SKILL.md` and every file as a diff, then accept, edit then accept, or reject it. Accepting creates the skill, or saves a new version of it with the client recorded as its author. A proposal made against a version you changed since is a conflict: nothing is written.

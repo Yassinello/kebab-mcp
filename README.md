@@ -130,6 +130,8 @@ Details: [content/docs/skills.md](content/docs/skills.md).
 - **Stored in the dashboard** (Settings → Profile), or as a Markdown file in your vault if you prefer.
 - **One profile per hat**: create `perso`, `work`… and bind each client token to one in Devices. Your work laptop gets your work profile.
 - **Updated on request**: `my_context_update` lets a client add to your profile when you ask it to remember something about you.
+- **Proposed, never imposed**: a client may propose a new or changed skill with `skill_propose`, and an unattended assistant's profile updates become proposals too. You accept, edit or reject each one in the dashboard's **Proposals** page, shown as plain text with hidden characters made visible; `brain_proposals` lets the client follow its proposals.
+- **Several hats at once**: a device can be served up to five profiles, in the order you choose in Devices.
 
 ### 🗄️ Memory vault
 
@@ -143,7 +145,7 @@ The things native connectors don't cover, or cover in only one client: **LinkedI
 
 ### 📊 Dashboard
 
-`/config` is the hub's home: **Overview, Profile, Skills, Memory, Connectors, Devices, Logs**. Under *Advanced*: Tools (per-tool toggles), Playground, Health, Storage, Documentation and Settings (including export / import and one-click updates). The welcome wizard mints your admin key on first run.
+`/config` is the hub's home: **Overview, Profile, Skills, Memory, Proposals, Connectors, Devices, Logs**. Under *Advanced*: Tools (per-tool toggles), Playground, Health, Storage, Documentation and Settings (including export / import and one-click updates). The welcome wizard mints your admin key on first run.
 
 ### 🔒 Security and ownership
 

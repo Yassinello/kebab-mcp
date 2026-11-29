@@ -31,7 +31,7 @@ describe("<Sidebar />", () => {
   it("groups the hub pages under small labels", () => {
     expect(NAV_GROUPS.map((g) => [g.label, g.items.map((i) => i.label)])).toEqual([
       [null, ["Overview"]],
-      ["Your hub", ["Profile", "Skills", "Memory"]],
+      ["Your hub", ["Profile", "Skills", "Memory", "Proposals"]],
       ["Connections", ["Connectors", "Devices"]],
       ["Activity", ["Logs"]],
     ]);
@@ -40,6 +40,7 @@ describe("<Sidebar />", () => {
       "Profile",
       "Skills",
       "Memory",
+      "Proposals",
       "Connectors",
       "Devices",
       "Logs",
@@ -62,6 +63,11 @@ describe("<Sidebar />", () => {
     expect(within(hub).getByRole("link", { name: "Memory" })).toHaveAttribute(
       "href",
       "/config?tab=memory"
+    );
+    // PRP-04: the brain proposal queue sits with the hub pages.
+    expect(within(hub).getByRole("link", { name: "Proposals" })).toHaveAttribute(
+      "href",
+      "/config?tab=proposals"
     );
     const connections = screen.getByRole("list", { name: "Connections" });
     expect(within(connections).getByRole("link", { name: "Devices" })).toHaveAttribute(

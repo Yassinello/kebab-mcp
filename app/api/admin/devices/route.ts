@@ -12,6 +12,8 @@
  *          set-connectors: { tokenId, connectors: string[] | null } — pin or
  *          clear a token's per-connector scope (v0.20). null = full access.
  *          set-tools: { tokenId, tools: string[] | null } — per-token tool list (AGT-04).
+ *          set-profiles: { tokenId, profiles: string[] | null } — profiles
+ *            served by my_context, in order, max 5 (PRP-06).
  *          suspend / resume: { tokenId } — refuse the device everywhere, then
  *            restore it with identical settings (AGT-06a).
  *          set-expiry: { tokenId, expiresAt: ISO date | null } (AGT-06a).
@@ -58,6 +60,7 @@ import {
   setDeviceConnectors,
   setDeviceSkillTags,
   setDeviceProfile,
+  setDeviceProfiles,
   isOAuthDevice,
   revokeOAuthDevice,
   setDeviceWriteAllowed,
@@ -110,6 +113,7 @@ interface PostBody {
   connectors?: string[] | null;
   skillTags?: string[] | null;
   profile?: string | null;
+  profiles?: unknown;
   writeAllowed?: boolean;
   access?: string;
   tools?: string[] | null;
@@ -298,6 +302,31 @@ async function handleSetProfile(body: PostBody): Promise<Response> {
   }
 }
 
+/** PRP-06: the ordered list of profiles served by my_context (max 5). */
+async function handleSetProfiles(body: PostBody): Promise<Response> {
+  const targetId = body.tokenId;
+  if (!targetId || typeof targetId !== "string") {
+    return NextResponse.json({ error: "missing_tokenId" }, { status: 400 });
+  }
+  const profiles = body.profiles;
+  if (profiles !== null && !Array.isArray(profiles)) {
+    return NextResponse.json({ error: "invalid_profiles" }, { status: 400 });
+  }
+  if (!(await isKnownDevice(targetId))) {
+    return NextResponse.json({ error: "not_found" }, { status: 404 });
+  }
+  try {
+    await setDeviceProfiles(targetId, profiles as string[] | null);
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    const msg = toMsg(err);
+    if (msg.toLowerCase().includes("profile")) {
+      return NextResponse.json({ error: "invalid_profiles", message: msg }, { status: 400 });
+    }
+    return NextResponse.json({ error: "set_profiles_failed", message: msg }, { status: 500 });
+  }
+}
+
 async function handleSetSkillTags(body: PostBody): Promise<Response> {
   const targetId = body.tokenId;
   if (!targetId || typeof targetId !== "string") {
@@ -450,6 +479,8 @@ async function postHandler(ctx: PipelineContext): Promise<Response> {
       return handleSetSkillTags(body);
     case "set-profile":
       return handleSetProfile(body);
+    case "set-profiles":
+      return handleSetProfiles(body);
     case "set-write-allowed":
       return handleSetWriteAllowed(body);
     case "set-access":

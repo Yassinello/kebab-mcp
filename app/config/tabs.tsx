@@ -82,6 +82,12 @@ const StorageTab = dynamic(
   () => import("./tabs/storage").then((m) => ({ default: m.StorageTab })),
   { ssr: false, loading: () => <TabLoadingSkeleton label="Storage" /> }
 );
+// PRP-04: the brain proposal queue (profile, skills), decided by the owner.
+const ProposalsTab = dynamic(
+  () => import("./tabs/proposals").then((m) => ({ default: m.ProposalsTab })),
+  // ssr: false — the queue is fetched and decided client-side.
+  { ssr: false, loading: () => <TabLoadingSkeleton label="Proposals" /> }
+);
 const HealthTab = dynamic(
   () => import("./tabs/health").then((m) => ({ default: m.HealthTab })),
   // ssr: false — health polls /api/health on an interval.
@@ -217,6 +223,10 @@ export function ConfigTabs({
     case "memory":
       section = "Memory";
       tab = <MemoryTab />;
+      break;
+    case "proposals":
+      section = "Proposals";
+      tab = <ProposalsTab />;
       break;
     case "health":
       section = "Health";

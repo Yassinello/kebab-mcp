@@ -2,6 +2,7 @@
 
 exports[`AGT-13 — chief-of-staff preset > AGT-13 — the materialized list is pinned (a connector gaining a tool is a visible diff) 1`] = `
 [
+  "brain_proposals",
   "calendar_create",
   "calendar_delete",
   "calendar_events",
@@ -40,6 +41,7 @@ exports[`AGT-13 — chief-of-staff preset > AGT-13 — the materialized list is 
   "notion_read",
   "notion_search",
   "skill_load",
+  "skill_propose",
   "skill_read_file",
   "skill_templates_list",
   "skills_gallery",

@@ -100,7 +100,7 @@ export function ProfileHistory({
       {history.length === 0 ? (
         <p className="text-xs text-text-muted">
           No earlier version yet. Each time this profile changes, the previous text is kept here
-          (last 10 versions).
+          (last 50 versions).
         </p>
       ) : (
         <ul className="divide-y divide-border border border-border rounded-md">

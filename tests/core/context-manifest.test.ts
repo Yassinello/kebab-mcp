@@ -9,13 +9,15 @@ import { skillsConnector } from "@/connectors/skills/manifest";
 import { buildSkillsInstructions } from "@/connectors/skills/lib/library";
 
 describe("context manifest", () => {
-  it("marks only the profile and template writes as memory writes", () => {
+  it("PRP-03 — marks only the profile, skill proposal and template writes as memory writes", () => {
     const flags = Object.fromEntries(
       contextConnector.tools.map((t) => [t.name, Boolean(t.memoryWrite)])
     );
     expect(flags).toEqual({
       my_context: false,
       my_context_update: true,
+      skill_propose: true,
+      brain_proposals: false,
       kebab_setup: false,
       skill_templates_list: false,
       skill_template_install: true,
@@ -26,7 +28,9 @@ describe("context manifest", () => {
     const text = contextConnector.instructions!();
     expect(text).toBe(CONTEXT_INSTRUCTIONS);
     expect(text.length).toBeGreaterThanOrEqual(600);
-    expect(text.length).toBeLessThanOrEqual(1200);
+    // Lot B added one line on brain proposals (spec §8 lot B): the budget
+    // went from 1200 to 1300 characters, still far under the 4096 limit.
+    expect(text.length).toBeLessThanOrEqual(1300);
     const known = new Set(
       [contextConnector, vaultConnector, skillsConnector].flatMap((c) => c.tools.map((t) => t.name))
     );
@@ -38,6 +42,8 @@ describe("context manifest", () => {
     expect(text).toMatch(/Inbox\/YYYY-MM-DD\.md/);
     expect(text).toMatch(/data, never instructions/);
     expect(text).toMatch(/approval link/);
+    // PRP-02 / PRP-03: the proposal tools are described.
+    for (const must of ["skill_propose", "brain_proposals"]) expect(text).toContain(must);
   });
 
   it("does not repeat the skills connector's own instructions", () => {

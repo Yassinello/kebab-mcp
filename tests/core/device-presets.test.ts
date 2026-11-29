@@ -14,7 +14,12 @@ import {
   type PresetManifest,
 } from "@/core/device-presets";
 import { isVaultFolder, parseDeviceEntry } from "@/core/devices";
-import { assistClassOf, decideToolAccess, type ToolGateContext } from "@/core/tool-access";
+import {
+  PROPOSAL_BACKED_TOOLS,
+  assistClassOf,
+  decideToolAccess,
+  type ToolGateContext,
+} from "@/core/tool-access";
 import type { ConnectorManifest, ToolDefinition } from "@/core/types";
 
 let manifests: ConnectorManifest[] = [];
@@ -50,11 +55,16 @@ describe("AGT-13 — chief-of-staff preset", () => {
     }
   });
 
-  it("AGT-13 — its only memory writes are vault writes confined to its zone (AGT-08)", () => {
+  // Memory tools on the preset: vault writes confined to its zone (AGT-08)
+  // and skill_propose, which never writes — it files a proposal (PRP-03).
+  it("AGT-13 / PRP-03 — its only memory tools are zone writes and skill_propose", () => {
     expect(tools.filter((n) => byName.get(n)!.effect === "memory").sort()).toEqual([
+      "skill_propose",
       "vault_append",
       "vault_write",
     ]);
+    expect(PROPOSAL_BACKED_TOOLS.has("skill_propose")).toBe(true);
+    expect(tools).toContain("brain_proposals");
   });
 
   it("AGT-13 — it lists the reads, the approved sends, the calendar writes, a draft and a Notion page", () => {
@@ -113,12 +123,12 @@ describe("AGT-13 — chief-of-staff preset", () => {
     }
   });
 
-  it("AGT-13 — every write on the list is outbound, one of the two named external tools, or a zone write", () => {
+  it("AGT-13 — every write on the list is outbound, one of the two named external tools, a zone write or skill_propose", () => {
     const writes = tools.filter((n) => byName.get(n)!.destructive);
     const external = writes.filter((n) => byName.get(n)!.effect === "external");
     expect(external.sort()).toEqual(["gmail_draft", "notion_create"]);
     const memory = writes.filter((n) => byName.get(n)!.effect === "memory");
-    expect(memory.sort()).toEqual(["vault_append", "vault_write"]);
+    expect(memory.sort()).toEqual(["skill_propose", "vault_append", "vault_write"]);
     for (const n of writes.filter((x) => !external.includes(x) && !memory.includes(x))) {
       expect(byName.get(n)!.effect, n).toBe("outbound");
     }
@@ -165,6 +175,11 @@ describe("AGT-13 — chief-of-staff preset", () => {
           { name: "vault_write", destructive: true, effect: "memory", memoryWrite: true },
           { name: "vault_append", destructive: true, effect: "memory", memoryWrite: true },
         ],
+      },
+      // Lot B: the preset also names skill_propose (a proposal-backed memory tool).
+      {
+        id: "context",
+        tools: [{ name: "skill_propose", destructive: true, effect: "memory", memoryWrite: true }],
       },
     ];
     expect(materializePresetTools(CHIEF_OF_STAFF_PRESET, fake({}))).toContain("gmail_draft");

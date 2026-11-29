@@ -330,9 +330,11 @@ describe("AGT-08 — vault writes of an assist device need a write zone", () => 
     }
   });
 
-  it("AGT-08 — profile and skill writes stay refused for assist, even with a zone (lot B)", () => {
+  it("AGT-08 / PRP-02 — a zone does not open other memory writes; proposals go through lot B", () => {
+    // my_context_update only files a proposal at assist (PRP-02): allowed
+    // when listed, zone or not.
     const c = ctx("assist", { vaultWriteZone: true, tools: new Set(["my_context_update"]) });
-    expect(reason(vaultTool("my_context_update"), c)).toBe("assist_memory");
+    expect(isToolAllowedForAccess(vaultTool("my_context_update"), c)).toBe(true);
     expect(
       reason(vaultTool("skill_template_install"), ctx("assist", { vaultWriteZone: true }))
     ).toBe("assist_memory");

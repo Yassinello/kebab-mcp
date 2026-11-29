@@ -38,6 +38,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: "/config?tab=profile", tab: "profile", label: "Profile", icon: "user" },
       { href: "/config?tab=skills", tab: "skills", label: "Skills", icon: "sparkles" },
       { href: "/config?tab=memory", tab: "memory", label: "Memory", icon: "notebook" },
+      { href: "/config?tab=proposals", tab: "proposals", label: "Proposals", icon: "inbox" },
     ],
   },
   {

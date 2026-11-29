@@ -18,6 +18,7 @@ import {
 } from "../../components/list-rows";
 import { DeviceInviteModal } from "./device-invite-modal";
 import { DeviceInstallSnippet } from "./device-install-snippet";
+import { DeviceProfilesPicker } from "./device-profiles-picker";
 import { accessLevelOptions, type AccessLevel } from "@/core/access-levels";
 
 interface DeviceRow {
@@ -31,6 +32,8 @@ interface DeviceRow {
   skillTags?: string[] | null;
   /** Kebab House — profile served by my_context. null = default. */
   profile?: string | null;
+  /** PRP-06 — profiles served in order (composed). null = `profile` applies. */
+  profiles?: string[] | null;
   /** Audit 2026-11 — what the device may do with tools that change things. */
   access?: AccessLevel;
   /** Signed-in app (OAuth) or a device key created here. */
@@ -227,7 +230,8 @@ export function DevicesTab({
     tokenId: string,
     connectorIds: string[] | null,
     skillTags: string[] | null,
-    profile: string | null
+    profile: string | null,
+    profiles: string[] | null
   ) => {
     setBusy(tokenId);
     await mutate({
@@ -247,6 +251,12 @@ export function DevicesTab({
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ action: "set-profile", tokenId, profile }),
+    });
+    await mutate({
+      url: "/api/admin/devices",
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ action: "set-profiles", tokenId, profiles }),
     });
     setBusy(null);
     setScopeEditId(null);
@@ -284,7 +294,11 @@ export function DevicesTab({
           ? "None (skills only)"
           : `${r.connectors.length} connector${r.connectors.length === 1 ? "" : "s"}`;
     const tags = r.skillTags;
-    const prof = r.profile ? ` · profile: ${r.profile}` : "";
+    const prof = r.profiles?.length
+      ? ` · profiles: ${r.profiles.join(", ")}`
+      : r.profile
+        ? ` · profile: ${r.profile}`
+        : "";
     if (!tags) return `${conn}${prof}`;
     return `${conn} · skills: ${tags.length ? tags.map((t) => `#${t}`).join(" ") : "none"}${prof}`;
   };
@@ -484,7 +498,8 @@ function ScopeEditor({
     tokenId: string,
     connectors: string[] | null,
     skillTags: string[] | null,
-    profile: string | null
+    profile: string | null,
+    profiles: string[] | null
   ) => void | Promise<void>;
   onCancel: () => void;
 }) {
@@ -496,6 +511,8 @@ function ScopeEditor({
   // Kebab House: profile served by my_context ("" = default).
   const [profileDraft, setProfileDraft] = useState(row.profile ?? "");
   const [profileNames, setProfileNames] = useState<string[]>([]);
+  // PRP-06: composed profiles, in order ([] = the single profile applies).
+  const [profilesDraft, setProfilesDraft] = useState<string[]>(row.profiles ?? []);
   useEffect(() => {
     if (!isEditing) return;
     let cancelled = false;
@@ -526,8 +543,9 @@ function ScopeEditor({
       setSelected(new Set(row.connectors ?? []));
       setSkillTagsDraft((row.skillTags ?? []).join(", "));
       setProfileDraft(row.profile ?? "");
+      setProfilesDraft(row.profiles ?? []);
     }
-  }, [isEditing, row.connectors, row.skillTags, row.profile]);
+  }, [isEditing, row.connectors, row.skillTags, row.profile, row.profiles]);
 
   const toggle = (id: string) => {
     setSelected((prev) => {
@@ -545,8 +563,9 @@ function ScopeEditor({
       .filter(Boolean);
     const skillTags = tags.length ? tags : null;
     const profile = profileDraft ? profileDraft : null;
-    if (mode === "all") return void onSave(row.tokenId, null, skillTags, profile);
-    return void onSave(row.tokenId, Array.from(selected), skillTags, profile);
+    const profiles = profilesDraft.length ? profilesDraft : null;
+    if (mode === "all") return void onSave(row.tokenId, null, skillTags, profile, profiles);
+    return void onSave(row.tokenId, Array.from(selected), skillTags, profile, profiles);
   };
 
   return (
@@ -649,6 +668,12 @@ function ScopeEditor({
           One profile per hat: create them in Settings → Profiles.
         </p>
       </div>
+      <DeviceProfilesPicker
+        id={`profiles-${row.tokenId}`}
+        value={profilesDraft}
+        available={["default", ...profileNames]}
+        onChange={setProfilesDraft}
+      />
       <div className="flex gap-2">
         <button
           type="button"

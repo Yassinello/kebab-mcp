@@ -47,6 +47,16 @@ vi.mock("@/core/devices", () => ({
   ],
 }));
 vi.mock("@/core/first-run", () => ({ getBootstrapAuthToken: () => null }));
+// PRP-07: the brain proposals the recap counts (none unless a test adds some).
+type Entry = {
+  proposal: { author: { deviceId: string }; createdAt: string };
+  decision: { status: "accepted" | "rejected" } | null;
+};
+const proposalQueue: { entries: Entry[] } = { entries: [] };
+vi.mock("@/core/brain-proposals", async (orig) => ({
+  ...(await orig<typeof import("@/core/brain-proposals")>()),
+  listProposalEntries: async () => proposalQueue.entries,
+}));
 vi.mock("@/core/registry", () => ({
   getEnabledPacksLazy: async () => [
     { manifest: { id: "skills", core: true, label: "Skills" } },
@@ -66,6 +76,7 @@ const recent = vi.fn(async (limit: number, opts?: { since?: string }) =>
 );
 beforeEach(() => {
   caller.meta = null;
+  proposalQueue.entries = [];
   notesStore.list = [...BASE_NOTES];
   vi.stubEnv("ADMIN_AUTH_TOKEN", ADMIN_TOKEN);
 });
@@ -160,6 +171,47 @@ describe("tools (APP-02/10/12, RCP-01)", () => {
     // Only the notes of that week (Mon 2 Nov → Sun 8 Nov 2026).
     expect(text).toContain("Notes changed: Inbox/idea.md");
     expect(text).not.toContain("Inbox/later.md");
+  });
+
+  it("PRP-07 — the recap gives the processed-proposal rate of the week, own proposals for a non-full client", async () => {
+    const at = (d: string) => `2026-11-0${d}T10:00:00Z`;
+    proposalQueue.entries = [
+      {
+        proposal: { author: { deviceId: "1234abcd" }, createdAt: at("3") },
+        decision: { status: "accepted" },
+      },
+      { proposal: { author: { deviceId: "1234abcd" }, createdAt: at("4") }, decision: null },
+      {
+        proposal: { author: { deviceId: "9999ffff" }, createdAt: at("5") },
+        decision: { status: "rejected" },
+      },
+      {
+        proposal: { author: { deviceId: "9999ffff" }, createdAt: at("6") },
+        decision: { status: "rejected" },
+      },
+      // Another week: not counted.
+      {
+        proposal: { author: { deviceId: "1234abcd" }, createdAt: "2026-11-12T10:00:00Z" },
+        decision: null,
+      },
+    ];
+    const all = await handleWeeklyRecap({ week: "2026-W45" });
+    expect(all.content[0]!.text).toContain(
+      "Brain proposals: 4 made, 3 processed (75%), 1 waiting in the Proposals tab"
+    );
+    expect(all.structuredContent).toMatchObject({ proposals: { total: 4, processedRate: 0.75 } });
+    caller.meta = {
+      tokenId: "1234abcd",
+      label: "Claude Desktop",
+      profile: null,
+      writeAllowed: false,
+    };
+    const own = await handleWeeklyRecap({ week: "2026-W45" });
+    expect(own.content[0]!.text).toContain("Brain proposals: 2 made, 1 processed (50%)");
+    proposalQueue.entries = [];
+    expect((await handleWeeklyRecap({ week: "2026-W45" })).content[0]!.text).not.toContain(
+      "Brain proposals"
+    );
   });
 
   it("finds last week's notes even after more than 30 changes this week", async () => {

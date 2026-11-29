@@ -121,11 +121,12 @@ export const SECRET_KEY_PREFIXES: readonly string[] = [
 export const AUTHZ_KEY_PREFIXES: readonly string[] = ["devices:"];
 
 /**
- * Personal brain spec §7.6: short-lived counters (daily budgets). Never
- * exported, never restored, never deleted by a "replace" import (restoring
- * yesterday's backup must not reset today's budget).
+ * Personal brain spec §7.6: agent state — daily device counters (budgets)
+ * and the brain proposal queue. Never exported, never restored, never
+ * deleted by a "replace" import: restoring yesterday's backup must neither
+ * reset today's budget nor replay decided proposals.
  */
-export const EPHEMERAL_KEY_PREFIXES: readonly string[] = ["budget:"];
+export const EPHEMERAL_KEY_PREFIXES: readonly string[] = ["budget:", "proposals:"];
 
 export function isEphemeralKey(key: string): boolean {
   const k = stripTenantPrefix(key);
@@ -140,6 +141,11 @@ function stripTenantPrefix(key: string): string {
 export function isSecretKey(key: string): boolean {
   const k = stripTenantPrefix(key);
   return SECRET_KEY_PREFIXES.some((p) => k.startsWith(p));
+}
+
+/** Lot B name for the agent-state check (same list as isEphemeralKey). */
+function isAgentStateKey(key: string): boolean {
+  return isEphemeralKey(key);
 }
 
 function isAuthzKey(key: string): boolean {
@@ -289,7 +295,8 @@ export async function importBackup(
   const kv = opts?.kv ?? (scopeMode === "all" ? getKVStore() : getContextKVStore());
   const mode = opts?.mode ?? "merge";
   const includeSecrets = opts?.includeSecrets === true;
-  const isProtected = (key: string) => !includeSecrets && (isSecretKey(key) || isAuthzKey(key));
+  const isProtected = (key: string) =>
+    isAgentStateKey(key) || (!includeSecrets && (isSecretKey(key) || isAuthzKey(key)));
   let count = 0;
   let skipped = 0;
 
