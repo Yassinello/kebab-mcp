@@ -219,9 +219,7 @@ export function AuthorizeForm(props: {
           Deny
         </button>
       </div>
-      <p className="text-[11px] text-text-muted">
-        You can change all of this later in Settings → Devices.
-      </p>
+      <p className="text-[11px] text-text-muted">You can change all of this later in AI clients.</p>
     </div>
   );
 }

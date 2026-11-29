@@ -48,7 +48,7 @@ const PAGE_META: Record<string, { title: string; subtitle: string }> = {
   },
   activity: {
     title: "Activity",
-    subtitle: "What each unattended assistant did, and what came of it.",
+    subtitle: "What each AI client did, and what came of it.",
   },
   devices: {
     title: "AI clients",

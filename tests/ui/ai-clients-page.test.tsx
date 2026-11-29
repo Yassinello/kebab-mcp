@@ -106,7 +106,7 @@ describe("AI clients page — first glance", () => {
       "Used by Claude Desktop, ChatGPT and Claude Code · last call 2h ago"
     );
     expect(within(main).getByTestId("access-badge")).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "AI clients" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Keys and sign-ins" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Connect a client" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Add device/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /Chief of staff/ })).toBeNull();

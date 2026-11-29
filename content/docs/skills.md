@@ -10,14 +10,14 @@ A **skill** is a reusable set of instructions in the open **Agent Skills** forma
 
 ## How clients use your skills
 
-| Channel | Clients | What to do |
-|---|---|---|
-| **On demand over MCP** | every client connected to Kebab | nothing — the catalogue is in Kebab's server instructions; the model calls `skill_load(name)` (and `skills_list`, `skill_read_file`) |
-| **Master relay** | claude.ai, ChatGPT | upload *Master relay (.zip)* once per account (`/config → Skills → Use your skills in every AI client`). One native `kebab-house` skill whose description lists your skill names; it calls `my_context`, `skills_list`, then `skill_load`. Optional tag filter (one relay per account / hat). Re-download it when you add, rename or remove many skills |
-| **Relay skill** | claude.ai, ChatGPT | upload the skill's *relay .zip* once (Skills → Upload). It triggers natively and loads the live version from Kebab — no re-upload after edits |
-| **Native copy** | Claude Code, Codex | run the one-liner from `/config → Skills → Use your skills in every AI client` (pulls `/api/skills/bundle` with your MCP token, prunes removed skills, unzips into `~/.claude/skills` or `~/.codex/skills`) |
-| **Native MCP skills** | clients implementing the MCP skills extension (Claude web, Claude Code v2.1.331+, VS Code) | nothing — the client lists your skills (`skills/list`) and loads `skill://<name>/SKILL.md` and its files itself. Served to the 2026-07-28 protocol generation; see `docs/CLIENTS.md` → _Native skills_ |
-| **Resources** | any client that reads MCP resources | `skill://<name>/SKILL.md` and `skill://<name>/<file>` |
+| Channel                | Clients                                                                                    | What to do                                                                                                                                                                                                                                                                                                                                              |
+| ---------------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **On demand over MCP** | every client connected to Kebab                                                            | nothing — the catalogue is in Kebab's server instructions; the model calls `skill_load(name)` (and `skills_list`, `skill_read_file`)                                                                                                                                                                                                                    |
+| **Master relay**       | claude.ai, ChatGPT                                                                         | upload _Master relay (.zip)_ once per account (`/config → Skills → Use your skills in every AI client`). One native `kebab-house` skill whose description lists your skill names; it calls `my_context`, `skills_list`, then `skill_load`. Optional tag filter (one relay per account / hat). Re-download it when you add, rename or remove many skills |
+| **Relay skill**        | claude.ai, ChatGPT                                                                         | upload the skill's _relay .zip_ once (Skills → Upload). It triggers natively and loads the live version from Kebab — no re-upload after edits                                                                                                                                                                                                           |
+| **Native copy**        | Claude Code, Codex                                                                         | run the one-liner from `/config → Skills → Use your skills in every AI client` (pulls `/api/skills/bundle` with your MCP token, prunes removed skills, unzips into `~/.claude/skills` or `~/.codex/skills`)                                                                                                                                             |
+| **Native MCP skills**  | clients implementing the MCP skills extension (Claude web, Claude Code v2.1.331+, VS Code) | nothing — the client lists your skills (`skills/list`) and loads `skill://<name>/SKILL.md` and its files itself. Served to the 2026-07-28 protocol generation; see `docs/CLIENTS.md` → _Native skills_                                                                                                                                                  |
+| **Resources**          | any client that reads MCP resources                                                        | `skill://<name>/SKILL.md` and `skill://<name>/<file>`                                                                                                                                                                                                                                                                                                   |
 
 Skills also appear as MCP prompts (slash commands in Claude Desktop / Claude Code). Skills created before v0.23 — or any skill with **Also expose as a dedicated tool** ticked — additionally keep a `skill_<id>` tool; new skills don't, so 50 skills cost 3 tools instead of 50.
 
@@ -27,12 +27,12 @@ Skills also appear as MCP prompts (slash commands in Claude Desktop / Claude Cod
 
 ## Profiles (tags)
 
-Give skills tags (`perso`, `cadens`, …). In `/config → Devices`, open a token's scope and set **Skill tags visible to this token**: that client then only sees matching skills everywhere (list, load, prompts, resources, native bundle). Empty = every skill.
+Give skills tags (`perso`, `cadens`, …). In `/config → AI clients`, open a client and set **Skill tags visible to this token**: that client then only sees matching skills everywhere (list, load, prompts, resources, native bundle). Empty = every skill.
 
 ## Import & export
 
 - **Import** (`/config → Skills → Import`): paste a `SKILL.md` or drop a `.zip` — one skill folder (e.g. exported from Claude or ChatGPT) or a library of folders. Preview shows new vs updated skills; a skill with the same name is updated (new version), never duplicated. Text files only, ≤ 30 files / 100 KB each / 512 KB per skill.
-- **Export**: per skill *Download .zip* (Agent Skill) or *Download relay .zip*; *Export all* downloads the whole library (handy to commit to git).
+- **Export**: per skill _Download .zip_ (Agent Skill) or _Download relay .zip_; _Export all_ downloads the whole library (handy to commit to git).
 
 ## Anatomy
 

@@ -97,20 +97,20 @@
 
 ## Which AI clients?
 
-An honest matrix. **Full** means the client connects to your endpoint and can use everything: skills, profile, notes and write actions. Claude, ChatGPT, Cursor and Claude Code **sign in** (OAuth): you paste the URL, approve on your instance and choose the client's access level. Other clients use a **device token** (*Devices → Add device*).
+An honest matrix. **Full** means the client connects to your endpoint and can use everything: skills, profile, notes and write actions. Claude, ChatGPT, Cursor and Claude Code **sign in** (OAuth): you paste the URL, approve on your instance and choose the client's access level. Other clients use a **device token** (_AI clients → Connect an AI client_).
 
-| Client                       | Support    | How it connects                                                      | How it gets your skills                                      |
-| ---------------------------- | ---------- | -------------------------------------------------------------------- | ------------------------------------------------------------ |
-| **Claude** (web and desktop) | Full       | *Settings → Connectors → Add custom connector*, URL only, then sign in | On demand over MCP, plus an optional *relay skill* upload    |
-| **Claude Code**              | Full       | `claude mcp add --transport http …`, sign in on first use            | On demand over MCP, or a native copy into `~/.claude/skills` |
-| **Cursor**                   | Full       | `~/.cursor/mcp.json` with the URL, sign in                           | On demand over MCP                                           |
-| **Codex**                    | Full       | `~/.codex/config.toml` with a device token                           | On demand over MCP, or a native copy into `~/.codex/skills`  |
-| **ChatGPT**                  | Partial    | Custom MCP connector, ChatGPT on the web only, sign in               | On demand over MCP, plus an optional *relay skill* upload    |
-| Windsurf, VS Code, n8n, …    | Compatible | Any client that speaks MCP Streamable HTTP: sign-in or device token (not tested on every release) | On demand over MCP |
+| Client                       | Support    | How it connects                                                                                   | How it gets your skills                                      |
+| ---------------------------- | ---------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| **Claude** (web and desktop) | Full       | _Settings → Connectors → Add custom connector_, URL only, then sign in                            | On demand over MCP, plus an optional _relay skill_ upload    |
+| **Claude Code**              | Full       | `claude mcp add --transport http …`, sign in on first use                                         | On demand over MCP, or a native copy into `~/.claude/skills` |
+| **Cursor**                   | Full       | `~/.cursor/mcp.json` with the URL, sign in                                                        | On demand over MCP                                           |
+| **Codex**                    | Full       | `~/.codex/config.toml` with a device token                                                        | On demand over MCP, or a native copy into `~/.codex/skills`  |
+| **ChatGPT**                  | Partial    | Custom MCP connector, ChatGPT on the web only, sign in                                            | On demand over MCP, plus an optional _relay skill_ upload    |
+| Windsurf, VS Code, n8n, …    | Compatible | Any client that speaks MCP Streamable HTTP: sign-in or device token (not tested on every release) | On demand over MCP                                           |
 
 **Why ChatGPT is partial.** Custom MCP connectors only work in ChatGPT on the web, not in the desktop or mobile apps, and write actions through a custom connector are limited to Business and Enterprise plans. On other plans, expect read-only use (list and load skills, read your profile and vault).
 
-**A note on claude.ai and Claude Desktop.** They don't pass MCP server instructions to the model, so the model reaches for your skills only when the conversation obviously calls for one. Uploading a skill's *relay .zip* once (Claude → *Skills → Upload*) makes it trigger natively; it always loads the live version from your Kebab House.
+**A note on claude.ai and Claude Desktop.** They don't pass MCP server instructions to the model, so the model reaches for your skills only when the conversation obviously calls for one. Uploading a skill's _relay .zip_ once (Claude → _Skills → Upload_) makes it trigger natively; it always loads the live version from your Kebab House.
 
 ## What's in the house
 
@@ -150,11 +150,11 @@ Long-term memory that every client can read and write: search, read, write, appe
 
 The things native connectors don't cover, or cover in only one client: **LinkedIn and WhatsApp** (read and send through Unipile, LinkedIn reads through Apify), **browser automation** (Browserbase + Stagehand) and paywalled-article reading. Also available: Google Workspace, Slack, Notion, GitHub Issues, Linear, Airtable, Composio (1000+ apps via the bridge) and inbound webhooks — but when your AI client has its own connector for one of these, use that. Each connector turns on when its credentials are present.
 
-**Bring your own sauce:** *API Connections* turns any HTTP API into an MCP tool (a URL, a method and a schema, no code), and *Custom Tools* compose existing tools into new ones.
+**Bring your own sauce:** _API Connections_ turns any HTTP API into an MCP tool (a URL, a method and a schema, no code), and _Custom Tools_ compose existing tools into new ones.
 
 ### 📊 Dashboard
 
-`/config` is the hub's home: **Overview, Profile, Skills, Memory, Proposals, Connectors, Devices, Logs**. Under *Advanced*: Tools (per-tool toggles), Playground, Health, Storage, Documentation and Settings (including export / import and one-click updates). The welcome wizard mints your admin key on first run.
+`/config` is the hub's home: **Overview, Profile, Skills, Memory, Proposals, Connectors, Devices, Logs**. Under _Advanced_: Tools (per-tool toggles), Playground, Health, Storage, Documentation and Settings (including export / import and one-click updates). The welcome wizard mints your admin key on first run.
 
 ### 🔒 Security and ownership
 
@@ -193,9 +193,9 @@ Per-tool details and env vars: [docs/CONNECTORS.md](docs/CONNECTORS.md).
 
 A few prompts to give you the shape of it:
 
-- **Same ritual, any client** — *"Run my meeting-prep skill for my 3pm."* In Claude on your phone or in Cursor at your desk: same skill, same profile, same notes.
-- **Remember this** — *"Save this article to my vault and add it to my read-later list."*
-- **Long-tail reach** — *"Find Sam's last WhatsApp message and draft a reply to his LinkedIn post, but don't send anything."*
+- **Same ritual, any client** — _"Run my meeting-prep skill for my 3pm."_ In Claude on your phone or in Cursor at your desk: same skill, same profile, same notes.
+- **Remember this** — _"Save this article to my vault and add it to my read-later list."_
+- **Long-tail reach** — _"Find Sam's last WhatsApp message and draft a reply to his LinkedIn post, but don't send anything."_
 
 ## Quick Start
 
@@ -207,9 +207,9 @@ Two paths cover ~95% of users — the Vercel Deploy Button for the recommended p
 
 The copy is not a GitHub fork, so it **can stay private** (your secrets live in Vercel and Upstash either way, never in the repo).
 
-Updates: the dashboard tells you when a new release is out, with no setup. To install it in one click, add a GitHub token with *Contents: read & write* on your new repo as `KEBAB_UPDATE_PAT` (Settings → Advanced), then click *Update now*. The dashboard uses **release sync**: it copies the latest release's files into your repo as one commit, and stops without writing if you edited one of them.
+Updates: the dashboard tells you when a new release is out, with no setup. To install it in one click, add a GitHub token with _Contents: read & write_ on your new repo as `KEBAB_UPDATE_PAT` (Settings → Advanced), then click _Update now_. The dashboard uses **release sync**: it copies the latest release's files into your repo as one commit, and stops without writing if you edited one of them.
 
-**For contributors — Fork + Import** (a real GitHub fork, *Sync fork* works; **a fork of a public repo is always public**, so use it to send pull requests, not for a personal instance): **[Fork on GitHub](https://github.com/Yassinello/kebab-mcp/fork)** → **[Import to Vercel](https://vercel.com/new)** → in the project, *Storage* → *Connect Database* → *Upstash for Redis* (Free) → open `/welcome`. Without Upstash, your auth token and credentials don't survive serverless cold starts.
+**For contributors — Fork + Import** (a real GitHub fork, _Sync fork_ works; **a fork of a public repo is always public**, so use it to send pull requests, not for a personal instance): **[Fork on GitHub](https://github.com/Yassinello/kebab-mcp/fork)** → **[Import to Vercel](https://vercel.com/new)** → in the project, _Storage_ → _Connect Database_ → _Upstash for Redis_ (Free) → open `/welcome`. Without Upstash, your auth token and credentials don't survive serverless cold starts.
 
 <details>
 <summary><strong>Vercel deploy — troubleshooting FAQ</strong></summary>
@@ -254,7 +254,7 @@ npx @yassinello/create-kebab-mcp@latest
 
 Five-step CLI: project setup → clone → pick connectors → paste credentials → install & deploy. Leaves you with a working `.env`, installed deps, and an `upstream` remote for future `npm run update`.
 
-You can also ask Claude in a Claude Code conversation: *"Run `npx @yassinello/create-kebab-mcp@latest` and help me set up Kebab House."* Claude can then wire the resulting endpoint into your client config.
+You can also ask Claude in a Claude Code conversation: _"Run `npx @yassinello/create-kebab-mcp@latest` and help me set up Kebab House."_ Claude can then wire the resulting endpoint into your client config.
 
 </details>
 
@@ -262,20 +262,20 @@ You can also ask Claude in a Claude Code conversation: *"Run `npx @yassinello/cr
 
 **Claude first.** The last welcome step (and the dashboard Overview, until a client connects) has a **Connect Claude** button: add the connector, approve it, then say “Set up my Kebab House”. Walkthrough: [docs/CONNECT-CLAUDE.md](docs/CONNECT-CLAUDE.md).
 
-**Sign-in first.** Claude, ChatGPT, Cursor and Claude Code connect with OAuth: give them the URL only (`https://your-app.vercel.app/api/mcp`). They open your instance's consent page, where you sign in with your admin key and choose the access level: *read only*, *read + my profile and notes* (recommended) or *everything*. The client then appears in *Devices*, where you can bind a profile or revoke it.
+**Sign-in first.** Claude, ChatGPT, Cursor and Claude Code connect with OAuth: give them the URL only (`https://your-app.vercel.app/api/mcp`). They open your instance's consent page, where you sign in with your admin key and choose the access level: _read only_, _read + my profile and notes_ (recommended) or _everything_. The client then appears in _Devices_, where you can bind a profile or revoke it.
 
-**Device token for the others.** Codex, Windsurf, n8n and any client without sign-in get their own token: *Devices → Add device*. Never paste your admin key into an AI client: it opens your dashboard. Details: [docs/CLIENTS.md](docs/CLIENTS.md).
+**Device token for the others.** Codex, Windsurf, n8n and any client without sign-in get their own token: _AI clients → Connect an AI client_. Never paste your admin key into an AI client: it opens your dashboard. Details: [docs/CLIENTS.md](docs/CLIENTS.md).
 
-The dashboard (the last welcome step and *Devices*) generates these snippets with your URL filled in.
+The dashboard (the last welcome step and _Devices_) generates these snippets with your URL filled in.
 
 <details>
 <summary><strong>Claude, Claude Code, Cursor, Codex, ChatGPT, Windsurf — config snippets</strong></summary>
 
-**Claude (claude.ai and Claude Desktop)** — *Settings → Connectors → Add custom connector*. Name it `Kebab House` and paste `https://your-app.vercel.app/api/mcp` as the remote MCP server URL. Leave the advanced OAuth Client ID and Secret empty: Claude registers itself and opens your sign-in page.
+**Claude (claude.ai and Claude Desktop)** — _Settings → Connectors → Add custom connector_. Name it `Kebab House` and paste `https://your-app.vercel.app/api/mcp` as the remote MCP server URL. Leave the advanced OAuth Client ID and Secret empty: Claude registers itself and opens your sign-in page.
 
 **Claude Code** — `claude mcp add --transport http kebab-house https://your-app.vercel.app/api/mcp`. Claude Code opens the sign-in page the first time it connects (or run `/mcp` to authenticate).
 
-**Cursor** — `~/.cursor/mcp.json` (global) or `.cursor/mcp.json` (per-project), or the dashboard's *Add to Cursor* button. Cursor opens the sign-in page:
+**Cursor** — `~/.cursor/mcp.json` (global) or `.cursor/mcp.json` (per-project), or the dashboard's _Add to Cursor_ button. Cursor opens the sign-in page:
 
 ```json
 {
@@ -287,7 +287,7 @@ The dashboard (the last welcome step and *Devices*) generates these snippets wit
 
 **ChatGPT (web)** — add a custom MCP connector (developer mode) with `https://your-app.vercel.app/api/mcp` and OAuth authentication. See [Which AI clients?](#which-ai-clients) for the plan limits.
 
-**Codex** — create a device token (*Devices → Add device*), put it in an environment variable, then in `~/.codex/config.toml`:
+**Codex** — create a device token (_AI clients → Connect an AI client_), put it in an environment variable, then in `~/.codex/config.toml`:
 
 ```toml
 [mcp_servers.kebab]
@@ -295,7 +295,7 @@ url = "https://your-app.vercel.app/api/mcp"
 bearer_token_env_var = "KEBAB_TOKEN"
 ```
 
-**Fallback: a device token instead of sign-in** — for a client that cannot sign in (or a Claude Desktop config file), use a device token from *Devices → Add device*:
+**Fallback: a device token instead of sign-in** — for a client that cannot sign in (or a Claude Desktop config file), use a device token from _AI clients → Connect an AI client_:
 
 ```json
 {
@@ -320,9 +320,9 @@ All configuration is via environment variables. Full reference: [`.env.example`]
 
 ### Auth
 
-| Variable           | Required | Description                                                      |
-| ------------------ | -------- | ---------------------------------------------------------------- |
-| `MCP_AUTH_TOKEN`   | Yes      | Bearer token(s) for MCP endpoint — supports comma-separated list |
+| Variable           | Required                                                | Description                                                                                                  |
+| ------------------ | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `MCP_AUTH_TOKEN`   | Yes                                                     | Bearer token(s) for MCP endpoint — supports comma-separated list                                             |
 | `ADMIN_AUTH_TOKEN` | Yes in production (Docker) when `MCP_AUTH_TOKEN` is set | Your admin key: opens the dashboard. Falls back to `MCP_AUTH_TOKEN` only with `KEBAB_ADMIN_TOKEN_FALLBACK=1` |
 
 `MCP_AUTH_TOKEN` accepts a comma-separated list of tokens, one per MCP client. Each token must be ≥ 16 characters. An 8-character SHA-256 hash prefix is stored with every log entry so you can identify which client made each call — without logging the token itself.
@@ -394,15 +394,15 @@ Pre-commit hook (Husky): `lint-staged` + contract test. Tooling configs (`size-l
 
 ### API endpoints
 
-| Endpoint                        | Auth           | Description                                                 |
-| ------------------------------- | -------------- | ----------------------------------------------------------- |
-| `POST /api/mcp`                 | MCP_AUTH_TOKEN | MCP Streamable HTTP                                         |
-| `GET /api/health`               | Public         | `{ ok, version }` — add `?deep=1` for connector diagnostics |
-| `GET /api/admin/status`         | Admin          | Connector diagnostics + diagnose() results                  |
-| `GET /api/admin/stats`          | Admin          | Tool usage analytics                                        |
-| `POST /api/admin/call`          | Admin          | Invoke any tool (playground API)                            |
-| `POST /api/webhook/:name`       | Webhook secret | Inbound webhook receiver                                    |
-| `GET /api/cron/health`          | Cron           | Scheduled health check + webhook alert                      |
+| Endpoint                  | Auth           | Description                                                 |
+| ------------------------- | -------------- | ----------------------------------------------------------- |
+| `POST /api/mcp`           | MCP_AUTH_TOKEN | MCP Streamable HTTP                                         |
+| `GET /api/health`         | Public         | `{ ok, version }` — add `?deep=1` for connector diagnostics |
+| `GET /api/admin/status`   | Admin          | Connector diagnostics + diagnose() results                  |
+| `GET /api/admin/stats`    | Admin          | Tool usage analytics                                        |
+| `POST /api/admin/call`    | Admin          | Invoke any tool (playground API)                            |
+| `POST /api/webhook/:name` | Webhook secret | Inbound webhook receiver                                    |
+| `GET /api/cron/health`    | Cron           | Scheduled health check + webhook alert                      |
 
 Full reference: [docs/API.md](docs/API.md).
 
@@ -423,11 +423,11 @@ Full reference: [docs/API.md](docs/API.md).
 
 Kebab House (repository `kebab-mcp`) is a [template repository](https://docs.github.com/en/repositories/creating-and-managing-repositories/creating-a-template-repository). Your copy is standalone — it won't auto-update. The right path depends on **where you run it**:
 
-| Where you run it          | How updates work                                                       |
-| ------------------------- | ---------------------------------------------------------------------- |
-| **Vercel** (most users)   | One-click sync from the dashboard via GitHub's API — no terminal needed |
-| **Local dev**             | Auto-pull on every dev server start (silent, fast-forward only)         |
-| **Docker / self-hosted**  | `npm run update` (or `git fetch upstream && git merge upstream/main`)   |
+| Where you run it         | How updates work                                                        |
+| ------------------------ | ----------------------------------------------------------------------- |
+| **Vercel** (most users)  | One-click sync from the dashboard via GitHub's API — no terminal needed |
+| **Local dev**            | Auto-pull on every dev server start (silent, fast-forward only)         |
+| **Docker / self-hosted** | `npm run update` (or `git fetch upstream && git merge upstream/main`)   |
 
 The Vercel dashboard runs a daily cron at 8h UTC that pre-fetches upstream status, so the Overview banner loads instantly. **Your `.env`, `data/`, and saved credentials in Upstash KV are never touched** — all customization lives in env vars.
 

@@ -111,7 +111,7 @@ function MintedView({ token, label }: { token: string; label: string }) {
       </button>
       <p className="mt-4 text-[10px] text-text-muted">
         You can now close this tab. The operator will see this device listed in{" "}
-        <code>/config → Devices</code>.
+        <code>/config → AI clients</code>.
       </p>
     </>
   );

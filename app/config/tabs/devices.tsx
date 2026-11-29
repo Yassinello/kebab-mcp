@@ -547,8 +547,8 @@ export function DevicesTab({
     <div className="min-w-0">
       <ListSection
         id="devices-title"
-        title="AI clients"
-        description="The keys and sign-ins your AI clients use to reach your Kebab House, and which clients use each one. Open a row to choose what it may do, rotate or revoke it."
+        title="Keys and sign-ins"
+        description="How your AI clients reach your Kebab House, and which clients use each key. Open a row to choose what it may do, rotate or revoke it."
         actions={
           <button
             type="button"
