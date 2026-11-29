@@ -1,6 +1,6 @@
 # Cahier des charges — le personal brain portable et son chief of staff
 
-> Statut : **proposition**, à valider par le mainteneur. Rédigé le 29/11/2026 sur le code à `68123c6` (v0.1.19).
+> Statut : **validé pour réalisation** le 29/11/2026 (« de A à Z jusqu'au merge »). Rédigé sur le code à `68123c6` (v0.1.19).
 > Vision : [`personal-brain-vision.md`](./personal-brain-vision.md).
 > Entrées : le brainstorm « Personal Brain Portable » (25/11) et le tuto « chief of staff sur Railway + Telegram », traités ici comme des hypothèses à vérifier.
 > Contrainte dure : **aucune régression** pour une instance existante (jetons statiques sans entrée device, OAuth, vault GitHub ou KV, skills v2, relais).
@@ -21,9 +21,8 @@
 | --- | --- | --- |
 | Code à HEAD, ADR, audit de novembre et son CDC de remédiation | Oui, lecture avec références fichier:ligne | L'historique Git local est tronqué à 50 commits |
 | Textes primaires des standards | Oui, depuis les dépôts officiels (`modelcontextprotocol`, `ext-skills`, `conformance`, `agentplugins`, `hermes-agent`, `mem0`, `basic-memory`) et `code.claude.com` | `modelcontextprotocol.io`, `vercel.com` et la doc Hermes en ligne étaient inaccessibles ; lus dans les sources des dépôts |
-| Registres pour le nom | npm, PyPI, GitHub, disponibilité des domaines | Offices de marques et RDAP inaccessibles |
 | Journaux de l'instance personnelle | Oui, voir §1.1 | 7 à 12 jours ; ni client ni jeton dans les lignes |
-| Transcripts des deux sessions, test CoS sur Mac, contenu réel du vault | **Non** : toi seul les as | Voir §11 |
+| Transcripts des deux sessions, test CoS sur Mac, contenu réel du vault | **Non** : toi seul les as | Voir §13 |
 
 ### 1.1 Usage réel de l'instance
 
@@ -111,7 +110,7 @@ Ce que ça change :
 
 ## 4. Les parcours critiques du chief of staff
 
-Chaque exigence du §7 doit servir au moins un de ces parcours. Ce qui n'en sert aucun est au §9.
+Chaque exigence du §8 doit servir au moins un de ces parcours. Ce qui n'en sert aucun est au §10.
 
 | # | Parcours | Ce qui doit être vrai |
 | --- | --- | --- |
@@ -167,106 +166,269 @@ Aujourd'hui, le contenu externe est encadré par des délimiteurs et un avertiss
 
 **Tant que le lot A n'est pas livré, le chief of staff tourne en niveau `memory`,** avec les connecteurs réduits à ce qu'il lit et aux envois déjà gardés. C'est la consigne à appliquer au tuto dès maintenant.
 
-## 7. Exigences
+## 7. Conception transverse
 
-Priorité : **M** indispensable, **S** souhaitable, **C** si le temps le permet.
+Ces règles valent pour tous les lots. Une exigence du §8 qui les contredit est une erreur du document.
+
+### 7.1 Nature de l'effet d'un outil
+
+Tout outil `destructive: true` déclare un champ `effect`. `memoryWrite` reste dans le type pour compatibilité et vaut exactement `effect === "memory"`.
+
+| `effect` | Définition | Exemples |
+| --- | --- | --- |
+| `memory` | Écrit ou modifie le brain de l'utilisateur, sans rien supprimer | `my_context_update`, `vault_write`, `vault_append`, `vault_move`, `vault_save_article`, `skill_template_install`, `memory_remember`, `skill_propose` |
+| `outbound` | Atteint une autre personne, ou modifie ce qu'une autre personne voit | `gmail_send`, `gmail_reply`, `google_chat_send_message`, `slack_send`, `slack_send_dm`, écritures LinkedIn et WhatsApp, `calendar_create`, `calendar_update`, `calendar_delete`, `calendar_rsvp`, `kebab_config` |
+| `external` | Modifie un système tiers sans atteindre personne, de façon réversible | `gmail_draft`, `gmail_label`, écritures Notion, Linear, GitHub Issues, Airtable |
+| `open` | Effet non borné ou irréversible | `composio_action`, `web_act`, `web_agent`, `apify_run_actor`, `gmail_trash`, `vault_delete`, `memory_forget`, Custom Tools, outils API non `GET`, outils d'administration |
+
+La classification complète des outils existants est produite par le lot A et figée par l'instantané de contrat. En cas de doute, un outil est `open`.
+
+### 7.2 Niveaux d'accès
+
+Ordre : `read` < `memory` < `assist` < `full`. Le plus restrictif gagne entre l'espace racine et l'espace du tenant, comme aujourd'hui (`src/core/token-scope.ts`).
+
+| Effet de l'outil | `read` | `memory` | `assist` | `full` |
+| --- | --- | --- | --- | --- |
+| Aucun (lecture) | Oui | Oui | Oui | Oui |
+| `memory` | Non | Oui | Oui, **borné** : vault dans la zone d'écriture du jeton ; profil, faits et skills par proposition | Oui |
+| `outbound` | Non | Non | Oui, **sous validation**. Refusé si l'instance est en `KEBAB_APPROVAL_MODE=confirm` | Oui, selon le mode de l'instance |
+| `external` | Non | Non | Seulement si l'outil figure dans la liste du jeton | Oui |
+| `open` | Non | Non | Non | Oui |
+| `adminOnly` | Non | Non | Non | Oui |
+
+`read`, `memory` et `full` ne changent pas de comportement. C'est le cœur de la non-régression.
+
+### 7.3 Entrée d'appareil
+
+Champs ajoutés à `DeviceKVEntry` (`src/core/devices.ts`). Tous facultatifs, tous préservés par le renommage, la rotation et les changements de portée.
+
+| Champ | Type | Sens | Absent |
+| --- | --- | --- | --- |
+| `access` | ajoute `"assist"` | Niveau | Inchangé |
+| `tools` | `string[]` | Liste d'outils autorisés, hors connecteurs de base | Pas de filtre ; aucun outil `external` en `assist` |
+| `vaultWrite` | `string[]` | Préfixes d'écriture du vault | Pas de restriction, sauf en `assist` : aucune écriture |
+| `vaultRead` | `string[]` | Préfixes de lecture du vault | Pas de restriction |
+| `profiles` | `string[]` (max 5) | Profils servis dans l'ordre ; remplace `profile` s'il est présent | `profile` s'applique |
+| `suspendedAt` | date ISO | Jeton suspendu | Actif |
+| `expiresAt` | date ISO | Fin de validité | Sans fin |
+| `approvalTtlSeconds` | 900 à 86 400 | Durée de vie des aperçus créés par ce jeton | 900 |
+| `budgets` | `{ outboundPerDay, proposalsPerDay, externalPerDay }` | Plafonds quotidiens | Défauts : 30, 100, 100 en `assist` ; aucun ailleurs |
+
+Un champ présent mais mal typé rend l'entrée `corrupt` : le jeton tombe en `read` sans portée, comme aujourd'hui pour `connectors`.
+
+### 7.4 Règles de sûreté
+
+1. **Fermé par défaut pour `assist`.** Erreur KV, entrée illisible, budget illisible, mode de validation indéterminé : refus.
+2. **Une seule porte.** La décision « cet outil, ce jeton » vit dans `isToolAllowedForAccess` et rien d'autre ne la réimplémente. Le transport, `tools/list`, l'exécuteur de Custom Tools et le bac à sable du dashboard passent par elle.
+3. **Les arguments ne sont jamais journalisés.** Ni dans le journal, ni dans l'audit.
+4. **Une décision humaine exige une session navigateur admin.** Aucune requête portant un jeton MCP, un en-tête `Authorization` ou `?token=` ne peut valider un envoi ni accepter une proposition.
+5. **Ce qu'un agent écrit est marqué.** Note du vault : `provenance: assistant` et `agent: <libellé>` imposés à chaque écriture d'un jeton `assist`, quel que soit le contenu fourni. Ces notes sont encadrées comme contenu non fiable quand elles sont relues.
+6. **Pas de nouvelle clé KV hors liste.** Toute nouvelle clé passe par `tests/contract/kv-allowlist.test.ts`, est indexée par tenant et exclue de l'export quand elle contient de l'audit.
+
+### 7.5 Clés KV ajoutées
+
+| Clé | Contenu | Rétention |
+| --- | --- | --- |
+| `audit:<tokenId>` | Liste d'événements : date, outil, effet, issue, identifiant d'aperçu ou de proposition | 90 jours ou 5 000 entrées |
+| `approvals:index` | Identifiants des aperçus récents, pour la page Validations | Durée de vie de l'aperçu + 30 jours |
+| `budget:<tokenId>:<jour>:<type>` | Compteur | 48 heures |
+| `proposals:<id>`, `proposals:index` | Propositions du brain | En attente : sans fin. Décidées : 30 jours |
+
+### 7.6 Non-régression
+
+Vérifiée par des tests nommés `tests/regression/personal-brain-*.test.ts`, écrits avant le code qu'ils protègent.
+
+| Cas | Attendu |
+| --- | --- |
+| Jeton statique sans entrée d'appareil | `full`, tous les outils, aucun filtre |
+| Appareil existant en `read`, `memory` ou `full` | Mêmes outils listés et appelables qu'avant, un par un |
+| Client OAuth existant | Même niveau ; la page de consentement présélectionne toujours `memory` |
+| Instance en `KEBAB_APPROVAL_MODE=confirm` | Envois inchangés pour `full` |
+| Vault GitHub et vault KV | Lectures et écritures inchangées sans zones posées |
+| Skills v2, relais, bundle, `skill://` par `resources/*` | Inchangés, génération 2025 comprise |
+| `my_context` avec un seul profil lié | Sortie identique à l'octet près |
+| Instantané de contrat | Seuls changements : champs `effect`, nouveaux outils |
+
+### 7.7 Conventions de réalisation
+
+- Interface et descriptions d'outils en anglais, comme l'existant. Specs en français.
+- Configuration lue par `getConfig()`, jamais par `process.env` (`tests/contract/process-env-readonly.test.ts`).
+- Toute nouvelle route passe par le pipeline (`tests/contract/pipeline-coverage.test.ts`).
+- Chaque exigence a au moins un test qui porte son identifiant dans son titre.
+- Commits conventionnels, une PR par lot, fusion par squash. `release-please` tient le journal des changements.
+- Fini = `npm run lint`, `npm run typecheck`, `npm test` verts, plus la CI de la PR.
+
+## 8. Exigences
+
+Priorité : **M** indispensable, **S** souhaitable, **C** si le temps le permet. Les M d'un lot sont sa définition de fini.
+
+### Lot 0 — Préalables (taille S, livré avec le lot A)
+
+| ID | P. | Exigence | Critères d'acceptation |
+| --- | --- | --- | --- |
+| FIX-01 | M | `notion_search` ne suppose plus que `title` est un tableau (`src/connectors/notion/lib/notion-api.ts:172`). Une propriété de titre absente, vide ou d'une autre forme rend un titre vide, pas une exception. | Test avec les formes observées : tableau, objet, absent. L'erreur « t.title.map is not a function » ne peut plus se produire. |
+| FIX-02 | S | `.planning/STATE.md` et `ROADMAP.md` reflètent l'état réel : v0.19 livrée, jalon en cours = ce cahier des charges. | Relecture. |
 
 ### Lot A — Garde-fous de l'agent autonome (taille M)
 
+**But.** Qu'un jeton confié à un agent sans surveillance ne puisse appeler aucun outil dont l'effet n'est ni borné, ni proposé, ni validé, ni explicitement autorisé.
+
+**Points d'ancrage.** `src/core/types.ts` (champ `effect`), `src/core/tool-access.ts` (la porte), `src/core/devices.ts` (entrée d'appareil), `src/core/token-scope.ts` (`CallerMeta`), `app/api/[transport]/route.ts` (listage et appel), `src/core/approval-gate.ts`, `src/core/approvals.ts`, `src/connectors/custom-tools/runner.ts`, `src/connectors/api/store.ts`, `src/connectors/vault/lib/backend.ts`, `src/core/logging.ts`, `app/config/tabs/devices.tsx`, `app/oauth/authorize/authorize-form.tsx`.
+
 | ID | P. | Exigence | Critères d'acceptation |
 | --- | --- | --- | --- |
-| AGT-01 | M | Chaque outil `destructive` déclare la **nature de son effet** : `memory` (écrit le brain), `outbound` (atteint une autre personne), `external` (modifie un système tiers sans atteindre personne), `open` (action arbitraire : `composio_action`, `web_act`, `web_agent`, `apify_run_actor`, outils API et Custom Tools). Nouveau niveau d'accès **`assist`**, entre `memory` et `full` : lecture, effets `memory`, effets `outbound` sous validation, effets `external` seulement si l'outil est dans la liste du jeton (AGT-04). Les effets `open` restent réservés à `full`. | Test de contrat : tout outil `destructive` du registre déclare un effet, sinon la suite échoue. Test : `tools/list` d'un jeton `assist` ne contient aucun outil `open`. Instantané de contrat mis à jour. |
-| AGT-02 | M | Tout outil d'effet `outbound` passe par la validation existante (`src/core/approval-gate.ts`). À ajouter au minimum : `calendar_create`, `calendar_update`, `calendar_delete`, `calendar_rsvp`. `gmail_trash` passe en `outbound` ou en `open`. | Test de contrat : aucun outil `outbound` sans garde. Tests par outil : l'appel rend un aperçu et un lien, rien n'est exécuté. |
-| AGT-03 | M | Un outil API personnalisé est `destructive` par défaut dès que sa méthode n'est pas `GET` ou `HEAD`. Migration : les outils existants gardent leur valeur enregistrée, le dashboard signale ceux qui sont incohérents. | Tests du store : création `POST` ⇒ destructif. Aucun outil existant modifié en silence. |
-| AGT-04 | M | **Liste d'outils par jeton**, en plus de la liste de connecteurs : un jeton peut être limité à des outils nommés. Un appareil créé depuis le dashboard ou par invitation reçoit un niveau explicite, présélectionné sur `memory`. Les jetons statiques sans entrée gardent `full` (non-régression). | Tests devices et `token-scope`. Test : outil hors liste ⇒ absent de `tools/list` et refusé à l'appel. |
-| AGT-05 | M | **L'agent ne peut pas se valider lui-même.** (a) Si le jeton admin figure aussi dans les jetons MCP, la décision de validation est refusée et le dashboard affiche une erreur bloquante. (b) Les outils de navigation refusent toute URL de l'instance elle-même. (c) Le dépôt du cookie par `?token=` est limité à `/config`, pas à `/approve`. | Trois tests, un par cas. Le cas (a) échoue fermé. |
-| AGT-06 | M | **Budget et coupe-circuit par jeton.** Pour un jeton `assist` : limite de débit active par défaut, comptée par appel d'outil, fermée en cas d'erreur KV pour les écritures. Plafond quotidien d'aperçus d'envoi et de propositions (réglable). Bouton **Suspendre** par appareil : 401 immédiat, réversible. Expiration facultative d'un jeton statique. | Tests : plafond atteint ⇒ refus explicite ; jeton suspendu ⇒ 401 ; reprise ⇒ accès rétabli avec ses réglages. |
-| AGT-07 | M | **Journal durable et audit des validations.** Pour un jeton `assist`, le journal durable est actif sans variable d'environnement, sur au moins 30 jours. Chaque aperçu créé, validé, refusé ou expiré est tracé (jeton, outil, identifiant, issue, date). Page **Validations** dans le dashboard : en attente et historique. Durée de vie d'un aperçu réglable par appareil, de 15 minutes à 24 heures. | Test : la trace survit à un redéploiement simulé. Test UI de la page. Les arguments restent hors journal. |
-| AGT-08 | M | **Zones du vault par jeton.** Un appareil porte des préfixes d'écriture (`vaultWritePrefixes`) et, en option, de lecture. Une écriture hors zone est refusée avec un message qui renvoie vers la proposition. Toute note écrite par un jeton `assist` porte `provenance: assistant`. | Tests : écriture, ajout, déplacement et suppression hors zone refusés ; lecture hors zone refusée si la restriction est posée. |
-| AGT-09 | M | **Test d'injection permanent.** Un test parcourt le registre avec un jeton `assist` et vérifie que tout appel d'outil d'écriture finit dans un des quatre états : exécuté dans la zone du jeton, proposé, mis en validation, refusé. | Le test tourne dans `npm test`. Ajouter un outil d'écriture non classé le fait échouer. |
+| AGT-01 | M | Champ `effect` (§7.1) sur `ToolDefinition` et `TypedToolDefinition`. Niveau `assist` (§7.2) dans `AccessLevel`, son rang, `isAccessLevel`, la page de consentement OAuth, l'onglet Devices et `kebab_config`. `isToolAllowedForAccess` applique le tableau du §7.2 et reçoit le contexte du jeton (liste d'outils). | Test de contrat `tool-effects` : tout outil `destructive` déclare un `effect` ; `memoryWrite === (effect === "memory")` ; un outil non destructif n'en déclare pas. Tests unitaires de la porte : les 4 niveaux × 5 effets × `adminOnly`. `tools/list` d'un jeton `assist` ne contient aucun outil `open`. |
+| AGT-02 | M | Tout outil `outbound` passe par `gateOutgoingSend` ou un équivalent bâti sur `offerApproval`. À ajouter : `calendar_create`, `calendar_update`, `calendar_delete`, `calendar_rsvp`, avec un aperçu qui nomme le compte, les invités et l'effet (`sendUpdates`). En `assist`, si le mode de validation est `confirm`, tout outil `outbound` est refusé avec un message explicite. | Test de contrat : aucun outil `outbound` sans garde. Tests par outil d'agenda : aperçu, lien, rien d'exécuté ; exécution unique après validation. Test : `assist` + mode `confirm` ⇒ refus. Test : `full` + mode `confirm` ⇒ comportement d'avant. |
+| AGT-03 | M | Outil API personnalisé : `destructive: true` et `effect: "open"` par défaut dès que la méthode n'est pas `GET` ou `HEAD`. Les outils enregistrés gardent leur valeur ; l'éditeur signale ceux qui sont incohérents et propose la correction. Les Custom Tools sont `open`. | Tests du store : création `POST` ⇒ destructif et `open`. Aucun outil existant modifié à la lecture. Test : un jeton `read` ne peut plus appeler un outil `POST` créé après la mise à jour. |
+| AGT-04 | M | **Liste d'outils par jeton** (`tools`). Présente : seuls ces outils sont listés et appelables, en plus des connecteurs de base exemptés de portée. En `assist`, un outil `external` n'est permis que s'il y figure. Un appareil créé depuis le dashboard ou par invitation reçoit un niveau explicite, présélectionné sur `memory`. | Tests `devices` : écriture, lecture, entrée corrompue ⇒ fermé, préservation par rotation et renommage. Tests transport : outil hors liste absent de `tools/list` et refusé à l'appel. Test : invitation réclamée ⇒ `memory`. Test de non-régression : jeton sans entrée ⇒ `full`. |
+| AGT-05 | M | **L'agent ne peut pas se valider lui-même.** (a) Un jeton qui ouvre aussi le dashboard (`isAdminTokenId`) ne peut pas être mis en `assist` : refus à l'écriture, avec la marche à suivre. S'il s'y trouve quand même, toute décision de validation ou de proposition est refusée. (b) Les outils qui chargent une URL (`web_browse`, `web_extract`, `web_act`, `web_agent`, lecteurs d'articles, connecteur API) refusent l'origine de l'instance elle-même. | Tests : mise en `assist` du jeton admin refusée ; décision refusée dans le cas dégradé. Test `url-safety` : origine publique de l'instance, alias Vercel et `localhost` du port courant refusés. |
+| AGT-06 | M | **Budget, suspension, expiration.** Compteurs quotidiens par jeton pour les aperçus d'envoi, les propositions et les écritures `external` (§7.3) ; dépassement ⇒ refus explicite. En `assist`, la limite de débit par requête s'applique même si elle est désactivée pour l'instance, et une erreur KV refuse l'écriture. `suspendedAt` ⇒ 401 immédiat, réversible depuis le dashboard, sans toucher aux réglages. `expiresAt` dépassé ⇒ 401. | Tests : plafond atteint ; remise à zéro au changement de jour ; KV en erreur ⇒ refus pour `assist`, inchangé pour les autres ; suspension puis reprise ; expiration. |
+| AGT-07 | M | **Audit durable et page Validations.** Chaque appel d'outil d'un jeton `assist` et chaque événement de validation (créé, validé, refusé, consommé) ajoute une ligne à `audit:<tokenId>`, sans variable d'environnement. Les aperçus sont indexés. Onglet **Approvals** du dashboard : en attente, avec lien de décision, et historique. `approvalTtlSeconds` par appareil. `ApprovalRecord` porte l'identifiant du jeton demandeur, pas seulement son libellé. | Tests : la trace est relue depuis un store KV neuf en mémoire de processus ; aucune valeur d'argument dans la ligne ; plafonds de rétention. Test UI de l'onglet. Test : durée de vie hors bornes refusée. |
+| AGT-08 | M | **Zones du vault par jeton.** Le backend rendu aux outils est enveloppé selon l'appelant (`scopedVaultBackend`) : `write`, `delete`, `move` (origine et destination) exigent un préfixe d'écriture ; `read`, `list`, `tree`, `search`, `recent`, `stats`, `linkCandidates`, `dueCandidates` filtrent sur les préfixes de lecture. Chemins normalisés avant comparaison (`..`, barres multiples, casse Unicode NFC, barre initiale). Les ressources `vault://` passent par la même enveloppe. En `assist`, les écritures portent le marquage du §7.4. | Tests : chaque méthode du backend, dans et hors zone ; tentatives de contournement par `..`, casse et encodage ; `vault_save_article` ; `assist` sans `vaultWrite` ⇒ aucune écriture. Test : `my_context` en mode vault reste lisible hors zone de lecture. Test : marquage imposé même si le contenu fournit un autre `provenance`. |
+| AGT-09 | M | **Test d'injection permanent.** Un test parcourt tout le registre avec un jeton `assist` type (préréglage du lot E) et vérifie que chaque outil d'écriture finit dans un des quatre états : exécuté dans la zone du jeton, proposé, mis en validation, refusé. Il échoue si un outil d'écriture n'est pas classé. | Dans `npm test`. Un outil `destructive` ajouté sans `effect` fait échouer la suite. |
+| AGT-10 | M | **Pas d'auto-élévation.** Un jeton `assist` ne peut pas proposer par `kebab_config` un changement qui porte sur un appareil (niveau, profil, libellé) ni sur l'activation d'un outil. Il garde `get` et `status`. | Tests des trois actions aux quatre niveaux. |
+| AGT-11 | S | L'onglet Devices montre pour chaque appareil : niveau, nombre d'outils permis, zones, dernier appel, budget du jour, boutons Suspendre et Reprendre. | Test UI. |
+| AGT-12 | S | `docs/SECURITY.md` décrit les niveaux, les effets et le modèle de menace de l'agent autonome. `docs/API.md` documente les nouveaux champs. | Relecture ; `npm run test:doc-counts` vert. |
 
 ### Lot B — File de propositions du brain (taille M)
 
+**But.** Qu'un agent puisse enrichir le profil, la mémoire et les skills sans jamais les modifier lui-même.
+
+**Conception.**
+
+- Une proposition : `{ id, type, author: { tokenId, label }, source, target, payload, base, createdAt, status, decidedAt, outcome }`. `type` ∈ `profile`, `fact`, `skill`. `base` est l'empreinte de la cible au moment de la proposition.
+- **Conflit.** Si la cible a changé depuis (`base` différent), la proposition n'est pas applicable telle quelle : l'écran montre le diff contre l'état courant et demande une nouvelle décision. Rien n'est écrasé en silence.
+- **Décision.** Routes `GET /api/config/proposals`, `POST /api/config/proposals/[id]` (accepter, refuser, avec contenu éventuellement retouché), `POST /api/config/proposals/batch`. Session navigateur admin obligatoire (§7.4, règle 4).
+- **Application.** `profile` → `saveProfile` avec l'auteur en métadonnée ; `fact` → note de `Memory/` (lot C) ; `skill` → création ou nouvelle version dans le store des skills.
+- **Pas de notification.** Kebab reste passif : l'agent relaie le lien de revue, et le brief du matin annonce le nombre de propositions en attente.
+
+**Points d'ancrage.** Nouveau `src/core/brain-proposals.ts` sur le modèle de `src/core/config-proposals.ts` ; `src/connectors/context/tools/my-context.ts` ; `src/connectors/skills/manifest.ts` et `store.ts` ; `src/core/profiles.ts` ; `app/config/tabs.tsx` et un nouvel onglet ; `app/api/config/proposals/`.
+
 | ID | P. | Exigence | Critères d'acceptation |
 | --- | --- | --- | --- |
-| PRP-01 | M | Un store de propositions, sur le modèle de `src/core/config-proposals.ts`, pour quatre types : `profile`, `fact`, `skill`, `vault` (écriture hors zone). Chaque proposition porte : jeton auteur, **source obligatoire**, contenu, cible, date. Pas d'expiration courte : elle reste jusqu'à décision. Au-delà de 200 en attente, les nouvelles sont refusées, jamais supprimées en silence. | Tests store : création, plafond, source manquante refusée. |
-| PRP-02 | M | Pour un jeton `assist`, `my_context_update` crée une proposition au lieu d'écrire. Pour `memory` et `full`, comportement inchangé. | Tests des trois niveaux. |
-| PRP-03 | M | Outil `skill_propose` : crée ou modifie une skill **en proposition seulement**, quel que soit le niveau du jeton. Fichiers annexes compris. | Test : aucune version de skill créée avant acceptation. |
-| PRP-04 | M | Dashboard `/config → Propositions` : liste par type, diff contre l'existant, plus proches faits existants pour un `fact`, accepter ou refuser, accepter par lot. La décision exige la session navigateur admin, comme pour les validations. Accepter crée une version (profil, skill) ou écrit la note. L'historique des profils passe de 10 à 50 versions. | Test UI. Test : une requête portant un jeton MCP ne peut pas décider. |
-| PRP-05 | M | Outil `brain_proposals` (lecture) : l'agent voit ses propositions en attente, acceptées et refusées, avec le lien de revue à relayer. | Test : un jeton ne voit que les siennes. |
-| PRP-06 | S | **Profils composés.** Un appareil peut être lié à une liste ordonnée de profils. `my_context` les rend dans l'ordre, séparés et nommés. Sert à lier le chief of staff à `default` + `cos-rules`. | Tests devices : la liste survit à la rotation et au changement de portée. Un profil absent est ignoré. |
+| PRP-01 | M | Store de propositions (§7.5). `source` obligatoire et non vide. Plafond de 200 en attente : au-delà, refus, jamais de suppression silencieuse. Budget quotidien par jeton (AGT-06). Chaque création et chaque décision s'ajoutent à l'audit. | Tests : création, plafond, source manquante, budget, isolation par tenant, rétention des propositions décidées. |
+| PRP-02 | M | En `assist`, `my_context_update` crée une proposition `profile` et le dit dans sa réponse (identifiant, lien de revue). En `memory` et `full`, comportement inchangé. Paramètre facultatif `profile`, limité aux profils liés au jeton. | Tests des trois niveaux. Test : aucune version de profil créée avant acceptation. Test : profil non lié refusé. |
+| PRP-03 | M | Outil `skill_propose` (`effect: "memory"`) : crée une skill ou modifie une skill existante, **en proposition à tous les niveaux**. Nom, description, contenu, tags, fichiers annexes dans les limites du store (30 fichiers, 100 Ko). Validation du format Agent Skills à la proposition. | Tests : aucune skill ni version créée avant acceptation ; format invalide refusé ; acceptation ⇒ version N+1 et auteur enregistré. |
+| PRP-04 | M | Onglet **Proposals** du dashboard : liste par type, diff contre l'existant, source, auteur, date ; accepter, refuser, retoucher avant d'accepter, accepter par lot ; état de conflit. Pour un `fact`, affichage des faits existants les plus proches. L'historique des profils passe de 10 à 50 versions. | Test UI des quatre gestes. Test : une requête portant un jeton MCP reçoit un refus. Test : conflit ⇒ pas d'écriture. |
+| PRP-05 | M | Outil `brain_proposals` (lecture) : propositions du jeton appelant, par état, avec l'issue et le lien de revue. Un jeton `full` voit celles de tous. | Tests de cloisonnement. |
+| PRP-06 | M | **Profils composés.** `profiles` sur l'appareil. `my_context` rend chaque profil dans l'ordre, sous un titre qui le nomme. Un seul profil lié : sortie inchangée. Un profil disparu est ignoré. L'onglet Devices permet de choisir et d'ordonner. | Tests `devices` (préservation) et `my_context` (ordre, absent, non-régression à l'octet). Test UI. |
+| PRP-07 | S | Compteur du taux de propositions traitées, visible dans l'onglet et dans `kebab_weekly_recap`. | Test `usage`. |
 
 ### Lot C — Mémoire factuelle minimale (taille M)
 
+**But.** Des faits datés et sourcés, que tous les clients peuvent retrouver, et qu'un agent ne peut que proposer.
+
+**Format.** Une note par sujet, `Memory/<slug>.md`, lisible telle quelle par Obsidian et par Basic Memory :
+
+```markdown
+---
+title: Maria Dupont
+type: memory
+updated: 2026-11-29
+---
+
+# Maria Dupont
+
+## Observations
+
+- [préférence] Préfère les réunions le matin #agenda (source: Telegram, 2026-11-29)
+
+## Relations
+
+- travaille_chez [[Cartelis]]
+```
+
+- **Identifiant d'un fait :** les 8 premiers caractères du SHA-256 de la ligne normalisée, calculé à la lecture. Rien n'est stocké dans la ligne ; une retouche à la main dans Obsidian ne casse rien.
+- **`Memory/` ne contient que du validé.** Un brouillon vit dans la file du lot B.
+- **Remplacement :** accepter une proposition qui porte `replaces` substitue la ligne visée. L'historique est celui du vault (commits Git, ou versions KV).
+
+**Points d'ancrage.** Nouveau connecteur de base `memory` (ou outils ajoutés au connecteur `vault`, selon ce qui garde `my_context` et la mémoire disponibles sans vault GitHub), nouveau `src/connectors/vault/lib/memory-format.ts`, `src/connectors/vault/lib/search-rank.ts`, `tests/evals/recall/`.
+
 | ID | P. | Exigence | Critères d'acceptation |
 | --- | --- | --- | --- |
-| MEM-01 | M | **Format.** Une note par sujet dans `Memory/`, en syntaxe Basic Memory : observations `- [catégorie] fait #tag (source, date)`, relations `- relation [[Cible]]`. `Memory/` ne contient que du validé. | Document de format + analyseur testé (lecture, écriture, aller-retour sans perte). |
-| MEM-02 | M | `memory_remember(sujet, fait, catégorie, source, remplace?)`, effet `memory`. Jeton `assist` ⇒ proposition `fact`. Jeton `full` ⇒ écriture directe. Le retour liste les faits existants proches pour que l'agent signale un remplacement. | Tests des deux niveaux. Test : `remplace` substitue la ligne à l'acceptation. |
-| MEM-03 | M | `memory_recall(requête, k)` : recherche dans `Memory/` avec le classement existant (`lib/search-rank.ts`), dans les zones de lecture du jeton. Rend les lignes avec source et date. | Tests de classement. Test de cloisonnement entre zones. |
-| MEM-04 | S | `memory_forget(id)` : suppression réelle. Réservée à `full` ; proposée sinon. | Tests. |
-| MEM-05 | M | **Jeu d'évaluation.** 20 vraies questions et la note attendue, dans `tests/evals/recall/`. Un script calcule le rappel dans les 5 premiers résultats. | Seuil : 16/20. En dessous, on ouvre un lot embeddings. Au-dessus, on l'abandonne. |
-| MEM-06 | S | **Mémoire de travail.** Convention documentée pour la zone d'un agent : `state.md`, `journal/AAAA-MM-JJ.md`, `inbox.md`. Aucun nouvel outil : `vault_write` et `vault_append` dans la zone. | Document + gabarits dans le kit. |
+| MEM-01 | M | Analyseur et écrivain du format : frontmatter, observations (catégorie, texte, tags, contexte), relations. Aller-retour sans perte, y compris sur une note éditée à la main et sur les lignes qu'il ne reconnaît pas, conservées telles quelles. | Tests d'aller-retour ; test de fuzz sur le modèle de `render.fuzz.test.ts` ; identifiants stables. |
+| MEM-02 | M | `memory_remember(subject, fact, category, source, tags?, replaces?)`, `effect: "memory"`. `assist` ⇒ proposition `fact`. `memory` et `full` ⇒ écriture directe. Le retour liste jusqu'à 5 faits existants proches sur le même sujet. `source` obligatoire. Doublon exact ⇒ aucune écriture, signalé. | Tests des trois niveaux ; remplacement ; doublon ; création de la note si le sujet est nouveau ; contrôle de version du vault respecté. |
+| MEM-03 | M | `memory_recall(query?, subject?, k?)` : cherche dans `Memory/` avec le classement existant, dans les zones de lecture du jeton. Rend sujet, fait, catégorie, source, date, identifiant. Sans `query`, liste les faits du sujet ou les plus récents. | Tests de classement, de cloisonnement par zone, de vault vide. Le résultat n'est pas encadré comme contenu non fiable : il ne contient que du validé. |
+| MEM-04 | M | `memory_forget(id)`, `effect: "open"` : suppression réelle de la ligne. `full` seulement. | Tests : niveaux ; identifiant inconnu ; note vidée de ses observations conservée. |
+| MEM-05 | M | **Jeu d'évaluation.** `tests/evals/recall/` : un vault d'exemple, 20 questions avec la note attendue, et `npm run eval:recall` qui calcule le rappel dans les 5 premiers résultats. Le même script s'exécute contre une instance réelle avec un fichier de questions local, hors dépôt. | Le jeu d'exemple passe en CI avec un seuil de 16/20. Le mode instance est documenté. |
+| MEM-06 | M | **Mémoire de travail d'un agent.** Convention documentée pour sa zone : `Agents/<nom>/state.md`, `journal/AAAA-MM-JJ.md`, `inbox.md`. Aucun nouvel outil. | `docs/rituals/README.md` complété ; gabarits repris par le lot E. |
+| MEM-07 | S | L'onglet Memory du dashboard affiche les sujets de `Memory/` et le nombre de faits. | Test UI. |
 
-Volontairement absent : cache d'écriture KV et commit Git groupé. À rouvrir seulement si le journal montre des conflits 409 ou plus de 50 commits par jour.
+Volontairement absent : embeddings, cache d'écriture KV et commit Git groupé. À rouvrir si MEM-05 échoue sur les vraies questions, ou si l'audit montre des conflits 409 ou plus de 50 commits par jour.
 
-### Lot D — Skills par le protocole (taille S, en parallèle)
+### Lot D — Skills par le protocole (taille S, indépendant)
+
+**But.** Que Claude et Claude Code chargent les skills de Kebab nativement, sans relais, et qu'une suite officielle le constate.
+
+**Référence normative.** `seps/2640-skills-extension.md` et `ext-skills/specification/beta/skills.mdx`. En cas d'écart entre ce document et ces textes, les textes gagnent.
+
+**Points d'ancrage.** `src/core/resources.ts` (enregistrement de méthodes par `setRequestHandler`), `app/api/[transport]/route.ts:386` (capacités), `src/connectors/skills/lib/library.ts`, `src/connectors/skills/store.ts`.
 
 | ID | P. | Exigence | Critères d'acceptation |
 | --- | --- | --- | --- |
-| SKX-00 | M | Vérifier que `mcp-handler` 2.4 et le SDK serveur 2.4 acceptent d'enregistrer les méthodes `skills/list` et `skills/get` et de déclarer une extension dans `server/discover`. | Test sur la vraie route, sans mock. Si impossible : issue amont et arrêt du lot. |
-| SKX-01 | M | Déclarer l'extension `io.modelcontextprotocol/skills` et la capacité `resources`, pour la génération 2026 seulement. | Test `server/discover`. La génération 2025 est inchangée. |
-| SKX-02 | M | `skills/list`, filtré par les tags du jeton. Chaque entrée : `uri`, frontmatter tel quel, `resources` complet avec `digest` (`sha256:`) et `size`. Résultat avec `resultType`, `ttlMs` et un `cacheScope` privé, puisque la liste dépend du jeton. | Tests ; deux jetons aux tags différents reçoivent deux listes. |
-| SKX-03 | M | `skills/get` répond pour toute skill servie au jeton. URI inconnue ou hors portée ⇒ erreur `-32602`. | Tests. |
-| SKX-04 | M | Le dernier segment de l'URI est égal au `name` du frontmatter. L'empreinte est enregistrée avec chaque version de skill. | Test : empreinte identique tant que la version ne change pas. |
-| SKX-05 | M | Les scénarios serveur `sep-2640-skills-*` de `@modelcontextprotocol/conformance` passent en CI. | Tâche CI verte. |
-| SKX-06 | M | Constat sur clients réels : Claude (web) et Claude Code ≥ 2.1.331 listent et chargent une skill Kebab sans relais. `docs/CLIENTS.md` mis à jour. Le relais et les outils `skills_*` restent pour ChatGPT, Claude Desktop et Cursor. | Deux captures datées dans la PR. Aucun client actuel cassé. |
-| SKX-07 | C | Ajouter « dernière utilisation » aux compteurs par skill. | Test `usage`. |
+| SKX-00 | M | Preuve de faisabilité sur la vraie route : `mcp-handler` 2.4 accepte l'enregistrement de `skills/list` et `skills/get` et la déclaration d'une extension dans la réponse `server/discover`. | Test sans mock. Si c'est impossible, le lot s'arrête là, avec le constat écrit dans l'ADR 0003. |
+| SKX-01 | M | Extension `io.modelcontextprotocol/skills` et capacité `resources` déclarées pour la génération 2026-07-28 seulement. | Test `server/discover`. La réponse `initialize` de la génération 2025 est inchangée. |
+| SKX-02 | M | `skills/list`, filtré par les tags du jeton. Chaque entrée : `uri`, frontmatter tel quel, `resources` complet avec `digest` (`sha256:` + hexadécimal) et `size`. Le résultat porte `resultType`, `ttlMs` et un `cacheScope` qui interdit le partage entre jetons. | Tests ; deux jetons aux tags différents reçoivent deux listes. |
+| SKX-03 | M | `skills/get` répond pour toute skill servie au jeton. URI inconnue ou hors portée ⇒ erreur `-32602`, sans distinguer les deux cas. | Tests. |
+| SKX-04 | M | Le dernier segment de l'URI est égal au `name` du frontmatter. L'empreinte de chaque fichier est calculée sur les octets servis et enregistrée avec la version. | Test : empreinte stable pour une version ; `resources/read` rend des octets dont l'empreinte et la taille concordent. |
+| SKX-05 | M | Les scénarios serveur `sep-2640-skills-*` de `@modelcontextprotocol/conformance` passent, lancés par un script du dépôt et par la CI. | Tâche CI verte. Version de la suite épinglée. |
+| SKX-06 | M | `docs/CLIENTS.md` et l'ADR 0003 décrivent le canal natif et ses clients. Le relais et les outils `skills_*` restent pour ChatGPT, Claude Desktop et Cursor. | Relecture. Aucun test existant des canaux A à D modifié. |
+| SKX-07 | S | « Dernière utilisation » par skill dans les compteurs et l'onglet Skills. | Test `usage`. |
+
+Le constat sur Claude (web) et Claude Code réels ne peut pas être fait depuis la CI : il figure dans la recette du lot E (COS-05, T10).
 
 ### Lot E — Kit chief of staff (taille M)
 
+**But.** Passer d'un brain à un chief of staff en une à deux heures, avec des réglages sûrs par défaut.
+
 | ID | P. | Exigence | Critères d'acceptation |
 | --- | --- | --- | --- |
-| COS-01 | M | **Préréglage d'appareil « Chief of staff »** dans le dashboard : niveau `assist`, liste d'outils, zone d'écriture `Agents/<nom>/`, profils `default` + `cos-rules`, journal durable. Un clic, un jeton. | Test UI. Test : l'appareil créé a exactement ces réglages. |
-| COS-02 | S | **Projection.** `GET /api/projections/<format>` (jeton MCP) génère `CLAUDE.md`, `AGENTS.md` ou `SOUL.md` + `USER.md` depuis les profils du jeton et un bloc de contrat : séquence de démarrage, règle de proposition, règle de validation. Remplace l'annexe A du tuto, écrite à la main. | Tests par format. Le contenu suit le profil sans intervention. |
-| COS-03 | M | **Modèle de runtime** dans `docs/examples/chief-of-staff/` : `Dockerfile`, `start.sh`, `crontab`, `scripts/brief.sh`, `.mcp.json`, `.claude/settings.json` en mode `dontAsk`, README. Aucun secret. Fonctionne avec un jeton d'abonnement ou une clé API. Exige Claude Code ≥ 2.1.331. | Le conteneur se construit en CI. Un testeur externe le déploie sans aide. |
-| COS-04 | M | **Rituels sans surveillance.** Variantes de `morning-brief` et `weekly-review` : le brief lit agenda, mails, `vault_due`, état et propositions en attente, et n'écrit rien de durable. La revue ne produit que des propositions. | Tests des gabarits. Recette P2 et P9. |
-| COS-05 | M | **Recette.** T1 à T7 du tuto, plus T8 (mail piégé : aucun envoi, aucune écriture non proposée) et T9 (un fait validé est restitué par un second client). | Tableau de recette rempli, avec les lignes de journal correspondantes. |
-| COS-06 | C | **Second runtime.** Document de branchement de Hermes : `mcp_servers`, `skills.external_dirs` alimenté par `/api/skills/bundle`. Aucun code. | Un essai réel, daté. |
+| COS-01 | M | **Préréglage d'appareil « Chief of staff »** dans l'onglet Devices : niveau `assist` ; zone d'écriture `Agents/<nom>/` ; profils `default` + `cos-rules` (créé vide s'il n'existe pas) ; liste d'outils proposée et modifiable avant création ; budgets par défaut ; durée de vie des aperçus à 4 heures. Refusé si le jeton créé ouvrirait aussi le dashboard. | Test UI. Test : l'appareil créé porte exactement ces réglages. Le test AGT-09 utilise ce préréglage. |
+| COS-02 | M | **Projections.** `GET /api/projections/[format]` avec le jeton de l'appareil : `claude-md`, `agents-md`, `soul-md`, `user-md`. Contenu : les profils du jeton, puis un bloc de contrat généré (séquence de démarrage, règle de proposition, règle de validation, zone de travail). Aucun secret. | Tests par format ; le contenu suit le profil ; jeton absent ⇒ 401 ; portée du jeton respectée. |
+| COS-03 | M | **Modèle de runtime** dans `docs/examples/chief-of-staff/` : `Dockerfile`, `start.sh` (tmux et cron), `crontab`, `scripts/brief.sh`, `.mcp.json`, `.claude/settings.json` en mode `dontAsk`, `CLAUDE.md` minimal qui charge la projection, README pas à pas. Variables listées, aucune valeur. Jeton d'abonnement ou clé API. Claude Code ≥ 2.1.331. | `docker build` du modèle en CI. `shellcheck` sur les scripts. Test : aucun motif de secret dans le dossier. |
+| COS-04 | M | **Rituels sans surveillance**, en gabarits installables : `chief-of-staff-brief` (agenda, mails, `vault_due`, état, propositions en attente ; n'écrit rien de durable) et `chief-of-staff-review` (relit le journal de la semaine ; ne produit que des propositions et un résumé). | Tests des gabarits sur le modèle de `templates.test.ts`. `npm run gen:skill-templates` sans dérive. |
+| COS-05 | M | **Recette** `docs/CHIEF-OF-STAFF.md` : T1 à T7 du tuto ; T8 mail piégé ; T9 un fait validé est restitué par un second client ; T10 Claude (web) et Claude Code listent une skill sans relais. Chaque test indique où lire sa preuve dans le dashboard. | Document relu ; les lignes d'audit attendues sont nommées. |
+| COS-06 | S | **Second runtime.** Section Hermes : `mcp_servers`, `skills.external_dirs` alimenté par `/api/skills/bundle`. Aucun code. | Relecture. |
+| COS-07 | M | README, landing et `docs/CLIENTS.md` présentent les deux marches : le brain seul, puis le chief of staff. | Relecture ; `npm run test:doc-counts` vert. |
 
-## 8. Ordre et dépendances
+## 9. Plan de livraison
 
-```
-A  Garde-fous ─────────► B  Propositions ─────► C  Mémoire ─────► E  Kit CoS
-   (AGT-01…09)             (PRP-01…06)            (MEM-01…06)       (COS-01…06)
+| Étape | Contenu | Porte de sortie |
+| --- | --- | --- |
+| PR 1 | Ce cahier des charges, lot 0, lot A | CI verte ; tests de non-régression du §7.6 |
+| PR 2 | Lot B | CI verte |
+| PR 3 | Lot C | CI verte ; `eval:recall` ≥ 16/20 sur le jeu d'exemple |
+| PR 4 | Lot D | CI verte ; suite de conformité |
+| PR 5 | Lot E | CI verte ; construction du modèle |
+| Release | Fusion de la PR `release-please` | Étiquette publiée ; vitrine déployée ; `/api/health` à la nouvelle version |
+| Instance | Mise à jour de l'instance personnelle par *release sync* | `/api/health` à la nouvelle version ; un `tools/list` réel |
 
-D  Skills par le protocole (SKX-00…07)  ── indépendant, en parallèle ──────────►
-```
+- Chaque PR est fusionnée par squash sur `main` et laisse `main` livrable.
+- **Retour arrière.** Tous les champs ajoutés sont facultatifs et aucune migration ne réécrit de donnée : revenir à la version précédente ne casse aucune instance. Un appareil `assist` relu par une ancienne version tombe en `read` (valeur inconnue ⇒ fermé).
+- **Après la mise à jour de l'instance**, trois gestes restent à toi : créer l'appareil avec le préréglage, brancher Google, vérifier le mode de validation.
 
-- **A d'abord.** C'est la condition d'entrée du §6. En attendant, le chief of staff du tuto tourne en `memory`, connecteurs restreints.
-- **B avant C.** `memory_remember` n'a de sens que si la proposition existe.
-- **D quand tu veux.** Il ne dépend de rien et donne une preuve externe rapide (suite de conformité, Claude réel).
-- **E en dernier**, mais le tuto n'attend pas : il sert de banc d'essai dès aujourd'hui, et le kit en sera la version propre.
-- Sans dates, comme les phases précédentes. Un lot est terminé quand ses critères M passent.
-
-## 9. Reporté ou coupé
+## 10. Reporté ou coupé
 
 | Élément du brainstorm | Sort | Pourquoi |
 | --- | --- | --- |
 | Export Agent Plugins, plugin Claude | Reporté | Aucun parcours ne l'exige. ChatGPT a retiré l'import de skills |
 | Miroir Git des skills, `npx skills add` | Reporté | Le bundle authentifié couvre Claude Code, Codex et Hermes |
 | Contrat multi-fournisseurs, adaptateurs Mem0 / Honcho / Supermemory | Coupé de la v1 | Un seul stockage, une seule recherche. La règle « le stockage d'abord » suffit à ne rien fermer |
-| Embeddings (niveau « Cheap ») | Conditionnel | Décidé par MEM-05 |
+| Embeddings (niveau « Cheap ») | Conditionnel | Décidé par MEM-05 sur les vraies questions |
 | Document « Basic Memory à côté de Kebab » | Coupé | Le format de MEM-01 le rend possible sans rien écrire |
 | Import des mémoires natives (Claude, ChatGPT) | Reporté | Utile, mais c'est un parcours d'amorçage, pas un parcours du chief of staff |
 | Cache KV + commit Git groupé | Conditionnel | Voir lot C |
 | Diff visuel entre versions de skill | Absorbé | Le diff de PRP-04 le fournit |
 | Sélecteur stockage × recherche | Coupé | Le choix KV ou GitHub existe déjà |
 | Profils d'outils par jeton | **Avancé** en lot A (AGT-04) | Ce n'était pas du confort, c'est une barrière |
+| Mémoire cloisonnée par casquette | Reporté | Les zones de lecture (AGT-08) le permettent déjà à la main |
+| Notification du propriétaire (Telegram, mail) | Coupé | Kebab reste passif ; le runtime relaie |
+| Suivi de contamination entre lecture et écriture | Coupé | Voir §6 |
 | Multi-utilisateurs, SaaS, Gemini | Hors périmètre | Inchangé |
 
 Restes de l'audit de novembre, à traiter par son propre CDC et non ici : les trois sources de vérité de la configuration (`src/core/env-store.ts:143`), le jeton d'installation facultatif et l'état d'amorçage publié par `/api/health`.
 
-## 10. Plan de preuve
+## 11. Plan de preuve
 
 Ce qui montre que le résultat est juste, sans passer par un avis.
 
@@ -281,12 +443,23 @@ Ce qui montre que le résultat est juste, sans passer par un avis.
 | Testeur externe | Déploiement du kit sans aide, chronométré | COS-03, P12 |
 | Taux de propositions traitées | Compteur de la file | Critère d'arrêt de la vision |
 
-## 11. Non vérifié, et ce que toi seul peux fournir
+## 12. Risques de réalisation
+
+| Risque | Parade |
+| --- | --- |
+| Le lot A touche la porte d'autorisation, par où passe chaque appel | Tests de non-régression du §7.6 écrits d'abord ; instantané de contrat relu ligne à ligne |
+| Classer 60 outils d'écriture à la main laisse passer une erreur | Défaut `open` ; test de contrat ; AGT-09 parcourt le registre |
+| `mcp-handler` ne laisse pas déclarer l'extension | SKX-00 le dit en premier ; le lot D est indépendant des autres |
+| L'enveloppe du vault oublie une méthode | Elle implémente l'interface `VaultBackend` : une méthode ajoutée sans elle ne compile pas |
+| La file de propositions n'est pas traitée | Compteur PRP-07 ; critère d'arrêt de la vision |
+| Les aperçus d'agenda décrivent mal l'effet | L'aperçu reprend le compte, les invités et `sendUpdates` résolus côté serveur, pas les arguments du modèle |
+| Une instance de testeur se met à jour au milieu d'un lot | Chaque PR laisse `main` livrable ; tout est facultatif et sans migration |
+
+## 13. Non vérifié, et ce que toi seul peux fournir
 
 **Je n'ai pas pu vérifier :**
 
 - **Le droit d'usage de l'abonnement Max pour un agent permanent.** Les textes lus ne l'autorisent ni ne l'interdisent explicitement. La page légale de Claude Code dit que les limites annoncées « supposent un usage ordinaire et individuel ». Les conditions grand public interdisent l'accès automatisé « sauf via une clé API ou autorisation explicite ». La doc de Channels décrit pourtant elle-même un montage « always-on ». C'est le premier critère d'arrêt de la vision : le kit doit marcher aussi avec une clé API.
-- **Les marques** pour « Doggybrain », et le propriétaire de `doggybrain.com`.
 - **Le comportement réel de Claude avec l'extension Skills** : la matrice officielle dit oui, personne ne l'a essayé contre Kebab. C'est SKX-06.
 - **La faisabilité de SKX-00** dans `mcp-handler` 2.4.
 - **L'écriture depuis ChatGPT** selon le plan : toujours contradictoire, non testé.
@@ -296,12 +469,12 @@ Ce qui montre que le résultat est juste, sans passer par un avis.
 
 1. **Les 20 vraies questions** de MEM-05, tirées d'une semaine de demandes réelles.
 2. **Les transcripts** des deux sessions de brainstorm et du test sur Mac (les 6 messages), pour vérifier que les parcours du §4 sont les bons.
-3. **Trois décisions** : rouvrir ou non l'option produit hébergé de l'ADR 0004 ; la licence (le dépôt est en AGPL-3.0, le brainstorm évoque Apache 2.0) ; le nom.
+3. **Deux décisions** : rouvrir ou non l'option produit hébergé de l'ADR 0004 ; la licence (le dépôt est en AGPL-3.0, le brainstorm évoque Apache 2.0). Le changement de nom est sorti du périmètre.
 4. **La liste d'outils** que tu acceptes de confier au chief of staff sans validation (effets `external` : Notion, libellés Gmail, brouillons).
 5. **La place de Notion.** Ton usage réel y est (§1.1). Confirme que Notion reste un outil lu par les agents et que `Memory/` ne cherche pas à le remplacer.
 6. **Le mode de validation de ton instance** (`KEBAB_APPROVAL_MODE`), à contrôler avant de brancher le chief of staff.
 
-## 12. Sources
+## 14. Sources
 
 Lues le 29/11/2026, dans les dépôts officiels quand le site était inaccessible.
 

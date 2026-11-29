@@ -166,27 +166,55 @@ export interface NotionPage {
 
 // --- Helpers ---
 
+/**
+ * Plain text of a Notion rich-text array. FIX-01: `/search` also returns
+ * databases, whose `properties` are schema definitions — there a property of
+ * type "title" carries `title: {}` (an object, not rich text), so the shape
+ * is checked instead of trusted.
+ */
+function plainText(value: unknown): string {
+  if (!Array.isArray(value)) return "";
+  return value
+    .map((t: unknown) => {
+      const text = (t as { plain_text?: unknown } | null)?.plain_text;
+      return typeof text === "string" ? text : "";
+    })
+    .join("");
+}
+
 function extractTitle(props: Record<string, NotionProperty>): string {
   for (const prop of Object.values(props)) {
-    if (prop.type === "title" && prop.title) {
-      return prop.title.map((t) => t.plain_text).join("");
+    if (prop?.type === "title" && Array.isArray(prop.title)) {
+      return plainText(prop.title);
     }
   }
   return "(untitled)";
 }
 
+/**
+ * Title of a `/search` result: a page keeps it in its "title" property, a
+ * database (or data source) in a top-level `title` rich-text array.
+ */
+function resultTitle(r: { title?: unknown; properties?: Record<string, NotionProperty> }): string {
+  const own = plainText(r.title);
+  if (own) return own;
+  return r.properties ? extractTitle(r.properties) : "(untitled)";
+}
+
 function extractProperty(prop: NotionProperty): string {
   switch (prop.type) {
     case "title":
-      return (prop.title || []).map((t) => t.plain_text).join("");
+      return plainText(prop.title);
     case "rich_text":
-      return (prop.rich_text || []).map((t) => t.plain_text).join("");
+      return plainText(prop.rich_text);
     case "number":
       return prop.number !== undefined ? String(prop.number) : "";
     case "select":
       return prop.select?.name || "";
     case "multi_select":
-      return (prop.multi_select || []).map((s) => s.name).join(", ");
+      return Array.isArray(prop.multi_select)
+        ? prop.multi_select.map((s) => s?.name ?? "").join(", ")
+        : "";
     case "date":
       return prop.date?.start || "";
     case "url":
@@ -212,6 +240,7 @@ export async function searchNotion(
       id: string;
       url: string;
       last_edited_time: string;
+      title?: unknown;
       properties?: Record<string, NotionProperty>;
     }[];
   }>(tokens, "/search", {
@@ -225,7 +254,7 @@ export async function searchNotion(
 
   return data.results.map((r) => ({
     id: r.id,
-    title: r.properties ? extractTitle(r.properties) : "(untitled)",
+    title: resultTitle(r),
     url: r.url,
     lastEdited: r.last_edited_time,
     properties: r.properties

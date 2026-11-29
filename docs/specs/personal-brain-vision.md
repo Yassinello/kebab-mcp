@@ -1,9 +1,9 @@
 # Vision cible — le personal brain portable, prouvé par un chief of staff
 
-> Statut : **proposition**, à valider par le mainteneur. Rédigée le 29/11/2026 sur la base du code à `68123c6` (v0.1.19).
+> Statut : **validée pour réalisation** le 29/11/2026. Rédigée sur la base du code à `68123c6` (v0.1.19).
 > Amende `docs/adr/0004-kebab-house-showcase.md` (13/11/2026). À acter par un ADR 0006 une fois validée.
 > Le cahier des charges qui en découle : [`personal-brain-cdc.md`](./personal-brain-cdc.md).
-> Nom : « Kebab House » dans ce document. Le candidat « Doggybrain » est traité à part (§8).
+> Le changement de nom est hors périmètre : le projet reste « Kebab House ».
 
 ## 1. Ce qui change par rapport à l'ADR 0004
 
@@ -80,33 +80,3 @@ Chacune se constate ailleurs que dans un avis.
 - **Le plein texte suffit.** Si les 20 questions passent sans embeddings, le niveau « Cheap » et « Smart » du brainstorm est abandonné, pas reporté.
 - **Le brain reste vide.** Sur les 12 jours mesurés fin novembre, ton instance n'a reçu aucun appel au vault et un seul aux skills ; ton savoir vit dans Notion. Si, un mois après la mise en route du chief of staff, `Memory/` et sa zone de travail ne sont toujours pas lues par un second client, la promesse « portable » n'a pas d'objet : recentrer sur le profil, les règles et la confiance.
 - **Personne d'autre ne l'installe.** Si aucun testeur externe ne déploie la deuxième marche en trois mois, le chief of staff reste ton outil et la vitrine redevient le brain seul.
-
-## 8. Le nom : « Doggybrain »
-
-**Recommandation : ne pas renommer maintenant.** Décider au moment de la prochaine prise de parole publique, une fois la première preuve du §6 obtenue, et sur un test auprès de cinq personnes.
-
-Ce que les registres disent (relevé du 29/11/2026) :
-
-| Registre | `doggybrain` |
-| --- | --- |
-| npm, PyPI | Libre |
-| Compte ou organisation GitHub | Libre |
-| Domaines `.ai`, `.dev`, `.io`, `.app` | Libres |
-| Domaine `.com` | **Pris**, propriétaire non identifié |
-| Marques (EUIPO, USPTO, INPI, WIPO) | **Non vérifié** : offices inaccessibles depuis cette session |
-| Produit ou société du même nom | Aucun trouvé |
-
-Ce qui joue pour :
-
-- L'image est juste : un compagnon fidèle qui te suit partout et te rapporte les choses.
-- Le nom est libre presque partout.
-
-Ce qui joue contre :
-
-- **Ce serait le troisième renommage en moins d'un an** (mymcp → Kebab MCP → Kebab House → Doggybrain). Le premier renommage n'est toujours pas terminé dans le code : les clés `mymcp:context:inline`, l'en-tête `x-mymcp-tenant` et les variables `MYMCP_*` y vivent encore.
-- Le coût réel : « kebab » apparaît 2 837 fois dans 442 fichiers, plus 48 variables `KEBAB_*` et les instances des testeurs.
-- Le registre : « doggy » sonne enfantin, et son association dominante en anglais est sexuelle. « Dog brain » se lit comme « cervelle d'oiseau ». C'est mon appréciation, pas une mesure.
-- Toute recherche sur ce nom remonte d'abord du dressage canin.
-- Le nom décrit un cerveau. Or ce qui différencie le projet est la confiance, pas le stockage.
-
-Si tu renommes quand même : appliquer la règle de l'ADR 0004 (nom d'affichage, tagline et domaine seulement ; dépôt, variables et clés KV inchangés), et faire vérifier les marques avant.
