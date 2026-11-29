@@ -26,12 +26,16 @@ function checkedLevel(): string | undefined {
 }
 
 describe("personal brain §7.7 — OAuth consent", () => {
-  it("preselects memory for a new client and offers read, memory and full only", () => {
+  // §7.7 "le consentement présélectionne toujours memory" still holds. Lot
+  // A3 made `assist` selectable (AGT-01, ASSIST_LEVEL_SELECTABLE), so the
+  // list now has four levels: this test used to assert three.
+  it("preselects memory for a new client and offers read, memory, assist and full", () => {
     render(<AuthorizeForm {...base} />);
     expect(checkedLevel()).toBe("memory");
     expect((screen.getAllByRole("radio") as HTMLInputElement[]).map((r) => r.value)).toEqual([
       "read",
       "memory",
+      "assist",
       "full",
     ]);
   });

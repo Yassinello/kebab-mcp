@@ -37,9 +37,11 @@ describe("DevicesTab access level", () => {
     render(<DevicesTab />);
     const select = (await screen.findByLabelText("What Claude can do")) as HTMLSelectElement;
     expect(select.value).toBe("memory");
+    // Lot A3: the unattended assistant level is selectable.
     expect([...select.options].map((o) => o.textContent)).toEqual([
       "Read only",
       "Read + profile and notes",
+      "Unattended assistant",
       "Everything",
     ]);
     fireEvent.change(select, { target: { value: "read" } });

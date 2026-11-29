@@ -88,6 +88,12 @@ const ProposalsTab = dynamic(
   // ssr: false — the queue is fetched and decided client-side.
   { ssr: false, loading: () => <TabLoadingSkeleton label="Proposals" /> }
 );
+// AGT-07: pending previews, their history and the per-device audit.
+const ApprovalsTab = dynamic(
+  () => import("./tabs/approvals").then((m) => ({ default: m.ApprovalsTab })),
+  // ssr: false — fetched client-side from the admin routes.
+  { ssr: false, loading: () => <TabLoadingSkeleton label="Approvals" /> }
+);
 const HealthTab = dynamic(
   () => import("./tabs/health").then((m) => ({ default: m.HealthTab })),
   // ssr: false — health polls /api/health on an interval.
@@ -227,6 +233,10 @@ export function ConfigTabs({
     case "proposals":
       section = "Proposals";
       tab = <ProposalsTab />;
+      break;
+    case "approvals":
+      section = "Approvals";
+      tab = <ApprovalsTab />;
       break;
     case "health":
       section = "Health";

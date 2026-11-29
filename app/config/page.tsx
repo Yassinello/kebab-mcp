@@ -45,6 +45,10 @@ const PAGE_META: Record<string, { title: string; subtitle: string }> = {
   },
   playground: { title: "Playground", subtitle: "Try tools interactively." },
   logs: { title: "Logs", subtitle: "Recent tool invocations." },
+  approvals: {
+    title: "Approvals",
+    subtitle: "What your AI clients asked you to approve, and what each assistant did.",
+  },
   documentation: {
     title: "Documentation",
     subtitle: `Guides and reference for ${PRODUCT.name}.`,

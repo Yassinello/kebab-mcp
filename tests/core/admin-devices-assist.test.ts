@@ -158,18 +158,25 @@ describe("AGT-01 — set-access and the assist level", () => {
     }
   });
 
-  it("AGT-01 — the real constant is off (lot A3 turns it on)", async () => {
+  // Lot A3 turned the constant on (the approval gate, budgets and audit
+  // exist): this test used to assert it was off.
+  it("AGT-01 — the real constant is on since lot A3", async () => {
     const actual =
       await vi.importActual<typeof import("@/core/access-levels")>("@/core/access-levels");
-    expect(actual.ASSIST_LEVEL_SELECTABLE).toBe(false);
-    expect(actual.isSelectableAccessLevel("assist")).toBe(false);
+    expect(actual.ASSIST_LEVEL_SELECTABLE).toBe(true);
+    expect(actual.isSelectableAccessLevel("assist")).toBe(true);
     expect(actual.isAccessLevel("assist")).toBe(true);
-    expect(actual.accessLevelOptions().map((o) => o.value)).toEqual(["read", "memory", "full"]);
-    // A device that already is assist sees its level, disabled.
+    expect(actual.accessLevelOptions().map((o) => o.value)).toEqual([
+      "read",
+      "memory",
+      "assist",
+      "full",
+    ]);
+    // Every level can be picked, the current one included.
     expect(actual.accessLevelOptions("assist")).toEqual([
       { value: "read", label: "Read only", disabled: false },
       { value: "memory", label: "Read + profile and notes", disabled: false },
-      { value: "assist", label: "Unattended assistant", disabled: true },
+      { value: "assist", label: "Unattended assistant", disabled: false },
       { value: "full", label: "Everything", disabled: false },
     ]);
     expect(actual.mostRestrictiveAccess(["full", "assist"])).toBe("assist");

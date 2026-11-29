@@ -27,11 +27,13 @@ export function isAccessLevel(v: unknown): v is AccessLevel {
 
 /**
  * AGT-01 — whether a human can pick `assist` (dashboard, OAuth consent, admin
- * device API) or `kebab_config` can propose it. Off until the approval gate,
- * budgets and audit of lot A3 are in place: until then `assist` only exists
- * in the gate and in entries written directly (tests, presets).
+ * device API). On since lot A3: the transport approval gate (AGT-02), the
+ * budgets (AGT-06b) and the audit (AGT-07) are in place. Two rules stay
+ * whatever this says: a key that opens the dashboard is never `assist`
+ * (AGT-05, src/core/devices.ts), and `kebab_config` never proposes `assist`
+ * (AGT-10, src/core/config-proposals.ts).
  */
-export const ASSIST_LEVEL_SELECTABLE: boolean = false;
+export const ASSIST_LEVEL_SELECTABLE: boolean = true;
 
 /** A level a human may choose today (see ASSIST_LEVEL_SELECTABLE). */
 export function isSelectableAccessLevel(v: unknown): v is AccessLevel {

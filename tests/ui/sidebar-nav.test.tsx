@@ -33,7 +33,7 @@ describe("<Sidebar />", () => {
       [null, ["Overview"]],
       ["Your hub", ["Profile", "Skills", "Memory", "Proposals"]],
       ["Connections", ["Connectors", "Devices"]],
-      ["Activity", ["Logs"]],
+      ["Activity", ["Logs", "Approvals"]],
     ]);
     expect(PRIMARY_NAV.map((i) => i.label)).toEqual([
       "Overview",
@@ -44,6 +44,7 @@ describe("<Sidebar />", () => {
       "Connectors",
       "Devices",
       "Logs",
+      "Approvals",
     ]);
     expect(ADVANCED_NAV.map((i) => i.label)).toEqual([
       "Tools",
@@ -77,6 +78,12 @@ describe("<Sidebar />", () => {
     expect(
       within(screen.getByRole("list", { name: "Activity" })).getByRole("link", { name: "Logs" })
     ).toBeInTheDocument();
+    // AGT-07: the Approvals tab sits with the activity pages.
+    expect(
+      within(screen.getByRole("list", { name: "Activity" })).getByRole("link", {
+        name: "Approvals",
+      })
+    ).toHaveAttribute("href", "/config?tab=approvals");
   });
 
   it("marks the current page with aria-current and the beige pill", () => {

@@ -50,7 +50,11 @@ export const NAV_GROUPS: NavGroup[] = [
   },
   {
     label: "Activity",
-    items: [{ href: "/config?tab=logs", tab: "logs", label: "Logs", icon: "activity" }],
+    items: [
+      { href: "/config?tab=logs", tab: "logs", label: "Logs", icon: "activity" },
+      // AGT-07: previews waiting for the owner, and what each device did.
+      { href: "/config?tab=approvals", tab: "approvals", label: "Approvals", icon: "shield" },
+    ],
   },
 ];
 

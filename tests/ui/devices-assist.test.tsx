@@ -83,32 +83,37 @@ describe("DevicesTab — AGT-06a suspend and resume", () => {
   });
 });
 
-describe("DevicesTab — AGT-01 the assist level is shown, not selectable", () => {
+// Lot A3 turned ASSIST_LEVEL_SELECTABLE on: these tests used to assert that
+// `assist` was shown disabled, and not offered to other devices.
+describe("DevicesTab — AGT-01 the assist level is selectable since lot A3", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockDevicesApi();
   });
 
-  it("AGT-01 — a device that is assist shows its level as a disabled option", async () => {
+  it("AGT-01 — a device that is assist shows its level, selectable", async () => {
     devices = [{ ...base, access: "assist" }];
     render(<DevicesTab />);
     const select = (await screen.findByLabelText("What Agent can do")) as HTMLSelectElement;
     expect(select.value).toBe("assist");
     const assist = [...select.options].find((o) => o.value === "assist")!;
     expect(assist.textContent).toBe("Unattended assistant");
-    expect(assist.disabled).toBe(true);
-    expect([...select.options].filter((o) => !o.disabled).map((o) => o.value)).toEqual([
-      "read",
-      "memory",
-      "full",
-    ]);
+    expect(assist.disabled).toBe(false);
   });
 
-  it("AGT-01 — any other device is not offered assist at all", async () => {
+  it("AGT-01 — any other device is offered assist, and the choice is posted", async () => {
     devices = [{ ...base, access: "full" }];
     render(<DevicesTab />);
     const select = (await screen.findByLabelText("What Agent can do")) as HTMLSelectElement;
-    expect([...select.options].map((o) => o.value)).toEqual(["read", "memory", "full"]);
+    expect([...select.options].map((o) => o.value)).toEqual(["read", "memory", "assist", "full"]);
+    fireEvent.change(select, { target: { value: "assist" } });
+    await waitFor(() =>
+      expect(posts()).toContainEqual({
+        action: "set-access",
+        tokenId: "0a1b2c3d",
+        access: "assist",
+      })
+    );
   });
 
   it("AGT-05 — the refusal message of the API is shown to the owner", async () => {
@@ -153,7 +158,8 @@ describe("DeviceInviteModal — AGT-04 explicit level", () => {
     render(<DeviceInviteModal baseUrl="https://kebab.test" onClose={() => undefined} />);
     const select = screen.getByLabelText("What it can do") as HTMLSelectElement;
     expect(select.value).toBe("memory");
-    expect([...select.options].map((o) => o.value)).toEqual(["read", "memory", "full"]);
+    // Lot A3: an invite may also create an unattended assistant.
+    expect([...select.options].map((o) => o.value)).toEqual(["read", "memory", "assist", "full"]);
     fireEvent.change(screen.getByPlaceholderText(/Claude Code on laptop/), {
       target: { value: "Laptop" },
     });

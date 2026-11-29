@@ -36,10 +36,12 @@ describe("AuthorizeForm", () => {
     } as unknown as Response);
   });
 
-  it("offers three access levels, 'Read + my profile and notes' by default", async () => {
+  // Lot A3 (ASSIST_LEVEL_SELECTABLE on): the unattended assistant level is
+  // offered too; the default is unchanged.
+  it("offers the access levels, 'Read + my profile and notes' by default", async () => {
     render(<AuthorizeForm {...base} />);
     const radios = screen.getAllByRole("radio") as HTMLInputElement[];
-    expect(radios.map((r) => r.value)).toEqual(["read", "memory", "full"]);
+    expect(radios.map((r) => r.value)).toEqual(["read", "memory", "assist", "full"]);
     expect(radios.find((r) => r.checked)?.value).toBe("memory");
     expect(screen.getByText("Read only")).toBeTruthy();
     expect(screen.getByText("Read + my profile and notes (recommended)")).toBeTruthy();
