@@ -70,6 +70,9 @@ export const CHIEF_OF_STAFF_PRESET: DevicePreset = {
     "calendar_rsvp",
     "gmail_draft",
     "notion_create",
+    // AGT-08: writes confined to the agent's own zone (Agents/<name>/)
+    "vault_write",
+    "vault_append",
   ],
   approvalTtlSeconds: 14_400,
   budgets: { outbound: 30, proposals: 100, external: 100, egress: 200, vaultWrites: 500 },

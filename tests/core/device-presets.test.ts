@@ -50,8 +50,11 @@ describe("AGT-13 — chief-of-staff preset", () => {
     }
   });
 
-  it("AGT-13 — no memory write either: the agent writes its brain through zones and proposals", () => {
-    expect(tools.filter((n) => byName.get(n)!.effect === "memory")).toEqual([]);
+  it("AGT-13 — its only memory writes are vault writes confined to its zone (AGT-08)", () => {
+    expect(tools.filter((n) => byName.get(n)!.effect === "memory").sort()).toEqual([
+      "vault_append",
+      "vault_write",
+    ]);
   });
 
   it("AGT-13 — it lists the reads, the approved sends, the calendar writes, a draft and a Notion page", () => {
@@ -83,13 +86,16 @@ describe("AGT-13 — chief-of-staff preset", () => {
         // third-party writes that reach nobody
         "gmail_draft",
         "notion_create",
+        // writes confined to the agent's zone (AGT-08)
+        "vault_write",
+        "vault_append",
       ])
     );
     for (const absent of [
       "gmail_trash",
       "gmail_label",
       "notion_update",
-      "vault_write",
+      "vault_move",
       "vault_delete",
       "my_context_update",
       "web_browse",
@@ -107,11 +113,13 @@ describe("AGT-13 — chief-of-staff preset", () => {
     }
   });
 
-  it("AGT-13 — every write on the list is outbound or one of the two named external tools", () => {
+  it("AGT-13 — every write on the list is outbound, one of the two named external tools, or a zone write", () => {
     const writes = tools.filter((n) => byName.get(n)!.destructive);
     const external = writes.filter((n) => byName.get(n)!.effect === "external");
     expect(external.sort()).toEqual(["gmail_draft", "notion_create"]);
-    for (const n of writes.filter((x) => !external.includes(x))) {
+    const memory = writes.filter((n) => byName.get(n)!.effect === "memory");
+    expect(memory.sort()).toEqual(["vault_append", "vault_write"]);
+    for (const n of writes.filter((x) => !external.includes(x) && !memory.includes(x))) {
       expect(byName.get(n)!.effect, n).toBe("outbound");
     }
   });
@@ -121,6 +129,7 @@ describe("AGT-13 — chief-of-staff preset", () => {
       access: "assist",
       tools: new Set(tools),
       approvalMode: "link",
+      vaultWriteZone: true,
     };
     const refused = tools.filter(
       (n) => !decideToolAccess(byName.get(n)!, ctx, byName.get(n)!.pack).allowed
@@ -148,6 +157,13 @@ describe("AGT-13 — chief-of-staff preset", () => {
           { name: "calendar_rsvp", destructive: true, effect: "outbound" },
           { name: "notion_create", destructive: true, effect: "external" },
           { name: "gmail_draft", destructive: true, effect: "external", ...extra },
+        ],
+      },
+      {
+        id: "vault",
+        tools: [
+          { name: "vault_write", destructive: true, effect: "memory", memoryWrite: true },
+          { name: "vault_append", destructive: true, effect: "memory", memoryWrite: true },
         ],
       },
     ];
