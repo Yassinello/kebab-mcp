@@ -29,6 +29,10 @@ const PAGE_META: Record<string, { title: string; subtitle: string }> = {
     title: "Memory",
     subtitle: "The notes your AI clients saved for you. Browse, search, read and clean up.",
   },
+  proposals: {
+    title: "Proposals",
+    subtitle: "What your AI clients proposed to change in your profile and skills. You decide.",
+  },
   connectors: { title: "Connectors", subtitle: "Enable, configure, and test your connectors." },
   tools: { title: "Tools", subtitle: "Browse and run any registered tool." },
   skills: {

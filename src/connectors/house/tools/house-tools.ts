@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { ProposalStats } from "@/core/brain-proposals";
 import type { ToolResult } from "@/core/types";
 import {
   getCallerMeta,
@@ -327,6 +328,32 @@ function delta(now: number, before: number): string {
 
 const day = (d: Date) => d.toISOString().slice(0, 10);
 
+/**
+ * PRP-07 — the brain proposals made during the week and how many the owner
+ * processed (accepted, edited or rejected). A full client sees every
+ * device's; any other its own. `null` when the queue cannot be read.
+ */
+async function weekProposalStats(
+  start: Date,
+  end: Date,
+  full: boolean
+): Promise<ProposalStats | null> {
+  try {
+    const { listProposalEntries, proposalStats } = await import("@/core/brain-proposals");
+    const meta = getCallerMeta();
+    const own = meta?.deviceId ?? meta?.tokenId ?? "local";
+    const entries = (await listProposalEntries()).filter((e) => {
+      const t = Date.parse(e.proposal.createdAt);
+      return (
+        t >= start.getTime() && t < end.getTime() && (full || e.proposal.author.deviceId === own)
+      );
+    });
+    return proposalStats(entries);
+  } catch {
+    return null;
+  }
+}
+
 /** Up to this many changed notes are listed; the window read is larger. */
 const RECAP_NOTES_SHOWN = 30;
 const RECAP_NOTES_WINDOW = 200;
@@ -340,11 +367,12 @@ export async function handleWeeklyRecap(
   const week = args.week ?? def.week;
   const start = weekStart(week);
   const end = new Date(start.getTime() + 7 * 86_400_000);
-  const [rawCur, rawPrev, packs] = (await Promise.all([
+  const [rawCur, rawPrev, packs, proposals] = (await Promise.all([
     readWeekUsage(week),
     readWeekUsage(previousWeekOf(week)),
     getEnabledPacksLazy(),
-  ])) as [WeekUsage, WeekUsage, Pack[]];
+    weekProposalStats(start, end, view.full),
+  ])) as [WeekUsage, WeekUsage, Pack[], ProposalStats | null];
   const vault = vaultVisible(packs, view);
   const cur = visibleUsage(rawCur, view, vault);
   const prev = visibleUsage(rawPrev, view, vault);
@@ -378,11 +406,20 @@ export async function handleWeeklyRecap(
         .join(", ")}`
     );
   if (notes.length) lines.push(`- Notes changed: ${notes.map((n) => n.path).join(", ")}`);
+  if (proposals && proposals.total > 0) {
+    const processed = proposals.total - proposals.pending;
+    lines.push(
+      `- Brain proposals: ${proposals.total} made, ${processed} processed (${Math.round(
+        (proposals.processedRate ?? 0) * 100
+      )}%), ${proposals.pending} waiting in the Proposals tab`
+    );
+  }
   if (cur.total === 0) lines.push("", "Nothing was recorded that week.");
   return result(lines.join("\n"), {
     week: cur,
     previous: prev,
     notes,
+    ...(proposals ? { proposals } : {}),
     range: { start: start.toISOString(), end: end.toISOString() },
     scope: view.full ? "all" : "own",
   });
