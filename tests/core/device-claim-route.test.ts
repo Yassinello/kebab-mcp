@@ -99,7 +99,9 @@ describe("/api/welcome/device-claim — POST", () => {
     const res = await POST(makeReq({ token }));
     expect(res.status).toBe(200);
     const body = await res.json();
-    expect(body.token).toMatch(/^[a-f0-9]{64}$/);
+    // AGT-04 (personal brain spec §7.4): a device created by an invite is a
+    // managed token — recognisable prefix, entry written before activation.
+    expect(body.token).toMatch(/^kbm_[a-f0-9]{64}$/);
     expect(body.tokenId).toMatch(/^[a-f0-9]{8}$/);
     expect(body.label).toBe("Laptop");
     const list = parseTokens(envVars.MCP_AUTH_TOKEN);

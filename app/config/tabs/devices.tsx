@@ -18,6 +18,7 @@ import {
 } from "../../components/list-rows";
 import { DeviceInviteModal } from "./device-invite-modal";
 import { DeviceInstallSnippet } from "./device-install-snippet";
+import { accessLevelOptions, type AccessLevel } from "@/core/access-levels";
 
 interface DeviceRow {
   tokenId: string;
@@ -31,16 +32,33 @@ interface DeviceRow {
   /** Kebab House — profile served by my_context. null = default. */
   profile?: string | null;
   /** Audit 2026-11 — what the device may do with tools that change things. */
-  access?: "read" | "memory" | "full";
+  access?: AccessLevel;
   /** Signed-in app (OAuth) or a device key created here. */
   kind?: "token" | "oauth";
+  /** AGT-06a — set while the device is suspended (refused everywhere). */
+  suspendedAt?: string | null;
+  /** AGT-06a — end of validity, if any. */
+  expiresAt?: string | null;
+  /** AGT-04 — per-token tool list. null = no list. */
+  tools?: string[] | null;
 }
 
 const SMALL_BTN =
   "px-3 py-1.5 text-[13px] font-medium rounded-lg border border-border bg-bg text-text-dim hover:bg-bg-muted hover:text-text disabled:opacity-50";
 
-/** Seen in the last 30 days = Active; never = Not seen yet; else Idle. */
-function deviceStatus(r: { lastSeenAt: string | null }): { tone: RowTone; label: string } {
+/**
+ * Suspended or expired first (the device is refused); then seen in the last
+ * 30 days = Active; never = Not seen yet; else Idle.
+ */
+function deviceStatus(r: {
+  lastSeenAt: string | null;
+  suspendedAt?: string | null;
+  expiresAt?: string | null;
+}): { tone: RowTone; label: string } {
+  if (r.suspendedAt) return { tone: "warn", label: "Suspended" };
+  if (r.expiresAt && Date.parse(r.expiresAt) <= Date.now()) {
+    return { tone: "warn", label: "Expired" };
+  }
   if (!r.lastSeenAt) return { tone: "off", label: "Not seen yet" };
   const t = Date.parse(r.lastSeenAt);
   if (Number.isFinite(t) && Date.now() - t < 30 * 86_400_000)
@@ -54,13 +72,6 @@ function scopeShort(r: { connectors: string[] | null; skillTags?: string[] | nul
   if (r.connectors.length === 0) return "Skills only";
   return `${r.connectors.length} connector${r.connectors.length === 1 ? "" : "s"}`;
 }
-
-/** Audit 2026-11 — access levels, as the owner reads them. */
-const ACCESS_OPTIONS: { value: "read" | "memory" | "full"; label: string }[] = [
-  { value: "read", label: "Read only" },
-  { value: "memory", label: "Read + profile and notes" },
-  { value: "full", label: "Everything" },
-];
 
 /** Minimal connector descriptor the scope picker needs. */
 export interface ScopeConnector {
@@ -165,7 +176,7 @@ export function DevicesTab({
     const { url, ...rest } = init;
     const res = await fetch(url, rest);
     const body = await res.json().catch(() => ({}));
-    if (!res.ok) return setError(body.error || `HTTP ${res.status}`);
+    if (!res.ok) return setError(body.message || body.error || `HTTP ${res.status}`);
     ok?.(body);
     await load();
   };
@@ -252,6 +263,19 @@ export function DevicesTab({
     setBusy(null);
   };
 
+  /** AGT-06a: suspend or resume; every other setting stays as it is. */
+  const setSuspended = async (r: DeviceRow, suspend: boolean) => {
+    if (suspend && !confirm(`Suspend "${r.label}"? It is refused until you resume it.`)) return;
+    setBusy(r.tokenId);
+    await mutate({
+      url: "/api/admin/devices",
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ action: suspend ? "suspend" : "resume", tokenId: r.tokenId }),
+    });
+    setBusy(null);
+  };
+
   const scopeSummary = (r: DeviceRow): string => {
     const conn =
       r.connectors === null
@@ -322,8 +346,8 @@ export function DevicesTab({
               onChange={(e) => void saveAccess(r.tokenId, e.target.value)}
               className="bg-bg border border-border rounded-lg px-2 py-1 text-[13px] text-text"
             >
-              {ACCESS_OPTIONS.map((o) => (
-                <option key={o.value} value={o.value}>
+              {accessLevelOptions(r.access).map((o) => (
+                <option key={o.value} value={o.value} disabled={o.disabled}>
                   {o.label}
                 </option>
               ))}
@@ -350,6 +374,14 @@ export function DevicesTab({
                 className={SMALL_BTN}
               >
                 Rotate
+              </button>
+              <button
+                type="button"
+                disabled={busy === r.tokenId}
+                onClick={() => void setSuspended(r, !r.suspendedAt)}
+                className={SMALL_BTN}
+              >
+                {r.suspendedAt ? "Resume" : "Suspend"}
               </button>
               <button
                 type="button"

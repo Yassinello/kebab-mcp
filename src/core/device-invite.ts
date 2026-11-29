@@ -36,6 +36,7 @@ import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { getSigningSecret } from "./signing-secret";
 import { getContextKVStore } from "./request-context";
 import { getConfig } from "./config-facade";
+import type { AccessLevel } from "./access-levels";
 
 export const DEVICE_INVITE_INTENT = "device-invite" as const;
 
@@ -46,6 +47,12 @@ export interface DeviceInvitePayload {
   issuedAt: number;
   expiresAt: number;
   label: string;
+  /**
+   * AGT-04: access level of the device the invite creates, covered by the
+   * HMAC like the label. Absent on invites minted before this field
+   * existed: the claim then uses the default ("memory").
+   */
+  access?: AccessLevel;
 }
 
 const NONCE_KEY_PREFIX = "devices:invite:";
@@ -106,6 +113,8 @@ function safeHexEqual(a: string, b: string): boolean {
 export async function mintDeviceInvite(opts: {
   tenantId: string | null;
   label: string;
+  /** Level of the device the invite creates (AGT-04). */
+  access?: AccessLevel | undefined;
   ttlMsOverride?: number;
 }): Promise<{ url: string; nonce: string; expiresAt: number }> {
   const secret = await getSigningSecret();
@@ -121,6 +130,7 @@ export async function mintDeviceInvite(opts: {
     issuedAt: now,
     expiresAt,
     label: opts.label,
+    ...(opts.access !== undefined ? { access: opts.access } : {}),
   };
   const canonical = canonicalize(payload);
   const sig = hmacHex(secret, canonical);

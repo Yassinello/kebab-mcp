@@ -6,11 +6,12 @@
  * 'invite' }) and, on a valid + unexpired + unconsumed invite:
  *
  *   1. Consumes the nonce atomically via kv.setIfNotExists.
- *   2. Mints a fresh 64-hex device token via randomBytes(32).
- *   3. Appends the new token to MCP_AUTH_TOKEN's comma-list via the
- *      Phase 48 env-store facade.
- *   4. Persists a device-label KV entry so the operator sees the new
- *      device in /config → Devices immediately.
+ *   2. Mints a fresh MANAGED device token (AGT-04: recognisable prefix).
+ *   3. Writes the device entry FIRST — label, the access level carried by
+ *      the invite (default "memory"), `managed: true`. If that write fails
+ *      the claim fails and no token is activated.
+ *   4. Only then appends the new token to MCP_AUTH_TOKEN's comma-list via
+ *      the Phase 48 env-store facade.
  *   5. Returns the minted token in the response body — once, never
  *      re-fetchable.
  *
@@ -24,10 +25,10 @@
  *   - 409: nonce already consumed (replay)
  *   - 401: signature mismatch / wrong intent
  *   - 503: getSigningSecret refusal (SEC-05)
+ *   - 500: the device entry or the env list could not be written
  */
 
 import { NextResponse } from "next/server";
-import { randomBytes } from "node:crypto";
 import {
   composeRequestPipeline,
   rehydrateStep,
@@ -35,11 +36,8 @@ import {
   type PipelineContext,
 } from "@/core/pipeline";
 import { verifyDeviceInvite, consumeDeviceInvite } from "@/core/device-invite";
-import { getEnvStore } from "@/core/env-store";
 import { SigningSecretUnavailableError } from "@/core/signing-secret";
-import { getConfig } from "@/core/config-facade";
-import { parseTokens, tokenId } from "@/core/auth";
-import { getContextKVStore } from "@/core/request-context";
+import { createManagedDevice, isSelectableAccessLevel } from "@/core/devices";
 import { toMsg } from "@/core/error-utils";
 
 interface ClaimBody {
@@ -97,34 +95,27 @@ async function deviceClaimHandler(ctx: PipelineContext): Promise<Response> {
     return NextResponse.json({ error: "already_consumed" }, { status: 409 });
   }
 
-  // Mint + splice. randomBytes(32).toString("hex") matches the welcome/init
-  // mint primitive (Phase 45) bit-for-bit.
-  const newToken = randomBytes(32).toString("hex");
-  const newTokenId = tokenId(newToken);
-  const currentList = parseTokens(getConfig("MCP_AUTH_TOKEN"));
-  const updatedList = [...currentList, newToken].join(",");
+  // AGT-04: the device is managed and gets the explicit level the owner
+  // chose when minting the invite ("memory" for an invite without one). Its
+  // entry is written BEFORE the token joins MCP_AUTH_TOKEN; a failed entry
+  // write fails the claim and activates nothing.
+  const access = isSelectableAccessLevel(payload.access) ? payload.access : "memory";
   try {
-    await getEnvStore().write({ MCP_AUTH_TOKEN: updatedList });
+    const created = await createManagedDevice({ label: payload.label, access });
+    return NextResponse.json({
+      token: created.token,
+      tokenId: created.tokenId,
+      label: payload.label,
+      access,
+    });
   } catch (err) {
     // Env-store writes are best-effort on Vercel (requires VERCEL_TOKEN);
-    // surface the error so the operator can retry.
-    return NextResponse.json({ error: "env_write_failed", message: toMsg(err) }, { status: 500 });
-  }
-
-  // Persist the device label so the new row appears in /config → Devices
-  // immediately. No raw token stored — just tokenId + label + createdAt.
-  try {
-    const kv = getContextKVStore();
-    await kv.set(
-      `devices:${newTokenId}`,
-      JSON.stringify({ label: payload.label, createdAt: new Date().toISOString() })
+    // surface the error so the operator can retry with a new invite.
+    return NextResponse.json(
+      { error: "device_create_failed", message: toMsg(err) },
+      { status: 500 }
     );
-  } catch {
-    // silent-swallow-ok: label persistence is best-effort; the token is already
-    // in MCP_AUTH_TOKEN so auth works. Operator can rename from Devices tab.
   }
-
-  return NextResponse.json({ token: newToken, tokenId: newTokenId, label: payload.label });
 }
 
 export const POST = composeRequestPipeline(
