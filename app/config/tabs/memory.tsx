@@ -8,6 +8,10 @@ import { formatRelativeTime } from "@/core/relative-time";
  * search it, read a note (shown as plain text — never injected as HTML),
  * see where it came from and when it last changed, and delete it.
  * Backed by /api/config/memory (admin only).
+ *
+ * MEM-07 (personal brain lot C): the subjects of Memory/ — one note per
+ * person, project or topic, written by memory_remember — with their number
+ * of facts; a subject opens its note.
  */
 
 type Provenance = "user" | "assistant" | "external";
@@ -32,6 +36,12 @@ interface NoteDetail {
   provenance: Provenance;
   updatedAt: string | null;
   change: { message: string; author: string } | null;
+}
+
+interface SubjectRow {
+  subject: string;
+  path: string;
+  facts: number;
 }
 
 const PAGE_SIZE = 50;
@@ -94,6 +104,17 @@ export function MemoryTab() {
   const [noteLoading, setNoteLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
+  const [subjects, setSubjects] = useState<SubjectRow[] | null>(null);
+
+  const loadSubjects = useCallback(async () => {
+    try {
+      const d = await getJson<{ subjects?: SubjectRow[] }>("/api/config/memory?view=subjects");
+      setSubjects(Array.isArray(d.subjects) ? d.subjects : null);
+    } catch {
+      // silent-swallow-ok: the subjects panel is optional; the notes still load.
+      setSubjects(null);
+    }
+  }, []);
 
   const loadOverview = useCallback(async () => {
     try {
@@ -136,7 +157,9 @@ export function MemoryTab() {
       const first = (await loadOverview())?.folders[0];
       if (first) await openFolder(first.path);
     })();
-  }, [loadOverview, openFolder]);
+    // fire-and-forget OK: loadSubjects never throws; a failure hides the panel.
+    void loadSubjects();
+  }, [loadOverview, openFolder, loadSubjects]);
 
   const runSearch = async (e?: React.FormEvent) => {
     e?.preventDefault();
@@ -258,6 +281,32 @@ export function MemoryTab() {
         <p className="text-xs text-green" role="status">
           {status}
         </p>
+      )}
+
+      {subjects && subjects.length > 0 && (
+        <section aria-label="Facts by subject" className="border border-border rounded-lg p-3">
+          <p className="text-xs font-medium text-text-dim mb-2">
+            Facts · {subjects.length} {subjects.length === 1 ? "subject" : "subjects"} ·{" "}
+            {subjects.reduce((n, s) => n + s.facts, 0)} facts
+          </p>
+          <ul className="flex flex-wrap gap-2">
+            {subjects.map((s) => (
+              <li key={s.path}>
+                <button
+                  type="button"
+                  onClick={() => void openNote(s.path)}
+                  title={s.path}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-border text-xs text-text-dim hover:bg-bg-muted hover:text-text"
+                >
+                  <span>{s.subject}</span>
+                  <span className="text-text-muted" aria-label={`${s.facts} facts`}>
+                    {s.facts}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-[14rem_minmax(0,18rem)_minmax(0,1fr)] gap-4">

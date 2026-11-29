@@ -265,3 +265,111 @@ describe("PRP-04 — plain-text helpers", () => {
     expect(lineDiff("", "x")).toEqual([{ kind: "add", text: "x" }]);
   });
 });
+
+function factRow(n: number, over: { replaces?: string | null; conflict?: boolean } = {}): Row {
+  const id = `prp_${String(n).padStart(16, "0")}`;
+  const line = `- [preference] Fact ${n} <b>bold</b> (source: chat, 2026-11-29)`;
+  return {
+    proposal: {
+      id,
+      type: "fact",
+      author: { deviceId: "dev-cos", label: "Chief of staff" },
+      source: "chat",
+      target: {
+        kind: "fact",
+        subject: "Maria Dupont",
+        path: "Memory/maria-dupont.md",
+        replaces: over.replaces ?? null,
+      },
+      payload: {
+        subject: "Maria Dupont",
+        fact: `Fact ${n} <b>bold</b>`,
+        category: "preference",
+        tags: [],
+        source: "chat",
+        date: "2026-11-29",
+        line,
+        ...(over.replaces
+          ? { replacedLine: "- [preference] Old fact (source: x, 2026-01-01)" }
+          : {}),
+      },
+      payloadDigest: String(n).repeat(64),
+      base: "f".repeat(64),
+      createdAt: `2026-11-29T0${n}:00:00Z`,
+    },
+    decision: null,
+    status: "pending",
+    current: {
+      digest: over.conflict ? "0".repeat(64) : "f".repeat(64),
+      text: "# Maria Dupont\n\n## Observations\n\n- [role] Director (source: x, 2026-01-01)\n",
+      preview: `# Maria Dupont\n\n## Observations\n\n- [role] Director (source: x, 2026-01-01)\n${line}\n`,
+      facts: [{ id: "abcd1234", line: "- [role] Director (source: x, 2026-01-01)" }],
+    },
+    conflict: over.conflict === true,
+  };
+}
+
+describe("MEM-02 — fact proposals in the Proposals tab", () => {
+  it("MEM-02 — a fact proposal shows its line, the nearby facts and the note diff, as plain text", async () => {
+    rows = [factRow(1)];
+    const list = await renderTab();
+    const card = within(list).getByRole("listitem", { name: "Proposal prp_0000000000000001" });
+    expect(card).toHaveTextContent('New fact on "Maria Dupont" · Memory/maria-dupont.md');
+    expect(within(card).getByTestId("fact-line")).toHaveTextContent("<b>bold</b>");
+    expect(card.querySelector("b")).toBeNull();
+    const nearby = within(card).getByTestId("nearby-facts");
+    expect(nearby).toHaveTextContent("Already known on this subject (1 nearest)");
+    expect(nearby).toHaveTextContent("abcd1234");
+    expect(nearby).toHaveTextContent("- [role] Director");
+    const diff = within(card).getByRole("region", { name: "Memory note diff" });
+    expect(diff.querySelectorAll('[data-diff="add"]')).toHaveLength(1);
+    // A single fact: no batch bar.
+    expect(screen.queryByTestId("fact-batch")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Facts" }));
+    expect(within(list).getAllByRole("listitem", { name: /^Proposal / })).toHaveLength(1);
+  });
+
+  it("MEM-02 — batch acceptance: only conflict-free fact additions are selected and sent together", async () => {
+    rows = [
+      factRow(1),
+      factRow(2),
+      factRow(3, { replaces: "abcd1234" }),
+      factRow(4, { conflict: true }),
+      profileRow({}),
+    ];
+    postReply = {
+      status: 200,
+      body: {
+        ok: true,
+        results: [
+          { id: "prp_0000000000000001", ok: true },
+          { id: "prp_0000000000000002", ok: true },
+        ],
+      },
+    };
+    const list = await renderTab();
+    const bar = await screen.findByTestId("fact-batch");
+    // Checkboxes on the two additions only: not the replacement, the conflict or the profile.
+    const boxes = within(list).getAllByRole("checkbox");
+    expect(boxes.map((b) => b.getAttribute("aria-label"))).toEqual([
+      "Select proposal prp_0000000000000001 for batch acceptance",
+      "Select proposal prp_0000000000000002 for batch acceptance",
+    ]);
+    const replaced = within(list).getByRole("listitem", { name: "Proposal prp_0000000000000003" });
+    expect(replaced).toHaveTextContent("Replaces: - [preference] Old fact");
+    expect(within(bar).getByRole("button", { name: "Accept 0 selected facts" })).toBeDisabled();
+    fireEvent.click(within(bar).getByRole("button", { name: "Select all new facts" }));
+    fireEvent.click(within(bar).getByRole("button", { name: "Accept 2 selected facts" }));
+    await waitFor(() => expect(posts()).toHaveLength(1));
+    expect(posts()[0]).toEqual({
+      url: "/api/config/proposals/batch",
+      body: {
+        items: [
+          { id: "prp_0000000000000001", payloadDigest: "1".repeat(64), base: "f".repeat(64) },
+          { id: "prp_0000000000000002", payloadDigest: "2".repeat(64), base: "f".repeat(64) },
+        ],
+      },
+    });
+    expect(await screen.findByText("Accepted 2 facts.")).toBeInTheDocument();
+  });
+});

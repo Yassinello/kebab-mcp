@@ -149,3 +149,31 @@ describe("/api/config/memory — delete", () => {
     expect((await DELETE(req("", { method: "DELETE" }))).status).toBe(400);
   });
 });
+
+describe("/api/config/memory — MEM-07 subjects", () => {
+  it("MEM-07 — lists the subjects of Memory/ with their number of facts (admin only)", async () => {
+    await kvVaultBackend.write(
+      "Memory/maria-dupont.md",
+      "---\ntitle: Maria Dupont\ntype: memory\n---\n# Maria Dupont\n\n## Observations\n\n- [a] one (source: x, 2026-01-01)\n- [b] two (source: x, 2026-01-02)\n- [ ] a task, not a fact\n"
+    );
+    await kvVaultBackend.write("Memory/atlas.md", "# Project Atlas\n\n- [date] Launch in February\n");
+    expect((await GET(req("?view=subjects", { auth: false }))).status).toBe(401);
+    const res = await GET(req("?view=subjects"));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      subjects: [
+        { subject: "Maria Dupont", path: "Memory/maria-dupont.md", facts: 2 },
+        { subject: "Project Atlas", path: "Memory/atlas.md", facts: 1 },
+      ],
+      totalFacts: 3,
+      truncated: false,
+    });
+  });
+
+  it("MEM-07 — no Memory/ folder: no subjects", async () => {
+    expect(await (await GET(req("?view=subjects"))).json()).toMatchObject({
+      subjects: [],
+      totalFacts: 0,
+    });
+  });
+});
