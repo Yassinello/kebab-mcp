@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { getVaultBackend } from "../lib/select";
+import { getCallerVaultBackend } from "../lib/scoped";
 
 export const vaultRecentSchema = {
   n: z
@@ -27,7 +27,7 @@ export async function handleVaultRecent(params: {
   since?: string | undefined;
 }) {
   const limit = params.n ?? 10;
-  const results = await getVaultBackend().recent(limit, {
+  const results = await getCallerVaultBackend().recent(limit, {
     folder: params.folder,
     since: params.since,
   });

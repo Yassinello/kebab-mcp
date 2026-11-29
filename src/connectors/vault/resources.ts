@@ -13,7 +13,9 @@
 import type { ResourceProvider, ResourceSpec, ResourceContent } from "@/core/resources";
 import { ResourceDispatchError } from "@/core/resources";
 import { validateVaultPath } from "./lib/paths";
-import { getVaultBackend } from "./lib/select";
+import { getCallerVaultBackend } from "./lib/scoped";
+import { noteAgent } from "./lib/provenance";
+import { frameText, untrustedFramingEnabled } from "@/core/untrusted-content";
 
 const SCHEME = "vault";
 const URI_PREFIX = `${SCHEME}://`;
@@ -36,7 +38,9 @@ export const vaultResources: ResourceProvider = {
   scheme: SCHEME,
 
   async list(): Promise<ResourceSpec[]> {
-    const tree = await getVaultBackend().tree();
+    // AGT-08: the caller's view — its read folders, without other agents'
+    // notes under Agents/ (spec §7.5 rule 8).
+    const tree = await getCallerVaultBackend().tree();
     return tree
       .filter((f) => f.path.endsWith(".md"))
       .map((f) => ({
@@ -66,11 +70,14 @@ export const vaultResources: ResourceProvider = {
         "unsupported_extension"
       );
     }
-    const file = await getVaultBackend().read(path);
+    // AGT-08: refused outside the caller's read folders; a note written by
+    // an unattended assistant (`agent:`) is framed as untrusted data.
+    const file = await getCallerVaultBackend().read(path);
+    const framed = untrustedFramingEnabled() && noteAgent(file.content) !== null;
     return {
       uri,
       mimeType: "text/markdown",
-      text: file.content,
+      text: framed ? frameText(file.content, uri) : file.content,
     };
   },
 };

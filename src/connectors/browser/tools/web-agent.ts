@@ -1,6 +1,7 @@
 import {
   createBrowserSession,
   validatePublicUrl,
+  assertLandedOutsideInstance,
   validateContextName,
   assertInteractiveContextAllowed,
   sanitizeError,
@@ -53,6 +54,8 @@ export async function handleWebAgent(params: WebAgentParams) {
       waitUntil: "domcontentloaded",
       timeoutMs: clampNavTimeout(params.nav_timeout_ms),
     });
+    // AGT-05: re-check where the navigation landed (redirects included).
+    assertLandedOutsideInstance(page.url());
 
     const agent = stagehand.agent();
     const ctrl = new AbortController();
@@ -68,6 +71,12 @@ export async function handleWebAgent(params: WebAgentParams) {
     } finally {
       clearTimeout(timer);
     }
+    // AGT-05: the agent navigates on its own; refuse the run when any page
+    // it reports, or the page it ended on, is this instance.
+    for (const a of result.actions) {
+      if (typeof a.pageUrl === "string" && a.pageUrl) assertLandedOutsideInstance(a.pageUrl);
+    }
+    assertLandedOutsideInstance(page.url());
 
     return {
       content: [

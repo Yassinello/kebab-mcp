@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { getVaultBackend } from "../lib/select";
+import { getCallerVaultBackend } from "../lib/scoped";
 
 export const vaultBacklinksSchema = {
   path: z.string().describe("Path of the note to find backlinks for, e.g. 'Projects/cadens.md'"),
@@ -23,7 +23,7 @@ export async function handleVaultBacklinks(params: { path: string }) {
 
   // Markdown files that may link here: the KV backend answers from its link
   // index; otherwise (GitHub) every note in the vault is a candidate.
-  const vault = getVaultBackend();
+  const vault = getCallerVaultBackend();
   const candidates = vault.linkCandidates
     ? await vault.linkCandidates(params.path)
     : (await vault.tree()).map((f) => f.path);

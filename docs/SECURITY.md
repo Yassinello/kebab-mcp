@@ -151,6 +151,33 @@ Not sends, so no approval: `gmail_draft` (a draft waits in your mailbox) and `ca
 
 Provenance is a **label**, not a signature: anyone who can write the note — you in Obsidian, or the model through `vault_write` — can write the field.
 
+### 3b. Vault zones and agent notes (AGT-08, lot A2)
+
+A device may carry vault folders (`vaultWrite`, `vaultRead`; folders with a trailing slash, e.g. `Agents/cos/`, set with `POST /api/admin/devices` `set-vault-zones`). Every vault tool and `vault://` resource goes through a backend wrapped for the calling token (`src/connectors/vault/lib/scoped.ts`):
+
+- **Writes, moves (both ends) and deletes** need a path inside `vaultWrite` when the device has one — and always for an *unattended assistant* (`assist`): without a folder it writes nothing (the vault write tools are not even listed). **Reads and listings** only see `vaultRead` (plus the write folders) when it is set.
+- Paths are compared after normalisation (Unicode NFC, repeated and leading slashes collapsed); `.` and `..` segments, backslashes, NUL bytes and `%`-escapes are refused, never resolved. Zone folders are case-sensitive.
+- An `assist` device can **never** write `Memory/` or the profile note (`KEBAB_CONTEXT_PATH`, default `System/context.md`), compared case-insensitively: refused when the folders are set, when the device is switched to `assist`, and again at each write.
+- Every note an `assist` device writes gets `agent: <device label>` in its frontmatter and `provenance: assistant` — or `external` when the note or the new content already says so (never downgraded). A frontmatter it cannot parse is refused. A note that carries `agent:` is framed as untrusted when read back (`vault_read`, `vault_batch_read`, `vault://`), and so is a `vault_search` with a result under `Agents/`.
+- Notes under `Agents/` are left out of the search, recent notes, notes to resurface, backlink candidates and the `vault://` listing of **every other token** (any token whose own folders do not contain them). They stay readable by explicit path (framed) and listable folder by folder.
+- Each `assist` write counts against the device's daily `vaultWrites` budget (default 500 per UTC day, counter `budget:<deviceId>:<day>:vaultWrites` in the root namespace). A storage error refuses the write.
+- `my_context` keeps reading the profile note for the owner, whatever the device's read folders.
+
+Not covered: `vault_move` of a note inside the zone does not add `agent:` to it (the note is not rewritten).
+
+### 3c. URLs at the `assist` level (AGT-14, AGT-15)
+
+- A tool that loads a URL or spends a paid quota is only available to an `assist` device when it is on its tool list. Each call counts against its daily `egress` budget (default 200), and the **hostname** of each URL the instance validates for it (first URL and every redirect hop the SSRF guard sees) is logged as `[Kebab MCP] egress <deviceId> <hostname>` — never the path or the query. Lot A3 turns this line into an audit event.
+- Browser tools refuse `context_name` (the owner's persistent browser contexts), and `linkedin_feed` (which always runs in the owner's LinkedIn context) is refused.
+- `gmail_label` cannot add `TRASH` or `SPAM`; `notion_update` cannot use `replace_content` or `archive`. Other levels are unchanged.
+
+**Redirects and the instance's own origins (AGT-05).** Fetches made by the instance itself (API connections, paywall readers, LinkedIn post resolution) re-validate each redirect hop. Two tools fetch through a third party, where we cannot see the hops:
+
+- **Browser tools (Browserbase).** The remote browser follows HTTP redirects, meta refreshes and script navigations on its side. Kebab checks the first URL and the page each navigation **landed on** (`page.url()`, and for `web_act` / `web_agent` every page they report) and returns nothing from a page of this instance; but an intermediate hop has already been loaded by the remote browser.
+- **`save_article` (Jina reader).** Jina follows redirects itself. Kebab checks the URL it hands over and the final URL Jina reports (`URL Source:`) and saves nothing when it is this instance; a redirect Jina does not report cannot be checked.
+
+Only the origins known at run time are recognised (request origin, `KEBAB_PUBLIC_URL`, Vercel URLs, localhost on the current port); an alias or custom domain that is not configured is not.
+
 ### 4. What is NOT protected
 
 - **Other write tools** act on the model's call alone: Gmail drafts, Calendar events, Notion, Linear, GitHub issues, Airtable, vault writes and deletes, Custom Tools, browser actions, API connections. Give a client *read only* or *read + my profile and notes* (above), or use token scopes and tool toggles, if it should not have them.

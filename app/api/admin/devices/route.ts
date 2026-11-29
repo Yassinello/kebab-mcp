@@ -5,7 +5,7 @@
  *          optional connector allowlist (`connectors: string[] | null`).
  * POST   → { action: "rotate" | "rename" | "set-connectors" | "set-skill-tags" | "set-profile"
  *            | "set-access" | "set-write-allowed" | "set-tools" | "suspend" | "resume"
- *            | "set-expiry" | "invite", ... }
+ *            | "set-expiry" | "set-vault-zones" | "invite", ... }
  *          set-access: { tokenId, access: "read" | "memory" | "full" } (audit 2026-11).
  *            `assist` is refused while ASSIST_LEVEL_SELECTABLE is off, and
  *            always for a key that also opens the dashboard (AGT-05).
@@ -15,6 +15,9 @@
  *          suspend / resume: { tokenId } — refuse the device everywhere, then
  *            restore it with identical settings (AGT-06a).
  *          set-expiry: { tokenId, expiresAt: ISO date | null } (AGT-06a).
+ *          set-vault-zones: { tokenId, vaultWrite?: string[] | null,
+ *            vaultRead?: string[] | null } — vault folders (AGT-08). An
+ *            `assist` device can never get Memory/ or the profile note.
  *          invite: { label, access? } — the invite carries the level of the
  *            device it will create (default "memory").
  * DELETE → ?tokenId=XXXXXXXX revoke a device
@@ -60,6 +63,8 @@ import {
   setDeviceWriteAllowed,
   setDeviceAccessLevel,
   setDeviceTools,
+  setDeviceVaultZones,
+  ReservedVaultZoneError,
   suspendDevice,
   resumeDevice,
   setDeviceExpiry,
@@ -109,6 +114,8 @@ interface PostBody {
   access?: string;
   tools?: string[] | null;
   expiresAt?: string | null;
+  vaultWrite?: string[] | null;
+  vaultRead?: string[] | null;
 }
 
 async function handleSetAccess(body: PostBody): Promise<Response> {
@@ -169,6 +176,40 @@ async function handleSetTools(body: PostBody): Promise<Response> {
       return NextResponse.json({ error: "invalid_tools", message: msg }, { status: 400 });
     }
     return NextResponse.json({ error: "set_tools_failed", message: msg }, { status: 500 });
+  }
+}
+
+/** AGT-08: set or clear a device's vault write / read folders. */
+async function handleSetVaultZones(body: PostBody): Promise<Response> {
+  const targetId = body.tokenId;
+  if (!targetId || typeof targetId !== "string") {
+    return NextResponse.json({ error: "missing_tokenId" }, { status: 400 });
+  }
+  const valid = (v: unknown) => v === undefined || v === null || Array.isArray(v);
+  if (!valid(body.vaultWrite) || !valid(body.vaultRead)) {
+    return NextResponse.json({ error: "invalid_vault_zones" }, { status: 400 });
+  }
+  if (!(await isKnownDevice(targetId))) {
+    return NextResponse.json({ error: "not_found" }, { status: 404 });
+  }
+  try {
+    await setDeviceVaultZones(targetId, {
+      ...(body.vaultWrite !== undefined ? { vaultWrite: body.vaultWrite } : {}),
+      ...(body.vaultRead !== undefined ? { vaultRead: body.vaultRead } : {}),
+    });
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    if (err instanceof ReservedVaultZoneError) {
+      return NextResponse.json(
+        { error: "reserved_vault_zone", message: err.message },
+        { status: 409 }
+      );
+    }
+    const msg = toMsg(err);
+    if (msg.startsWith("Invalid vault")) {
+      return NextResponse.json({ error: "invalid_vault_zones", message: msg }, { status: 400 });
+    }
+    return NextResponse.json({ error: "set_vault_zones_failed", message: msg }, { status: 500 });
   }
 }
 
@@ -421,6 +462,8 @@ async function postHandler(ctx: PipelineContext): Promise<Response> {
       return handleSuspension(body, false);
     case "set-expiry":
       return handleSetExpiry(body);
+    case "set-vault-zones":
+      return handleSetVaultZones(body);
     case "invite":
       return handleInvite(body);
     default:

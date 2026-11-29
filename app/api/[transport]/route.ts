@@ -23,6 +23,7 @@ import {
 } from "@/core/token-scope";
 import { accessRefusalText, decideToolAccess, isToolAllowedForAccess } from "@/core/tool-access";
 import { toolGateContext } from "@/core/tool-gate-context";
+import { assistCallRefusal } from "@/core/assist-guards";
 import { deviceRefusalMessage } from "@/core/access-levels";
 import { addsNote, isFailedResult, recordToolCall, skillForUsage } from "@/core/usage";
 import { noteAdminTokenMcpUse } from "@/core/admin-token-use";
@@ -258,6 +259,17 @@ async function buildHandler(
                         error: accessRefusalText(tool.name, decision.reason, callGate.access),
                       }),
                     },
+                  ],
+                  isError: true,
+                };
+              }
+              // AGT-14 / AGT-15: for an `assist` device, the parameter
+              // restrictions and the daily egress budget (no-op otherwise).
+              const assistRefusal = await assistCallRefusal(tool, params, callMeta);
+              if (assistRefusal) {
+                return {
+                  content: [
+                    { type: "text" as const, text: JSON.stringify({ error: assistRefusal }) },
                   ],
                   isError: true,
                 };

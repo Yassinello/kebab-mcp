@@ -122,6 +122,10 @@ const ALLOWLIST = new Set<string>([
   // by design (one owner per instance); its clients, codes and tokens live in
   // the root namespace whatever the request's tenant header.
   "src/core/oauth.ts",
+  // Personal brain spec §7.6 (lot A2, AGT-08 / AGT-14): daily budgets
+  // (`budget:<deviceId>:<day>:<kind>`) live in the ROOT namespace, so a
+  // tenant header can never reset them.
+  "src/core/budgets.ts",
   // Scripts (not runtime server code)
   "scripts/kv-compact.ts",
 ]);

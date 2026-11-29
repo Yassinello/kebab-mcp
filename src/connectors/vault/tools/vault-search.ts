@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { SearchResult, VaultBackend } from "../lib/backend";
-import { getVaultBackend } from "../lib/select";
+import { getCallerVaultBackend } from "../lib/scoped";
 import { noteProvenance, type Provenance } from "../lib/provenance";
 
 export const vaultSearchSchema = {
@@ -45,7 +45,7 @@ export async function handleVaultSearch(params: {
   limit?: number | undefined;
   page?: number | undefined;
 }) {
-  const vault = getVaultBackend();
+  const vault = getCallerVaultBackend();
   const { results, totalCount, method, truncated } = await vault.search(params.query, {
     folder: params.folder,
     limit: params.limit || 10,

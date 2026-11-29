@@ -16,6 +16,7 @@
  * field is inserted as a text line rather than re-serialising the block, so
  * the user's own frontmatter formatting is preserved byte for byte.
  */
+import yaml from "js-yaml";
 import { loadVaultYaml } from "./yaml-safe";
 
 export type Provenance = "user" | "assistant" | "external";
@@ -107,4 +108,47 @@ export function ensureProvenance(content: string, value: Provenance): string {
   return (
     content.slice(0, split.bodyStart) + `provenance: ${value}\n` + content.slice(split.bodyStart)
   );
+}
+
+/**
+ * AGT-08 (spec §7.5 rule 6): return `content` with these top-level
+ * frontmatter fields SET (added or replaced), every other field kept. The
+ * block is re-serialised. Throws when the note has a frontmatter block that
+ * cannot be read as a mapping: the caller must not guess what it holds.
+ */
+export function setFrontmatterFields(content: string, fields: Record<string, string>): string {
+  const split = splitFrontmatter(content);
+  let current: Record<string, unknown> = {};
+  let body: string;
+  if (split) {
+    let parsed: unknown;
+    try {
+      parsed = loadVaultYaml(split.block);
+    } catch {
+      throw new Error("The note's frontmatter cannot be parsed; fix its YAML block first.");
+    }
+    if (parsed !== null && parsed !== undefined) {
+      if (typeof parsed !== "object" || Array.isArray(parsed)) {
+        throw new Error("The note's frontmatter is not a mapping; fix its YAML block first.");
+      }
+      current = parsed as Record<string, unknown>;
+    }
+    // After the block: the closing fence, then the body.
+    const rest = content.slice(split.bodyStart + split.block.length);
+    body = rest.replace(/^(\r?\n)?---[ \t]*/, "");
+    if (!/^\r?\n/.test(body)) body = `\n${body}`;
+  } else {
+    body = `\n\n${content}`;
+  }
+  const next = { ...current, ...fields };
+  const yamlStr = yaml
+    .dump(next, { lineWidth: -1, quotingType: '"', forceQuotes: false })
+    .trimEnd();
+  return `---\n${yamlStr}\n---${body}`;
+}
+
+/** AGT-08: the `agent:` label of a note written by an unattended assistant, or `null`. */
+export function noteAgent(content: string): string | null {
+  const v = parseNoteFrontmatter(content)?.agent;
+  return typeof v === "string" && v.trim() ? v : null;
 }

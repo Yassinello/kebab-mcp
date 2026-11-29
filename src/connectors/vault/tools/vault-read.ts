@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { loadVaultYaml } from "../lib/yaml-safe";
-import { getVaultBackend } from "../lib/select";
+import { getCallerVaultBackend } from "../lib/scoped";
 import { readFirstExisting } from "../lib/backend";
 import { withMarkdownExtension } from "../lib/paths";
 
@@ -12,7 +12,7 @@ export async function handleVaultRead(params: { path: string }) {
   // A path without extension also finds the note saved as `<path>.md`.
   const md = withMarkdownExtension(params.path);
   const file = await readFirstExisting(
-    getVaultBackend(),
+    getCallerVaultBackend(),
     md.added ? [params.path, md.path] : [params.path]
   );
 

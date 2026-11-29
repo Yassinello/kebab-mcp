@@ -909,7 +909,13 @@ async function assertNotAdminToken(id: string): Promise<void> {
  */
 export async function setDeviceAccessLevel(id: string, access: AccessLevel): Promise<void> {
   if (!isAccessLevel(access)) throw new Error("Invalid access level");
-  if (access === "assist") await assertNotAdminToken(id);
+  if (access === "assist") {
+    await assertNotAdminToken(id);
+    // AGT-08: a write zone that holds Memory/ or the profile note never
+    // becomes an unattended assistant's.
+    const current = parseDeviceEntry(await getContextKVStore().get(`${DEVICE_KEY_PREFIX}${id}`));
+    if (current.kind === "ok") await assertAssistWriteZone(current.entry.vaultWrite);
+  }
   await updateDeviceEntry(id, (e) => {
     e.access = access;
     if (e.oauth) e.writeAllowed = access === "full";
@@ -940,6 +946,82 @@ export async function setDeviceTools(id: string, tools: string[] | null): Promis
   await updateDeviceEntry(id, (e) => {
     if (normalized === null) delete e.tools;
     else e.tools = normalized;
+  });
+}
+
+/**
+ * AGT-08 (spec §7.5 rule 7) — raised when an `assist` device would get a
+ * write zone holding `Memory/` or the profile note.
+ */
+export class ReservedVaultZoneError extends Error {
+  constructor(folder: string) {
+    super(
+      `Invalid vault write folder "${folder}": an unattended assistant can never write Memory/ or the profile note. Use a folder under Agents/ (for example Agents/<name>/).`
+    );
+    this.name = "ReservedVaultZoneError";
+  }
+}
+
+/** AGT-08: refuse an `assist` write zone that holds a reserved path. */
+async function assertAssistWriteZone(zone: readonly string[] | null | undefined): Promise<void> {
+  if (!zone || zone.length === 0) return;
+  // Loaded lazily: only the `assist` path needs the instance settings.
+  const [{ getInstanceConfigAsync }, { reservedZoneFolder, DEFAULT_CONTEXT_PATH }] =
+    await Promise.all([import("./config"), import("./vault-zones")]);
+  const contextPath = (await getInstanceConfigAsync()).contextPath || DEFAULT_CONTEXT_PATH;
+  const bad = reservedZoneFolder(zone, contextPath);
+  if (bad !== null) throw new ReservedVaultZoneError(bad);
+}
+
+/** Normalize a zone: folders with a trailing slash, NFC, deduped, validated. */
+async function normalizeVaultZone(folders: unknown, what: string): Promise<string[]> {
+  if (!Array.isArray(folders)) throw new Error(`Invalid ${what}: must be an array of folders`);
+  const { normalizeZoneFolder } = await import("./vault-zones");
+  const out: string[] = [];
+  for (const f of folders) {
+    let n: string;
+    try {
+      n = normalizeZoneFolder(typeof f === "string" ? f.trim() : "");
+    } catch (err) {
+      throw new Error(`Invalid ${what}: ${JSON.stringify(f)} — ${(err as Error).message}`, {
+        cause: err,
+      });
+    }
+    if (!out.includes(n)) out.push(n);
+  }
+  if (!isVaultFolderList(out)) throw new Error(`Invalid ${what}: too many or malformed folders`);
+  return out;
+}
+
+/**
+ * AGT-08 — set (or clear with `null`) a device's vault write and read
+ * folders. Each argument left `undefined` is unchanged. For an `assist`
+ * device, a write folder holding `Memory/` or the profile note is refused
+ * (the scoped vault backend refuses those paths again at write time).
+ */
+export async function setDeviceVaultZones(
+  id: string,
+  zones: { vaultWrite?: string[] | null; vaultRead?: string[] | null }
+): Promise<void> {
+  const write =
+    zones.vaultWrite === undefined || zones.vaultWrite === null
+      ? zones.vaultWrite
+      : await normalizeVaultZone(zones.vaultWrite, "vault write folders");
+  const read =
+    zones.vaultRead === undefined || zones.vaultRead === null
+      ? zones.vaultRead
+      : await normalizeVaultZone(zones.vaultRead, "vault read folders");
+  if (write) {
+    const current = parseDeviceEntry(await getContextKVStore().get(`${DEVICE_KEY_PREFIX}${id}`));
+    if (current.kind === "ok" && accessLevelOf(current.entry) === "assist") {
+      await assertAssistWriteZone(write);
+    }
+  }
+  await updateDeviceEntry(id, (e) => {
+    if (write === null) delete e.vaultWrite;
+    else if (write !== undefined) e.vaultWrite = write;
+    if (read === null) delete e.vaultRead;
+    else if (read !== undefined) e.vaultRead = read;
   });
 }
 
@@ -1015,6 +1097,8 @@ export async function createManagedDevice(
   if (input.access === "assist") {
     const { mcpTokensOpenDashboard } = await import("./admin-token-use");
     if (mcpTokensOpenDashboard()) throw new AdminTokenAssistError();
+    // AGT-08: never a write zone holding Memory/ or the profile note.
+    await assertAssistWriteZone(input.vaultWrite);
   }
 
   const deviceId = `dev_${randomBytes(8).toString("hex")}`;

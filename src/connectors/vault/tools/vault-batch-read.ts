@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { loadVaultYaml } from "../lib/yaml-safe";
-import { getVaultBackend } from "../lib/select";
+import { getCallerVaultBackend } from "../lib/scoped";
 
 export const vaultBatchReadSchema = {
   paths: z
@@ -49,7 +49,7 @@ function parseFrontmatter(content: string): {
 }
 
 export async function handleVaultBatchRead(params: { paths: string[] }) {
-  const vault = getVaultBackend();
+  const vault = getCallerVaultBackend();
   const results = await Promise.allSettled(
     params.paths.map(async (path): Promise<BatchReadResult> => {
       const file = await vault.read(path);

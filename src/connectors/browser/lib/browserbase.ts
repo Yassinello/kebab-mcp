@@ -1,6 +1,7 @@
 import { getInstanceConfig } from "@/core/config";
 import { isPublicUrl } from "@/core/url-safety";
-import { toolUrlSafety } from "@/core/instance-origins";
+import { isInstanceUrl, toolUrlSafety } from "@/core/instance-origins";
+import { noteEgressUrl } from "@/core/egress";
 import { Stagehand } from "@browserbasehq/stagehand";
 import Browserbase from "@browserbasehq/sdk";
 import { getConfig } from "@/core/config-facade";
@@ -66,6 +67,29 @@ export async function validatePublicUrl(url: string): Promise<void> {
   const result = await isPublicUrl(url, toolUrlSafety({ resolveDns: true }));
   if (!result.ok) {
     throw new Error(result.error.message);
+  }
+}
+
+/**
+ * AGT-05, redirects. The browser runs in Browserbase: it follows HTTP
+ * redirects, meta refreshes and script navigations on its side, so the
+ * SSRF guard only ever sees the FIRST URL. What we can see is where a
+ * navigation landed (`page.url()`); every tool checks it after `goto`
+ * (and `web_act` / `web_agent` again after acting) and returns nothing from
+ * a page of this instance. Known limit (docs/SECURITY.md): an intermediate
+ * hop is loaded by the remote browser before we can refuse it, and an
+ * alias of the instance that is not configured cannot be recognised.
+ */
+export function assertLandedOutsideInstance(url: string): void {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return; // about:blank, chrome-error:// … — nothing of the instance.
+  }
+  noteEgressUrl(parsed);
+  if (isInstanceUrl(parsed)) {
+    throw new Error("Navigation rejected: the page redirected to this Kebab House instance");
   }
 }
 

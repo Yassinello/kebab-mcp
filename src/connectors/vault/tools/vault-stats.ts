@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { getVaultBackend } from "../lib/select";
+import { getCallerVaultBackend } from "../lib/scoped";
 
 export const vaultStatsSchema = {
   folder: z
@@ -10,7 +10,7 @@ export const vaultStatsSchema = {
 
 export async function handleVaultStats(params: { folder?: string | undefined }) {
   // Notes per folder and total size (`.md` only) — see computeStats().
-  const { totalNotes, totalSize, folderCounts, warning } = await getVaultBackend().stats(
+  const { totalNotes, totalSize, folderCounts, warning } = await getCallerVaultBackend().stats(
     params.folder
   );
 

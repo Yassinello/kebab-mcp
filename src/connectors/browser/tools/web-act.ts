@@ -1,6 +1,7 @@
 import {
   createBrowserSession,
   validatePublicUrl,
+  assertLandedOutsideInstance,
   validateContextName,
   assertInteractiveContextAllowed,
   sanitizeError,
@@ -28,6 +29,8 @@ export async function handleWebAct(params: WebActParams) {
       waitUntil: "domcontentloaded",
       timeoutMs: clampNavTimeout(params.nav_timeout_ms),
     });
+    // AGT-05: re-check where the navigation landed (redirects included).
+    assertLandedOutsideInstance(page.url());
 
     const results: { action: string; status: string }[] = [];
 
@@ -46,6 +49,8 @@ export async function handleWebAct(params: WebActParams) {
     }
 
     const finalUrl = page.url();
+    // AGT-05: the actions may have navigated (links, forms, redirects).
+    assertLandedOutsideInstance(finalUrl);
     const summary = results.map((r) => `- ${r.action} → ${r.status}`).join("\n");
 
     return {

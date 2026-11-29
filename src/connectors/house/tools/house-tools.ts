@@ -103,11 +103,12 @@ async function recentNotes(
 ): Promise<{ path: string; date: string }[]> {
   if (!enabled) return [];
   try {
-    const { getVaultBackend } = await import("@/connectors/vault/lib/select");
+    // AGT-08: the caller's view of the vault (zones, other agents' notes hidden).
+    const { getCallerVaultBackend } = await import("@/connectors/vault/lib/scoped");
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       const notes = await Promise.race([
-        getVaultBackend().recent(limit, since ? { since } : undefined),
+        getCallerVaultBackend().recent(limit, since ? { since } : undefined),
         new Promise<never>((_, reject) => {
           timer = setTimeout(() => reject(new Error("timeout")), 4000);
         }),
