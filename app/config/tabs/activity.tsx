@@ -1,47 +1,38 @@
 "use client";
 
 /**
- * AGT-07 — /config → Approvals: what the AI clients asked the owner to
- * approve, and what each unattended assistant did.
+ * AGT-07 / UX audit 2026-11 (U2–U5) — /config → Activity: what each
+ * unattended assistant did, from its audit trail. What waits for a
+ * decision lives in the Inbox (app/config/tabs/inbox.tsx); the old
+ * `?tab=approvals` URL opens this tab.
  *
- *   - Waiting for you: pending previews, each with its decision link (the
- *     signed /approve/<id> page, where the owner sees the exact action and
- *     approves or rejects it). This tab, opened from the owner's own
- *     bookmark, is the safe path: an agent can relay a fake link (§7.8).
- *   - History: approved, rejected, executed and expired previews.
- *   - Activity: the audit trail of each device — tool, effect, outcome and
- *     a target without content (note path, hostname, preview id).
+ *   - one section per assistant, newest first: when, what (tool or kind),
+ *     effect, outcome and a target without content (note path, web host,
+ *     preview or proposal id);
+ *   - U5: the outcome says what happened ("Proposed", "Waiting for you",
+ *     "Refused"…, app/config/tabs/activity-outcome.ts);
+ *   - U4: a proposal or preview id links to its Inbox item;
+ *   - U2: a table from 640 px, a list of cards below; long ids truncated in
+ *     the middle with the full value in a title.
  *
- * Everything shown is metadata: the index and the audit never hold message
- * text or arguments. Values are rendered as plain text.
+ * Everything shown is metadata: the audit never holds message text or
+ * arguments. Values are rendered as plain text.
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toMsg } from "@/core/error-utils";
+import { deviceDisplayName } from "@/core/device-name";
+import {
+  activityRows,
+  truncateMiddle,
+  type ActivityEvent,
+  type ActivityRow,
+  type OutcomeTone,
+  type PreviewStatus,
+} from "./activity-outcome";
 
 interface ApprovalEntry {
   id: string;
-  tool: string;
-  deviceId: string | null;
-  requestedBy: string | null;
-  tenant: string | null;
-  status: "pending" | "approved" | "consumed" | "rejected" | "expired";
-  createdAt: number;
-  expiresAt: number;
-  decidedAt?: number;
-  consumedAt?: number;
-  approvalUrl?: string;
-}
-
-interface AuditEvent {
-  id: string;
-  deviceId: string;
-  at: string;
-  kind: "tool_call" | "approval" | "proposal" | "egress";
-  tool?: string;
-  effect?: string;
-  outcome: string;
-  target?: string;
-  reason?: string;
+  status: PreviewStatus;
 }
 
 interface DeviceInfo {
@@ -50,35 +41,26 @@ interface DeviceInfo {
   label: string;
 }
 
-const STATUS_LABEL: Record<ApprovalEntry["status"], string> = {
-  pending: "Waiting",
-  approved: "Approved, not used yet",
-  consumed: "Approved and executed",
-  rejected: "Rejected",
-  expired: "Expired",
-};
-
-const OUTCOME_LABEL: Record<string, string> = {
-  started: "Started",
-  executed: "Done",
-  failed: "Failed",
-  refused: "Refused",
-  approval_requested: "Asked for approval",
-  created: "Created",
-  approved: "Approved",
-  rejected: "Rejected",
-  consumed: "Executed",
-  expired: "Expired",
-  decided: "Decided",
-  conflict: "Conflict",
-  reached: "Reached",
-};
-
-const KIND_LABEL: Record<AuditEvent["kind"], string> = {
+const KIND_LABEL: Record<ActivityEvent["kind"], string> = {
   tool_call: "Tool",
   approval: "Approval",
   proposal: "Proposal",
   egress: "Web host",
+};
+
+const EFFECT_LABEL: Record<string, string> = {
+  read: "read",
+  memory: "memory",
+  outbound: "outgoing",
+  external: "app change",
+  open: "change",
+};
+
+const TONE_CLASS: Record<OutcomeTone, string> = {
+  ok: "text-green",
+  wait: "text-accent",
+  warn: "text-orange-dark",
+  off: "text-text-dim",
 };
 
 function when(ms: number | string): string {
@@ -88,16 +70,50 @@ function when(ms: number | string): string {
     : d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 }
 
-function requester(e: { requestedBy: string | null; deviceId: string | null }): string {
-  if (e.requestedBy && !/^[a-f0-9]{8,}$/i.test(e.requestedBy)) return e.requestedBy;
-  return e.deviceId ? `Device ${e.deviceId}` : "A local caller";
+function what(ev: ActivityEvent): string {
+  return ev.tool ?? KIND_LABEL[ev.kind] ?? ev.kind;
 }
 
-export function ApprovalsTab() {
-  const [pending, setPending] = useState<ApprovalEntry[]>([]);
-  const [history, setHistory] = useState<ApprovalEntry[]>([]);
-  const [events, setEvents] = useState<AuditEvent[]>([]);
+/** The target: a link to the Inbox item, and what is left of it. */
+function Target({ row }: { row: ActivityRow }) {
+  const t = row.event.target;
+  if (!t) return null;
+  return (
+    <span className="min-w-0 break-words text-text-dim">
+      {row.link && (
+        <a
+          href={row.link.href}
+          title={row.link.id}
+          className="font-mono text-[12px] text-accent underline underline-offset-2 hover:no-underline"
+        >
+          {truncateMiddle(row.link.id)}
+        </a>
+      )}
+      {row.rest && (
+        <span title={row.rest} className={row.link ? "ml-1.5" : ""}>
+          {row.rest.length > 48 ? truncateMiddle(row.rest, 48) : row.rest}
+        </span>
+      )}
+    </span>
+  );
+}
+
+function Outcome({ row }: { row: ActivityRow }) {
+  return (
+    <span className={`font-medium ${TONE_CLASS[row.tone]}`} data-outcome={row.label}>
+      {row.label}
+      {row.event.reason && row.label === "Refused" ? (
+        <span className="font-normal text-text-muted"> ({row.event.reason})</span>
+      ) : null}
+    </span>
+  );
+}
+
+export function ActivityTab() {
+  const [events, setEvents] = useState<ActivityEvent[]>([]);
+  const [approvals, setApprovals] = useState<ApprovalEntry[]>([]);
   const [devices, setDevices] = useState<DeviceInfo[]>([]);
+  const [waiting, setWaiting] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -105,20 +121,26 @@ export function ApprovalsTab() {
     setLoading(true);
     setError(null);
     try {
-      const [a, e, d] = await Promise.all([
-        fetch("/api/admin/approvals", { credentials: "include" }),
+      const [e, a, d, s] = await Promise.all([
         fetch("/api/admin/audit/devices?limit=300", { credentials: "include" }),
-        fetch("/api/admin/devices", { credentials: "include" }),
+        fetch("/api/admin/approvals", { credentials: "include" }).catch(() => null),
+        fetch("/api/admin/devices", { credentials: "include" }).catch(() => null),
+        fetch("/api/admin/inbox/summary", { credentials: "include" }).catch(() => null),
       ]);
-      if (!a.ok || !e.ok) throw new Error(`HTTP ${a.ok ? e.status : a.status}`);
-      const approvals = (await a.json()) as { pending: ApprovalEntry[]; history: ApprovalEntry[] };
-      const audit = (await e.json()) as { events: AuditEvent[] };
-      setPending(approvals.pending ?? []);
-      setHistory(approvals.history ?? []);
+      if (!e.ok) throw new Error(`HTTP ${e.status}`);
+      const audit = (await e.json()) as { events?: ActivityEvent[] };
       setEvents(audit.events ?? []);
-      if (d.ok) {
+      if (a?.ok) {
+        const body = (await a.json()) as { pending?: ApprovalEntry[]; history?: ApprovalEntry[] };
+        setApprovals([...(body.pending ?? []), ...(body.history ?? [])]);
+      }
+      if (d?.ok) {
         const body = (await d.json()) as { devices?: DeviceInfo[] };
         setDevices(body.devices ?? []);
+      }
+      if (s?.ok) {
+        const body = (await s.json()) as { total?: number };
+        setWaiting(typeof body.total === "number" ? body.total : null);
       }
     } catch (err) {
       setError(toMsg(err));
@@ -132,159 +154,153 @@ export function ApprovalsTab() {
     void load();
   }, [load]);
 
-  const labelOf = useMemo(() => {
+  const nameOf = useMemo(() => {
     const m = new Map<string, string>();
     for (const d of devices) {
-      m.set(d.deviceId ?? d.tokenId, d.label);
-      m.set(d.tokenId, d.label);
+      const name = deviceDisplayName(d);
+      m.set(d.tokenId, name);
+      if (d.deviceId) m.set(d.deviceId, name);
     }
-    return (id: string | null) => (id ? (m.get(id) ?? `Device ${id}`) : "A local caller");
+    return (id: string) => m.get(id) ?? deviceDisplayName({ deviceId: id });
   }, [devices]);
 
   const byDevice = useMemo(() => {
-    const groups = new Map<string, AuditEvent[]>();
+    const status = new Map(approvals.map((a) => [a.id, a.status]));
+    const groups = new Map<string, ActivityEvent[]>();
     for (const ev of events) {
       const list = groups.get(ev.deviceId) ?? [];
       list.push(ev);
       groups.set(ev.deviceId, list);
     }
-    return [...groups.entries()];
-  }, [events]);
+    return [...groups.entries()].map(
+      ([deviceId, list]) => [deviceId, activityRows(list, (id) => status.get(id))] as const
+    );
+  }, [events, approvals]);
 
   return (
-    <div className="space-y-8">
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-sm text-text-dim">
-          Open this tab from your own bookmark: it is the safe way to check what an assistant asks
-          for. A link relayed by an assistant could imitate your instance.
+    <div className="space-y-6 min-w-0">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-text-dim min-w-0">
+          {waiting ? (
+            <>
+              {waiting} {waiting === 1 ? "thing waits" : "things wait"} for your decision.{" "}
+              <a
+                href="/config?tab=inbox"
+                className="text-accent underline underline-offset-2 hover:no-underline"
+              >
+                Open the Inbox
+              </a>
+            </>
+          ) : (
+            "Every call of an unattended assistant, and what came of it."
+          )}
         </p>
         <button
           type="button"
           onClick={() => void load()}
-          className="shrink-0 px-3 py-1.5 text-[13px] font-medium rounded-lg border border-border bg-bg text-text-dim hover:bg-bg-muted hover:text-text"
+          className="shrink-0 min-h-9 px-3 py-1.5 text-[13px] font-medium rounded-lg border border-border bg-bg text-text-dim hover:bg-bg-muted hover:text-text"
         >
           Refresh
         </button>
       </div>
 
       {error && (
-        <p role="alert" className="text-sm text-red-600">
-          Could not load approvals: {error}
+        <p role="alert" className="text-sm text-red">
+          Could not load the activity: {error}
         </p>
       )}
 
-      <section aria-labelledby="approvals-pending">
-        <h2 id="approvals-pending" className="text-sm font-semibold mb-2">
-          Waiting for you ({pending.length})
+      <section aria-labelledby="activity-devices" className="min-w-0">
+        <h2 id="activity-devices" className="text-base font-semibold mb-1">
+          Activity by assistant
         </h2>
-        {loading && pending.length === 0 ? (
-          <p className="text-sm text-text-muted">Loading…</p>
-        ) : pending.length === 0 ? (
-          <p className="text-sm text-text-muted">Nothing to approve.</p>
-        ) : (
-          <ul className="divide-y divide-border rounded-lg border border-border">
-            {pending.map((p) => (
-              <li
-                key={p.id}
-                data-testid="approval-pending"
-                className="flex flex-wrap items-center gap-3 px-4 py-3"
-              >
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium">{p.tool}</p>
-                  <p className="text-xs text-text-muted">
-                    {requester({ requestedBy: p.requestedBy, deviceId: p.deviceId })} ·{" "}
-                    {STATUS_LABEL[p.status]} · asked {when(p.createdAt)} · expires{" "}
-                    {when(p.expiresAt)}
-                  </p>
-                </div>
-                {p.approvalUrl && (
-                  <a
-                    href={p.approvalUrl}
-                    className="px-3 py-1.5 text-[13px] font-medium rounded-lg bg-accent text-white hover:bg-accent/90"
-                  >
-                    Review and decide
-                  </a>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      <section aria-labelledby="approvals-history">
-        <h2 id="approvals-history" className="text-sm font-semibold mb-2">
-          History
-        </h2>
-        {history.length === 0 ? (
-          <p className="text-sm text-text-muted">No decided approval in the last 30 days.</p>
-        ) : (
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="text-left text-xs text-text-muted">
-                <th className="py-1 pr-3 font-normal">Tool</th>
-                <th className="py-1 pr-3 font-normal">Asked by</th>
-                <th className="py-1 pr-3 font-normal">Asked</th>
-                <th className="py-1 font-normal">Outcome</th>
-              </tr>
-            </thead>
-            <tbody>
-              {history.map((h) => (
-                <tr key={h.id} data-testid="approval-history" className="border-t border-border">
-                  <td className="py-1.5 pr-3">{h.tool}</td>
-                  <td className="py-1.5 pr-3">
-                    {requester({ requestedBy: h.requestedBy, deviceId: h.deviceId })}
-                  </td>
-                  <td className="py-1.5 pr-3">{when(h.createdAt)}</td>
-                  <td className="py-1.5">{STATUS_LABEL[h.status]}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </section>
-
-      <section aria-labelledby="approvals-activity">
-        <h2 id="approvals-activity" className="text-sm font-semibold mb-2">
-          Activity by device
-        </h2>
-        <p className="text-xs text-text-muted mb-3">
-          Every call of an unattended assistant: tool, effect, outcome and what it touched (a note
-          path, a web host, an approval or proposal id). Never what it sent. Reads are kept 14 days,
-          everything else 90 days.
+        <p className="text-xs text-text-muted mb-4">
+          Tool, effect, outcome and what it touched (a note path, a web host, an approval or
+          proposal). Never what it sent. Reads are kept 14 days, everything else 90 days.
         </p>
-        {byDevice.length === 0 ? (
-          <p className="text-sm text-text-muted">No activity recorded.</p>
+        {loading && events.length === 0 ? (
+          <p className="text-sm text-text-muted">Loading…</p>
+        ) : byDevice.length === 0 ? (
+          <div className="rounded-lg border border-border px-4 py-8 text-center">
+            <p className="text-sm text-text-dim">
+              No activity recorded: an unattended assistant&apos;s calls appear here.
+            </p>
+            <a
+              href="/config?tab=devices"
+              className="mt-3 inline-block text-sm text-accent underline underline-offset-2 hover:no-underline"
+            >
+              Set up an assistant in Devices
+            </a>
+          </div>
         ) : (
-          byDevice.map(([deviceId, list]) => (
+          byDevice.map(([deviceId, rows]) => (
             <details
               key={deviceId}
               open
-              className="mb-3 rounded-lg border border-border"
+              className="mb-3 rounded-lg border border-border min-w-0"
               data-testid="activity-device"
             >
-              <summary className="cursor-pointer px-4 py-2 text-sm font-medium">
-                {labelOf(deviceId)}{" "}
+              <summary className="cursor-pointer px-4 py-3 text-sm font-medium">
+                {nameOf(deviceId)}{" "}
                 <span className="text-xs font-normal text-text-muted">
-                  ({list.length} events, last {when(list[0]?.at ?? "")})
+                  ({rows.length} events, last {when(rows[0]?.event.at ?? "")})
                 </span>
               </summary>
-              <table className="w-full text-[13px]">
+              {/* U2: from 640 px, a table. */}
+              <table className="hidden sm:table w-full table-fixed text-[13px]">
+                <thead>
+                  <tr className="text-left text-xs text-text-muted">
+                    <th className="w-40 px-4 py-1 font-normal">When</th>
+                    <th className="w-44 px-2 py-1 font-normal">What</th>
+                    <th className="w-24 px-2 py-1 font-normal">Effect</th>
+                    <th className="w-36 px-2 py-1 font-normal">Outcome</th>
+                    <th className="px-2 py-1 font-normal">Target</th>
+                  </tr>
+                </thead>
                 <tbody>
-                  {list.slice(0, 50).map((ev) => (
-                    <tr key={ev.id} className="border-t border-border">
-                      <td className="px-4 py-1 text-text-muted whitespace-nowrap">{when(ev.at)}</td>
-                      <td className="px-2 py-1">{KIND_LABEL[ev.kind] ?? ev.kind}</td>
-                      <td className="px-2 py-1">{ev.tool ?? ""}</td>
-                      <td className="px-2 py-1 text-text-muted">{ev.effect ?? ""}</td>
-                      <td className="px-2 py-1">
-                        {OUTCOME_LABEL[ev.outcome] ?? ev.outcome}
-                        {ev.reason ? ` (${ev.reason})` : ""}
+                  {rows.slice(0, 50).map((row) => (
+                    <tr key={row.event.id} className="border-t border-border align-top">
+                      <td className="px-4 py-1.5 text-text-muted">{when(row.event.at)}</td>
+                      <td className="px-2 py-1.5 break-words">{what(row.event)}</td>
+                      <td className="px-2 py-1.5 text-text-muted">
+                        {row.event.effect
+                          ? (EFFECT_LABEL[row.event.effect] ?? row.event.effect)
+                          : ""}
                       </td>
-                      <td className="px-2 py-1 break-all text-text-dim">{ev.target ?? ""}</td>
+                      <td className="px-2 py-1.5">
+                        <Outcome row={row} />
+                      </td>
+                      <td className="px-2 py-1.5">
+                        <Target row={row} />
+                      </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
+              {/* U2: below 640 px, one card per event. */}
+              <ul className="sm:hidden divide-y divide-border border-t border-border">
+                {rows.slice(0, 50).map((row) => (
+                  <li
+                    key={row.event.id}
+                    className="flex flex-col gap-0.5 px-4 py-2.5 text-[13px] min-w-0"
+                    data-testid="activity-card"
+                  >
+                    <div className="flex items-baseline justify-between gap-3">
+                      <span className="font-medium break-words min-w-0">{what(row.event)}</span>
+                      <Outcome row={row} />
+                    </div>
+                    <span className="text-xs text-text-muted">
+                      {when(row.event.at)}
+                      {row.event.effect
+                        ? ` · ${EFFECT_LABEL[row.event.effect] ?? row.event.effect}`
+                        : ""}
+                    </span>
+                    <span className="text-xs">
+                      <Target row={row} />
+                    </span>
+                  </li>
+                ))}
+              </ul>
             </details>
           ))
         )}

@@ -7,6 +7,7 @@ import { isFirstRunMode, rehydrateBootstrapAsync, getBootstrapAuthToken } from "
 import { loadDocs } from "@/core/docs";
 import { getDisabledTools } from "@/core/tool-toggles";
 import { ConfigTabs } from "./tabs";
+import { resolveTab } from "./tab-aliases";
 import { DryRunBanner } from "./dry-run-banner";
 import { DestructiveVarsBanner } from "./banner";
 import { cookies, headers } from "next/headers";
@@ -29,9 +30,9 @@ const PAGE_META: Record<string, { title: string; subtitle: string }> = {
     title: "Memory",
     subtitle: "The notes your AI clients saved for you. Browse, search, read and clean up.",
   },
-  proposals: {
-    title: "Proposals",
-    subtitle: "What your AI clients proposed to change in your profile and skills. You decide.",
+  inbox: {
+    title: "Inbox",
+    subtitle: "What your assistants are waiting for: messages to approve and proposed changes.",
   },
   connectors: { title: "Connectors", subtitle: "Enable, configure, and test your connectors." },
   tools: { title: "Tools", subtitle: "Browse and run any registered tool." },
@@ -45,9 +46,9 @@ const PAGE_META: Record<string, { title: string; subtitle: string }> = {
   },
   playground: { title: "Playground", subtitle: "Try tools interactively." },
   logs: { title: "Logs", subtitle: "Recent tool invocations." },
-  approvals: {
-    title: "Approvals",
-    subtitle: "What your AI clients asked you to approve, and what each assistant did.",
+  activity: {
+    title: "Activity",
+    subtitle: "What each unattended assistant did, and what came of it.",
   },
   documentation: {
     title: "Documentation",
@@ -103,7 +104,8 @@ export default async function ConfigPage({
   if (params.tab === "settings" && (params.sub === "devices" || params.sub === "storage")) {
     redirect(`/config?tab=${params.sub}`);
   }
-  const tab = params.tab || "overview";
+  // UX audit 2026-11: ?tab=proposals opens the Inbox, ?tab=approvals the Activity log.
+  const tab = resolveTab(params.tab);
   const meta = PAGE_META[tab] || PAGE_META.overview || { title: "Dashboard", subtitle: "" };
   const config = await getInstanceConfigAsync();
 
@@ -150,6 +152,7 @@ export default async function ConfigPage({
       description: t.description,
       deprecated: t.deprecated,
       destructive: t.destructive,
+      ...(t.destructive && t.effect ? { effect: t.effect } : {}),
     })),
   }));
 

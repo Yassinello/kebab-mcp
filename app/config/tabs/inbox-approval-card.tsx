@@ -1,0 +1,211 @@
+"use client";
+
+/**
+ * Inbox (UX audit 2026-11, chantier 2) — one outgoing action an assistant
+ * prepared (a preview, AGT-02 / TRU-04), as a card: who asks, what, when,
+ * and the exact text first. Approve / Reject use the existing decision
+ * route, POST /api/approvals/<id>, with the link signature of the signed
+ * approval URL the Approvals route built for the owner — the same check
+ * as on /approve/<id> (browser admin session, signature bound to the id
+ * and tenant). Agent text is rendered as plain text.
+ */
+import { useState } from "react";
+import { BTN, PRIMARY, PlainText, when } from "./proposals";
+
+export type ApprovalStatus = "pending" | "approved" | "consumed" | "rejected" | "expired";
+
+export interface ApprovalItem {
+  id: string;
+  tool: string;
+  deviceId: string | null;
+  requestedBy: string | null;
+  tenant: string | null;
+  status: ApprovalStatus;
+  createdAt: number;
+  expiresAt: number;
+  decidedAt?: number;
+  consumedAt?: number;
+  approvalUrl?: string;
+  preview?: { account: string | null; recipient: string; text: string | null };
+}
+
+export const APPROVAL_STATUS_LABEL: Record<ApprovalStatus, string> = {
+  pending: "Waiting for you",
+  approved: "Approved, not sent yet",
+  consumed: "Approved and sent",
+  rejected: "Rejected",
+  expired: "Expired",
+};
+
+/** The settings tool: approving applies a settings change (no message is sent). */
+const CONFIG_TOOL = "kebab_config";
+
+const ERRORS: Record<string, string> = {
+  not_found: "This action no longer exists (expired or already rejected).",
+  already_consumed: "This action was already executed.",
+  bad_signature: "The approval link is invalid.",
+};
+
+/** The signature and tenant of a signed approval URL, and its relative path. */
+export function parseApprovalUrl(
+  url: string | undefined
+): { sig: string; tenant: string | null; path: string } | null {
+  if (!url) return null;
+  try {
+    const u = new URL(url, "http://localhost");
+    const sig = u.searchParams.get("sig");
+    if (!sig) return null;
+    return { sig, tenant: u.searchParams.get("t") || null, path: `${u.pathname}${u.search}` };
+  } catch {
+    return null;
+  }
+}
+
+/** What the action does, in one line. */
+export function approvalSummary(a: ApprovalItem): string {
+  if (a.tool === CONFIG_TOOL) {
+    return a.preview ? `Settings change: ${a.preview.recipient}` : "Settings change";
+  }
+  return a.preview?.recipient ? `${a.tool} to ${a.preview.recipient}` : a.tool;
+}
+
+export function ApprovalCard({
+  item,
+  authorName,
+  onDone,
+  highlighted = false,
+}: {
+  item: ApprovalItem;
+  authorName: string;
+  onDone: () => void;
+  highlighted?: boolean;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const link = parseApprovalUrl(item.approvalUrl);
+  const isConfig = item.tool === CONFIG_TOOL;
+  const waiting = item.status === "pending";
+
+  const decide = async (decision: "approve" | "reject") => {
+    if (!link) return;
+    setBusy(true);
+    setMessage(null);
+    try {
+      const res = await fetch(`/api/approvals/${encodeURIComponent(item.id)}`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ decision, sig: link.sig, tenant: link.tenant }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        error?: string;
+        message?: string;
+      };
+      if (res.ok && data.ok) {
+        onDone();
+        return;
+      }
+      setMessage(
+        data.message ?? ERRORS[data.error ?? ""] ?? `Request failed (HTTP ${res.status}).`
+      );
+    } catch {
+      setMessage("Network error: nothing was decided.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <li
+      id={`inbox-item-${item.id}`}
+      aria-label={`Outgoing action ${item.id}`}
+      data-testid="inbox-item"
+      data-kind="outgoing"
+      className={`flex flex-col gap-3 rounded-lg border bg-bg p-4 sm:p-5 min-w-0 ${
+        highlighted ? "border-accent ring-2 ring-accent/30" : "border-border"
+      }`}
+    >
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="rounded-md bg-bg-muted px-1.5 py-0.5 text-[11px] font-medium text-text-dim">
+            {isConfig ? "Settings" : "Outgoing"}
+          </span>
+          <h3 className="text-[15px] font-medium text-text break-words">
+            <PlainText text={approvalSummary(item)} />
+          </h3>
+          {!waiting && (
+            <span className="text-xs text-text-muted">{APPROVAL_STATUS_LABEL[item.status]}</span>
+          )}
+        </div>
+        <p className="mt-0.5 text-xs text-text-muted break-words">
+          Asked by <span className="text-text-dim">{authorName}</span> · {when(item.createdAt)}
+          {waiting ? ` · expires ${when(item.expiresAt)}` : ""}
+        </p>
+      </div>
+
+      {item.preview ? (
+        <div className="flex flex-col gap-1">
+          {item.preview.account && !isConfig && (
+            <p className="text-xs text-text-dim break-words">
+              From account <code className="font-mono">{item.preview.account}</code>
+            </p>
+          )}
+          {item.preview.text !== null ? (
+            <pre
+              className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-md border border-border bg-bg-muted p-3 font-sans text-sm"
+              data-testid="approval-text"
+            >
+              <PlainText text={item.preview.text} />
+            </pre>
+          ) : (
+            <p className="text-xs italic text-text-dim">No text: see the full preview.</p>
+          )}
+        </div>
+      ) : (
+        waiting && (
+          <p className="text-xs text-text-dim">Open the full preview to see the exact action.</p>
+        )
+      )}
+
+      {waiting && (
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            className={PRIMARY}
+            disabled={busy || !link}
+            onClick={() => void decide("approve")}
+          >
+            {isConfig ? "Approve and apply" : "Approve"}
+          </button>
+          <button
+            type="button"
+            className={BTN}
+            disabled={busy || !link}
+            onClick={() => void decide("reject")}
+          >
+            Reject
+          </button>
+          {link && (
+            <a
+              href={link.path}
+              className="text-[13px] text-accent underline underline-offset-2 hover:no-underline"
+            >
+              Open the full preview
+            </a>
+          )}
+        </div>
+      )}
+      {item.status === "approved" && (
+        <p className="text-xs text-text-dim">
+          Approved: the assistant can now run it once, exactly as shown.
+        </p>
+      )}
+      {message && (
+        <p role="status" className="text-xs text-red">
+          {message}
+        </p>
+      )}
+    </li>
+  );
+}

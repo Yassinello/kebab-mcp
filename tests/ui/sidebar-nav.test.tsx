@@ -7,7 +7,7 @@
  */
 /// <reference lib="dom" />
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import { render, screen, fireEvent, cleanup, within } from "@testing-library/react";
+import { act, render, screen, fireEvent, cleanup, waitFor, within } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 
 let tab = "overview";
@@ -24,27 +24,34 @@ import { AppShell, Sidebar, NAV_GROUPS, PRIMARY_NAV, ADVANCED_NAV } from "@/../a
 beforeEach(() => {
   tab = "overview";
   localStorage.clear();
+  // U1: the sidebar asks for the Inbox count; no server in these tests.
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => ({ ok: false, status: 401, json: async () => ({}) }) as unknown as Response)
+  );
 });
 afterEach(() => cleanup());
 
 describe("<Sidebar />", () => {
   it("groups the hub pages under small labels", () => {
+    // UX audit 2026-11: Inbox right under Overview (it replaces Proposals);
+    // Approvals became the Activity log.
     expect(NAV_GROUPS.map((g) => [g.label, g.items.map((i) => i.label)])).toEqual([
-      [null, ["Overview"]],
-      ["Your hub", ["Profile", "Skills", "Memory", "Proposals"]],
+      [null, ["Overview", "Inbox"]],
+      ["Your hub", ["Profile", "Skills", "Memory"]],
       ["Connections", ["Connectors", "Devices"]],
-      ["Activity", ["Logs", "Approvals"]],
+      ["Activity", ["Logs", "Activity"]],
     ]);
     expect(PRIMARY_NAV.map((i) => i.label)).toEqual([
       "Overview",
+      "Inbox",
       "Profile",
       "Skills",
       "Memory",
-      "Proposals",
       "Connectors",
       "Devices",
       "Logs",
-      "Approvals",
+      "Activity",
     ]);
     expect(ADVANCED_NAV.map((i) => i.label)).toEqual([
       "Tools",
@@ -65,10 +72,11 @@ describe("<Sidebar />", () => {
       "href",
       "/config?tab=memory"
     );
-    // PRP-04: the brain proposal queue sits with the hub pages.
-    expect(within(hub).getByRole("link", { name: "Proposals" })).toHaveAttribute(
+    // The brain proposal queue is part of the Inbox, first after Overview.
+    expect(within(hub).queryByRole("link", { name: "Proposals" })).toBeNull();
+    expect(screen.getByRole("link", { name: /^Inbox/ })).toHaveAttribute(
       "href",
-      "/config?tab=proposals"
+      "/config?tab=inbox"
     );
     const connections = screen.getByRole("list", { name: "Connections" });
     expect(within(connections).getByRole("link", { name: "Devices" })).toHaveAttribute(
@@ -78,12 +86,26 @@ describe("<Sidebar />", () => {
     expect(
       within(screen.getByRole("list", { name: "Activity" })).getByRole("link", { name: "Logs" })
     ).toBeInTheDocument();
-    // AGT-07: the Approvals tab sits with the activity pages.
+    // AGT-07 / U3: the per-assistant Activity log sits with the activity pages.
     expect(
       within(screen.getByRole("list", { name: "Activity" })).getByRole("link", {
-        name: "Approvals",
+        name: "Activity",
       })
-    ).toHaveAttribute("href", "/config?tab=approvals");
+    ).toHaveAttribute("href", "/config?tab=activity");
+  });
+
+  it("highlights the new tab for the legacy ?tab=proposals and ?tab=approvals URLs", () => {
+    tab = "proposals";
+    const { unmount } = render(<Sidebar />);
+    expect(screen.getByRole("link", { name: /^Inbox/ })).toHaveAttribute("aria-current", "page");
+    unmount();
+    tab = "approvals";
+    render(<Sidebar />);
+    expect(
+      within(screen.getByRole("list", { name: "Activity" })).getByRole("link", {
+        name: "Activity",
+      })
+    ).toHaveAttribute("aria-current", "page");
   });
 
   it("marks the current page with aria-current and the beige pill", () => {
@@ -116,6 +138,63 @@ describe("<Sidebar />", () => {
       "true"
     );
     expect(screen.getByRole("link", { name: "Health" })).toHaveAttribute("aria-current", "page");
+  });
+});
+
+describe("U1 — the Inbox count", () => {
+  const summary = (total: number) =>
+    vi.mocked(globalThis.fetch).mockImplementation(
+      async () =>
+        ({
+          ok: true,
+          status: 200,
+          json: () => Promise.resolve({ approvals: 1, proposals: total - 1, total }),
+        }) as unknown as Response
+    );
+
+  beforeEach(() => {
+    document.title = "Kebab House";
+  });
+
+  it("U1 — shows the pending count on the Inbox item and in the document title", async () => {
+    summary(3);
+    render(<Sidebar />);
+    expect(await screen.findByTestId("nav-badge-inbox")).toHaveTextContent("3");
+    expect(screen.getByRole("link", { name: "Inbox, 3 waiting" })).toBeInTheDocument();
+    expect(vi.mocked(globalThis.fetch)).toHaveBeenCalledWith(
+      "/api/admin/inbox/summary",
+      expect.objectContaining({ credentials: "include" })
+    );
+    await waitFor(() => expect(document.title).toBe("(3) Kebab House"));
+  });
+
+  it("U1 — refreshes on window focus and every 60 s; no badge and a plain title at 0", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      summary(2);
+      render(<Sidebar />);
+      expect(await screen.findByTestId("nav-badge-inbox")).toHaveTextContent("2");
+      summary(1);
+      await act(async () => {
+        window.dispatchEvent(new Event("focus"));
+      });
+      await waitFor(() => expect(screen.getByTestId("nav-badge-inbox")).toHaveTextContent("1"));
+      expect(document.title).toBe("(1) Kebab House");
+      summary(0);
+      await act(async () => {
+        vi.advanceTimersByTime(60_000);
+      });
+      await waitFor(() => expect(screen.queryByTestId("nav-badge-inbox")).toBeNull());
+      expect(document.title).toBe("Kebab House");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("U1 — no request in setup mode", () => {
+    vi.mocked(globalThis.fetch).mockClear();
+    render(<Sidebar setupMode />);
+    expect(vi.mocked(globalThis.fetch)).not.toHaveBeenCalled();
   });
 });
 

@@ -145,3 +145,39 @@ export function lineDiff(before: string, after: string): DiffLine[] {
   while (j < m) out.push({ kind: "add", text: b[j++]! });
   return out;
 }
+
+/** A run of unchanged lines left out of a context diff. */
+export interface DiffGap {
+  kind: "gap";
+  /** How many unchanged lines are hidden. */
+  count: number;
+}
+
+/**
+ * U15 (UX audit 2026-11): only the changed lines of a diff, each with up to
+ * `context` unchanged lines around it; the unchanged runs in between become
+ * one gap. A diff without any change gives an empty list.
+ */
+export function contextDiff(lines: readonly DiffLine[], context = 2): (DiffLine | DiffGap)[] {
+  const keep = new Array<boolean>(lines.length).fill(false);
+  lines.forEach((l, i) => {
+    if (l.kind === "same") return;
+    for (let j = Math.max(0, i - context); j <= Math.min(lines.length - 1, i + context); j++) {
+      keep[j] = true;
+    }
+  });
+  if (!keep.includes(true)) return [];
+  const out: (DiffLine | DiffGap)[] = [];
+  let hidden = 0;
+  lines.forEach((l, i) => {
+    if (keep[i]) {
+      if (hidden > 0) out.push({ kind: "gap", count: hidden });
+      hidden = 0;
+      out.push(l);
+    } else {
+      hidden++;
+    }
+  });
+  if (hidden > 0) out.push({ kind: "gap", count: hidden });
+  return out;
+}
