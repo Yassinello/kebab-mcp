@@ -80,11 +80,13 @@ export function DeviceToolList({
     .sort((a, b) => a.t.localeCompare(b.t));
   const remove = (tool: string) => {
     if (!confirm(`Remove ${tool} from ${name}'s tools? It can no longer use it.`)) return;
+    // fire-and-forget OK: the save reports its errors in the Devices tab
     void onSave(tools.filter((t) => t !== tool));
   };
   const add = () => {
     if (!adding) return;
     if (!confirm(`Add ${adding} to ${name}'s tools? It can use it from its next call.`)) return;
+    // fire-and-forget OK: the save reports its errors in the Devices tab
     void onSave([...tools, adding]);
     setAdding("");
   };

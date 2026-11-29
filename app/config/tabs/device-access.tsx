@@ -193,6 +193,7 @@ export function AccessLevelEditor({
           onConfirm={() => {
             setConfirming(false);
             setNext("");
+            // fire-and-forget OK: the save reports its errors in the Devices tab
             void onSave(next);
           }}
         />
