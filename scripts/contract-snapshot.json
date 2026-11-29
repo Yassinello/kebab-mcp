@@ -289,6 +289,20 @@
     }
   },
   {
+    "name": "brain_proposals",
+    "pack": "context",
+    "schemaKeys": [
+      "status"
+    ],
+    "destructive": false,
+    "annotations": {
+      "title": "List brain proposals",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
     "name": "calendar_create",
     "pack": "google",
     "schemaKeys": [
@@ -1391,7 +1405,9 @@
     "pack": "context",
     "schemaKeys": [
       "content",
-      "mode"
+      "mode",
+      "profile",
+      "source"
     ],
     "destructive": true,
     "effect": "memory",
@@ -1557,6 +1573,23 @@
       "title": "Skill load",
       "readOnlyHint": true,
       "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "skill_propose",
+    "pack": "context",
+    "schemaKeys": [
+      "files",
+      "skill_md",
+      "source"
+    ],
+    "destructive": true,
+    "effect": "memory",
+    "annotations": {
+      "title": "Propose a skill",
+      "readOnlyHint": false,
+      "destructiveHint": true,
       "openWorldHint": false
     }
   },

@@ -552,6 +552,35 @@ export async function setDeviceProfile(id: string, profile: string | null): Prom
   });
 }
 
+/**
+ * PRP-06 — set (or clear with `null` / an empty list) the profiles a device
+ * is served, in order (max DEVICE_PROFILES_MAX). Names are normalized and
+ * deduplicated; existence is not checked (a missing profile is skipped when
+ * my_context reads them). `profile` is left as it is: it applies again
+ * when the list is cleared.
+ */
+export async function setDeviceProfiles(id: string, profiles: string[] | null): Promise<void> {
+  let normalized: string[] | null = null;
+  if (profiles !== null) {
+    if (!Array.isArray(profiles)) throw new Error("Invalid profiles: must be a list of names");
+    normalized = [];
+    for (const p of profiles) {
+      if (typeof p !== "string") throw new Error("Invalid profiles: names must be strings");
+      const n = p.trim().toLowerCase();
+      if (!PROFILE_NAME_RE.test(n)) throw new Error(`Invalid profile name: ${p}`);
+      if (!normalized.includes(n)) normalized.push(n);
+    }
+    if (normalized.length > DEVICE_PROFILES_MAX) {
+      throw new Error(`Invalid profiles: at most ${DEVICE_PROFILES_MAX}`);
+    }
+    if (normalized.length === 0) normalized = null;
+  }
+  await updateDeviceEntry(id, (e) => {
+    if (normalized === null) delete e.profiles;
+    else e.profiles = normalized;
+  });
+}
+
 const DEVICE_KEY_PREFIX = "devices:";
 const LABEL_MAX_LEN = 40;
 

@@ -52,6 +52,8 @@ export interface DevicePreset {
  *     for an `assist` device (lot A3);
  *   - two third-party writes that reach nobody: a Gmail draft and a new
  *     Notion page;
+ *   - skill proposals (`skill_propose`) and the proposal list
+ *     (`brain_proposals`): the owner decides in the Proposals tab;
  *   - no `open` tool, no `egress` tool: nothing that deletes, drives a
  *     browser, or loads a URL the model chose;
  *   - previews valid for 4 hours (an agent asks, the owner answers later);
@@ -73,6 +75,10 @@ export const CHIEF_OF_STAFF_PRESET: DevicePreset = {
     // AGT-08: writes confined to the agent's own zone (Agents/<name>/)
     "vault_write",
     "vault_append",
+    // PRP-03 (lot B): skills only through the proposal queue. The profile
+    // is proposed with my_context_update (a core tool, always available),
+    // and brain_proposals (a core read) is listed by the read rule.
+    "skill_propose",
   ],
   approvalTtlSeconds: 14_400,
   budgets: { outbound: 30, proposals: 100, external: 100, egress: 200, vaultWrites: 500 },

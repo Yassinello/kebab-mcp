@@ -18,11 +18,15 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { ConnectorManifest, ToolDefinition, ToolEffect } from "@/core/types";
 
-/** Spec §7.1 — the 43 destructive tools of the default registry. */
+/**
+ * Spec §7.1 — the 43 destructive tools of the default registry, plus
+ * `skill_propose` (lot B, PRP-03: a memory tool that only proposes).
+ */
 const EXPECTED_EFFECT: Record<string, ToolEffect> = {
   // memory — writes or replaces a part of the brain; never deletes.
   my_context_update: "memory",
   skill_template_install: "memory",
+  skill_propose: "memory",
   vault_write: "memory",
   vault_append: "memory",
   vault_move: "memory",
@@ -142,11 +146,11 @@ describe("AGT-01 — tool effects (contract)", () => {
     }
   });
 
-  it("AGT-01 — the 43 destructive tools have the effect of the spec table", () => {
+  it("AGT-01 / PRP-03 — the 44 destructive tools have the effect of the spec table", () => {
     const actual = Object.fromEntries(
       tools.filter((t) => t.destructive).map((t) => [t.name, t.effect])
     );
-    expect(Object.keys(EXPECTED_EFFECT)).toHaveLength(43);
+    expect(Object.keys(EXPECTED_EFFECT)).toHaveLength(44);
     expect(actual).toEqual(EXPECTED_EFFECT);
   });
 

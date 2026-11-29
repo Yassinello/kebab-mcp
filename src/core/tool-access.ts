@@ -8,7 +8,8 @@
  * | The tool is…            | read | memory | assist                          | full |
  * | plain read              | yes  | yes    | yes                             | yes  |
  * | read with `egress`      | yes  | yes    | only if on the device tool list | yes  |
- * | effect `memory`         | no   | yes    | vault writes in its zones only  | yes  |
+ * | effect `memory`         | no   | yes    | vault writes in its zones, and  | yes  |
+ * |                         |      |        | proposal-backed tools (lot B)   |      |
  * | effect `outbound`       | no   | no     | own approval gate + link mode   | yes  |
  * | effect `external`       | no   | no     | only if on the device tool list | yes  |
  * | effect `open`           | no   | no     | no                              | yes  |
@@ -116,6 +117,15 @@ export function assistClassOf(tool: AccessGatedTool): {
   return { effect, egress: tool.egress === true };
 }
 
+/**
+ * PRP-02 / PRP-03 (lot B): memory tools that, for an `assist` device, only
+ * create a proposal in the brain proposal queue — never a direct write.
+ */
+export const PROPOSAL_BACKED_TOOLS: ReadonlySet<string> = new Set([
+  "my_context_update",
+  "skill_propose",
+]);
+
 function decideForAssist(tool: AccessGatedTool, ctx: ToolGateContext): ToolAccessDecision {
   const { effect, egress } = assistClassOf(tool);
   const listed = tool.name !== undefined && ctx.tools !== null && ctx.tools.has(tool.name);
@@ -123,9 +133,11 @@ function decideForAssist(tool: AccessGatedTool, ctx: ToolGateContext): ToolAcces
     case null:
       return egress && !listed ? refuse("assist_egress") : ALLOWED;
     case "memory":
+      // PRP-02 / PRP-03: the tools that only PROPOSE a brain change (the
+      // owner accepts it in the dashboard) are allowed.
+      if (tool.name !== undefined && PROPOSAL_BACKED_TOOLS.has(tool.name)) return ALLOWED;
       // AGT-08: vault writes inside the device's write zone (checked path
-      // by path by the scoped vault backend). Profile and skill proposals
-      // arrive with lot B; refused until then.
+      // by path by the scoped vault backend).
       if (tool.name !== undefined && VAULT_ZONED_WRITE_TOOLS.has(tool.name)) {
         return ctx.vaultWriteZone === true ? ALLOWED : refuse("assist_memory");
       }

@@ -291,6 +291,11 @@ export interface CallerMeta {
   /** Profile bound to the token. `null` = default profile. */
   profile: string | null;
   /**
+   * PRP-06: profiles served in order (device `profiles`, max 5). `null` /
+   * absent = `profile` applies.
+   */
+  profiles?: string[] | null;
+  /**
    * Audit 2026-11: the device's access level ("read" | "memory" | "assist" |
    * "full"). Static tokens are "full" unless the owner lowered them; OAuth
    * clients get what the owner chose on the consent page.
@@ -358,6 +363,7 @@ export async function resolveCallerMeta(
     const states = await readTokenStates(callerTokenId, opts);
     let label: string | null = null;
     let profile: string | null = null;
+    let profiles: string[] | null = null;
     let tools: string[] | null = null;
     let deviceId: string | null = null;
     let managed = false;
@@ -382,6 +388,7 @@ export async function resolveCallerMeta(
       levels.push(accessLevelOf(e));
       if (typeof e.label === "string" && e.label) label = e.label;
       if (typeof e.profile === "string" && e.profile) profile = e.profile;
+      if (Array.isArray(e.profiles)) profiles = e.profiles;
       if (e.managed === true) managed = true;
       if (e.deviceId) deviceId = deviceId ?? e.deviceId;
       if (e.tools !== undefined) tools = tools === null ? e.tools : intersect(tools, e.tools);
@@ -399,6 +406,7 @@ export async function resolveCallerMeta(
       tokenId: callerTokenId,
       label,
       profile,
+      profiles,
       access,
       writeAllowed: access === "full",
       tools: tools === null ? null : new Set(tools),

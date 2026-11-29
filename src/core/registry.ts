@@ -143,7 +143,7 @@ export const ALL_CONNECTOR_LOADERS: ConnectorLoaderEntry[] = [
     label: "Profile",
     description: "Your personal profile (who you are, current projects, preferences), one per hat.",
     requiredEnvVars: [],
-    toolCount: 5,
+    toolCount: 7,
     core: true,
     loader: () => import("@/connectors/context/manifest").then((m) => m.contextConnector),
   },
