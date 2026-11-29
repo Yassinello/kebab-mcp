@@ -44,6 +44,8 @@ const EXPECTED = [
   "weekly-review",
   "read-later",
   "handoff",
+  "chief-of-staff-brief",
+  "chief-of-staff-review",
 ];
 
 /** Tools a template may reference (spec RIT-01) — anything else must be optional. */
@@ -62,6 +64,11 @@ const GENERIC_TOOLS = new Set([
   // MEM-06 (lot C): the memory connector is core, always loaded.
   "memory_remember",
   "memory_recall",
+  // COS-04 (lot E): the unattended rituals also read notes due to resurface
+  // and the proposal queue (core), and may propose a skill.
+  "vault_due",
+  "brain_proposals",
+  "skill_propose",
 ]);
 
 let tmpDir = "";
@@ -89,7 +96,7 @@ afterEach(async () => {
 });
 
 describe("template loader (RIT-01/02)", () => {
-  it("finds the 6 ritual templates, in display order", () => {
+  it("finds the 8 ritual templates, in display order", () => {
     expect(listSkillTemplates().map((t) => t.name)).toEqual(EXPECTED);
   });
 
@@ -174,6 +181,50 @@ describe("template loader (RIT-01/02)", () => {
       expect(doc).toContain(`\`${note}\``);
     }
     expect(doc).toMatch(/goes to `memory_remember`/);
+  });
+
+  it("COS-04 — chief-of-staff-brief reads agenda, mail, vault_due, state and pending proposals, and writes nothing durable", () => {
+    const t = listSkillTemplates().find((x) => x.name === "chief-of-staff-brief")!;
+    for (const ref of ["`my_context`", "`vault_due`", "`brain_proposals`", "`vault_read`"]) {
+      expect(t.body).toContain(ref);
+    }
+    expect(t.body).toMatch(/state\.md/);
+    expect(t.body).toMatch(/inbox\.md/);
+    expect(t.body).toMatch(/calendar tool/);
+    expect(t.body).toMatch(/mail tool/);
+    expect(t.body).toMatch(/Kebab House → Approvals/);
+    expect(t.body).toMatch(/writes nothing durable/);
+    // No tool that writes, proposes or sends.
+    for (const w of [
+      "vault_write",
+      "vault_append",
+      "memory_remember",
+      "my_context_update",
+      "skill_propose",
+      "gmail_send",
+    ]) {
+      expect(t.body, w).not.toContain(`\`${w}\``);
+    }
+    // Short, phone-friendly output: no table in the template.
+    expect(t.body).not.toMatch(/^\|/m);
+    expect(t.body).toMatch(/Never put a link/);
+  });
+
+  it("COS-04 — chief-of-staff-review reads the week's journal and only produces proposals and a summary", () => {
+    const t = listSkillTemplates().find((x) => x.name === "chief-of-staff-review")!;
+    expect(t.body).toMatch(/journal\/YYYY-MM-DD\.md/);
+    expect(t.body).toMatch(/last seven days/);
+    for (const ref of ["`memory_remember`", "`my_context_update`", "`brain_proposals`"]) {
+      expect(t.body).toContain(ref);
+    }
+    expect(t.body).toMatch(/Kebab House → Proposals/);
+    expect(t.body).toMatch(/only PROPOSES/);
+    expect(t.body).toMatch(/## 3\. Summary/);
+    // Its only direct write is the summary in its own journal (working memory).
+    expect(t.body).not.toContain("`vault_write`");
+    expect([...t.body.matchAll(/`vault_append`/g)]).toHaveLength(1);
+    expect(t.body).toMatch(/`vault_append` \(your working memory/);
+    expect(t.body).not.toMatch(/`(gmail_send|memory_forget|vault_delete)`/);
   });
 
   it("weekly-review prefers kebab_weekly_recap and falls back to vault_recent", () => {
@@ -267,6 +318,8 @@ describe("template install (RIT-02/03/04)", () => {
         "read_later",
         "remember",
         "weekly_review",
+        "chief_of_staff_brief",
+        "chief_of_staff_review",
       ].sort()
     );
   });
