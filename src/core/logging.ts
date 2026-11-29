@@ -7,6 +7,21 @@ import { getToolTimeout } from "./config";
 import { getCurrentTenantId } from "./request-context";
 import { getConfig } from "./config-facade";
 import { toMsg } from "./error-utils";
+import { hasUpstashCreds } from "./upstash-env";
+
+/**
+ * Whether tool-call logs go to the durable log store (src/core/log-store.ts)
+ * as well as this lambda's memory. `KEBAB_DURABLE_LOGS=true|1` turns it on,
+ * `false|0` off; unset, it is ON when an external KV (Upstash) is
+ * configured — without it each serverless lambda only sees its own calls,
+ * and the dashboard's Logs view looks empty.
+ */
+export function durableLogsEnabled(): boolean {
+  const v = (getConfig("KEBAB_DURABLE_LOGS") ?? "").trim().toLowerCase();
+  if (v === "true" || v === "1") return true;
+  if (v === "false" || v === "0") return false;
+  return hasUpstashCreds();
+}
 
 // ── T10: MYMCP_TOOL_TIMEOUT enforcement at the transport ─────────
 //
@@ -173,7 +188,7 @@ export function logToolCall(log: ToolLog) {
   // Fire-and-forget: a failing log write must never surface to the
   // caller of the tool. The in-memory ring buffer above is what drives
   // p95/metrics so we stay observable even if the store is misbehaving.
-  if (getConfig("KEBAB_DURABLE_LOGS") === "true") {
+  if (durableLogsEnabled()) {
     try {
       const store = getLogStore();
       const entry: LogEntry = {
