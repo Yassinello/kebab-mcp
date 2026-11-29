@@ -76,7 +76,7 @@ function errorResult(text: string): ToolResult {
  * (`structuredContent.proposal_id`), or null. A call that only proposed
  * wrote nothing: its outcome is `proposed`, not `executed`.
  */
-function proposalIdOf(result: ToolResult): string | null {
+export function proposalIdOf(result: ToolResult): string | null {
   const id = result.structuredContent?.proposal_id;
   return typeof id === "string" && /^prp_[0-9a-f]{16}$/.test(id) ? id : null;
 }
@@ -103,13 +103,18 @@ export async function runAssistToolCall(call: AssistToolCall): Promise<AssistToo
   const cls = assistClassOf(tool);
   const effect: AuditEffect = cls.effect ?? "read";
   const target = auditTargetOf(tool.name, params);
+  // The calling client, as far as the request itself tells (no KV read
+  // before the awaited event): its declared name, else its User-Agent's.
+  const client = meta.client?.name ?? meta.client?.uaName ?? undefined;
   const base = {
     deviceId,
     kind: "tool_call" as const,
     tool: tool.name,
     effect,
     ...(target !== undefined ? { target } : {}),
+    ...(client ? { client } : {}),
   };
+  const startedAt = Date.now();
 
   try {
     // 1-2. Refusals are traced (90 days), best effort: nothing runs anyway.
@@ -122,6 +127,7 @@ export async function runAssistToolCall(call: AssistToolCall): Promise<AssistToo
         ...base,
         outcome: "refused",
         reason: decision.allowed ? "assist_guard" : decision.reason,
+        error: true,
       });
       return { result: errorResult(refusal), executed: false };
     }
@@ -134,6 +140,8 @@ export async function runAssistToolCall(call: AssistToolCall): Promise<AssistToo
         ...base,
         outcome: isFailedResult(result) ? "failed" : proposed ? "proposed" : "executed",
         ...(proposed !== null && target === undefined ? { target: proposed } : {}),
+        durationMs: Date.now() - startedAt,
+        ...(isFailedResult(result) ? { error: true } : {}),
       });
       return { result, executed: true };
     }
@@ -187,6 +195,8 @@ export async function runAssistToolCall(call: AssistToolCall): Promise<AssistToo
           ? { target: `preview:${out.previewId}` }
           : {}),
         ...(proposalId !== null && target === undefined ? { target: proposalId } : {}),
+        durationMs: Date.now() - startedAt,
+        ...(failed || out.outcome === "refused" ? { error: true } : {}),
       });
     } catch {
       // silent-swallow-ok: the `started` event is already stored.

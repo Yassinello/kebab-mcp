@@ -5,11 +5,23 @@
  *          optional connector allowlist (`connectors: string[] | null`) and,
  *          for an `assist` device, `activity: { lastCallAt, budget: [{ kind,
  *          used, limit }] }` (AGT-11; `null` at the other levels), and
- *          `lastActivityAt` — the latest audit event, else lastSeenAt (U9).
+ *          `lastActivityAt` — the latest audit event or detected call, else
+ *          lastSeenAt (U9).
+ *          AI clients (2026-11): each row also carries `clients` (the AI
+ *          clients detected on that key: name, firstSeen, lastSeen, calls,
+ *          kind) and `main: true` for the key the instance was set up with
+ *          (the first MCP_AUTH_TOKEN entry, or the KV bootstrap token — then
+ *          the row is added here, with `source: "bootstrap"`). Top-level
+ *          `main` repeats that row with `unattended`: a client on it that
+ *          looks like an assistant running without its owner, or null.
  * POST   → { action: "rotate" | "rename" | "set-connectors" | "set-skill-tags" | "set-profile"
  *            | "set-access" | "set-write-allowed" | "set-tools" | "suspend" | "resume"
  *            | "set-expiry" | "set-vault-zones" | "invite" | "preset-settings"
- *            | "create-preset", ... }
+ *            | "create-preset" | "create-key", ... }
+ *          create-key: { label } — a full-access device key for a client that
+ *            needs a key (Claude Code, Cursor, scripts) → { token, tokenId }
+ *            (AI clients, 2026-11). The token is shown once.
+ *          rotate: also rotates the bootstrap main key (no MCP_AUTH_TOKEN).
  *          set-access: { tokenId, access: "read" | "memory" | "assist" | "full" }
  *            (audit 2026-11). `assist` is refused for a key that also opens
  *            the dashboard (AGT-05).
@@ -84,8 +96,12 @@ import {
   isSelectableAccessLevel,
   AdminTokenAssistError,
   createManagedDevice,
+  getMainKey,
+  mainKeyRow,
+  rotateBootstrapMainKey,
   type DeviceRow,
 } from "@/core/devices";
+import { readSeenClients, unattendedSignal, type SeenClient } from "@/core/client-seen";
 import { CHIEF_OF_STAFF_PRESET, presetDeviceSettings } from "@/core/device-presets";
 import { BUDGET_KINDS, budgetLimitFor, readBudgetUsage } from "@/core/budgets";
 import { lastAuditEventAt, lastToolCallAt } from "@/core/audit";
@@ -96,10 +112,14 @@ import { parseTokens, tokenId } from "@/core/auth";
 import { getConfig } from "@/core/config-facade";
 import { toMsg } from "@/core/error-utils";
 
-/** A device id is known when it is a static token in MCP_AUTH_TOKEN or an active OAuth client. */
+/**
+ * A device id is known when it is a static token in MCP_AUTH_TOKEN, the
+ * bootstrap main key or an active OAuth client.
+ */
 async function isKnownDevice(id: string): Promise<boolean> {
   const tokens = parseTokens(getConfig("MCP_AUTH_TOKEN"));
   if (tokens.some((t) => tokenId(t) === id)) return true;
+  if ((await getMainKey())?.tokenId === id) return true;
   return isOAuthDevice(id);
 }
 
@@ -137,23 +157,66 @@ interface DeviceActivity {
   budget: { kind: string; used: number | null; limit: number | null }[];
 }
 
+/** What the dashboard shows of a detected client (epoch ms → ISO). */
+function clientView(c: SeenClient) {
+  return {
+    name: c.name,
+    kind: c.kind,
+    calls: c.calls,
+    firstSeen: new Date(c.firstSeen).toISOString(),
+    lastSeen: new Date(c.lastSeen).toISOString(),
+  };
+}
+
+function latest(...dates: (string | null | undefined)[]): string | null {
+  let best: string | null = null;
+  for (const d of dates) {
+    if (!d || !Number.isFinite(Date.parse(d))) continue;
+    if (best === null || Date.parse(d) > Date.parse(best)) best = d;
+  }
+  return best;
+}
+
 async function getHandler(_ctx: PipelineContext): Promise<Response> {
   const guard = rootOnlyGuard();
   if (guard) return guard;
-  const rows = await listDevices();
+  const listed = await listDevices();
+  const main = await getMainKey();
+  const mainRow = main ? await mainKeyRow(main, listed) : null;
+  // The bootstrap main key has no row in listDevices: it is added first.
+  const rows: (DeviceRow & { source?: "env" | "bootstrap" })[] =
+    mainRow && !listed.some((r) => r.tokenId === mainRow.tokenId)
+      ? [mainRow, ...listed]
+      : listed.map((r) => (mainRow && r.tokenId === mainRow.tokenId ? mainRow : r));
+  let unattended: ReturnType<typeof unattendedSignal> = null;
   const devices = await Promise.all(
     rows.map(async (r) => {
-      const [activity, lastAudit] = await Promise.all([
+      const id = r.deviceId ?? r.tokenId;
+      const [activity, lastAudit, seen] = await Promise.all([
         activityOf(r),
-        lastAuditEventAt(r.deviceId ?? r.tokenId).catch(() => null),
+        lastAuditEventAt(id).catch(() => null),
+        readSeenClients(id).catch(() => [] as SeenClient[]),
       ]);
+      const isMain = mainRow !== null && r.tokenId === mainRow.tokenId;
+      if (isMain) unattended = unattendedSignal(seen);
+      const lastClient = seen[0] ? new Date(seen[0].lastSeen).toISOString() : null;
       // U9 (UX audit 2026-11): ONE "last activity" for the row and the
-      // detail — the latest audit event when the device has one, else the
+      // detail — the latest audit event or detected call, else the
       // rate-limit based lastSeenAt.
-      return { ...r, activity, lastActivityAt: lastAudit ?? r.lastSeenAt };
+      return {
+        ...r,
+        activity,
+        lastActivityAt: latest(lastAudit, lastClient) ?? r.lastSeenAt,
+        clients: seen.map(clientView),
+        ...(isMain ? { main: true } : {}),
+      };
     })
   );
-  return NextResponse.json({ devices });
+  const mainOut = devices.find((d) => "main" in d && d.main === true) ?? null;
+  return NextResponse.json({
+    devices,
+    main: mainOut ? { ...mainOut, unattended } : null,
+  });
 }
 
 // ── POST (action dispatch) ────────────────────────────────────────────
@@ -410,11 +473,15 @@ async function handleRotate(body: PostBody): Promise<Response> {
   // bubbled-up "not_found: tokenId …" from rotateDeviceToken.
   const tokens = parseTokens(getConfig("MCP_AUTH_TOKEN"));
   const present = tokens.some((t) => tokenId(t) === targetId);
-  if (!present) {
+  const main = present ? null : await getMainKey();
+  const bootstrap = main?.source === "bootstrap" && main.tokenId === targetId;
+  if (!present && !bootstrap) {
     return NextResponse.json({ error: "not_found" }, { status: 404 });
   }
   try {
-    const { newToken, newTokenId } = await rotateDeviceToken(targetId);
+    const { newToken, newTokenId } = bootstrap
+      ? await rotateBootstrapMainKey()
+      : await rotateDeviceToken(targetId);
     return NextResponse.json({ newToken, newTokenId });
   } catch (err) {
     const msg = toMsg(err);
@@ -584,6 +651,26 @@ async function handleCreatePreset(body: PostBody): Promise<Response> {
   }
 }
 
+/**
+ * AI clients (2026-11) — a full-access key for a client that cannot sign
+ * in with the Kebab URL (Claude Code, Cursor, scripts). Managed: its entry
+ * is written before the token works.
+ */
+async function handleCreateKey(body: PostBody): Promise<Response> {
+  const name = presetName(body);
+  if (!name) return NextResponse.json({ error: "invalid_label" }, { status: 400 });
+  try {
+    const created = await createManagedDevice({ label: name, access: "full" });
+    return NextResponse.json({ token: created.token, tokenId: created.tokenId });
+  } catch (err) {
+    const msg = toMsg(err);
+    if (/^Invalid/.test(msg)) {
+      return NextResponse.json({ error: "invalid_label", message: msg }, { status: 400 });
+    }
+    return NextResponse.json({ error: "create_key_failed", message: msg }, { status: 500 });
+  }
+}
+
 async function postHandler(ctx: PipelineContext): Promise<Response> {
   const guard = rootOnlyGuard();
   if (guard) return guard;
@@ -630,6 +717,8 @@ async function postHandler(ctx: PipelineContext): Promise<Response> {
       return handlePresetSettings(body);
     case "create-preset":
       return handleCreatePreset(body);
+    case "create-key":
+      return handleCreateKey(body);
     default:
       return NextResponse.json({ error: "unknown_action" }, { status: 400 });
   }

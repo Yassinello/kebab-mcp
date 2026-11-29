@@ -136,6 +136,10 @@ const ALLOWLIST = new Set<string>([
   // can neither hide nor erase what a device did.
   "src/core/audit.ts",
   "src/core/approvals.ts",
+  // AI clients (2026-11): the clients detected per key
+  // (`clients:seen:<keyId>`) live in the ROOT namespace next to the audit,
+  // for the same reason — a tenant header can neither hide nor reset them.
+  "src/core/client-seen.ts",
   // Scripts (not runtime server code)
   "scripts/kv-compact.ts",
 ]);
