@@ -17,7 +17,7 @@ The recommended path is the **Deploy with Vercel** button on [/deploy](https://k
 1. **Deploy with Vercel.** One click creates a copy of the repo in your GitHub account, a Vercel project and a free Upstash Redis database, then deploys. No env vars required.
 2. When the build is done, open the new Vercel URL. You'll land on `/welcome` (Upstash is already attached, so the storage step is skipped).
 3. Click **Initialize this instance.** Kebab House mints your **admin key** (stored as `MCP_AUTH_TOKEN` in your database). It opens this dashboard — keep it somewhere safe, and do not paste it into AI clients.
-4. Connect your clients. Claude, ChatGPT, Cursor and Claude Code: add the instance URL and sign in, then pick the access level (*read + my profile and notes* is the recommended one). Other clients: **Devices → Add device** gives each one its own device token.
+4. Connect your clients. Claude, ChatGPT, Cursor and Claude Code: add the instance URL and sign in, then pick the access level (*read + my profile and notes* is the recommended one). Other clients: **AI clients → Connect a client** gives each one its own key.
 5. In your AI client, say **“Set up my Kebab House”**: a short interview writes your profile and installs the rituals you pick.
 
 > **Keep your repository private.** The copy the button creates is not a fork, so it can be private (GitHub → your repo → *Settings* → *Change visibility*). Your secrets live in Vercel and Upstash either way, never in the repo.

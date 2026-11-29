@@ -24,6 +24,11 @@ export interface ActivityEvent {
   outcome: string;
   target?: string;
   reason?: string;
+  /** AI clients (2026-11): the calling client's name, when known. */
+  client?: string;
+  durationMs?: number;
+  /** The call failed or was refused. */
+  error?: boolean;
 }
 
 export type OutcomeTone = "ok" | "wait" | "warn" | "off";
@@ -195,4 +200,139 @@ export function activityRows(
     });
   }
   return out;
+}
+
+// ── AI clients (2026-11): one journal in plain language ──────────────
+
+/** What a tool did, as the end of a sentence: [when it ran, when it only proposed]. */
+const TOOL_PHRASES: Record<string, [string, string?]> = {
+  my_context: ["read your profile"],
+  my_context_update: ["updated your profile", "proposed a profile change"],
+  memory_remember: ["saved a fact", "proposed a fact"],
+  memory_recall: ["looked up your facts"],
+  memory_forget: ["forgot a fact"],
+  skill_propose: ["saved a skill", "proposed a skill"],
+  skills_list: ["listed your skills"],
+  skill_load: ["loaded a skill"],
+  skill_read_file: ["read a skill file"],
+  skill_templates_list: ["browsed the skill templates"],
+  skill_template_install: ["installed a skill template"],
+  skills_gallery: ["browsed the skills gallery"],
+  brain_proposals: ["checked its proposals"],
+  kebab_setup: ["ran the Kebab House setup"],
+  kebab_status: ["checked Kebab House"],
+  kebab_config: ["opened the Kebab House settings"],
+  kebab_weekly_recap: ["read the weekly recap"],
+  vault_read: ["read a note"],
+  vault_batch_read: ["read notes"],
+  vault_search: ["searched your notes"],
+  vault_list: ["browsed your notes"],
+  vault_recent: ["browsed your notes"],
+  vault_stats: ["browsed your notes"],
+  vault_backlinks: ["browsed your notes"],
+  vault_due: ["checked what is due"],
+  vault_write: ["wrote a note"],
+  vault_append: ["added to a note"],
+  vault_delete: ["deleted a note"],
+  vault_move: ["moved a note"],
+  save_article: ["saved an article"],
+  gmail_inbox: ["read your email"],
+  gmail_read: ["read your email"],
+  gmail_search: ["searched your email"],
+  gmail_attachment: ["opened an attachment"],
+  gmail_send: ["sent an email"],
+  gmail_reply: ["replied to an email"],
+  gmail_draft: ["drafted an email"],
+  gmail_trash: ["trashed an email"],
+  gmail_label: ["labelled an email"],
+  calendar_events: ["read your calendar"],
+  calendar_find_free: ["looked for free time"],
+  calendar_create: ["added a calendar event"],
+  calendar_update: ["changed a calendar event"],
+  calendar_delete: ["deleted a calendar event"],
+  calendar_rsvp: ["answered an invitation"],
+  contacts_search: ["searched your contacts"],
+  drive_search: ["searched your Drive"],
+  drive_read: ["read a Drive file"],
+  slack_send: ["sent a Slack message"],
+  slack_send_dm: ["sent a Slack message"],
+};
+
+const SENDS_RE = /_(send|reply|send_message|send_connection|send_inmail|create_post|comment_post)$/;
+
+/** "read your profile", "sent an email", else a sentence built on the tool's name. */
+export function toolPhrase(tool: string | undefined, proposed = false): string {
+  if (!tool) return proposed ? "proposed a change" : "used a tool";
+  const p = TOOL_PHRASES[tool];
+  if (p) return proposed ? (p[1] ?? `proposed a change (${tool})`) : p[0];
+  if (proposed) return `proposed a change (${tool})`;
+  if (/^slack_/.test(tool)) return "read Slack";
+  if (/^(web_|extract_links$|read_paywalled)/.test(tool)) return "browsed the web";
+  if (SENDS_RE.test(tool)) return `sent a message (${tool})`;
+  return `used ${tool}`;
+}
+
+/**
+ * One event as a sentence: "Claude Desktop read your profile", "Captain
+ * proposed a fact", "You approved a request from Captain". `label` is the
+ * outcome label of the row (activityRows), which knows the folded state.
+ */
+export function describeEvent(ev: ActivityEvent, actor: string, label?: string): string {
+  const o = ev.outcome;
+  if (ev.kind === "tool_call") {
+    const tool = ev.tool ?? "a tool";
+    if (o === "refused") return `${actor} was not allowed to use ${tool}`;
+    if (o === "failed") return `${actor} tried to use ${tool}, which failed`;
+    if (o === "approval_requested") return `${actor} asked your approval to use ${tool}`;
+    if (o === "started") return `${actor} started ${tool}`;
+    if (o === "proposed" || label === "Proposed") return `${actor} ${toolPhrase(ev.tool, true)}`;
+    return `${actor} ${toolPhrase(ev.tool)}`;
+  }
+  if (ev.kind === "approval") {
+    if (o === "approved") return `You approved a request from ${actor}`;
+    if (o === "rejected") return `You rejected a request from ${actor}`;
+    if (o === "consumed") return `${actor} sent what you approved`;
+    if (o === "expired") return `A request from ${actor} expired`;
+    if (o === "refused") return `A request from ${actor} was refused`;
+    return `${actor} asked for your approval`;
+  }
+  if (ev.kind === "proposal") {
+    if (o === "decided") {
+      const how = ev.reason === "rejected" ? "rejected" : "accepted";
+      return `You ${how} a proposal from ${actor}`;
+    }
+    if (o === "conflict") return `A proposal from ${actor} conflicts with a newer change`;
+    if (o === "refused") return `A proposal from ${actor} was refused`;
+    return `${actor} proposed a change`;
+  }
+  if (ev.kind === "egress") return `${actor} reached ${ev.target ?? "a web host"}`;
+  return `${actor}: ${o}`;
+}
+
+/** Whether a row counts as an error (the "Errors only" filter). */
+export function isErrorEvent(ev: Pick<ActivityEvent, "outcome" | "error">): boolean {
+  return ev.error === true || ev.outcome === "failed" || ev.outcome === "refused";
+}
+
+/** The local calendar day of an event, for grouping ("2026-11-29"). */
+export function dayKey(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "unknown";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+/** "Today", "Yesterday", else the date in the owner's locale. */
+export function dayLabel(key: string, now = new Date()): string {
+  if (key === "unknown") return "Unknown date";
+  if (key === dayKey(now.toISOString())) return "Today";
+  const y = new Date(now);
+  y.setDate(y.getDate() - 1);
+  if (key === dayKey(y.toISOString())) return "Yesterday";
+  const [yy, mm, dd] = key.split("-").map(Number);
+  return new Date(yy!, (mm ?? 1) - 1, dd ?? 1).toLocaleDateString(undefined, {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+  });
 }

@@ -14,9 +14,18 @@
  * WITHOUT CONTENT — a vault path, a hostname, a preview or proposal id.
  * Never the arguments, never a message text.
  *
+ * Since the "AI clients" work (2026-11) EVERY tool call of EVERY key is
+ * recorded — the bootstrap key, legacy keys without a device entry, OAuth
+ * sign-ins and device keys alike — with the name of the calling client
+ * when known (src/core/client-seen.ts), its duration and an error flag.
+ * The id of a key without a device id is its 8-hex token id.
+ *
  * Retention: writes, approvals and refusals 90 days; plain reads 14 days.
  * The KV TTL does it on Upstash; reads re-check the age (the filesystem
- * backend ignores TTLs).
+ * backend ignores TTLs). Caps: at most AUDIT_MAX_PER_DEVICE events per
+ * key and AUDIT_MAX_TOTAL in all, the oldest pruned first
+ * (`pruneAuditEvents`, run after the response every AUDIT_PRUNE_EVERY
+ * writes of a lambda, and by every full listing).
  *
  * Writers:
  *   - `writeAuditEvent` — awaited, throws on failure. Used BEFORE a non-read
@@ -24,9 +33,12 @@
  *   - `recordAuditEvent` — best effort, for events whose source cannot wait
  *     (egress hooks, proposal events). The pending writes of a tool call are
  *     awaited by `flushAuditWrites()` at the end of the call.
+ *   - `recordAuditAfterResponse` — best effort, after the response: the
+ *     tool calls of every other level (src/core/call-audit.ts).
  */
 import { randomBytes } from "node:crypto";
 import { getKVStore, kvScanAll, type KVStore } from "./kv-store";
+import { runAfterResponse } from "./after-response";
 import { toMsg } from "./error-utils";
 
 // console, not getLogger: this module is loaded by the transport, whose tests
@@ -35,6 +47,12 @@ import { toMsg } from "./error-utils";
 export const AUDIT_KEY_PREFIX = "audit:";
 export const AUDIT_LONG_RETENTION_SECONDS = 90 * 24 * 3600;
 export const AUDIT_READ_RETENTION_SECONDS = 14 * 24 * 3600;
+/** At most this many events per key; the oldest go first. */
+export const AUDIT_MAX_PER_DEVICE = 1000;
+/** At most this many events in all, so a busy instance cannot fill its KV. */
+export const AUDIT_MAX_TOTAL = 5000;
+/** A lambda prunes after this many of its own writes. */
+const AUDIT_PRUNE_EVERY = 100;
 
 /** What happened. */
 export type AuditKind = "tool_call" | "approval" | "proposal" | "egress";
@@ -64,6 +82,12 @@ export interface AuditEvent {
   target?: string;
   /** Refusal code, decision status… — never content. */
   reason?: string;
+  /** Owner-facing name of the calling client ("Claude Desktop"), when known. */
+  client?: string;
+  /** How long the tool ran, in ms (tool calls). */
+  durationMs?: number;
+  /** The call failed or was refused. */
+  error?: boolean;
 }
 
 export type NewAuditEvent = Omit<AuditEvent, "id" | "at"> & { at?: string };
@@ -118,11 +142,28 @@ function build(e: NewAuditEvent, now: number): AuditEvent {
   if (target !== undefined) out.target = target;
   const reason = clip(e.reason);
   if (reason !== undefined) out.reason = reason;
+  const client = clip(e.client)?.slice(0, 40);
+  if (client !== undefined) out.client = client;
+  if (typeof e.durationMs === "number" && Number.isFinite(e.durationMs) && e.durationMs >= 0) {
+    out.durationMs = Math.round(e.durationMs);
+  }
+  if (e.error === true) out.error = true;
   return out;
 }
 
 function store(kv?: KVStore): KVStore {
   return kv ?? getKVStore();
+}
+
+let writesSincePrune = Math.floor(Math.random() * AUDIT_PRUNE_EVERY);
+
+/** Prune the caps once every AUDIT_PRUNE_EVERY writes of this lambda, after the response. */
+function maybePrune(kv?: KVStore): void {
+  writesSincePrune++;
+  if (writesSincePrune < AUDIT_PRUNE_EVERY) return;
+  writesSincePrune = 0;
+  // fire-and-forget OK: runAfterResponse keeps the lambda alive and logs a failure; the next listing prunes again
+  runAfterResponse(() => pruneAuditEvents({ kv }), "audit.prune");
 }
 
 /** Write one event and wait for it. Throws when the store fails. */
@@ -133,13 +174,14 @@ export async function writeAuditEvent(e: NewAuditEvent, kv?: KVStore): Promise<A
     JSON.stringify(event),
     auditRetentionSeconds(event)
   );
+  maybePrune(kv);
   return event;
 }
 
 /** Replace an event already written (same key), e.g. `started` → `executed`. */
 export async function updateAuditEvent(
   event: AuditEvent,
-  patch: Partial<Pick<AuditEvent, "outcome" | "reason" | "target">>,
+  patch: Partial<Pick<AuditEvent, "outcome" | "reason" | "target" | "durationMs" | "error">>,
   kv?: KVStore
 ): Promise<void> {
   const next: AuditEvent = { ...event };
@@ -148,6 +190,10 @@ export async function updateAuditEvent(
   if (reason !== undefined) next.reason = reason;
   const target = clip(patch.target);
   if (target !== undefined) next.target = target;
+  if (typeof patch.durationMs === "number" && Number.isFinite(patch.durationMs)) {
+    next.durationMs = Math.max(0, Math.round(patch.durationMs));
+  }
+  if (patch.error === true) next.error = true;
   await store(kv).set(
     auditKey(next.deviceId, next.id),
     JSON.stringify(next),
@@ -168,6 +214,21 @@ export function recordAuditEvent(e: NewAuditEvent, kv?: KVStore): void {
       pending.delete(p);
     });
   pending.add(p);
+}
+
+/**
+ * Best effort, after the response (never delays it, never throws). `make`
+ * runs then, so it may do async work first (resolve the client's name).
+ */
+export function recordAuditAfterResponse(
+  make: () => Promise<NewAuditEvent | null>,
+  kv?: KVStore
+): void {
+  // fire-and-forget OK: runAfterResponse extends the lambda until the write lands and logs failures
+  runAfterResponse(async () => {
+    const e = await make();
+    if (e) await writeAuditEvent(e, kv);
+  }, "audit.toolCall");
 }
 
 /** Wait for the best-effort writes started so far. */
@@ -203,9 +264,70 @@ export interface ListAuditOptions {
   kv?: KVStore | undefined;
 }
 
+function isEventKey(k: string): boolean {
+  return /^\d{13}-[0-9a-f]{8}$/.test(eventIdOf(k));
+}
+
+function deviceOfKey(k: string): string {
+  const rest = k.slice(AUDIT_KEY_PREFIX.length);
+  return rest.slice(0, rest.lastIndexOf(":"));
+}
+
+/**
+ * The keys over the caps, oldest first: beyond `perDevice` events of one
+ * key, then beyond `total` events in all. Pure (exported for tests).
+ */
+export function overCapKeys(
+  keys: readonly string[],
+  perDevice = AUDIT_MAX_PER_DEVICE,
+  total = AUDIT_MAX_TOTAL
+): string[] {
+  const newestFirst = keys
+    .filter(isEventKey)
+    .sort((a, b) => eventIdOf(b).localeCompare(eventIdOf(a)));
+  const seen = new Map<string, number>();
+  const drop: string[] = [];
+  let kept = 0;
+  for (const k of newestFirst) {
+    const dev = deviceOfKey(k);
+    const n = (seen.get(dev) ?? 0) + 1;
+    seen.set(dev, n);
+    if (n > perDevice || kept >= total) drop.push(k);
+    else kept++;
+  }
+  return drop.reverse();
+}
+
+export interface PruneAuditOptions {
+  kv?: KVStore | undefined;
+  perDevice?: number | undefined;
+  total?: number | undefined;
+  /** At most this many deletions per run (the next run goes on). */
+  maxDeletes?: number | undefined;
+  /** Keys already scanned (a listing passes its own). */
+  keys?: readonly string[] | undefined;
+}
+
+/** Delete the oldest events over the caps. Returns how many were deleted. */
+export async function pruneAuditEvents(opts: PruneAuditOptions = {}): Promise<number> {
+  const kv = store(opts.kv);
+  const keys = opts.keys ?? (await kvScanAll(kv, `${AUDIT_KEY_PREFIX}*`));
+  const drop = overCapKeys(keys, opts.perDevice, opts.total).slice(0, opts.maxDeletes ?? 500);
+  let deleted = 0;
+  for (const key of drop) {
+    try {
+      await kv.delete(key);
+      deleted++;
+    } catch {
+      // best effort: retried on the next run
+    }
+  }
+  return deleted;
+}
+
 /**
  * Events, newest first. Applies the retention (an event past it is not
- * returned, and deleted best effort).
+ * returned, and deleted best effort) and, for a full listing, the caps.
  */
 export async function listAuditEvents(opts: ListAuditOptions = {}): Promise<AuditEvent[]> {
   const kv = store(opts.kv);
@@ -215,9 +337,15 @@ export async function listAuditEvents(opts: ListAuditOptions = {}): Promise<Audi
     opts.deviceId !== undefined
       ? `${AUDIT_KEY_PREFIX}${cleanDeviceId(opts.deviceId)}:*`
       : `${AUDIT_KEY_PREFIX}*`;
-  const keys = (await kvScanAll(kv, pattern))
-    .filter((k) => /^\d{13}-[0-9a-f]{8}$/.test(eventIdOf(k)))
-    .sort((a, b) => eventIdOf(b).localeCompare(eventIdOf(a)));
+  const scanned = await kvScanAll(kv, pattern);
+  let keys = scanned.filter(isEventKey).sort((a, b) => eventIdOf(b).localeCompare(eventIdOf(a)));
+  if (opts.deviceId === undefined) {
+    const dropped = new Set(overCapKeys(keys));
+    if (dropped.size > 0) {
+      keys = keys.filter((k) => !dropped.has(k));
+      await pruneAuditEvents({ kv, keys: scanned }).catch(() => 0);
+    }
+  }
   const out: AuditEvent[] = [];
   const stale: string[] = [];
   // Read in pages so a long trail does not cost one round trip per key.

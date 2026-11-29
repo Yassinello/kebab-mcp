@@ -2,11 +2,12 @@
  * @vitest-environment jsdom
  */
 /**
- * AGT-07 — the per-assistant activity, from the audit. Since the UX audit
- * 2026-11 the Approvals tab is the Activity tab (?tab=approvals lands
- * there; what waits for a decision moved to the Inbox): outcomes that say
- * what happened (U5), links from proposal / preview ids to the Inbox item
- * (U4), cards below 640 px (U2); and its place in the navigation.
+ * AGT-07 — the activity, from the audit. Since the UX audit 2026-11 the
+ * Approvals tab is the Activity tab (?tab=approvals lands there; what waits
+ * for a decision moved to the Inbox): outcomes that say what happened (U5),
+ * links from proposal / preview ids to the Inbox item (U4); and its place in
+ * the navigation. Since the AI clients work (2026-11) it is one journal for
+ * every client (tests/ui/activity-journal.test.tsx), a list at every width.
  */
 import "../components/setup";
 import { describe, it, expect, vi, beforeEach } from "vitest";
@@ -88,26 +89,30 @@ beforeEach(() => {
 });
 
 describe("ActivityTab — AGT-07 / U2–U5", () => {
-  it("AGT-07 — the per-device activity, with outcomes that say what happened and links to the Inbox", async () => {
+  it("AGT-07 — the activity, with outcomes that say what happened and links to the Inbox", async () => {
     render(<ActivityTab />);
-    const activity = await screen.findByTestId("activity-device");
-    expect(within(activity).getByText(/Chief of staff/)).toBeTruthy();
-    // The table (≥ 640 px) and the cards (< 640 px) carry the same rows.
-    const table = activity.querySelector("table")!;
-    expect(table.className).toContain("sm:table");
-    expect(within(table).getByText("Agents/cos/daily.md")).toBeTruthy();
-    expect(within(table).getByText("news.example.com")).toBeTruthy();
-    expect(within(table).getByText("Web host")).toBeTruthy();
-    expect(within(activity).getAllByTestId("activity-card")).toHaveLength(4);
+    // AI clients (2026-11): one journal for every client (no per-device
+    // table any more), a sentence per event, grouped by day.
+    const day = await screen.findByTestId("activity-day");
+    const items = within(day).getAllByTestId("activity-item");
+    expect(items).toHaveLength(4);
+    expect(
+      within(day).getByText("Chief of staff asked your approval to use gmail_send")
+    ).toBeTruthy();
+    expect(within(day).getByText("Chief of staff proposed a fact")).toBeTruthy();
+    expect(within(day).getByText("Chief of staff wrote a note")).toBeTruthy();
+    expect(within(day).getByText("Chief of staff reached news.example.com")).toBeTruthy();
+    expect(within(day).getByText("Agents/cos/daily.md")).toBeTruthy();
+    expect(day.querySelector("table")).toBeNull();
     // U5
-    expect(within(table).getByText("Proposed")).toBeTruthy();
-    expect(within(table).getByText("Waiting for you")).toBeTruthy();
-    expect(within(table).getByText("Done")).toBeTruthy();
+    expect(within(day).getByText("Proposed")).toBeTruthy();
+    expect(within(day).getByText("Waiting for you")).toBeTruthy();
+    expect(within(day).getAllByText("Done").length).toBeGreaterThan(0);
     // U4: ids link to their Inbox item, truncated in the middle, full value in a title.
-    const link = within(table).getByRole("link", { name: "prp_c93a…b2dc" });
+    const link = within(day).getByRole("link", { name: "prp_c93a…b2dc" });
     expect(link).toHaveAttribute("href", "/config?tab=inbox&item=prp_c93ad04bff7fb2dc");
     expect(link).toHaveAttribute("title", "prp_c93ad04bff7fb2dc");
-    expect(within(table).getByRole("link", { name: /^aaaa/ })).toHaveAttribute(
+    expect(within(day).getByRole("link", { name: /^aaaa/ })).toHaveAttribute(
       "href",
       `/config?tab=inbox&item=${PREVIEW}`
     );
@@ -131,7 +136,7 @@ describe("ActivityTab — AGT-07 / U2–U5", () => {
       return { ok: true, status: 200, json: () => Promise.resolve(body) } as unknown as Response;
     });
     render(<ActivityTab />);
-    expect(await screen.findByText(/^No activity recorded/)).toBeTruthy();
+    expect(await screen.findByText(/^Nothing yet/)).toBeTruthy();
   });
 
   it("AGT-07 — the tab is in the navigation; the Approvals name is gone", () => {

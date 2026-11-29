@@ -29,7 +29,9 @@ import {
 } from "@/core/tool-access";
 import { toolGateContext } from "@/core/tool-gate-context";
 import { assistCallRefusal } from "@/core/assist-guards";
-import { runAssistToolCall } from "@/core/assist-transport";
+import { proposalIdOf, runAssistToolCall } from "@/core/assist-transport";
+import { recordToolCallAudit } from "@/core/call-audit";
+import { identifyRequestClient, noteClientRequest, toolCallCount } from "@/core/client-seen";
 import { TRANSPORT_APPROVAL_HINT, transportPreviewIdField } from "@/core/approval-gate";
 import { deviceRefusalMessage } from "@/core/access-levels";
 import { addsNote, isFailedResult, recordToolCall, skillForUsage } from "@/core/usage";
@@ -215,11 +217,27 @@ async function buildHandler(
           const loggedHandler = withLogging<Record<string, unknown>>(
             tool.name,
             async (params) => {
+              const startedAt = Date.now();
+              // AI clients (2026-11): every call of every key is audited
+              // (after the response); the `assist` path audits its own.
+              const auditCall = (
+                outcome: "executed" | "proposed" | "failed" | "refused",
+                extra: { reason?: string; proposalId?: string | null } = {}
+              ) =>
+                recordToolCallAudit({
+                  meta: getCallerMeta(),
+                  tool,
+                  params,
+                  outcome,
+                  durationMs: Date.now() - startedAt,
+                  ...extra,
+                });
               // HIGH-2: Check per-tool disable at invocation time (not
               // registration time) so toggles take effect immediately
               // even on long-lived sessions.
               const currentDisabled = await getDisabledTools();
               if (currentDisabled.has(tool.name)) {
+                auditCall("refused", { reason: "tool_disabled" });
                 return {
                   content: [
                     {
@@ -240,6 +258,7 @@ async function buildHandler(
               // matching tools/list, or after the operator tightened the
               // token's scope — is rejected here. A `null` scope allows all.
               if (!isConnectorAllowed(connectorScope, pack.manifest.id)) {
+                auditCall("refused", { reason: "connector_scope" });
                 return {
                   content: [
                     {
@@ -278,6 +297,7 @@ async function buildHandler(
               } else {
                 const decision = decideToolAccess(tool, callGate, pack.manifest.id);
                 if (!decision.allowed) {
+                  auditCall("refused", { reason: decision.reason });
                   return {
                     content: [
                       {
@@ -294,6 +314,7 @@ async function buildHandler(
                 // historical defense in depth).
                 const assistRefusal = await assistCallRefusal(tool, params, callMeta);
                 if (assistRefusal) {
+                  auditCall("refused", { reason: "assist_guard" });
                   return {
                     content: [
                       { type: "text" as const, text: JSON.stringify({ error: assistRefusal }) },
@@ -316,9 +337,21 @@ async function buildHandler(
               // SEC-05: expose the caller's connector scope to code that
               // invokes other tools on its behalf (Custom Tools runner).
               // TRU-02: third-party content is framed as untrusted data.
-              const raw =
-                assistRaw ??
-                (await runWithToolAccess({ connectorScope }, () => tool.handler(params)));
+              let raw: Awaited<ReturnType<typeof tool.handler>>;
+              if (assistRaw !== null) {
+                raw = assistRaw;
+              } else {
+                try {
+                  raw = await runWithToolAccess({ connectorScope }, () => tool.handler(params));
+                } catch (err) {
+                  auditCall("failed");
+                  throw err;
+                }
+                const proposalId = isFailedResult(raw) ? null : proposalIdOf(raw);
+                auditCall(isFailedResult(raw) ? "failed" : proposalId ? "proposed" : "executed", {
+                  proposalId,
+                });
+              }
               const result = frameUntrustedResult(tool.name, raw, {
                 externalContent: tool.externalContent,
               });
@@ -539,11 +572,11 @@ async function transportHandler(ctx: PipelineContext): Promise<Response> {
   // Contract 5 (2026-11 audit): tool handlers that hand the model an
   // absolute link (dashboard, approval page) read this instance's origin.
   return runWithRequestOrigin(publicOrigin(ctx.request), () =>
-    runWithProtocolGeneration(generation, () => serveTransport(ctx))
+    runWithProtocolGeneration(generation, () => serveTransport(ctx, body))
   );
 }
 
-async function serveTransport(ctx: PipelineContext): Promise<Response> {
+async function serveTransport(ctx: PipelineContext, body: unknown): Promise<Response> {
   // PRO-02: mcp-handler 2.x serves every request it receives — it no longer
   // inspects the pathname (1.x answered only `<basePath>/mcp` and 404'd the
   // rest). Only `/api/mcp` is the MCP endpoint, so every other value of the
@@ -593,7 +626,13 @@ async function serveTransport(ctx: PipelineContext): Promise<Response> {
       return limited;
     }
   }
-  return runWithCallerMeta(callerMeta, () =>
+  // AI clients (2026-11): which client calls (clientInfo, else User-Agent),
+  // kept on the caller meta for the audit and remembered per key after the
+  // response (src/core/client-seen.ts).
+  const keyId = callerMeta.deviceId ?? ctx.tokenId ?? null;
+  const client = identifyRequestClient(keyId, ctx.request.headers, body);
+  noteClientRequest({ keyId, client, toolCalls: toolCallCount(body) });
+  return runWithCallerMeta({ ...callerMeta, client }, () =>
     runWithSkillScope(skillScope, async () => {
       const mcpHandler = await buildHandler(ctx.tokenId, ctx.tenantId, ctx.requestId, access);
       const response = await mcpHandler(ctx.request);

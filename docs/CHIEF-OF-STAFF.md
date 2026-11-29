@@ -11,7 +11,7 @@ Kebab House itself stays passive: it never starts a conversation or a task. The 
 
 Everything is in [`docs/examples/chief-of-staff/`](examples/chief-of-staff/README.md): a Docker image (Claude Code 2.1.331 or later, Bun, tmux, cron), the start script, the cron of the two rituals, the MCP and permission settings, and a step-by-step README with Railway as the reference host. In short:
 
-1. _Devices → Chief of staff_ in your dashboard: a managed `assist` device with its tool list, its zone `Agents/<name>/`, the profiles `default` and `cos-rules`, 4-hour previews and daily budgets. Copy its token once.
+1. _AI clients → Connect a client → An assistant that works without you_ in your dashboard: a managed `assist` device with its tool list, its zone `Agents/<name>/`, the profiles `default` and `cos-rules`, 4-hour previews and daily budgets. Copy its token once, paste it in the variable `KEBAB_TOKEN` of your assistant's host (Railway: project → Variables), then redeploy.
 2. _Skills → Templates_: install **Chief of staff brief** and **Chief of staff review**.
 3. A Telegram bot (BotFather), and a way for Claude Code to authenticate: a subscription token (`claude setup-token`) or an API key. The README says what each allows, including for Channels.
 4. Deploy the folder with a volume on `/data`, set the variables (listed in the README, never in the repository), pair the bot.
@@ -41,11 +41,11 @@ The audit lines below are as the **Approvals → Activity by device** table show
 
 **Done when**, five days in a row: the brief arrives by itself, the bot answers after a redeploy, and nothing left without your approval (_Approvals → History_ only shows previews you approved).
 
-**If it goes wrong**: _Devices → Suspend_ cuts the device off at once (every call, the projection and the skills bundle answer 401); Activity shows everything it did. Resume it when you are done looking.
+**If it goes wrong**: _AI clients → (open its row) → Suspend_ cuts the device off at once (every call, the projection and the skills bundle answer 401); Activity shows everything it did. Resume it when you are done looking.
 
 ## Second runtime: Hermes
 
-[Hermes Agent](https://github.com/NousResearch/hermes-agent) can use the same brain instead of Claude Code: the device, the contract, the rituals and the proposals do not change. Create a separate device for it (_Devices → Chief of staff_ again, another name: another zone, its own budgets and audit); one device per runtime keeps the trails apart. Check the paths below against the Hermes documentation of your version.
+[Hermes Agent](https://github.com/NousResearch/hermes-agent) can use the same brain instead of Claude Code: the device, the contract, the rituals and the proposals do not change. Create a separate device for it (_AI clients → Connect a client_ again, another name: another zone, its own budgets and audit); one device per runtime keeps the trails apart. Check the paths below against the Hermes documentation of your version.
 
 **MCP server.** In Hermes' `config.yaml`:
 

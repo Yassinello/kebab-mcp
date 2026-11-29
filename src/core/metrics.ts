@@ -19,8 +19,7 @@
  *   - app/api/admin/metrics/errors/route.ts   → aggregateErrorsByConnectorHour
  */
 
-import { getConfig } from "./config-facade";
-import { getRecentLogs, type ToolLog } from "./logging";
+import { durableLogsEnabled, getRecentLogs, type ToolLog } from "./logging";
 import { getLogStore } from "./log-store";
 
 const HOUR_MS = 3600_000;
@@ -197,8 +196,7 @@ export async function getMetricsSource(
   // un-scoped (root / all) views; tenant-scoped views keep the buffer since
   // durable entries are not tenant-partitioned.
   const preferDurable =
-    getConfig("KEBAB_DURABLE_LOGS") === "true" &&
-    ("scope" in bufferOpts || bufferOpts.tenantId === null);
+    durableLogsEnabled() && ("scope" in bufferOpts || bufferOpts.tenantId === null);
   if (bufferLogs.length > 0 && !preferDurable) {
     return { logs: bufferLogs, source: "buffer" };
   }

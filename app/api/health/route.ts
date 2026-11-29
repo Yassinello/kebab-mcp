@@ -1,4 +1,4 @@
-// BOOTSTRAP_EXEMPT: public liveness endpoint — cannot block on KV rehydrate; handler has a hard 1.5s budget. Bootstrap state is surfaced as a read-only field (`bootstrap.state`) and never mutated here.
+// BOOTSTRAP_EXEMPT: public liveness endpoint — cannot block on KV rehydrate; handler has a hard 1.5s budget. Bootstrap state is surfaced as a read-only field (`bootstrap.state`) and never mutated here (a persisted bootstrap is peeked read-only, within the budget).
 // PIPELINE_EXEMPT: public liveness endpoint with 1.5s hard budget; cannot afford pipeline overhead on the uptime-monitor hot path. `?deep=1` branch does admin-auth inline.
 import { VERSION } from "@/core/version";
 import { resolveRegistryAsync } from "@/core/registry";
@@ -6,7 +6,7 @@ import { checkAdminAuth } from "@/core/auth";
 import { withTimeout } from "@/core/timeout";
 import { getContextKVStore } from "@/core/request-context";
 import { pingKV } from "@/core/kv-store";
-import { getBootstrapState, getLastRehydrateAt } from "@/core/first-run";
+import { getBootstrapState, getLastRehydrateAt, hasPersistedBootstrap } from "@/core/first-run";
 import { getActiveDestructiveVars } from "@/core/env-safety";
 import { getConfig } from "@/core/config-facade";
 import { toMsg } from "@/core/error-utils";
@@ -49,21 +49,30 @@ export async function GET(request: Request) {
       bootstrap: { state: getBootstrapState() },
       kv: { reachable: false, lastRehydrateAt: null as string | null },
     };
+    // AI clients (2026-11): on a cold lambda of an instance set up through
+    // /welcome (token in KV, no MCP_AUTH_TOKEN) the in-memory state says
+    // "pending" until a request rehydrates it. Peek at KV (read only).
+    const pending = getBootstrapState() === "pending";
     try {
-      const kvWork = Promise.all([pingKV(), getLastRehydrateAt()]);
-      const [kvStatus, lastRehydrate] = (await Promise.race([
+      const kvWork = Promise.all([
+        pingKV(),
+        getLastRehydrateAt(),
+        pending ? hasPersistedBootstrap().catch(() => false) : Promise.resolve(false),
+      ]);
+      const [kvStatus, lastRehydrate, persisted] = (await Promise.race([
         kvWork,
-        new Promise<[{ reachable: boolean }, Date | null]>((_, reject) =>
+        new Promise<[{ reachable: boolean }, Date | null, boolean]>((_, reject) =>
           setTimeout(
             () => reject(new Error("health-budget-exceeded")),
             HEALTH_BUDGET_MS - (Date.now() - started)
           )
         ),
-      ])) as [{ reachable: boolean }, Date | null];
+      ])) as [{ reachable: boolean }, Date | null, boolean];
       body.kv = {
         reachable: kvStatus.reachable,
         lastRehydrateAt: lastRehydrate ? lastRehydrate.toISOString() : null,
       };
+      if (persisted) body.bootstrap = { state: "active" };
     } catch {
       // Budget exceeded or KV backend unavailable. Report unreachable and
       // move on — liveness itself is still "ok" as long as the handler
