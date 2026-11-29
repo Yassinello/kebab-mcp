@@ -10,11 +10,13 @@
  * Only the HOSTNAME is kept — never the path or the query, which may carry
  * the very data an injected page tries to exfiltrate.
  *
- * Lot A3 (AGT-07) replaces the body of `recordEgress` by an audit event; it
- * is the single hook. Until then it is a structured log line:
+ * `recordEgress` is the single hook: an `egress` event of the device's audit
+ * (AGT-07, src/core/audit.ts — best effort, awaited at the end of the tool
+ * call) and a structured log line:
  *
  *   [Kebab MCP] egress <deviceId> <hostname>
  */
+import { recordAuditEvent } from "./audit";
 import { getLogger } from "./logging";
 import { getCallerMeta, type CallerMeta } from "./token-scope";
 
@@ -39,11 +41,12 @@ export function egressHostname(url: URL | string): string | null {
 }
 
 /**
- * THE hook (A3 redirects it to the audit store). Called once per hostname
- * per request, for `assist` callers only.
+ * THE hook. Called once per hostname per request, for `assist` callers
+ * only. Only the hostname is recorded.
  */
 export function recordEgress(deviceId: string, hostname: string): void {
   log.info(`egress ${deviceId} ${hostname}`);
+  recordAuditEvent({ deviceId, kind: "egress", outcome: "reached", target: hostname });
 }
 
 /** Note that the current caller's tool is about to reach `url`. */

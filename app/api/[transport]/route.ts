@@ -21,9 +21,16 @@ import {
   runWithCallerMeta,
   getCallerMeta,
 } from "@/core/token-scope";
-import { accessRefusalText, decideToolAccess, isToolAllowedForAccess } from "@/core/tool-access";
+import {
+  accessRefusalText,
+  decideToolAccess,
+  isToolAllowedForAccess,
+  needsTransportApproval,
+} from "@/core/tool-access";
 import { toolGateContext } from "@/core/tool-gate-context";
 import { assistCallRefusal } from "@/core/assist-guards";
+import { runAssistToolCall } from "@/core/assist-transport";
+import { TRANSPORT_APPROVAL_HINT, transportPreviewIdField } from "@/core/approval-gate";
 import { deviceRefusalMessage } from "@/core/access-levels";
 import { addsNote, isFailedResult, recordToolCall, skillForUsage } from "@/core/usage";
 import { noteAdminTokenMcpUse } from "@/core/admin-token-use";
@@ -187,7 +194,7 @@ async function buildHandler(
   // TRU-05 / audit 2026-11 / AGT-01: what the access gate knows about the
   // caller — level, tool list, approval mode — resolved once per request.
   // No caller meta (loopback, tests) = full access.
-  const gate = toolGateContext(getCallerMeta());
+  const gate = toolGateContext(getCallerMeta(), { transport: true });
 
   return createMcpHandler(
     (server) => {
@@ -248,31 +255,52 @@ async function buildHandler(
               // Defense in depth (same request, same ambient caller meta):
               // re-read the gate context at invocation like the connector scope.
               const callMeta = getCallerMeta();
-              const callGate = callMeta?.access ? toolGateContext(callMeta) : gate;
-              const decision = decideToolAccess(tool, callGate, pack.manifest.id);
-              if (!decision.allowed) {
-                return {
-                  content: [
-                    {
-                      type: "text" as const,
-                      text: JSON.stringify({
-                        error: accessRefusalText(tool.name, decision.reason, callGate.access),
-                      }),
-                    },
-                  ],
-                  isError: true,
-                };
-              }
-              // AGT-14 / AGT-15: for an `assist` device, the parameter
-              // restrictions and the daily egress budget (no-op otherwise).
-              const assistRefusal = await assistCallRefusal(tool, params, callMeta);
-              if (assistRefusal) {
-                return {
-                  content: [
-                    { type: "text" as const, text: JSON.stringify({ error: assistRefusal }) },
-                  ],
-                  isError: true,
-                };
+              const callGate = callMeta?.access
+                ? toolGateContext(callMeta, { transport: true })
+                : gate;
+              // AGT-02 / AGT-06b / AGT-07: an `assist` device goes through
+              // its own path — gate, budgets, audit written before any
+              // non-read tool runs, and the generic approval gate.
+              let assistRaw: Awaited<ReturnType<typeof tool.handler>> | null = null;
+              if (callMeta?.access === "assist") {
+                const r = await runAssistToolCall({
+                  tool,
+                  connectorId: pack.manifest.id,
+                  connectorLabel: pack.manifest.label,
+                  params,
+                  meta: callMeta,
+                  gate: callGate,
+                  execute: (args) =>
+                    runWithToolAccess({ connectorScope }, () => tool.handler(args)),
+                });
+                if (!r.executed) return r.result;
+                assistRaw = r.result;
+              } else {
+                const decision = decideToolAccess(tool, callGate, pack.manifest.id);
+                if (!decision.allowed) {
+                  return {
+                    content: [
+                      {
+                        type: "text" as const,
+                        text: JSON.stringify({
+                          error: accessRefusalText(tool.name, decision.reason, callGate.access),
+                        }),
+                      },
+                    ],
+                    isError: true,
+                  };
+                }
+                // AGT-14 / AGT-15: no-op outside `assist` (kept as the
+                // historical defense in depth).
+                const assistRefusal = await assistCallRefusal(tool, params, callMeta);
+                if (assistRefusal) {
+                  return {
+                    content: [
+                      { type: "text" as const, text: JSON.stringify({ error: assistRefusal }) },
+                    ],
+                    isError: true,
+                  };
+                }
               }
               // v0.11 Phase 41: the pipeline wraps the whole request in
               // `runWithCredentials` (hydrateCredentialsStep) and the
@@ -288,7 +316,9 @@ async function buildHandler(
               // SEC-05: expose the caller's connector scope to code that
               // invokes other tools on its behalf (Custom Tools runner).
               // TRU-02: third-party content is framed as untrusted data.
-              const raw = await runWithToolAccess({ connectorScope }, () => tool.handler(params));
+              const raw =
+                assistRaw ??
+                (await runWithToolAccess({ connectorScope }, () => tool.handler(params)));
               const result = frameUntrustedResult(tool.name, raw, {
                 externalContent: tool.externalContent,
               });
@@ -324,12 +354,20 @@ async function buildHandler(
           // content[] while any JSON object validates. Only tools that
           // declare one (custom API tools) get it.
           const annotations = toolAnnotations(tool, pack.manifest);
+          // AGT-02: for an `assist` device only, a tool the transport puts
+          // under approval takes a `preview_id` (the manifest — and the
+          // contract snapshot — are unchanged).
+          const transportGated = needsTransportApproval(tool, gate.access);
           server.registerTool(
             tool.name,
             {
               title: annotations.title,
-              description: desc,
-              inputSchema: z.object(tool.schema),
+              description: transportGated ? `${desc}\n\n${TRANSPORT_APPROVAL_HINT}` : desc,
+              inputSchema: z.object(
+                transportGated
+                  ? { ...tool.schema, preview_id: transportPreviewIdField }
+                  : tool.schema
+              ),
               ...(tool.outputSchema ? { outputSchema: z.record(z.string(), z.unknown()) } : {}),
               annotations,
               ...(tool.meta ? { _meta: tool.meta } : {}),
@@ -544,6 +582,17 @@ async function serveTransport(ctx: PipelineContext): Promise<Response> {
     // device label (usage counters), resolved once per request.
     resolveCallerMeta(ctx.tokenId, { managed }),
   ]);
+  // AGT-06b: once the level is known, an `assist` device is rate limited
+  // per request even when the instance's limiter is off.
+  if (callerMeta.access === "assist") {
+    // Loaded on demand: only an `assist` request needs the limiter here.
+    const { enforceAssistRateLimit } = await import("@/core/pipeline/rate-limit-step");
+    const limited = await enforceAssistRateLimit(ctx.tokenId);
+    if (limited) {
+      limited.headers.set("x-request-id", ctx.requestId);
+      return limited;
+    }
+  }
   return runWithCallerMeta(callerMeta, () =>
     runWithSkillScope(skillScope, async () => {
       const mcpHandler = await buildHandler(ctx.tokenId, ctx.tenantId, ctx.requestId, access);

@@ -36,8 +36,31 @@ import {
   type ApprovalRecord,
   type ApprovalSummary,
 } from "./approvals";
-import { getCallerMeta } from "./token-scope";
+import { getCallerMeta, type CallerMeta } from "./token-scope";
 import { toMsg } from "./error-utils";
+import { budgetLimitFor, budgetRefusalText, consumeBudget } from "./budgets";
+
+/**
+ * AGT-02: the stable id a preview is bound to — the device id, else the
+ * token id. `null` without an MCP caller (loopback, server code).
+ */
+export function requesterDeviceIdOf(meta: CallerMeta | null | undefined): string | null {
+  return meta?.deviceId ?? meta?.tokenId ?? null;
+}
+
+/** Lifetime of the previews of the caller: its `approvalTtlSeconds`, else 15 minutes. */
+export function approvalTtlFor(meta: CallerMeta | null | undefined): number {
+  return meta?.approvalTtlSeconds ?? APPROVAL_TTL_SECONDS;
+}
+
+function lifetimeText(seconds: number): string {
+  if (seconds % 3600 === 0 && seconds >= 7200) return `${seconds / 3600} hours`;
+  return `${Math.round(seconds / 60)} minutes`;
+}
+
+/** Where the owner decides, for an agent that never relays a link (AGT-02). */
+export const APPROVALS_TAB_HINT =
+  "Ask the owner to open Kebab House → Approvals in their browser (from their own bookmark) to check and approve it.";
 
 export type GateArgs = Record<string, unknown>;
 export type GateHandler = (args: GateArgs) => Promise<ToolResult>;
@@ -158,8 +181,14 @@ export async function offerApproval(opts: {
   summary: ApprovalSummary;
   base: Record<string, unknown>;
   notSent?: NotSentEnvelope;
+  /**
+   * AGT-02: `false` = the agent is NOT given the approval link (the owner
+   * decides from the Approvals tab). Default `true`.
+   */
+  linkToAgent?: boolean;
 }): Promise<ToolResult> {
   const notSent = opts.notSent ?? DEFAULT_NOT_SENT;
+  const linkToAgent = opts.linkToAgent !== false;
   const stored: GateArgs = { ...actionArgs(opts.args), ...(opts.pinned ?? {}) };
   const attachments = digestAttachments(opts.args.attachments);
   const summary: ApprovalSummary = {
@@ -176,6 +205,22 @@ export async function offerApproval(opts: {
     },
   };
   const meta = getCallerMeta();
+  const assist = meta?.access === "assist";
+  const deviceId = requesterDeviceIdOf(meta);
+  const ttl = approvalTtlFor(meta);
+  // AGT-06b: an `assist` device spends one `outbound` use per preview.
+  const limit = budgetLimitFor(meta?.access ?? "full", meta?.budgets, "outbound");
+  if (limit !== null && deviceId) {
+    const outcome = await consumeBudget({ deviceId, kind: "outbound", limit });
+    if (!outcome.ok) {
+      return gateRefusal(
+        outcome.reason === "exhausted" ? "error_budget_exhausted" : "error_budget_unavailable",
+        `${budgetRefusalText("outbound", outcome)} Nothing was sent.`,
+        {},
+        notSent
+      );
+    }
+  }
   let rec: ApprovalRecord;
   let url: string;
   try {
@@ -184,6 +229,10 @@ export async function offerApproval(opts: {
       summary,
       payload: { args: stored, attachments },
       requestedBy: meta?.label ?? meta?.tokenId ?? null,
+      requesterDeviceId: deviceId,
+      ttlSeconds: ttl,
+      // AGT-07: no trace, no preview for an unattended agent.
+      traceRequired: assist,
     });
     url = await buildApprovalUrl(rec.id);
   } catch (err) {
@@ -193,6 +242,20 @@ export async function offerApproval(opts: {
       {},
       notSent
     );
+  }
+  const expires = lifetimeText(ttl);
+  if (!linkToAgent) {
+    return gateJsonResult({
+      ...opts.base,
+      ...notSent,
+      approval_required: true,
+      preview_id: rec.id,
+      expires_at: new Date(rec.expiresAt).toISOString(),
+      next_step:
+        `Nothing was done. ${APPROVALS_TAB_HINT} ` +
+        `Once the owner says they approved it, call ${opts.tool} again with preview_id: "${rec.id}" — the approved arguments stored on the server are executed as is (other arguments are ignored). ` +
+        `The approval works once and expires in ${expires}.`,
+    });
   }
   return gateJsonResult({
     ...opts.base,
@@ -204,7 +267,7 @@ export async function offerApproval(opts: {
     next_step:
       `Nothing was sent. Give the user this approval link so they can check the exact recipient and text and approve it: ${url} . ` +
       `Once the user says they approved it, call ${opts.tool} again with preview_id: "${rec.id}" — the approved payload stored on the server is executed as is (other arguments are ignored). ` +
-      `The link works once and expires in ${APPROVAL_TTL_SECONDS / 60} minutes.`,
+      `The link works once and expires in ${expires}.`,
   });
 }
 
@@ -228,7 +291,8 @@ export async function executeApproved(
   previewId: unknown,
   given: GateArgs,
   run: GateHandler,
-  notSent: NotSentEnvelope = DEFAULT_NOT_SENT
+  notSent: NotSentEnvelope = DEFAULT_NOT_SENT,
+  opts: { linkToAgent?: boolean } = {}
 ): Promise<ToolResult> {
   const restart = `Call ${tool} without preview_id to get a new preview and approval link.`;
   if (!isApprovalId(previewId)) {
@@ -256,7 +320,25 @@ export async function executeApproved(
       notSent
     );
   }
+  // AGT-02: only the device that asked for a preview may consume it.
+  const requester = rec.requesterDeviceId ?? null;
+  if (requester !== null && requester !== requesterDeviceIdOf(getCallerMeta())) {
+    return gateRefusal(
+      "error_approval_other_device",
+      `preview_id ${previewId} was requested by another client; only that client can use it. Nothing was sent. ${restart}`,
+      {},
+      notSent
+    );
+  }
   if (rec.status === "pending") {
+    if (opts.linkToAgent === false) {
+      return gateRefusal(
+        "error_approval_pending",
+        `The owner has not approved this action yet. ${APPROVALS_TAB_HINT} Call again with preview_id once they approved it. Nothing was sent.`,
+        { preview_id: rec.id },
+        notSent
+      );
+    }
     const url = await buildApprovalUrl(rec.id);
     return gateRefusal(
       "error_approval_pending",
@@ -330,6 +412,56 @@ export async function executeApproved(
     ...res,
     content: [{ type: "text", text: JSON.stringify({ ...env, approval }, null, 2) }],
   };
+}
+
+// ── AGT-02: the transport's gate, for outbound tools without their own ──
+
+/** Sentence appended to the description of a transport-gated tool (assist only). */
+export const TRANSPORT_APPROVAL_HINT =
+  "APPROVAL: for this client nothing is done on the first call — it returns a preview_id and the owner approves the action in Kebab House → Approvals; then call again with preview_id (the approved arguments are executed exactly once).";
+
+/** `preview_id` of a transport-gated tool, added to its schema for an `assist` device only. */
+export const transportPreviewIdField = z
+  .string()
+  .max(64)
+  .optional()
+  .describe(
+    "Approval id returned by the first call. Call again with it once the owner approved the action in Kebab House → Approvals: the approved arguments stored on the server are executed, other arguments are ignored."
+  );
+
+/**
+ * AGT-02 (spec §7.3) — the generic gate the TRANSPORT applies to an
+ * `outbound` tool without its own gate, for an `assist` caller:
+ *   - first call: the arguments are stored as they are, and the agent gets a
+ *     preview and its `preview_id` — never the link: the owner decides in
+ *     the Approvals tab (the agent is the one relaying links, §7.8);
+ *   - call with `preview_id`: once approved, the STORED arguments run once,
+ *     for the device that asked only.
+ */
+export async function gateTransportOutbound(
+  spec: { tool: string; connector: string },
+  args: GateArgs,
+  run: GateHandler
+): Promise<ToolResult> {
+  const { preview_id: previewId, ...rest } = args;
+  if (previewId !== undefined) {
+    return executeApproved(spec.tool, previewId, rest, run, DEFAULT_NOT_SENT, {
+      linkToAgent: false,
+    });
+  }
+  const shown = actionArgs(rest);
+  return offerApproval({
+    tool: spec.tool,
+    args: rest,
+    summary: {
+      account: null,
+      recipient: `${spec.tool} (${spec.connector})`,
+      text: null,
+      details: { arguments: shown },
+    },
+    base: { preview: { tool: spec.tool, connector: spec.connector } },
+    linkToAgent: false,
+  });
 }
 
 // ── generic gate for send tools without a preview step of their own ──

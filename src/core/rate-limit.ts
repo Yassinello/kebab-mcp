@@ -100,6 +100,11 @@ export async function checkRateLimit(
      * (e.g. 3600 for "10 per hour") use their own fixed buckets.
      */
     windowSeconds?: number | undefined;
+    /**
+     * AGT-06b: refuse on a store error instead of failing open (the limit
+     * of an `assist` device, personal brain spec §7.5 rule 1).
+     */
+    failClosed?: boolean | undefined;
   } = {}
 ): Promise<RateLimitResult> {
   const scope = options.scope || "mcp";
@@ -184,6 +189,10 @@ export async function checkRateLimit(
 
     return { allowed: true, remaining: limit - count - 1, resetAt };
   } catch (err) {
+    if (options.failClosed) {
+      console.warn("[Kebab MCP] Rate limit KV error (failing closed):", toMsg(err));
+      return { allowed: false, remaining: 0, resetAt };
+    }
     // Fail open: KV errors must not block legitimate requests
     console.warn("[Kebab MCP] Rate limit KV error (failing open):", toMsg(err));
     return { allowed: true, remaining: -1, resetAt };

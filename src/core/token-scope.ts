@@ -326,6 +326,8 @@ export interface CallerMeta {
   vaultRead?: readonly string[] | null;
   /** AGT-08 / AGT-14: the device's daily ceilings (lowest of root and tenant). */
   budgets?: DeviceBudgets | null;
+  /** AGT-02: lifetime of this device's approval previews (shortest of root and tenant). */
+  approvalTtlSeconds?: number;
 }
 
 function mergeBudgets(a: DeviceBudgets | null, b: DeviceBudgets): DeviceBudgets {
@@ -370,6 +372,7 @@ export async function resolveCallerMeta(
     let vaultWrite: string[] | null = null;
     let vaultRead: string[] | null = null;
     let budgets: DeviceBudgets | null = null;
+    let approvalTtlSeconds: number | null = null;
     const levels: AccessLevel[] = [];
     for (const { state, managed: managedToken } of states) {
       if (managedToken) managed = true;
@@ -399,6 +402,12 @@ export async function resolveCallerMeta(
         vaultRead = vaultRead === null ? e.vaultRead : intersectZones(vaultRead, e.vaultRead);
       }
       if (e.budgets !== undefined) budgets = mergeBudgets(budgets, e.budgets);
+      if (typeof e.approvalTtlSeconds === "number") {
+        approvalTtlSeconds =
+          approvalTtlSeconds === null
+            ? e.approvalTtlSeconds
+            : Math.min(approvalTtlSeconds, e.approvalTtlSeconds);
+      }
     }
     // Most restrictive answer wins (a tenant header can't grant writes).
     const access = mostRestrictiveAccess(levels);
@@ -419,6 +428,7 @@ export async function resolveCallerMeta(
       ...(vaultWrite === null ? {} : { vaultWrite }),
       ...(vaultRead === null ? {} : { vaultRead }),
       ...(budgets === null ? {} : { budgets }),
+      ...(approvalTtlSeconds === null ? {} : { approvalTtlSeconds }),
     };
   } catch {
     // Fail closed on writes: a KV error never grants write access.

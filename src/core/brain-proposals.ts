@@ -12,7 +12,8 @@
  *   proposals:<id>            the proposal, IMMUTABLE once written
  *   proposals:<id>:decision   the decision, written once
  *   proposals:<id>:lock       short lock while a decision is applied
- *   budget:<deviceId>:<YYYY-MM-DD UTC>:proposals   daily counter (48 h)
+ *   budget:<deviceId>:<YYYY-MM-DD UTC>:proposals   daily counter (48 h,
+ *                                                  src/core/budgets.ts)
  *
  * Retention: a pending proposal is kept until it is decided; a decided one
  * (and its decision) 30 days. Caps: 50 pending per device, 200 per
@@ -28,12 +29,19 @@
  * handler in `brain-proposal-targets.ts` plus an entry in PROPOSAL_TYPES.
  *
  * Creation and decision go through `recordProposalEvent()`: one structured
- * line without any content (the audit store of lot A3 takes it over).
+ * line without any content, and an event of the device audit (src/core/audit.ts).
  */
 import { createHash, randomBytes } from "node:crypto";
 import { getKVStore, kvScanAll, type KVStore } from "./kv-store";
 import { getLogger } from "./logging";
 import { toMsg } from "./error-utils";
+import { recordAuditEvent } from "./audit";
+import {
+  budgetKey as deviceBudgetKey,
+  budgetLimitFor,
+  consumeBudget as consumeDeviceBudget,
+  utcDay as budgetUtcDay,
+} from "./budgets";
 
 const log = getLogger("BRAIN:proposals");
 
@@ -44,9 +52,6 @@ export type ProposalType = (typeof PROPOSAL_TYPES)[number];
 export const MAX_PENDING_PER_DEVICE = 50;
 export const MAX_PENDING_PER_INSTANCE = 200;
 export const DECIDED_RETENTION_SECONDS = 30 * 24 * 60 * 60;
-export const BUDGET_TTL_SECONDS = 48 * 60 * 60;
-/** Default daily ceiling of an `assist` device (spec §7.4). */
-export const DEFAULT_ASSIST_PROPOSAL_BUDGET = 100;
 export const MAX_SOURCE_CHARS = 500;
 const LOCK_TTL_SECONDS = 60;
 
@@ -226,12 +231,22 @@ export interface ProposalEvent {
 }
 
 /**
- * The single place proposal events are recorded. Lot A3 routes it into the
- * audit store; for now a structured log line. Never carries content.
+ * The single place proposal events are recorded: a structured log line and
+ * an event of the device's audit (AGT-07, best effort). Never carries
+ * content — the target is a profile or skill name, the id a proposal id.
  */
 export function recordProposalEvent(e: ProposalEvent): void {
   try {
     log.info("proposal", { ...e, at: new Date().toISOString() });
+    recordAuditEvent({
+      deviceId: e.deviceId,
+      kind: "proposal",
+      outcome: e.event,
+      ...(e.id !== undefined || e.target !== undefined
+        ? { target: [e.id, e.target].filter(Boolean).join(" ") }
+        : {}),
+      ...(e.reason !== undefined || e.status !== undefined ? { reason: e.reason ?? e.status } : {}),
+    });
   } catch {
     // Logging must never fail a proposal.
   }
@@ -354,12 +369,16 @@ export function statusOf(entry: ProposalEntry): ProposalStatus {
 
 // ── Budget ──────────────────────────────────────────────────────────────
 
+// AGT-06b: the counter is the `proposals` kind of src/core/budgets.ts (same
+// key, same 48 h TTL, same fail-closed rule); these wrappers keep the
+// Date-based signatures of lot B.
+
 export function utcDay(now: Date = new Date()): string {
-  return now.toISOString().slice(0, 10);
+  return budgetUtcDay(now.getTime());
 }
 
 export function budgetKey(deviceId: string, now: Date = new Date()): string {
-  return `budget:${deviceId}:${utcDay(now)}:proposals`;
+  return deviceBudgetKey(deviceId, "proposals", now.getTime());
 }
 
 export interface ProposalBudget {
@@ -379,15 +398,16 @@ export async function proposalBudgetFor(caller: {
   access: string;
 }): Promise<ProposalBudget> {
   const assist = caller.access === "assist";
+  // AGT-06b: no budget outside `assist` (spec §7.4).
+  if (!assist) return { limit: null, failClosed: false };
   if (!caller.tokenId) {
-    return { limit: assist ? DEFAULT_ASSIST_PROPOSAL_BUDGET : null, failClosed: assist };
+    return { limit: budgetLimitFor(caller.access, null, "proposals"), failClosed: true };
   }
   try {
     const { readDeviceState } = await import("./devices");
     const state = await readDeviceState(caller.tokenId, store());
-    const own = state.kind === "ok" ? state.entry.budgets?.proposals : undefined;
-    if (typeof own === "number") return { limit: own, failClosed: assist };
-    return { limit: assist ? DEFAULT_ASSIST_PROPOSAL_BUDGET : null, failClosed: assist };
+    const own = state.kind === "ok" ? state.entry.budgets : undefined;
+    return { limit: budgetLimitFor(caller.access, own, "proposals"), failClosed: true };
   } catch (err) {
     if (assist) {
       throw new ProposalError(
@@ -401,29 +421,25 @@ export async function proposalBudgetFor(caller: {
 
 async function consumeBudget(deviceId: string, budget: ProposalBudget, now: Date): Promise<void> {
   if (budget.limit === null) return;
-  const kv = store();
-  const key = budgetKey(deviceId, now);
-  let count: number;
-  try {
-    if (kv.incr) {
-      count = await kv.incr(key, { ttlSeconds: BUDGET_TTL_SECONDS });
-    } else {
-      count = parseInt((await kv.get(key)) ?? "0", 10) + 1;
-      await kv.set(key, String(count), BUDGET_TTL_SECONDS);
-    }
-  } catch (err) {
+  const outcome = await consumeDeviceBudget({
+    deviceId,
+    kind: "proposals",
+    limit: budget.limit,
+    now: now.getTime(),
+    kv: store(),
+  });
+  if (outcome.ok) return;
+  if (outcome.reason === "unavailable") {
     if (!budget.failClosed) return;
     throw new ProposalError(
-      `The daily proposal counter is unavailable (${toMsg(err)}), so no proposal can be made right now. Try again later.`,
+      "The daily proposal counter is unavailable, so no proposal can be made right now. Try again later.",
       "budget_unavailable"
     );
   }
-  if (!Number.isFinite(count) || count > budget.limit) {
-    throw new ProposalError(
-      `This client reached its limit of ${budget.limit} proposals today (UTC). The owner can raise it in Kebab House → Devices.`,
-      "budget"
-    );
-  }
+  throw new ProposalError(
+    `This client reached its limit of ${budget.limit} proposals today (UTC). The owner can raise it in Kebab House → Devices.`,
+    "budget"
+  );
 }
 
 // ── Create ──────────────────────────────────────────────────────────────

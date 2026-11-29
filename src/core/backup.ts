@@ -121,12 +121,18 @@ export const SECRET_KEY_PREFIXES: readonly string[] = [
 export const AUTHZ_KEY_PREFIXES: readonly string[] = ["devices:"];
 
 /**
- * Personal brain spec §7.6: agent state — daily device counters (budgets)
- * and the brain proposal queue. Never exported, never restored, never
- * deleted by a "replace" import: restoring yesterday's backup must neither
- * reset today's budget nor replay decided proposals.
+ * Personal brain spec §7.6: agent state — daily device counters (budgets),
+ * the brain proposal queue, the device audit trail and the approval index
+ * (AGT-07). Never exported, never restored, never deleted by a "replace"
+ * import: restoring yesterday's backup must neither reset today's budget,
+ * replay decided proposals, nor rewrite or erase the audit.
  */
-export const EPHEMERAL_KEY_PREFIXES: readonly string[] = ["budget:", "proposals:"];
+export const EPHEMERAL_KEY_PREFIXES: readonly string[] = [
+  "budget:",
+  "proposals:",
+  "audit:",
+  "approvals:index:",
+];
 
 export function isEphemeralKey(key: string): boolean {
   const k = stripTenantPrefix(key);
