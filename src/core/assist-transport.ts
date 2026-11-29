@@ -71,6 +71,16 @@ function errorResult(text: string): ToolResult {
   return { content: [{ type: "text", text: JSON.stringify({ error: text }) }], isError: true };
 }
 
+/**
+ * U5 (UX audit 2026-11): the id of the brain proposal a call created
+ * (`structuredContent.proposal_id`), or null. A call that only proposed
+ * wrote nothing: its outcome is `proposed`, not `executed`.
+ */
+function proposalIdOf(result: ToolResult): string | null {
+  const id = result.structuredContent?.proposal_id;
+  return typeof id === "string" && /^prp_[0-9a-f]{16}$/.test(id) ? id : null;
+}
+
 /** The outcome of a call, from its result. Content-free. */
 function outcomeOf(result: ToolResult): { outcome: string; reason?: string; previewId?: string } {
   const env = readEnvelope(result);
@@ -119,7 +129,12 @@ export async function runAssistToolCall(call: AssistToolCall): Promise<AssistToo
     // 5. A plain read runs first, its event follows.
     if (effect === "read" && !cls.egress) {
       const result = await call.execute(params);
-      recordAuditEvent({ ...base, outcome: isFailedResult(result) ? "failed" : "executed" });
+      const proposed = isFailedResult(result) ? null : proposalIdOf(result);
+      recordAuditEvent({
+        ...base,
+        outcome: isFailedResult(result) ? "failed" : proposed ? "proposed" : "executed",
+        ...(proposed !== null && target === undefined ? { target: proposed } : {}),
+      });
       return { result, executed: true };
     }
 
@@ -156,13 +171,22 @@ export async function runAssistToolCall(call: AssistToolCall): Promise<AssistToo
     }
 
     const out = outcomeOf(result);
+    const failed = isFailedResult(result);
+    const proposalId = executed && !failed ? proposalIdOf(result) : null;
     try {
       await updateAuditEvent(event, {
-        outcome: executed ? (isFailedResult(result) ? "failed" : "executed") : out.outcome,
+        outcome: executed
+          ? failed
+            ? "failed"
+            : proposalId
+              ? "proposed"
+              : "executed"
+          : out.outcome,
         ...(out.reason !== undefined ? { reason: out.reason } : {}),
         ...(out.previewId !== undefined && target === undefined
           ? { target: `preview:${out.previewId}` }
           : {}),
+        ...(proposalId !== null && target === undefined ? { target: proposalId } : {}),
       });
     } catch {
       // silent-swallow-ok: the `started` event is already stored.

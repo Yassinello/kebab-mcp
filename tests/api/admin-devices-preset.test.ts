@@ -235,4 +235,31 @@ describe("AGT-11 — what the Devices tab gets per device", () => {
     };
     expect(again.devices.find((d) => d.tokenId === ID_A)!.activity).toBeNull();
   });
+
+  it("U9 — one last activity per device: the latest audit event, else lastSeenAt", async () => {
+    kvStore.set(
+      `devices:${ID_A}`,
+      JSON.stringify({
+        label: "Cos",
+        createdAt: "2026-11-01T00:00:00.000Z",
+        access: "assist",
+        deviceId: "dev_u9device",
+      })
+    );
+    const read = async () =>
+      (
+        (await (await GET(new Request("http://localhost/api/admin/devices"))).json()) as {
+          devices: { tokenId: string; lastSeenAt: string | null; lastActivityAt: string | null }[];
+        }
+      ).devices.find((d) => d.tokenId === ID_A)!;
+    const before = await read();
+    expect(before.lastActivityAt).toBe(before.lastSeenAt);
+    const ev = await writeAuditEvent({
+      deviceId: "dev_u9device",
+      kind: "proposal",
+      outcome: "created",
+      target: "prp_0123456789abcdef fact:Memory/x.md",
+    });
+    expect((await read()).lastActivityAt).toBe(ev.at);
+  });
 });

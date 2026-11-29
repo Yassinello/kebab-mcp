@@ -4,7 +4,8 @@
  * GET    → list devices (root-scope only); each device carries its
  *          optional connector allowlist (`connectors: string[] | null`) and,
  *          for an `assist` device, `activity: { lastCallAt, budget: [{ kind,
- *          used, limit }] }` (AGT-11; `null` at the other levels).
+ *          used, limit }] }` (AGT-11; `null` at the other levels), and
+ *          `lastActivityAt` — the latest audit event, else lastSeenAt (U9).
  * POST   → { action: "rotate" | "rename" | "set-connectors" | "set-skill-tags" | "set-profile"
  *            | "set-access" | "set-write-allowed" | "set-tools" | "suspend" | "resume"
  *            | "set-expiry" | "set-vault-zones" | "invite" | "preset-settings"
@@ -87,7 +88,7 @@ import {
 } from "@/core/devices";
 import { CHIEF_OF_STAFF_PRESET, presetDeviceSettings } from "@/core/device-presets";
 import { BUDGET_KINDS, budgetLimitFor, readBudgetUsage } from "@/core/budgets";
-import { lastToolCallAt } from "@/core/audit";
+import { lastAuditEventAt, lastToolCallAt } from "@/core/audit";
 import { profileExists, saveProfile } from "@/core/profiles";
 import { mintDeviceInvite } from "@/core/device-invite";
 import { SigningSecretUnavailableError } from "@/core/signing-secret";
@@ -141,7 +142,16 @@ async function getHandler(_ctx: PipelineContext): Promise<Response> {
   if (guard) return guard;
   const rows = await listDevices();
   const devices = await Promise.all(
-    rows.map(async (r) => ({ ...r, activity: await activityOf(r) }))
+    rows.map(async (r) => {
+      const [activity, lastAudit] = await Promise.all([
+        activityOf(r),
+        lastAuditEventAt(r.deviceId ?? r.tokenId).catch(() => null),
+      ]);
+      // U9 (UX audit 2026-11): ONE "last activity" for the row and the
+      // detail — the latest audit event when the device has one, else the
+      // rate-limit based lastSeenAt.
+      return { ...r, activity, lastActivityAt: lastAudit ?? r.lastSeenAt };
+    })
   );
   return NextResponse.json({ devices });
 }

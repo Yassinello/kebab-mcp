@@ -104,6 +104,30 @@ describe("AGT-07 — the audit of an assist tool call", () => {
     expect(JSON.stringify(ev)).not.toMatch(/SECRET|bob@example/);
   });
 
+  it("U5 — a call that only created a brain proposal is recorded as proposed, with its id", async () => {
+    const r = await runAssistToolCall({
+      tool: { name: "memory_remember", destructive: true, effect: "memory" as const },
+      connectorId: "memory",
+      connectorLabel: "Memory",
+      params: { subject: "Maria", fact: "SECRET FACT" },
+      meta: meta(),
+      gate: gate(),
+      execute: async () => ({
+        content: [{ type: "text", text: "Proposed a new fact" }],
+        structuredContent: { written: false, proposal_id: "prp_0123456789abcdef" },
+      }),
+    });
+    expect(r.executed).toBe(true);
+    const [ev] = await listAuditEvents({ deviceId: "dev_cos001" });
+    expect(ev).toMatchObject({
+      kind: "tool_call",
+      tool: "memory_remember",
+      outcome: "proposed",
+      target: "prp_0123456789abcdef",
+    });
+    expect(JSON.stringify(ev)).not.toMatch(/SECRET/);
+  });
+
   it("AGT-07 — a failed audit write means the tool is not executed", async () => {
     const execute = vi.fn(async () => ok());
     const r = await runAssistToolCall({

@@ -53,7 +53,9 @@ export interface AuditEvent {
   effect?: AuditEffect;
   /**
    * tool_call: `started` (written before a non-read tool runs), `executed`,
-   * `failed`, `refused`, `approval_requested`. approval: `created`,
+   * `proposed` (it ran and only created a brain proposal: nothing written,
+   * since U5 — older events say `executed`), `failed`, `refused`,
+   * `approval_requested`. approval: `created`,
    * `approved`, `rejected`, `consumed`, `expired`, `refused`. proposal:
    * `created`, `decided`, `refused`, `conflict`. egress: `reached`.
    */
@@ -241,6 +243,16 @@ export async function listAuditEvents(opts: ListAuditOptions = {}): Promise<Audi
     }
   }
   return out;
+}
+
+/**
+ * U9 (UX audit 2026-11): the date of the latest audit event of a device,
+ * whatever its kind (a call, an approval, a proposal, a web host), or
+ * `null` when it has none.
+ */
+export async function lastAuditEventAt(deviceId: string, kv?: KVStore): Promise<string | null> {
+  const events = await listAuditEvents({ deviceId, limit: 1, kv });
+  return events[0]?.at ?? null;
 }
 
 /** The latest tool call of a device (any outcome), or `null`. */
