@@ -2,6 +2,13 @@
 
 All notable changes to Kebab House (formerly Kebab MCP).
 
+## [0.1.22](https://github.com/Yassinello/kebab-mcp/compare/v0.1.21...v0.1.22) (2026-11-29)
+
+
+### Features
+
+* **ui:** simpler dashboard — 9-entry nav, AI clients, activity for every client ([#98](https://github.com/Yassinello/kebab-mcp/issues/98)) ([edbc406](https://github.com/Yassinello/kebab-mcp/commit/edbc4068e85bdc2009d7ce69b9f747aabad3e298))
+
 ## [0.1.21](https://github.com/Yassinello/kebab-mcp/compare/v0.1.20...v0.1.21) (2026-11-29)
 
 
