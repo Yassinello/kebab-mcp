@@ -345,6 +345,16 @@ export interface ConnectorManifest {
    * transport joins contributions of in-scope connectors.
    */
   instructions?: (() => string) | undefined;
+  /**
+   * SKX-01 — optional MCP protocol extensions (e.g.
+   * `io.modelcontextprotocol/skills`). The transport calls it, after the
+   * resources handlers are wired, ONLY for a request of the 2026-07-28
+   * generation: an extension must never appear in a 2025 `initialize`
+   * result. Runs inside the request's async context (per-token scopes are
+   * available). `server` is the SDK `McpServer`, typed loosely like
+   * `registerPrompts`.
+   */
+  registerExtensions?: ((server: unknown) => void) | undefined;
 }
 
 /** Resolved state of a pack at runtime */

@@ -9,6 +9,7 @@
  *   usage:<YYYY-Www>:total
  *   usage:<YYYY-Www>:tool:<tool>
  *   usage:<YYYY-Www>:skill:<skill>
+ *   usage:<YYYY-Www>:last:skill:<skill>   (SKX-07: ISO time of the last use that week)
  *   usage:<YYYY-Www>:client:<label or token id>
  *   usage:<YYYY-Www>:notes
  *
@@ -16,7 +17,7 @@
  */
 
 import { getContextKVStore } from "./request-context";
-import { kvScanAll } from "./kv-store";
+import { kvScanAll, type KVStore } from "./kv-store";
 import { getConfig } from "./config-facade";
 import { runAfterResponse } from "./after-response";
 import type { ToolResult } from "./types";
@@ -149,7 +150,7 @@ export function usageKeysFor(u: ToolCallUsage, week: string = isoWeek()): string
  */
 export function recordToolCall(u: ToolCallUsage): void {
   if (!usageCountersEnabled()) return;
-  let kv: ReturnType<typeof getContextKVStore>;
+  let kv: KVStore;
   try {
     kv = getContextKVStore();
   } catch {
@@ -157,9 +158,68 @@ export function recordToolCall(u: ToolCallUsage): void {
   }
   if (typeof kv.incr !== "function") return;
   const keys = usageKeysFor(u);
+  const skill = u.skill;
   runAfterResponse(async () => {
     await Promise.all(keys.map((k) => kv.incr!(k, { ttlSeconds: USAGE_TTL_SECONDS })));
+    if (skill) await stampSkillUse(kv, skill);
   }, "usage.recordToolCall");
+}
+
+// ── SKX-07: native skill loads and "last used" ─────────────────────────
+
+function lastSkillPrefix(week: string): string {
+  return `${PREFIX}${week}:last:skill:`;
+}
+
+function stampSkillUse(kv: KVStore, skill: string, now: Date = new Date()): Promise<void> {
+  return kv.set(
+    `${lastSkillPrefix(isoWeek(now))}${seg(skill)}`,
+    now.toISOString(),
+    USAGE_TTL_SECONDS
+  );
+}
+
+/**
+ * SKX-07 — record one native load of a skill: a client read its `SKILL.md`
+ * through `resources/read` (the MCP skills extension, or a plain resource
+ * read) instead of calling `skill_load`. Counts in the same per-skill
+ * weekly counter as the tools. Never throws, never delays the response.
+ */
+export function recordSkillLoad(skill: string): void {
+  if (!skill || !usageCountersEnabled()) return;
+  let kv: KVStore;
+  try {
+    kv = getContextKVStore();
+  } catch {
+    return;
+  }
+  if (typeof kv.incr !== "function") return;
+  const key = `${PREFIX}${isoWeek()}:skill:${seg(skill)}`;
+  runAfterResponse(async () => {
+    await kv.incr!(key, { ttlSeconds: USAGE_TTL_SECONDS });
+    await stampSkillUse(kv, skill);
+  }, "usage.recordSkillLoad");
+}
+
+/**
+ * SKX-07 — when each skill was last used (by a tool or a native load), as
+ * `{ <skill name>: ISO time }`, looking back `weeks` ISO weeks.
+ */
+export async function readSkillLastUsed(weeks = 12): Promise<Record<string, string>> {
+  const kv = getContextKVStore();
+  const out: Record<string, string> = {};
+  // Newest week first: the first timestamp found for a skill is its latest.
+  for (const week of recentWeeks(weeks)) {
+    const prefix = lastSkillPrefix(week);
+    const keys = await kvScanAll(kv, `${prefix}*`);
+    const values = await Promise.all(keys.map((k) => kv.get(k)));
+    keys.forEach((fullKey, i) => {
+      const name = fullKey.slice(fullKey.indexOf(prefix) + prefix.length);
+      const at = values[i];
+      if (name && at && out[name] === undefined && !Number.isNaN(Date.parse(at))) out[name] = at;
+    });
+  }
+  return out;
 }
 
 export interface WeekUsage {

@@ -43,9 +43,37 @@ Three tools come with a card that clients supporting MCP Apps render in the conv
 
 Clients without MCP Apps get the same content as Markdown. Nothing is lost, it is just less pretty.
 
-## Skills in clients that ignore server instructions
+## Native skills (MCP skills extension)
 
-claude.ai, Claude Desktop and ChatGPT do not pass the server's instructions to the model, so the model only reaches for a skill when the conversation obviously calls for it. Download the **master relay skill** from the dashboard (_Skills → Use your skills in every AI client → Master relay (.zip)_) and upload it once to the client: your rituals then trigger on their own and always load the live version from your Kebab House.
+Kebab House serves your skills through the official MCP skills extension, `io.modelcontextprotocol/skills`. A client that implements it lists your skills by itself and loads one when it is needed, like a skill installed in the client, with nothing to upload and nothing to keep in sync. The extension is in **beta**; the [ext-skills beta specification](https://github.com/modelcontextprotocol/ext-skills/blob/main/specification/beta/skills.mdx) is the reference.
+
+Client support, from the official client matrix (November 2026):
+
+| Client                       | Native skills          | Notes                                                                                                                                                                                                   |
+| ---------------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Claude** (web)             | Yes, public beta       | For connectors. On by default on Pro, Max and Ultra plans; on Team and Enterprise an owner turns on _Skills over MCP_.                                                                                  |
+| **Claude Code**              | Yes, public beta       | v2.1.331 or later, and only against a server that speaks the 2026-07-28 protocol generation, which Kebab House does. A skill shows up as `/<server>:<skill>`. Not in `claude -p` or the Agent SDK.       |
+| **VS Code** (GitHub Copilot) | Yes                    |                                                                                                                                                                                                         |
+| **ChatGPT**                  | Partial, rolled back   | Skill import was rolled back in November 2026. Use the relay skill below.                                                                                                                               |
+| **Cursor**, **Claude Desktop** | Not listed           | Use the tools (`skills_list`, `skill_load`) and the relay skill below.                                                                                                                                  |
+
+What Kebab House serves, and to whom:
+
+- **Only to the 2026-07-28 protocol generation.** The extension is declared in `server/discover`. A 2025 client (`initialize`) sees no change: no extension, the same `skill://` resources as before.
+- **`skills/list` and `skills/get`**: one entry per skill, with the URI of its `SKILL.md` (`skill://<name>/SKILL.md`), its frontmatter, and every bundled file with the SHA-256 digest and size of the bytes `resources/read` returns. Lists are private to the token and may be cached for one minute.
+- **`resources/directory/read`**: the files and folders of a skill directory.
+- **Skill tags apply.** A client limited to some tags in _Devices_ gets only those skills. A skill outside its tags answers like one that does not exist.
+- **Remote skills** (imported from a URL) are refreshed when they are read, so they are published as `"dynamic"`, without digests. Some clients decline to load such skills.
+- **Names.** A skill is served natively only when its name follows the Agent Skills rules: at most 64 lowercase letters, digits and single hyphens. A skill that breaks them is marked **Tools only** in _Skills_; it still works through `skills_list` and `skill_load`.
+- **Usage.** A native load counts in the skill's usage like a `skill_load` call; _Skills_ shows when each skill was last used.
+
+The tools `skills_list`, `skill_load` and `skill_read_file`, the prompts, the relay skill and the bundle download all stay: they are how every other client reaches the same library.
+
+The official conformance suite (`@modelcontextprotocol/conformance`, scenarios `sep-2640-skills-enumeration`, `-manifest` and `-directory`) runs in CI against a real server. To run it yourself: `npm run build && npm run test:skills-conformance`.
+
+## Skills in clients without native skills
+
+claude.ai, Claude Desktop and ChatGPT do not pass the server's instructions to the model, so without native skills the model only reaches for a skill when the conversation obviously calls for it. Where native skills are not available (see the table above), download the **master relay skill** from the dashboard (_Skills → Use your skills in every AI client → Master relay (.zip)_) and upload it once to the client: your rituals then trigger on their own and always load the live version from your Kebab House.
 
 ## One hat per client
 

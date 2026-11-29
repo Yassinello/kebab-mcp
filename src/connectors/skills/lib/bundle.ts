@@ -72,6 +72,33 @@ export function toKebabId(name: string): string {
   return name.trim().toLowerCase().replace(/-/g, "_");
 }
 
+/** Longest `name` the Agent Skills specification accepts. */
+export const MAX_AGENT_NAME_CHARS = 64;
+
+/**
+ * SKX-04 — the Agent Skills naming rules: 1-64 characters, lowercase
+ * letters and digits, single hyphens between them (none leading, trailing
+ * or doubled). A Kebab id such as `a__b` or `_draft` maps to a name that
+ * breaks them.
+ */
+export function isAgentSkillName(name: string): boolean {
+  return name.length <= MAX_AGENT_NAME_CHARS && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name);
+}
+
+/**
+ * SKX-04 — why a skill cannot be served through the MCP skills extension,
+ * or `null`. There, the last URI segment must equal the frontmatter `name`
+ * and that name must follow the Agent Skills naming rules. Such a skill
+ * stays available through the tools (`skills_list`, `skill_load`).
+ */
+export function nativeSkillIssue(skill: { id: string }): string | null {
+  const name = toAgentName(skill.id);
+  if (isAgentSkillName(name)) return null;
+  return name.length > MAX_AGENT_NAME_CHARS
+    ? `"${name}" is longer than ${MAX_AGENT_NAME_CHARS} characters`
+    : `"${name}" is not a valid Agent Skills name (lowercase letters, digits and single hyphens)`;
+}
+
 export function normalizeTag(tag: string): string {
   return tag
     .toLowerCase()
@@ -173,17 +200,49 @@ export interface SkillDoc {
   metadata?: Record<string, unknown>;
 }
 
-/** Serialize to a standard SKILL.md (frontmatter + body). */
-export function serializeSkillMd(doc: SkillDoc): string {
+export interface SerializeSkillMdOptions {
+  /**
+   * SKX-02 — write `metadata` as the Agent Skills specification defines it,
+   * a map of strings to strings: tags become one comma-separated string
+   * (`tags: work, weekly`) instead of a YAML list, and non-string values are
+   * stringified. `parseSkillMd` reads both forms.
+   */
+  stringMetadata?: boolean;
+  /** Double-quote every string scalar (no block or plain scalars). */
+  forceQuotes?: boolean;
+}
+
+/** The frontmatter of a skill's SKILL.md, as the object that is serialized. */
+export function skillFrontmatter(
+  doc: SkillDoc,
+  options: SerializeSkillMdOptions = {}
+): Record<string, unknown> {
   const front: Record<string, unknown> = {
     name: doc.name,
     description: doc.description.slice(0, MAX_DESCRIPTION_CHARS),
   };
   const metadata: Record<string, unknown> = { ...(doc.metadata ?? {}) };
-  if (doc.tags.length) metadata.tags = doc.tags;
+  if (doc.tags.length) metadata.tags = options.stringMetadata ? doc.tags.join(", ") : doc.tags;
+  if (options.stringMetadata) {
+    for (const [k, v] of Object.entries(metadata)) {
+      if (typeof v !== "string")
+        metadata[k] = typeof v === "object" ? JSON.stringify(v) : String(v);
+    }
+  }
   if (Object.keys(metadata).length) front.metadata = metadata;
   if (doc.arguments.length) front.arguments = doc.arguments;
-  const fm = yaml.dump(front, { lineWidth: -1, noRefs: true }).trimEnd();
+  return front;
+}
+
+/** Serialize to a standard SKILL.md (frontmatter + body). */
+export function serializeSkillMd(doc: SkillDoc, options: SerializeSkillMdOptions = {}): string {
+  const fm = yaml
+    .dump(skillFrontmatter(doc, options), {
+      lineWidth: -1,
+      noRefs: true,
+      ...(options.forceQuotes ? { forceQuotes: true, quotingType: '"' as const } : {}),
+    })
+    .trimEnd();
   const body = doc.body.replace(/^\s+/, "");
   return `---\n${fm}\n---\n\n${body}${body.endsWith("\n") ? "" : "\n"}`;
 }
@@ -212,7 +271,10 @@ export function parseSkillMd(raw: string): ParsedSkillMd {
     meta.metadata && typeof meta.metadata === "object"
       ? (meta.metadata as Record<string, unknown>)
       : {};
-  const tags = normalizeTags(metaObj.tags ?? meta.tags);
+  // Tags are a YAML list, or one comma-separated string (the string-map
+  // `metadata` served to native-skills clients, see serializeSkillMd).
+  const rawTags = metaObj.tags ?? meta.tags;
+  const tags = normalizeTags(typeof rawTags === "string" ? rawTags.split(",") : rawTags);
   const args: ParsedSkillMd["arguments"] = [];
   if (Array.isArray(meta.arguments)) {
     for (const a of meta.arguments as Array<Record<string, unknown>>) {

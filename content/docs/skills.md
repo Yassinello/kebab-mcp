@@ -16,7 +16,8 @@ A **skill** is a reusable set of instructions in the open **Agent Skills** forma
 | **Master relay** | claude.ai, ChatGPT | upload *Master relay (.zip)* once per account (`/config → Skills → Use your skills in every AI client`). One native `kebab-house` skill whose description lists your skill names; it calls `my_context`, `skills_list`, then `skill_load`. Optional tag filter (one relay per account / hat). Re-download it when you add, rename or remove many skills |
 | **Relay skill** | claude.ai, ChatGPT | upload the skill's *relay .zip* once (Skills → Upload). It triggers natively and loads the live version from Kebab — no re-upload after edits |
 | **Native copy** | Claude Code, Codex | run the one-liner from `/config → Skills → Use your skills in every AI client` (pulls `/api/skills/bundle` with your MCP token, prunes removed skills, unzips into `~/.claude/skills` or `~/.codex/skills`) |
-| **Resources** | clients supporting MCP skills (SEP-2640) | `skill://<name>/SKILL.md` and `skill://<name>/<file>` |
+| **Native MCP skills** | clients implementing the MCP skills extension (Claude web, Claude Code v2.1.331+, VS Code) | nothing — the client lists your skills (`skills/list`) and loads `skill://<name>/SKILL.md` and its files itself. Served to the 2026-07-28 protocol generation; see `docs/CLIENTS.md` → _Native skills_ |
+| **Resources** | any client that reads MCP resources | `skill://<name>/SKILL.md` and `skill://<name>/<file>` |
 
 Skills also appear as MCP prompts (slash commands in Claude Desktop / Claude Code). Skills created before v0.23 — or any skill with **Also expose as a dedicated tool** ticked — additionally keep a `skill_<id>` tool; new skills don't, so 50 skills cost 3 tools instead of 50.
 

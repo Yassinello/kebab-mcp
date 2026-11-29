@@ -52,6 +52,7 @@
     "test:stress": "vitest run tests/stress/",
     "test:visual": "npx playwright test tests/visual/",
     "test:integration": "vitest run tests/integration/ --config vitest.integration.config.ts",
+    "test:skills-conformance": "node scripts/skills-conformance.mjs",
     "kv:compact": "npx tsx scripts/kv-compact.ts",
     "backup:export": "npx tsx scripts/backup.ts export",
     "backup:import": "npx tsx scripts/backup.ts import",
