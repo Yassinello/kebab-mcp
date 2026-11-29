@@ -10,6 +10,10 @@
  *      budgets, approvals lifetime, profiles — nothing is created yet). The
  *      tools are grouped by connector with what each one does
  *      (GET /api/admin/connector-status); the owner can untick any.
+ *      "Work folder" is prefilled with that zone, or with a top-level vault
+ *      folder already named like the assistant (`existingFolder`), and can
+ *      be edited; the server validates it at "Create" and its refusal is
+ *      shown under the field.
  *   2. Its token, shown once, with a copy button ("Create" = action
  *      "create-preset": a managed `assist` device).
  *   3. Hand it over (AI clients, 2026-11): where the key goes — the variable
@@ -25,6 +29,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CopyButton } from "./device-copy";
 import { toMsg } from "@/core/error-utils";
+import { isAgentsPath } from "@/core/vault-zones";
 import type { AssistToolClass } from "@/core/connector-status";
 import { BUTTON } from "../../components/buttons";
 import { LINKS } from "./overview/hub-state";
@@ -32,6 +37,7 @@ import {
   ACCESS_LEVELS_GLOSSARY,
   ASSIST_TOOL_GLOSSARY,
   EFFECTS_GLOSSARY,
+  WORK_FOLDER_GLOSSARY,
   budgetLabel,
   type EffectKey,
 } from "../../components/glossary";
@@ -62,10 +68,15 @@ async function post(body: Record<string, unknown>): Promise<Record<string, unkno
   });
   const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
   if (!res.ok) {
-    throw new Error(String(data.message ?? data.error ?? `HTTP ${res.status}`));
+    throw new Error(String(data.message ?? data.error ?? `HTTP ${res.status}`), {
+      cause: data.error,
+    });
   }
   return data;
 }
+
+/** Server refusals that are about the work folder: shown under its field. */
+const FOLDER_ERRORS = ["reserved_vault_zone", "invalid_work_folder"];
 
 /** tool name → connector + effect, from GET /api/admin/connector-status. */
 async function loadCatalog(): Promise<Map<string, ToolInfo>> {
@@ -116,6 +127,11 @@ export function DevicePresetModal({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [token, setToken] = useState<string | null>(null);
+  /** The owner's own work folder; null = follow what the server suggests. */
+  const [folder, setFolder] = useState<string | null>(null);
+  /** A top-level vault folder already named like the assistant. */
+  const [found, setFound] = useState<string | null>(null);
+  const [folderError, setFolderError] = useState<string | null>(null);
   const firstTools = useRef(true);
 
   // Step 1: the preset for this name (debounced while typing).
@@ -131,6 +147,7 @@ export function DevicePresetModal({
             if (cancelled) return;
             const s = data.settings as PresetSettings;
             setSettings(s);
+            setFound(typeof data.existingFolder === "string" ? data.existingFolder : null);
             // Keep the owner's unticks when only the name changed.
             if (firstTools.current) {
               firstTools.current = false;
@@ -177,6 +194,9 @@ export function DevicePresetModal({
     return [...by.entries()].sort(([a], [b]) => a.localeCompare(b));
   }, [settings, catalog]);
 
+  // What the field shows: the owner's edit, else the detected folder, else the preset's zone.
+  const workFolder = folder ?? found ?? settings?.vaultWrite[0] ?? "";
+
   const toggle = (t: string) =>
     setTools((prev) => {
       const next = new Set(prev);
@@ -189,11 +209,14 @@ export function DevicePresetModal({
     if (!settings) return;
     setBusy(true);
     setError(null);
+    setFolderError(null);
     try {
       const data = await post({
         action: "create-preset",
         label: name.trim(),
         tools: settings.tools.filter((t) => tools.has(t)),
+        // The preset's own zone is the server's default: nothing to send.
+        ...(workFolder.trim() !== settings.vaultWrite[0] ? { workFolder: workFolder.trim() } : {}),
       });
       if (typeof data.token === "string") {
         setToken(data.token);
@@ -202,7 +225,9 @@ export function DevicePresetModal({
         setError("The server did not return a token. Nothing to copy; try again.");
       }
     } catch (err) {
-      setError(toMsg(err));
+      if (err instanceof Error && FOLDER_ERRORS.includes(String(err.cause))) {
+        setFolderError(err.message);
+      } else setError(toMsg(err));
     } finally {
       setBusy(false);
     }
@@ -213,9 +238,11 @@ export function DevicePresetModal({
     ? "Give it a name first."
     : loading || !settings
       ? "Preparing the tool list…"
-      : tools.size === 0
-        ? "Tick at least one tool."
-        : null;
+      : !workFolder.trim()
+        ? "Choose a work folder."
+        : tools.size === 0
+          ? "Tick at least one tool."
+          : null;
 
   const mcpUrl = `${baseUrl}/api/mcp`;
   const projectionUrl = `${baseUrl}/api/projections/claude-md`;
@@ -294,9 +321,40 @@ export function DevicePresetModal({
 
             {settings && (
               <>
+                <div>
+                  <label className="block text-sm font-medium text-text" htmlFor="preset-folder">
+                    {WORK_FOLDER_GLOSSARY.label}
+                  </label>
+                  <input
+                    id="preset-folder"
+                    value={workFolder}
+                    maxLength={300}
+                    spellCheck={false}
+                    aria-invalid={folderError ? true : undefined}
+                    aria-describedby="preset-folder-help"
+                    onChange={(e) => {
+                      setFolder(e.target.value);
+                      setFolderError(null);
+                    }}
+                    className="mt-1 w-full px-3 py-2 bg-bg border border-border rounded-md font-mono text-sm text-text focus-visible:outline-2 focus-visible:outline-accent"
+                  />
+                  <div id="preset-folder-help" className="mt-1 space-y-1 text-xs text-text-muted">
+                    <p>
+                      {found !== null && workFolder === found
+                        ? `Found an existing folder ${found} — the assistant will keep writing there.`
+                        : WORK_FOLDER_GLOSSARY.description}
+                    </p>
+                    {!folderError && workFolder.trim() && !isAgentsPath(workFolder.trim()) && (
+                      <p data-testid="folder-visible-hint">{WORK_FOLDER_GLOSSARY.outsideAgents}</p>
+                    )}
+                    {folderError && (
+                      <p role="alert" className="text-red">
+                        {folderError}
+                      </p>
+                    )}
+                  </div>
+                </div>
                 <dl className="grid grid-cols-1 sm:grid-cols-[10rem_1fr] gap-x-4 gap-y-1 text-sm">
-                  <dt className="text-text-muted">Its notes folder</dt>
-                  <dd className="font-mono text-text">{settings.vaultWrite.join(", ")}</dd>
                   <dt className="text-text-muted">Approvals valid</dt>
                   <dd className="text-text">{Math.round(settings.approvalTtlSeconds / 3600)} h</dd>
                   <dt className="text-text-muted">Profiles</dt>

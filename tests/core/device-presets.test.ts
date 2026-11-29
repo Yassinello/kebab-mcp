@@ -266,4 +266,45 @@ describe("AGT-13 — chief-of-staff preset", () => {
     );
     expect(state.kind).toBe("ok");
   });
+
+  it("AGT-13 — a work folder chosen by the owner replaces Agents/<name>/, normalised", async () => {
+    const captain = await presetDeviceSettings(CHIEF_OF_STAFF_PRESET, "Captain", "Captain");
+    expect(captain.vaultWrite).toEqual(["Captain/"]);
+    // Everything else is the preset, unchanged.
+    const byDefault = await presetDeviceSettings(CHIEF_OF_STAFF_PRESET, "Captain");
+    expect(byDefault.vaultWrite).toEqual(["Agents/captain/"]);
+    expect({ ...captain, vaultWrite: null }).toEqual({ ...byDefault, vaultWrite: null });
+
+    const nested = await presetDeviceSettings(CHIEF_OF_STAFF_PRESET, "Captain", " /Work//Cap/ ");
+    expect(nested.vaultWrite).toEqual(["Work/Cap/"]);
+    // A name without a letter or a digit has no slug, but a chosen folder needs none.
+    expect((await presetDeviceSettings(CHIEF_OF_STAFF_PRESET, "!!!", "Bot/")).vaultWrite).toEqual([
+      "Bot/",
+    ]);
+    const { label, ...rest } = captain;
+    const state = parseDeviceEntry(
+      JSON.stringify({ label, createdAt: "2026-11-29T00:00:00Z", managed: true, ...rest })
+    );
+    expect(state.kind).toBe("ok");
+  });
+
+  it("AGT-13 — a work folder that is not a valid zone folder is refused, never fixed", async () => {
+    for (const bad of [
+      "",
+      "  ",
+      "/",
+      "../Captain",
+      "Captain/../Memory",
+      "a\\b",
+      "a%2Fb",
+      "a/ /b",
+    ]) {
+      await expect(presetDeviceSettings(CHIEF_OF_STAFF_PRESET, "Captain", bad)).rejects.toThrow(
+        /^Invalid work folder/
+      );
+    }
+    await expect(
+      presetDeviceSettings(CHIEF_OF_STAFF_PRESET, "Captain", `${"x".repeat(300)}/`)
+    ).rejects.toThrow(/^Invalid work folder/);
+  });
 });

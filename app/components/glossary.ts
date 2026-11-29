@@ -123,6 +123,18 @@ export const ASSIST_TOOL_GLOSSARY: Record<AssistToolClass, GlossaryEntry> = {
   never: { label: "Never", description: "Not available to an unattended assistant." },
 };
 
+/**
+ * An unattended assistant's work folder (its vault write zone). Security
+ * spec §7.5 rule 8 hides only the notes under `Agents/` from the other
+ * clients' listings: `outsideAgents` says so where the owner picks a folder.
+ */
+export const WORK_FOLDER_GLOSSARY = {
+  label: "Work folder",
+  description: "The only vault folder where it can write its notes.",
+  outsideAgents:
+    "Outside Agents/, its notes stay visible to your other AI clients' searches; they are still marked agent: and framed as untrusted when read.",
+} as const;
+
 /** U22: why a connector is degraded. */
 export const HEALTH_REASON_GLOSSARY: Record<HealthReason, string> = {
   token_rejected: "token rejected",

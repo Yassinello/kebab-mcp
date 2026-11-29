@@ -6,6 +6,9 @@
  *     preset's settings (tool list editable before creation), profiles
  *     default + cos-rules (created empty when missing); refused when the
  *     device keys also open the dashboard (AGT-05);
+ *   - both take an optional `workFolder` (an assistant that already keeps
+ *     its notes elsewhere), under the zone rules; "preset-settings" also
+ *     reports an existing top-level folder named like the assistant;
  *   - GET: per device, the last call and today's budget usage (assist).
  */
 import { describe, it, expect, beforeAll, beforeEach, afterAll, vi } from "vitest";
@@ -75,6 +78,7 @@ import { CHIEF_OF_STAFF_PRESET, materializePresetTools } from "@/core/device-pre
 import { consumeBudget } from "@/core/budgets";
 import { writeAuditEvent } from "@/core/audit";
 import { resetKVStoreCache } from "@/core/kv-store";
+import { kvVaultBackend } from "@/connectors/vault/lib/kv-backend";
 import type { ConnectorManifest } from "@/core/types";
 
 const TOKEN_A = "a".repeat(64);
@@ -187,6 +191,100 @@ describe("COS-01 — the Chief of staff preset in the admin device API", () => {
     expect(res.status).toBe(409);
     expect(await res.json()).toMatchObject({ error: "admin_token_assist" });
     expect(parseTokens(envVars.MCP_AUTH_TOKEN)).toEqual([TOKEN_A]);
+  });
+});
+
+describe("COS-01 — the work folder of the preset (an assistant that already has a folder)", () => {
+  it("preset-settings and create-preset take a workFolder instead of Agents/<name>/", async () => {
+    const shown = await post({
+      action: "preset-settings",
+      label: "Captain",
+      workFolder: "Captain",
+    });
+    expect(shown.status).toBe(200);
+    const body = (await shown.json()) as { settings: { vaultWrite: string[]; tools: string[] } };
+    expect(body.settings.vaultWrite).toEqual(["Captain/"]);
+    expect(body.settings.tools).toEqual(expectedTools);
+    expect(parseTokens(envVars.MCP_AUTH_TOKEN)).toEqual([TOKEN_A]);
+
+    const res = await post({ action: "create-preset", label: "Captain", workFolder: "/Captain//" });
+    expect(res.status).toBe(200);
+    const { tokenId: id } = (await res.json()) as Record<string, string>;
+    expect(entry(id!)).toMatchObject({
+      label: "Captain",
+      access: "assist",
+      tools: expectedTools,
+      vaultWrite: ["Captain/"],
+      profiles: ["default", "cos-rules"],
+    });
+  });
+
+  it("rule 7 — never Memory/ nor the folder of the profile note, and nothing is created", async () => {
+    for (const workFolder of ["Memory/", "memory", "Memory/captain/", "System/", "system"]) {
+      for (const action of ["preset-settings", "create-preset"]) {
+        const res = await post({ action, label: "Captain", workFolder });
+        expect(res.status, `${action} ${workFolder}`).toBe(409);
+        const body = (await res.json()) as { error: string; message: string };
+        expect(body.error).toBe("reserved_vault_zone");
+        expect(body.message).toMatch(/can never write Memory\/ or the profile note/);
+      }
+    }
+    expect(parseTokens(envVars.MCP_AUTH_TOKEN)).toEqual([TOKEN_A]);
+    expect(kvStore.has("context:profile:cos-rules")).toBe(false);
+    expect([...kvStore.keys()].filter((k) => k.startsWith("devices:"))).toEqual([
+      `devices:${ID_A}`,
+    ]);
+  });
+
+  it("a folder that is not a valid zone folder is refused with its reason", async () => {
+    for (const workFolder of ["", "../Captain", "Captain/../Memory", "a%2Fb", 42, ["Captain/"]]) {
+      for (const action of ["preset-settings", "create-preset"]) {
+        const res = await post({ action, label: "Captain", workFolder });
+        expect(res.status, `${action} ${JSON.stringify(workFolder)}`).toBe(400);
+        expect(((await res.json()) as { error: string }).error).toBe("invalid_work_folder");
+      }
+    }
+    const res = await post({ action: "create-preset", label: "Captain", workFolder: "../x" });
+    expect(((await res.json()) as { message: string }).message).toMatch(
+      /^Invalid work folder: .*'\.\.' segments/
+    );
+    expect(parseTokens(envVars.MCP_AUTH_TOKEN)).toEqual([TOKEN_A]);
+  });
+
+  it("preset-settings reports a top-level vault folder named like the assistant, whatever the case", async () => {
+    await kvVaultBackend.write("Captain/rules.md", "# Rules");
+    await kvVaultBackend.write("Memory/people.md", "# People");
+    await kvVaultBackend.write("Agents/captain/state.md", "# State");
+    const read = async (label: string) =>
+      (await (await post({ action: "preset-settings", label })).json()) as {
+        existingFolder: string | null;
+        settings: { vaultWrite: string[] };
+      };
+    const found = await read("captain");
+    expect(found.existingFolder).toBe("Captain/");
+    // Only a suggestion: without `workFolder` the zone stays Agents/<name>/.
+    expect(found.settings.vaultWrite).toEqual(["Agents/captain/"]);
+    expect((await read("Chief of staff")).existingFolder).toBeNull();
+    // A reserved folder is never suggested, and a nested one is not top-level.
+    expect((await read("memory")).existingFolder).toBeNull();
+    expect((await read("state.md")).existingFolder).toBeNull();
+  });
+
+  it("a vault that cannot be listed never blocks the flow", async () => {
+    const list = vi.spyOn(kvVaultBackend, "list").mockRejectedValueOnce(new Error("vault down"));
+    try {
+      const res = await post({ action: "preset-settings", label: "Captain" });
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as {
+        existingFolder: string | null;
+        settings: { vaultWrite: string[] };
+      };
+      expect(list).toHaveBeenCalled();
+      expect(body.existingFolder).toBeNull();
+      expect(body.settings.vaultWrite).toEqual(["Agents/captain/"]);
+    } finally {
+      list.mockRestore();
+    }
   });
 });
 

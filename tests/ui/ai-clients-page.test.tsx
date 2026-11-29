@@ -269,7 +269,7 @@ describe("Chief of staff — hand-off instructions", () => {
       />
     );
     const dialog = screen.getByRole("dialog");
-    await within(dialog).findByText("Agents/captain/");
+    await within(dialog).findByDisplayValue("Agents/captain/");
     fireEvent.click(within(dialog).getByRole("button", { name: "Create" }));
     expect(await within(dialog).findByText(/Step 2 of 3/)).toBeTruthy();
     // Step 2 already says where the key goes, next to it.

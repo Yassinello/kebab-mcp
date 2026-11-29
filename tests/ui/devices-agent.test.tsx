@@ -108,6 +108,83 @@ describe("DevicesTab — AGT-11 what each device may do and did today", () => {
   });
 });
 
+describe("DevicesTab — the work folder of an unattended assistant", () => {
+  /** Open the row of Cos and start editing its work folder, in its summary. */
+  async function edit() {
+    render(<DevicesTab />);
+    fireEvent.click(await screen.findByText("Cos"));
+    const panel = within(await screen.findByTestId("device-agent-summary"));
+    fireEvent.click(panel.getByRole("button", { name: "Edit the work folder of Cos" }));
+    return {
+      field: panel.getByLabelText("Work folder") as HTMLInputElement,
+      review: () => panel.getByRole("button", { name: "Review the change" }),
+    };
+  }
+
+  it("Edit changes it through set-vault-zones, after a confirmation that says what it loses", async () => {
+    const { field, review } = await edit();
+    expect(field.value).toBe("Agents/cos/");
+    // Nothing to review until the folder changes.
+    expect(review()).toBeDisabled();
+    fireEvent.change(field, { target: { value: "Captain" } });
+    fireEvent.click(review());
+
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveTextContent("Change the work folder of Cos to “Captain/”?");
+    expect(within(dialog).getByTestId("folder-loses")).toHaveTextContent(
+      "It will no longer be able to write in Agents/cos/."
+    );
+    expect(dialog).toHaveTextContent("Its notes are not moved");
+    // Rule 8: outside Agents/, the other clients' searches still see its notes.
+    expect(within(dialog).getByTestId("folder-visible-hint")).toHaveTextContent(
+      "Outside Agents/, its notes stay visible to your other AI clients' searches"
+    );
+    expect(posts()).toEqual([]);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Change the folder" }));
+    await waitFor(() =>
+      expect(posts()).toEqual([
+        { action: "set-vault-zones", tokenId: "0a1b2c3d", vaultWrite: ["Captain/"] },
+      ])
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("cancelling the confirmation changes nothing; a folder under Agents/ has no visibility hint", async () => {
+    const { field, review } = await edit();
+    fireEvent.change(field, { target: { value: "Agents/captain/" } });
+    fireEvent.click(review());
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).queryByTestId("folder-visible-hint")).toBeNull();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(posts()).toEqual([]);
+  });
+
+  it("a folder that cannot be one is refused in place; the server's refusal is shown", async () => {
+    postHandler = () => ({
+      status: 409,
+      body: { error: "reserved_vault_zone", message: "It can never write Memory/." },
+    });
+    const { field, review } = await edit();
+    fireEvent.change(field, { target: { value: "../Captain" } });
+    expect(screen.getByRole("alert")).toHaveTextContent("Path cannot contain '.' or '..' segments");
+    expect(review()).toBeDisabled();
+    fireEvent.change(field, { target: { value: "Memory/" } });
+    fireEvent.click(review());
+    fireEvent.click(screen.getByRole("button", { name: "Change the folder" }));
+    expect(await screen.findByText("It can never write Memory/.")).toBeTruthy();
+  });
+
+  it("only an unattended assistant gets the Edit control", async () => {
+    devices = [{ ...cos, access: "full", activity: null }];
+    render(<DevicesTab />);
+    fireEvent.click(await screen.findByText("Cos"));
+    const panel = await screen.findByTestId("device-agent-summary");
+    expect(within(panel).getByText("Agents/cos/")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Edit the work folder/ })).toBeNull();
+  });
+});
+
 describe("DevicesTab — U8 / U9 / U10 scope, tool list and last activity", () => {
   const connectors = [
     {
@@ -214,7 +291,7 @@ describe("DevicesTab — COS-01 the Chief of staff preset", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Connect a client" }));
     fireEvent.click(screen.getByRole("button", { name: /An assistant that works without you/ }));
     const dialog = screen.getByRole("dialog");
-    expect(await within(dialog).findByText("Agents/chief-of-staff/")).toBeTruthy();
+    expect(await within(dialog).findByDisplayValue("Agents/chief-of-staff/")).toBeTruthy();
     expect(within(dialog).getByText(/default \+ cos-rules/)).toBeTruthy();
     expect(within(dialog).getByText("Tools it may use (4 of 4)")).toBeTruthy();
     fireEvent.click(within(dialog).getByLabelText("gmail_draft"));
@@ -245,7 +322,7 @@ describe("DevicesTab — COS-01 the Chief of staff preset", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Connect a client" }));
     fireEvent.click(screen.getByRole("button", { name: /An assistant that works without you/ }));
     const dialog = screen.getByRole("dialog");
-    await within(dialog).findByText("Agents/chief-of-staff/");
+    await within(dialog).findByDisplayValue("Agents/chief-of-staff/");
     fireEvent.click(within(dialog).getByRole("button", { name: "Create" }));
     expect(await within(dialog).findByText(/separate ADMIN_AUTH_TOKEN/)).toBeTruthy();
   });

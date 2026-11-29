@@ -1,6 +1,6 @@
 # Cahier des charges — Espaces
 
-> Statut : **rédigé, non lancé** (29/11/2026). À démarrer après le lot « Simplifier ».
+> Statut : **remplacé** par [`profiles-brief.md`](./profiles-brief.md) (29/11/2026). Conservé pour l'historique du raisonnement.
 > Base : `main` @ `f02a950` (v0.1.21).
 > Origine : retour du propriétaire — « une clé par espace, pour définir pour chaque espace le contexte, les skills, les connecteurs, et donner accès à chaque client IA à un espace potentiellement plus restreint ».
 

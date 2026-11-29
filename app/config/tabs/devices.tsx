@@ -10,7 +10,8 @@
  *     use the main key, which opens the chief-of-staff flow;
  *   - then the dedicated keys and the OAuth sign-ins, each with the clients
  *     detected on it and its last call. Everything else (access level, tool
- *     list, zones, scope, suspend, rotate, revoke) is in the opened row;
+ *     list, zones — an assistant's work folder can be edited there — scope,
+ *     suspend, rotate, revoke) is in the opened row;
  *   - one "Connect a client" button: a chooser in plain words
  *     (device-connect-chooser.tsx).
  *
@@ -391,6 +392,18 @@ export function DevicesTab({
     setBusy(null);
   };
 
+  /** The work folder of an unattended assistant: its one vault write folder. */
+  const saveWorkFolder = async (tokenId: string, folder: string) => {
+    setBusy(tokenId);
+    await mutate({
+      url: "/api/admin/devices",
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ action: "set-vault-zones", tokenId, vaultWrite: [folder] }),
+    });
+    setBusy(null);
+  };
+
   const renderRow = (r: DeviceRow) => {
     const open = scopeEditId === r.tokenId;
     const seen = lastActivity(r);
@@ -505,6 +518,9 @@ export function DevicesTab({
                 lastSeenAt: seen,
                 activity: r.activity ? { ...r.activity, lastCallAt: seen } : r.activity,
               }}
+              name={name}
+              busy={busy === r.tokenId}
+              onSaveWorkFolder={(folder) => saveWorkFolder(r.tokenId, folder)}
             />
             <ScopeEditor
               row={r}

@@ -25,11 +25,13 @@
  *          set-access: { tokenId, access: "read" | "memory" | "assist" | "full" }
  *            (audit 2026-11). `assist` is refused for a key that also opens
  *            the dashboard (AGT-05).
- *          preset-settings: { label } — the settings a "Chief of staff"
- *            device would get, nothing created (COS-01).
- *          create-preset: { label, tools? } — create it (managed, `assist`,
- *            Agents/<name>/, profiles default + cos-rules) → { token, tokenId,
- *            deviceId } (COS-01).
+ *          preset-settings: { label, workFolder? } — the settings a "Chief
+ *            of staff" device would get, nothing created (COS-01), and
+ *            `existingFolder`: a top-level vault folder named like it, or null.
+ *          create-preset: { label, tools?, workFolder? } — create it (managed,
+ *            `assist`, Agents/<name>/ or `workFolder`, profiles default +
+ *            cos-rules) → { token, tokenId, deviceId } (COS-01). `workFolder`
+ *            follows the zone rules: never Memory/ or the profile note.
  *          set-connectors: { tokenId, connectors: string[] | null } — pin or
  *          clear a token's per-connector scope (v0.20). null = full access.
  *          set-tools: { tokenId, tools: string[] | null } — per-token tool list (AGT-04).
@@ -88,6 +90,7 @@ import {
   setDeviceAccessLevel,
   setDeviceTools,
   setDeviceVaultZones,
+  assertAssistWriteZone,
   ReservedVaultZoneError,
   suspendDevice,
   resumeDevice,
@@ -111,6 +114,9 @@ import { SigningSecretUnavailableError } from "@/core/signing-secret";
 import { parseTokens, tokenId } from "@/core/auth";
 import { getConfig } from "@/core/config-facade";
 import { toMsg } from "@/core/error-utils";
+import { withTimeout } from "@/core/timeout";
+import { normalizeZoneFolder } from "@/core/vault-zones";
+import { getVaultBackend } from "@/connectors/vault/lib/select";
 
 /**
  * A device id is known when it is a static token in MCP_AUTH_TOKEN, the
@@ -235,6 +241,7 @@ interface PostBody {
   expiresAt?: string | null;
   vaultWrite?: string[] | null;
   vaultRead?: string[] | null;
+  workFolder?: unknown;
 }
 
 async function handleSetAccess(body: PostBody): Promise<Response> {
@@ -582,32 +589,97 @@ function presetName(body: PostBody): string | null {
   return label.length > 0 && label.length <= 40 && !/[\r\n]/.test(label) ? label : null;
 }
 
+/** How long the preset flow waits for the vault listing before going on without it. */
+const WORK_FOLDER_LOOKUP_MS = 3000;
+
+/**
+ * The preset's settings for this request. `workFolder` (optional) replaces
+ * the zone Agents/<name>/; it is normalised and, before anything is created,
+ * refused when it holds Memory/ or the profile note (rule 7).
+ */
+async function presetSettingsFor(name: string, workFolder: string | undefined) {
+  const settings = await presetDeviceSettings(CHIEF_OF_STAFF_PRESET, name, workFolder);
+  if (workFolder !== undefined) await assertAssistWriteZone(settings.vaultWrite);
+  return settings;
+}
+
+/** The response for a refused `workFolder`, or null for any other error. */
+function workFolderRefusal(err: unknown): Response | null {
+  if (err instanceof ReservedVaultZoneError) {
+    return NextResponse.json(
+      { error: "reserved_vault_zone", message: err.message },
+      { status: 409 }
+    );
+  }
+  const msg = toMsg(err);
+  return msg.startsWith("Invalid work folder")
+    ? NextResponse.json({ error: "invalid_work_folder", message: msg }, { status: 400 })
+    : null;
+}
+
+/**
+ * A top-level vault folder named like the assistant, whatever the case
+ * ("Captain/" for "captain"): an assistant that already keeps its notes
+ * there should keep writing there. Null when there is none, when it is a
+ * reserved folder, or when the vault cannot be listed — the flow goes on
+ * with Agents/<name>/. Unscoped backend: this is the owner's dashboard.
+ */
+async function existingWorkFolder(name: string): Promise<string | null> {
+  const wanted = name.normalize("NFC").toLowerCase();
+  try {
+    const entries = await withTimeout(
+      getVaultBackend().list(),
+      WORK_FOLDER_LOOKUP_MS,
+      "Vault listing"
+    );
+    const hit = entries.find(
+      (e) => e.type === "dir" && e.name.normalize("NFC").toLowerCase() === wanted
+    );
+    if (!hit) return null;
+    const folder = normalizeZoneFolder(hit.name);
+    await assertAssistWriteZone([folder]);
+    return folder;
+  } catch {
+    // silent-swallow-ok: the lookup only prefills a field the owner can edit.
+    return null;
+  }
+}
+
 /**
  * COS-01 — the settings a "Chief of staff" device would get (nothing is
  * created): level, materialized tool list, zone, budgets, preview lifetime,
- * profiles. The Devices tab shows them so the owner can edit the tool list.
+ * profiles. The Devices tab shows them so the owner can edit the tool list
+ * and the work folder (`existingFolder`: what to suggest instead of the zone).
  */
 async function handlePresetSettings(body: PostBody): Promise<Response> {
   const name = presetName(body);
   if (!name) return NextResponse.json({ error: "invalid_label" }, { status: 400 });
+  const workFolder = body.workFolder;
+  if (workFolder !== undefined && typeof workFolder !== "string") {
+    return NextResponse.json({ error: "invalid_work_folder" }, { status: 400 });
+  }
   try {
-    const settings = await presetDeviceSettings(CHIEF_OF_STAFF_PRESET, name);
+    const settings = await presetSettingsFor(name, workFolder);
     return NextResponse.json({
       preset: CHIEF_OF_STAFF_PRESET.id,
       settings: { ...settings, profiles: COS_PROFILES },
+      existingFolder: await existingWorkFolder(name),
     });
   } catch (err) {
-    return NextResponse.json({ error: "invalid_label", message: toMsg(err) }, { status: 400 });
+    return (
+      workFolderRefusal(err) ??
+      NextResponse.json({ error: "invalid_label", message: toMsg(err) }, { status: 400 })
+    );
   }
 }
 
 /**
  * COS-01 — create a managed `assist` device from the chief-of-staff preset
  * (CHIEF_OF_STAFF_PRESET): its rules materialized into a tool list (the
- * owner may have edited it: `tools`), the zone Agents/<name>/, the preset's
- * budgets and preview lifetime, the profiles `default` + `cos-rules`
- * (`cos-rules` created empty when missing). Refused (AGT-05) when the
- * device keys also open the dashboard.
+ * owner may have edited it: `tools`), the zone Agents/<name>/ (or the
+ * `workFolder` the owner chose), the preset's budgets and preview lifetime,
+ * the profiles `default` + `cos-rules` (`cos-rules` created empty when
+ * missing). Refused (AGT-05) when the device keys also open the dashboard.
  */
 async function handleCreatePreset(body: PostBody): Promise<Response> {
   const name = presetName(body);
@@ -615,8 +687,12 @@ async function handleCreatePreset(body: PostBody): Promise<Response> {
   if (body.tools !== undefined && !Array.isArray(body.tools)) {
     return NextResponse.json({ error: "invalid_tools" }, { status: 400 });
   }
+  const workFolder = body.workFolder;
+  if (workFolder !== undefined && typeof workFolder !== "string") {
+    return NextResponse.json({ error: "invalid_work_folder" }, { status: 400 });
+  }
   try {
-    const settings = await presetDeviceSettings(CHIEF_OF_STAFF_PRESET, name);
+    const settings = await presetSettingsFor(name, workFolder);
     if (!(await profileExists("cos-rules"))) {
       await saveProfile("cos-rules", "", { by: "Kebab House" });
     }
@@ -637,12 +713,8 @@ async function handleCreatePreset(body: PostBody): Promise<Response> {
         { status: 409 }
       );
     }
-    if (err instanceof ReservedVaultZoneError) {
-      return NextResponse.json(
-        { error: "reserved_vault_zone", message: err.message },
-        { status: 409 }
-      );
-    }
+    const refusal = workFolderRefusal(err);
+    if (refusal) return refusal;
     const msg = toMsg(err);
     if (/^Invalid/.test(msg)) {
       return NextResponse.json({ error: "invalid_preset", message: msg }, { status: 400 });
