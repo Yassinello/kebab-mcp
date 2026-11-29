@@ -97,7 +97,8 @@ const ALLOWLIST: readonly string[] = [
   "app/api/config/tool-toggle-list/route.ts",
   "app/config/page.tsx",
   "app/config/tabs/logs.tsx",
-  "app/config/tabs/settings.tsx",
+  // The General section of Settings (MYMCP_DISPLAY_NAME / TIMEZONE / LOCALE fields).
+  "app/config/tabs/settings/general-section.tsx",
   // OAuth flow cookie `mymcp_oauth` (Google).
   "app/api/auth/google/route.ts",
   "app/api/auth/google/callback/route.ts",

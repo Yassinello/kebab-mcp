@@ -134,8 +134,9 @@ describe("ActivityTab — AGT-07 / U2–U5", () => {
     expect(await screen.findByText(/^No activity recorded/)).toBeTruthy();
   });
 
-  it("AGT-07 — the tab is in the navigation, under Activity; the Approvals name is gone", () => {
-    const activity = NAV_GROUPS.find((g) => g.label === "Activity")!;
+  it("AGT-07 — the tab is in the navigation; the Approvals name is gone", () => {
+    // Simplification 2026-11: Activity is its own entry (no "Activity" group label).
+    const activity = NAV_GROUPS.find((g) => g.items.some((i) => i.tab === "activity"))!;
     expect(activity.items.map((i) => [i.label, i.href])).toContainEqual([
       "Activity",
       "/config?tab=activity",

@@ -7,7 +7,6 @@ import pkg from "../package.json";
 import { KebabLogo } from "./components/kebab-logo";
 import { StorageModeBadge } from "./components/storage-mode-badge";
 import { OutlineIcon } from "./components/outline-icon";
-import { ConnectClaudeDialog } from "./components/connect-claude-dialog";
 import { resolveTab } from "./config/tab-aliases";
 
 const VERSION = `v${pkg.version}`;
@@ -25,9 +24,12 @@ interface NavGroup {
   items: NavItem[];
 }
 
-// Redesign 2026-11: the main menu is grouped like the owner's other
-// product — Overview alone, then the hub (what every AI client shares),
-// the connections (services and clients) and the activity.
+// Simplification 2026-11 ("Il y a bcp d'options dans l'UI, ça fait limite
+// peur"): nine entries. Overview and Inbox, the brain (what every AI client
+// shares), the connections (services and AI clients), Activity, and
+// Settings pinned at the bottom. Tools, Playground, Health, Storage,
+// Documentation and the technical logs are sections of Settings; their old
+// URLs still work (app/config/tab-aliases.ts).
 export const NAV_GROUPS: NavGroup[] = [
   {
     label: null,
@@ -39,7 +41,7 @@ export const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
-    label: "Your hub",
+    label: "Your brain",
     items: [
       { href: "/config?tab=profile", tab: "profile", label: "Profile", icon: "user" },
       { href: "/config?tab=skills", tab: "skills", label: "Skills", icon: "sparkles" },
@@ -50,13 +52,13 @@ export const NAV_GROUPS: NavGroup[] = [
     label: "Connections",
     items: [
       { href: "/config?tab=connectors", tab: "connectors", label: "Connectors", icon: "package" },
-      { href: "/config?tab=devices", tab: "devices", label: "Devices", icon: "devices" },
+      // The URL keeps its old id; ?tab=clients is an alias.
+      { href: "/config?tab=devices", tab: "devices", label: "AI clients", icon: "devices" },
     ],
   },
   {
-    label: "Activity",
+    label: null,
     items: [
-      { href: "/config?tab=logs", tab: "logs", label: "Logs", icon: "activity" },
       // AGT-07 / U3: what each assistant did (?tab=approvals lands here).
       { href: "/config?tab=activity", tab: "activity", label: "Activity", icon: "shield" },
     ],
@@ -65,19 +67,20 @@ export const NAV_GROUPS: NavGroup[] = [
 
 export const PRIMARY_NAV: NavItem[] = NAV_GROUPS.flatMap((g) => g.items);
 
-// Power-user pages, kept but out of the way under "Advanced" (pinned at the
-// bottom of the sidebar). Custom Tools is a sub-tab of Tools
-// (?tab=tools&sub=custom); the legacy ?tab=custom-tools URL still resolves.
-export const ADVANCED_NAV: NavItem[] = [
-  { href: "/config?tab=tools", tab: "tools", label: "Tools", icon: "terminal" },
-  { href: "/config?tab=playground", tab: "playground", label: "Playground", icon: "play" },
-  { href: "/config?tab=health", tab: "health", label: "Health", icon: "heart" },
-  { href: "/config?tab=storage", tab: "storage", label: "Storage", icon: "database" },
-  { href: "/config?tab=documentation", tab: "documentation", label: "Documentation", icon: "book" },
-  { href: "/config?tab=settings", tab: "settings", label: "Settings", icon: "settings" },
-];
+/** Pinned at the bottom of the sidebar. */
+export const SETTINGS_NAV: NavItem = {
+  href: "/config?tab=settings",
+  tab: "settings",
+  label: "Settings",
+  icon: "settings",
+};
 
-const ADVANCED_OPEN_KEY = "kebab.sidebar.advancedOpen";
+/** Every entry of the sidebar, top to bottom. */
+export const ALL_NAV: NavItem[] = [...PRIMARY_NAV, SETTINGS_NAV];
+
+/** The header's single "connect a client" entry point (AI clients chooser). */
+export const CONNECT_CLIENT_HREF = "/config?tab=devices&connect=1";
+const HELP_HREF = "/config?tab=settings&section=documentation";
 
 const FOCUS_RING =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
@@ -143,11 +146,10 @@ function getInitials(name: string): string {
 
 function useCurrentTab(): string {
   const searchParams = useSearchParams();
-  // Legacy ids (?tab=proposals, ?tab=approvals) highlight their new tab.
-  const rawTab = resolveTab(searchParams?.get("tab"));
-  // The legacy `?tab=custom-tools` URL resolves to the Tools tab's
-  // "custom" sub-tab — highlight the Tools item for it.
-  return rawTab === "custom-tools" ? "tools" : rawTab;
+  // Legacy ids highlight the page that replaced them: ?tab=proposals the
+  // Inbox, ?tab=approvals Activity, ?tab=clients AI clients, ?tab=tools…
+  // Settings.
+  return resolveTab(searchParams?.get("tab"));
 }
 
 /** Fired by the Inbox after a decision (app/config/tabs/inbox.tsx). */
@@ -213,29 +215,6 @@ export function Sidebar({
   const onConfig = pathname === "/config";
   const disabled = setupMode && pathname !== "/welcome";
   const inboxCount = useInboxCount(!setupMode);
-  // C1.5: the Advanced group is collapsed by default, open when one of its
-  // pages is the current one, and remembers the user's last choice.
-  const inAdvanced = onConfig && ADVANCED_NAV.some((i) => i.tab === currentTab);
-  const [advancedPref, setAdvancedPref] = useState<boolean | null>(null);
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem(ADVANCED_OPEN_KEY);
-      if (saved !== null) setAdvancedPref(saved === "1");
-    } catch {
-      // localStorage unavailable — keep the default
-    }
-  }, []);
-  const advancedOpen = inAdvanced || advancedPref === true;
-  const toggleAdvanced = () => {
-    const next = !advancedOpen;
-    setAdvancedPref(next);
-    try {
-      localStorage.setItem(ADVANCED_OPEN_KEY, next ? "1" : "0");
-    } catch {
-      // localStorage unavailable — the choice lasts for this page only
-    }
-  };
-
   return (
     <aside
       id="sidebar"
@@ -266,7 +245,7 @@ export function Sidebar({
         {NAV_GROUPS.map((group, gi) => {
           const labelId = group.label ? `nav-group-${gi}` : undefined;
           return (
-            <div key={group.label ?? "home"} className={gi > 0 ? "mt-5" : ""}>
+            <div key={group.label ?? `group-${gi}`} className={gi > 0 ? "mt-5" : ""}>
               {group.label && (
                 <p
                   id={labelId}
@@ -290,39 +269,15 @@ export function Sidebar({
           );
         })}
 
-        {/* Pinned at the bottom: the power-user pages. */}
+        {/* Pinned at the bottom: Settings (storage, health, help, developer tools). */}
         <div className="mt-auto pt-4">
-          <div className="border-t border-black/[0.06] pt-3">
-            {advancedOpen && (
-              <ul id="sidebar-advanced" className="space-y-0.5 mb-1">
-                {ADVANCED_NAV.map((item) => (
-                  <NavLink
-                    key={item.href}
-                    item={item}
-                    active={onConfig && currentTab === item.tab}
-                    disabled={disabled}
-                  />
-                ))}
-              </ul>
-            )}
-            <button
-              type="button"
-              onClick={toggleAdvanced}
-              aria-expanded={advancedOpen}
-              aria-controls="sidebar-advanced"
-              className={`w-full flex items-center gap-3 rounded-lg px-3 py-2.5 md:py-[7px] min-h-11 md:min-h-0 text-[15px] text-text-dim hover:bg-bg-nav-hover hover:text-text transition-colors ${FOCUS_RING}`}
-            >
-              <span className="text-text-muted">
-                <OutlineIcon name="sliders" />
-              </span>
-              <span className="flex-1 text-left">Advanced</span>
-              <span
-                className={`text-text-muted inline-flex transition-transform ${advancedOpen ? "-rotate-90" : "rotate-90"}`}
-              >
-                <OutlineIcon name="chevron" size={14} />
-              </span>
-            </button>
-          </div>
+          <ul className="border-t border-border pt-3 space-y-0.5">
+            <NavLink
+              item={SETTINGS_NAV}
+              active={onConfig && currentTab === SETTINGS_NAV.tab}
+              disabled={disabled}
+            />
+          </ul>
         </div>
       </nav>
     </aside>
@@ -405,7 +360,7 @@ function UserChip({ displayName }: { displayName: string }) {
             <OutlineIcon name="settings" size={16} />
             Settings
           </a>
-          <a href="/config?tab=storage" className={itemClass}>
+          <a href="/config?tab=settings&section=storage" className={itemClass}>
             <OutlineIcon name="database" size={16} />
             Storage
           </a>
@@ -435,13 +390,11 @@ function TopBar({
   serverName,
   mobileOpen,
   onToggleMenu,
-  onConnectClaude,
 }: {
   displayName: string;
   serverName: string;
   mobileOpen: boolean;
   onToggleMenu: () => void;
-  onConnectClaude: () => void;
 }) {
   const actionClass = `inline-flex items-center gap-2 rounded-lg px-2.5 min-h-11 md:min-h-9 text-sm font-medium text-text-dim hover:bg-bg-nav-hover hover:text-text transition-colors ${FOCUS_RING}`;
   return (
@@ -466,13 +419,17 @@ function TopBar({
         <span className="text-sm font-semibold text-text truncate">{serverName}</span>
       </a>
       <div className="ml-auto flex items-center gap-0.5 md:gap-1.5">
-        <button type="button" onClick={onConnectClaude} className={actionClass}>
+        {/* Simplification 2026-11: the one entry point for connecting an AI
+            client (Claude or any other) — the AI clients page opens its
+            chooser on ?connect=1. Getting started on the Overview links to
+            the same place. */}
+        <a href={CONNECT_CLIENT_HREF} className={actionClass}>
           <OutlineIcon name="plug" size={17} />
-          <span className="sr-only sm:not-sr-only">Connect Claude</span>
-        </button>
+          <span className="sr-only sm:not-sr-only">Connect an AI client</span>
+        </a>
         <a
-          href="/config?tab=documentation"
-          aria-label="Documentation"
+          href={HELP_HREF}
+          aria-label="Help and documentation"
           title="Help and documentation"
           className={`${actionClass} min-w-11 md:min-w-9 justify-center px-0`}
         >
@@ -491,7 +448,6 @@ export function AppShell({
   displayName = "User",
   serverName = PRODUCT.name,
   setupMode,
-  mcpUrl,
   narrow,
   wide,
 }: {
@@ -501,18 +457,13 @@ export function AppShell({
   displayName?: string;
   serverName?: string;
   setupMode?: boolean;
-  /** The instance's MCP endpoint, for the "Connect Claude" dialog. */
-  mcpUrl?: string;
   narrow?: boolean;
   /** Wide content area (e.g. Documentation) — fits TOC + reading column. */
   wide?: boolean;
 }) {
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [connectOpen, setConnectOpen] = useState(false);
   // Width tier: narrow < default < wide. Only one applies.
   const widthClass = wide ? "max-w-7xl" : narrow ? "max-w-3xl" : "max-w-6xl";
-  const endpoint =
-    mcpUrl ?? (typeof window !== "undefined" ? `${window.location.origin}/api/mcp` : "/api/mcp");
   return (
     // Phones: top bar, (menu), panel stacked. md+: sidebar column on the
     // warm background, top bar and the white panel on the right.
@@ -528,7 +479,6 @@ export function AppShell({
         serverName={serverName}
         mobileOpen={mobileOpen}
         onToggleMenu={() => setMobileOpen((v) => !v)}
-        onConnectClaude={() => setConnectOpen(true)}
       />
       <Sidebar serverName={serverName} setupMode={setupMode} mobileOpen={mobileOpen} />
       <main
@@ -545,11 +495,6 @@ export function AppShell({
           {children}
         </div>
       </main>
-      <ConnectClaudeDialog
-        open={connectOpen}
-        onClose={() => setConnectOpen(false)}
-        mcpUrl={endpoint}
-      />
     </div>
   );
 }

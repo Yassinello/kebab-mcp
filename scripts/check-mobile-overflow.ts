@@ -1,7 +1,7 @@
 /**
  * UX audit 2026-11 (U2) — no dashboard tab may scroll sideways on a phone.
  *
- * Loads every /config tab at 390 px wide against a running instance and
+ * Loads every /config page and Settings section at 390 px wide against a running instance and
  * asserts `document.scrollingElement.scrollWidth <= 390`. Not part of CI
  * (it needs a started server and a browser):
  *
@@ -18,6 +18,8 @@
  */
 import { chromium } from "@playwright/test";
 
+// Simplification 2026-11: the nine sidebar pages, every Settings section
+// (developer sections included), and the legacy ids that land elsewhere.
 const TABS = [
   "overview",
   "inbox",
@@ -26,17 +28,23 @@ const TABS = [
   "memory",
   "connectors",
   "devices",
-  "logs",
   "activity",
-  "tools",
-  "playground",
-  "health",
-  "storage",
-  "documentation",
   "settings",
-  // Legacy ids, aliased to Inbox and Activity.
+  "settings&section=storage",
+  "settings&section=health",
+  "settings&section=health&sub=logs",
+  "settings&section=documentation",
+  "settings&section=tools",
+  "settings&section=tools&sub=custom",
+  "settings&section=playground",
+  // Legacy ids: aliased (Inbox, Activity, AI clients) or redirected to a
+  // Settings section.
   "proposals",
   "approvals",
+  "clients",
+  "logs",
+  "tools",
+  "health",
 ];
 
 async function main(): Promise<void> {
@@ -60,9 +68,10 @@ async function main(): Promise<void> {
         () => (document.scrollingElement ?? document.documentElement).scrollWidth
       );
       const ok = scrollWidth <= width;
-      console.log(`${ok ? "ok  " : "FAIL"} ${tab.padEnd(14)} scrollWidth=${scrollWidth}`);
+      console.log(`${ok ? "ok  " : "FAIL"} ${tab.padEnd(34)} scrollWidth=${scrollWidth}`);
       if (!ok) failures.push(`${tab} (${scrollWidth}px)`);
-      if (shots) await page.screenshot({ path: `${shots}/${tab}-${width}.png`, fullPage: true });
+      const file = tab.replace(/[^a-z0-9-]+/gi, "_");
+      if (shots) await page.screenshot({ path: `${shots}/${file}-${width}.png`, fullPage: true });
     }
   } finally {
     await browser.close();

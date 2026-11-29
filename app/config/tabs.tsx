@@ -4,7 +4,7 @@ import dynamic from "next/dynamic";
 import type { ToolLog } from "@/core/logging";
 import type { InstanceConfig } from "@/core/types";
 import { TabErrorBoundary } from "./error-boundary";
-import { resolveTab } from "./tab-aliases";
+import { resolveTab, type SettingsSection } from "./tab-aliases";
 
 // PERF-02 (v0.11 Phase 43):
 // Overview stays eager — it's the default landing. Any `next/dynamic`
@@ -23,49 +23,33 @@ import type { DocEntry } from "./tabs/documentation";
  * designed loading experience. Matches the Tailwind dashboard palette.
  */
 function TabLoadingSkeleton({ label }: { label: string }) {
-  return <div className="p-8 text-sm text-gray-500 dark:text-gray-400">Loading {label}…</div>;
+  return <div className="p-8 text-sm text-text-muted">Loading {label}…</div>;
 }
 
-// 9 lazy-loaded tabs. Each `dynamic(() => import("./tabs/<name>"))` call
+// Lazy-loaded tabs. Each `dynamic(() => import("./tabs/<name>"))` call
 // produces a dedicated chunk the Next runtime fetches on first
 // navigation and caches for the session.
 //
 // `ssr: true` for tabs whose content is deterministic server-side (SEO
-// + no-FOUC). `ssr: false` for tabs that poll / stream (Playground,
-// Logs, Storage, Health) — SSRing a stale snapshot would mislead the
-// user and defeat the point of those tabs.
+// + no-FOUC). `ssr: false` for tabs that poll / stream — SSRing a stale
+// snapshot would mislead the user and defeat the point of those tabs.
+//
+// Simplification 2026-11: Tools, Playground, Health, Storage,
+// Documentation and the technical logs are sections of Settings; the
+// Settings page lazy-loads each section on its own.
 const ConnectorsTab = dynamic(
   () => import("./tabs/connectors").then((m) => ({ default: m.ConnectorsTab })),
   { ssr: true, loading: () => <TabLoadingSkeleton label="Connectors" /> }
 );
-const ToolsTab = dynamic(() => import("./tabs/tools").then((m) => ({ default: m.ToolsTab })), {
-  ssr: true,
-  loading: () => <TabLoadingSkeleton label="Tools" />,
-});
 const SkillsTab = dynamic(() => import("./tabs/skills").then((m) => ({ default: m.SkillsTab })), {
   ssr: true,
   loading: () => <TabLoadingSkeleton label="Skills" />,
 });
-const PlaygroundTab = dynamic(
-  () => import("./tabs/playground").then((m) => ({ default: m.PlaygroundTab })),
-  // ssr: false — playground uses browser-only APIs (fetch loops, client state).
-  { ssr: false, loading: () => <TabLoadingSkeleton label="Playground" /> }
-);
-const LogsTab = dynamic(
-  () => import("./tabs/logs").then((m) => ({ default: m.LogsTab })),
-  // ssr: false — logs are a live stream; SSRing a stale snapshot would confuse.
-  { ssr: false, loading: () => <TabLoadingSkeleton label="Logs" /> }
-);
-const DocumentationTab = dynamic(
-  () => import("./tabs/documentation").then((m) => ({ default: m.DocumentationTab })),
-  { ssr: true, loading: () => <TabLoadingSkeleton label="Documentation" /> }
-);
 const SettingsTab = dynamic(
   () => import("./tabs/settings").then((m) => ({ default: m.SettingsTab })),
   { ssr: true, loading: () => <TabLoadingSkeleton label="Settings" /> }
 );
-// C1.2 / C1.3 / C1.5: the hub pages — Profile, Memory — and Devices /
-// Storage, promoted back to top-level pages (main menu and Advanced).
+// C1.2 / C1.3: the brain pages — Profile, Memory — and AI clients.
 const ProfileTab = dynamic(
   () => import("./tabs/profile").then((m) => ({ default: m.ProfileTab })),
   { ssr: true, loading: () => <TabLoadingSkeleton label="Profile" /> }
@@ -77,11 +61,7 @@ const MemoryTab = dynamic(
 );
 const DevicesTab = dynamic(
   () => import("./tabs/devices").then((m) => ({ default: m.DevicesTab })),
-  { ssr: true, loading: () => <TabLoadingSkeleton label="Devices" /> }
-);
-const StorageTab = dynamic(
-  () => import("./tabs/storage").then((m) => ({ default: m.StorageTab })),
-  { ssr: false, loading: () => <TabLoadingSkeleton label="Storage" /> }
+  { ssr: true, loading: () => <TabLoadingSkeleton label="AI clients" /> }
 );
 // Inbox (UX audit 2026-11): everything that waits for the owner — outgoing
 // actions to approve and brain proposals. `?tab=proposals` lands here.
@@ -95,11 +75,6 @@ const ActivityTab = dynamic(
   () => import("./tabs/activity").then((m) => ({ default: m.ActivityTab })),
   // ssr: false — fetched client-side from the admin routes.
   { ssr: false, loading: () => <TabLoadingSkeleton label="Activity" /> }
-);
-const HealthTab = dynamic(
-  () => import("./tabs/health").then((m) => ({ default: m.HealthTab })),
-  // ssr: false — health polls /api/health on an interval.
-  { ssr: false, loading: () => <TabLoadingSkeleton label="Health" /> }
 );
 
 // Re-export the DocEntry type for page.tsx. Keeping this under `export
@@ -129,6 +104,7 @@ export interface ConnectorSummary {
 
 export function ConfigTabs({
   activeTab,
+  settingsSection = "general",
   connectors,
   totalTools,
   enabledCount,
@@ -145,6 +121,8 @@ export function ConfigTabs({
   tenantIds,
 }: {
   activeTab: string;
+  /** `?section=` of the Settings page (resolved server-side). */
+  settingsSection?: SettingsSection;
   connectors: ConnectorSummary[];
   totalTools: number;
   enabledCount: number;
@@ -170,60 +148,35 @@ export function ConfigTabs({
       section = "Connectors";
       tab = <ConnectorsTab connectors={connectors} />;
       break;
-    case "tools":
-      section = "Tools";
-      tab = <ToolsTab connectors={connectors} initialDisabledTools={disabledTools} />;
-      break;
     case "skills":
       section = "Skills";
       tab = <SkillsTab />;
-      break;
-    // Custom Tools was demoted from a top-level tab to the Tools tab's
-    // "custom" sub-tab. The legacy ?tab=custom-tools URL still resolves
-    // here (bookmark compat) by forcing ToolsTab into the custom sub-tab.
-    case "custom-tools":
-      section = "Tools";
-      tab = (
-        <ToolsTab connectors={connectors} initialDisabledTools={disabledTools} forceSub="custom" />
-      );
-      break;
-    case "playground":
-      section = "Playground";
-      tab = <PlaygroundTab />;
-      break;
-    case "logs":
-      section = "Logs";
-      // Phase 48 / ISO-02: tenant selector surfaces only when the admin
-      // has no tenant header (root scope). A scoped admin sees only
-      // their own buffer — privacy guard at the route layer, too.
-      tab = <LogsTab initialLogs={logs} initialIsRootScope={!tenantId} />;
-      break;
-    case "documentation":
-      section = "Documentation";
-      tab = <DocumentationTab docs={docs} />;
       break;
     case "settings":
       section = "Settings";
       // Phase 48 / FACADE-04: scope badge — tenant-scoped admins see
       // their override namespace, root admins see the global config.
+      // Phase 48 / ISO-02: the technical logs' tenant selector surfaces
+      // only for a root admin (no tenant header). Phase 53: the Health
+      // metrics' tenant list comes from MCP_AUTH_TOKEN_* env vars.
       tab = (
         <SettingsTab
+          section={settingsSection}
           config={config}
           baseUrl={baseUrl}
           hasAuthToken={hasAuthToken}
           scopeBadge={tenantId ? { mode: "tenant", tenantId } : { mode: "global" }}
+          connectors={connectors}
+          disabledTools={disabledTools}
+          logs={logs}
+          rootScope={tenantId == null}
+          tenantIds={tenantIds ?? []}
+          docs={docs}
         />
       );
       break;
-    // C1.5: Devices is a main-menu page and Storage an Advanced page again
-    // (they were Settings sub-tabs; page.tsx redirects the old
-    // ?tab=settings&sub=devices|storage links here).
-    case "storage":
-      section = "Storage";
-      tab = <StorageTab />;
-      break;
     case "devices":
-      section = "Devices";
+      section = "AI clients";
       tab = <DevicesTab tenantId={tenantId} baseUrl={baseUrl} connectors={connectors} />;
       break;
     case "profile":
@@ -242,13 +195,6 @@ export function ConfigTabs({
     case "activity":
       section = "Activity";
       tab = <ActivityTab />;
-      break;
-    case "health":
-      section = "Health";
-      // Phase 53: rootScope derived from tenantId cookie (Phase 48).
-      // tenantIds list populated server-side from MCP_AUTH_TOKEN_*
-      // env vars. Scoped admins get rootScope=false and no tenant list.
-      tab = <HealthTab rootScope={tenantId == null} tenantIds={tenantIds ?? []} />;
       break;
     case "overview":
     default:

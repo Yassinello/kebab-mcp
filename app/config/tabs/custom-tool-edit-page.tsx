@@ -450,7 +450,7 @@ export function CustomToolEditPage({ toolId }: { toolId: string }) {
   }, [parseJson, registry?.names]);
 
   const goBack = () => {
-    router.push("/config?tab=custom-tools");
+    router.push("/config?tab=settings&section=tools&sub=custom");
   };
 
   const save = async () => {
@@ -486,7 +486,9 @@ export function CustomToolEditPage({ toolId }: { toolId: string }) {
         if (isNew && data.tool?.id) {
           // Move from draft mode to edit mode in-place — the URL becomes
           // bookmarkable for this just-created tool.
-          router.push(`/config?tab=custom-tools&edit=${encodeURIComponent(data.tool.id)}`);
+          router.push(
+            `/config?tab=settings&section=tools&sub=custom&edit=${encodeURIComponent(data.tool.id)}`
+          );
         } else {
           setFlash("Saved");
           setTimeout(() => setFlash(null), 2000);
@@ -601,7 +603,7 @@ export function CustomToolEditPage({ toolId }: { toolId: string }) {
       });
       const data = await res.json();
       if (data.ok) {
-        router.push("/config?tab=custom-tools");
+        router.push("/config?tab=settings&section=tools&sub=custom");
       } else {
         alert(data.error || "Delete failed");
       }
