@@ -1389,6 +1389,57 @@
     }
   },
   {
+    "name": "memory_forget",
+    "pack": "memory",
+    "schemaKeys": [
+      "id"
+    ],
+    "destructive": true,
+    "effect": "open",
+    "annotations": {
+      "title": "Forget a fact",
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "memory_recall",
+    "pack": "memory",
+    "schemaKeys": [
+      "k",
+      "query",
+      "subject"
+    ],
+    "destructive": false,
+    "annotations": {
+      "title": "Recall facts",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "memory_remember",
+    "pack": "memory",
+    "schemaKeys": [
+      "category",
+      "fact",
+      "replaces",
+      "source",
+      "subject",
+      "tags"
+    ],
+    "destructive": true,
+    "effect": "memory",
+    "annotations": {
+      "title": "Remember a fact",
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
     "name": "my_context",
     "pack": "context",
     "schemaKeys": [],

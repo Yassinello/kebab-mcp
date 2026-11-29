@@ -59,6 +59,9 @@ const GENERIC_TOOLS = new Set([
   "skills_list",
   "skill_load",
   "kebab_weekly_recap",
+  // MEM-06 (lot C): the memory connector is core, always loaded.
+  "memory_remember",
+  "memory_recall",
 ]);
 
 let tmpDir = "";
@@ -138,7 +141,7 @@ describe("template loader (RIT-01/02)", () => {
     const t = listSkillTemplates().find((x) => x.name === name)!;
     const toolRefs = [...t.body.matchAll(/`([a-z][a-z0-9_]*_[a-z0-9_]+|[a-z]+_[a-z]+)`/g)]
       .map((m) => m[1]!)
-      .filter((ref) => /^(my_|vault_|save_|skill|kebab_)/.test(ref));
+      .filter((ref) => /^(my_|vault_|save_|skill|kebab_|memory_)/.test(ref));
     expect(toolRefs.length).toBeGreaterThan(0);
     for (const ref of toolRefs) expect(GENERIC_TOOLS.has(ref), ref).toBe(true);
     expect(t.body).toMatch(/my_context/);
@@ -146,6 +149,31 @@ describe("template loader (RIT-01/02)", () => {
     expect(t.body).toMatch(/not available|is missing|tool is not|Without vault tools/i);
     // No personal data in public templates.
     expect(t.body).not.toMatch(/cadens|yassine|@[a-z0-9-]+\.[a-z]{2,}/i);
+  });
+
+  it("MEM-06 — remember sends lasting facts to memory_remember, the profile only on request", () => {
+    const t = listSkillTemplates().find((x) => x.name === "remember")!;
+    expect(t.description).toMatch(/memory_remember/);
+    expect(t.body).toMatch(
+      /\*\*Fact\*\*: a lasting fact[^\n]*`memory_recall`[^\n]*`memory_remember`/
+    );
+    expect(t.body).toMatch(/`replaces`/);
+    // The profile is no longer where lasting facts go by default.
+    expect(t.body).toMatch(/\*\*Profile\*\*: only when the user asks/);
+    expect(t.body.indexOf("**Fact**")).toBeLessThan(t.body.indexOf("**Profile**"));
+  });
+
+  it("MEM-06 — docs/rituals documents the agent working-memory convention", () => {
+    const doc = readFileSync(path.resolve(__dirname, "../../../docs/rituals/README.md"), "utf-8");
+    expect(doc).toMatch(/## Agent working memory/);
+    for (const note of [
+      "Agents/<name>/state.md",
+      "Agents/<name>/journal/YYYY-MM-DD.md",
+      "Agents/<name>/inbox.md",
+    ]) {
+      expect(doc).toContain(`\`${note}\``);
+    }
+    expect(doc).toMatch(/goes to `memory_remember`/);
   });
 
   it("weekly-review prefers kebab_weekly_recap and falls back to vault_recent", () => {

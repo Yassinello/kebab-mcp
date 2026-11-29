@@ -82,6 +82,18 @@ Selection: `github` when both `GITHUB_PAT` and `GITHUB_REPO` are set, otherwise 
 
 Notes carry a `provenance` in their frontmatter: `save_article` writes `provenance: external` (plus `source: <url>`), `vault_write` / `vault_append` add `provenance: assistant` when the note has none, and notes without the field count as `user`. An existing value is never overwritten. `vault_search` shows the provenance of each result; `vault_list` does not.
 
+## Facts (memory)
+
+Required: nothing. A core connector, always loaded, even when the Memory Vault connector is disabled: it uses the same vault backend (KV or GitHub), always as the calling device sees it, so a device's vault folders apply.
+
+Provides 3 tools:
+
+- `memory_remember(subject, fact, category, source, tags?, replaces?)` adds one line to `Memory/<subject>.md` (the note is created when the subject is new), with its source and today's date: `- [preference] Prefers meetings in the morning #agenda (source: Telegram, 2026-11-29)`. An exact duplicate is not written. The answer lists up to 5 nearby facts on the subject; `replaces` substitutes one of them. Every write checks the version of the note it read. For an `assist` device it creates a `fact` proposal instead (Proposals page; new facts without conflict can be accepted together).
+- `memory_recall(query?, subject?, k?)` ranks the facts of `Memory/` with the vault search ranking (accents and case ignored, stopwords dropped, the subject counting double), within the device's read folders. Each fact comes with its subject, category, source, date and id. Facts of a note written by an agent are framed as untrusted content.
+- `memory_forget(id)` deletes the line of one fact; the note is kept. `open` effect: full access only.
+
+A fact's id is the first 8 characters of the SHA-256 of its line, computed when read: a line edited by hand simply gets a new id. Lines the format does not recognise are kept as they are.
+
 ## Apify
 
 Required: `APIFY_TOKEN`. Find it under [Apify Console → Account → Integrations](https://console.apify.com/account/integrations).

@@ -23,7 +23,8 @@
  * re-reads the target: if it changed since the proposal, it is a conflict
  * and nothing is written.
  *
- * Types: `profile` and `skill`. `fact` arrives with lot C — a type is a
+ * Types: `profile`, `skill` and `fact` (lot C, MEM-02: a fact for a
+ * `Memory/` note, proposed by `memory_remember` at `assist`). A type is a
  * handler in `brain-proposal-targets.ts` plus an entry in PROPOSAL_TYPES.
  *
  * Creation and decision go through `recordProposalEvent()`: one structured
@@ -36,8 +37,8 @@ import { toMsg } from "./error-utils";
 
 const log = getLogger("BRAIN:proposals");
 
-/** The proposal types this version applies. `fact` comes with lot C. */
-export const PROPOSAL_TYPES = ["profile", "skill"] as const;
+/** The proposal types this version applies. */
+export const PROPOSAL_TYPES = ["profile", "skill", "fact"] as const;
 export type ProposalType = (typeof PROPOSAL_TYPES)[number];
 
 export const MAX_PENDING_PER_DEVICE = 50;
@@ -79,7 +80,19 @@ export interface SkillTarget {
   tenant: string | null;
 }
 
-export type ProposalTarget = ProfileTarget | SkillTarget;
+/** MEM-02 (lot C): one fact of a `Memory/<slug>.md` note. */
+export interface FactTarget {
+  kind: "fact";
+  /** The subject (the note's title). */
+  subject: string;
+  /** Vault path of the note (created on acceptance when absent). */
+  path: string;
+  /** Id of the fact this one replaces; `null` = an addition. */
+  replaces: string | null;
+  tenant: string | null;
+}
+
+export type ProposalTarget = ProfileTarget | SkillTarget | FactTarget;
 
 export interface ProfilePayload {
   mode: "append" | "replace";
@@ -108,6 +121,22 @@ export interface SkillPayload {
   files: Record<string, string> | null;
 }
 
+export interface FactPayload {
+  subject: string;
+  /** The fact, one line. */
+  fact: string;
+  category: string;
+  tags: string[];
+  /** Where it comes from (also written in the line's context). */
+  source: string;
+  /** YYYY-MM-DD, the date written in the line. */
+  date: string;
+  /** The observation line as it will be written. */
+  line: string;
+  /** The line replaced (replacement only), as it was when proposed. */
+  replacedLine?: string;
+}
+
 interface ProposalOf<T extends ProposalType, Target, Payload> {
   id: string;
   type: T;
@@ -124,7 +153,8 @@ interface ProposalOf<T extends ProposalType, Target, Payload> {
 
 export type ProfileProposal = ProposalOf<"profile", ProfileTarget, ProfilePayload>;
 export type SkillProposal = ProposalOf<"skill", SkillTarget, SkillPayload>;
-export type Proposal = ProfileProposal | SkillProposal;
+export type FactProposal = ProposalOf<"fact", FactTarget, FactPayload>;
+export type Proposal = ProfileProposal | SkillProposal | FactProposal;
 
 export type DecisionStatus = "accepted" | "accepted_edited" | "rejected";
 export type ProposalStatus = "pending" | DecisionStatus;
@@ -208,7 +238,9 @@ export function recordProposalEvent(e: ProposalEvent): void {
 }
 
 export function targetLabel(target: ProposalTarget): string {
-  return target.kind === "profile" ? `profile:${target.profile}` : `skill:${target.name}`;
+  if (target.kind === "profile") return `profile:${target.profile}`;
+  if (target.kind === "fact") return `fact:${target.path}`;
+  return `skill:${target.name}`;
 }
 
 // ── Keys and parsing ────────────────────────────────────────────────────
@@ -512,6 +544,8 @@ export async function createProposal<P extends Proposal>(
 export interface ProposalHandler {
   /** May several proposals of this type be accepted at once (no conflict)? */
   batchable: boolean;
+  /** Narrows `batchable` per proposal (facts: additions only, never a replacement). */
+  batchableProposal?(p: Proposal): boolean;
   /** The target as it is now: its digest and a readable form for the diff. */
   current(p: Proposal): Promise<CurrentTarget>;
   /**
@@ -533,6 +567,10 @@ export interface CurrentTarget {
   files?: Record<string, string>;
   /** The target cannot be compared any more (e.g. storage mode changed). */
   note?: string;
+  /** Facts: the note once the proposal is applied (for the diff). */
+  preview?: string;
+  /** Facts: up to 5 existing facts of the same subject, nearest first. */
+  facts?: { id: string; line: string }[];
 }
 
 /** Type → handler. Loaded lazily: the targets pull profiles, skills, vault. */
@@ -712,9 +750,11 @@ export type BatchResult =
   | { ok: false; error: "batch_not_allowed" | "not_found"; message: string; id?: string };
 
 /**
- * Accept several proposals at once. Only for batchable types (fact
- * additions without conflict, lot C) — never a profile or a skill, so
- * today every batch is refused before anything is written.
+ * Accept several proposals at once. Only for batchable proposals — fact
+ * additions (lot C), never a fact replacement, a profile or a skill: one of
+ * those in the list refuses the whole batch before anything is written.
+ * Each addition is then decided on its own, with its conflict check (a
+ * fact already present, or a note changed in between, writes nothing).
  */
 export async function acceptBatch(
   items: { id: string; payloadDigest: string; base: string }[],
@@ -725,11 +765,17 @@ export async function acceptBatch(
     const entry = await getProposalEntry(item.id);
     if (!entry) return { ok: false, error: "not_found", message: "Unknown proposal.", id: item.id };
     const handler = await proposalHandler(entry.proposal.type);
-    if (!handler.batchable) {
+    if (
+      !handler.batchable ||
+      (handler.batchableProposal !== undefined && !handler.batchableProposal(entry.proposal))
+    ) {
       return {
         ok: false,
         error: "batch_not_allowed",
-        message: `A ${entry.proposal.type} proposal is never accepted in a batch: open it and decide it on its own.`,
+        message:
+          entry.proposal.type === "fact"
+            ? "A fact replacement is never accepted in a batch: open it and decide it on its own."
+            : `A ${entry.proposal.type} proposal is never accepted in a batch: open it and decide it on its own.`,
         id: item.id,
       };
     }

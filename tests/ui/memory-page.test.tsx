@@ -151,4 +151,47 @@ describe("<MemoryTab />", () => {
     );
     expect(await screen.findByText("Deleted Inbox/idea.md.")).toBeInTheDocument();
   });
+
+  it("MEM-07 — shows the subjects of Memory/ with their number of facts; a subject opens its note", async () => {
+    const calls = stubMemory();
+    const base = globalThis.fetch;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        if (String(input) === "/api/config/memory?view=subjects") {
+          calls.push({ url: String(input), method: "GET" });
+          return Promise.resolve(
+            json({
+              subjects: [
+                { subject: "Maria Dupont", path: "Memory/maria-dupont.md", facts: 4 },
+                { subject: "Project Atlas", path: "Memory/project-atlas.md", facts: 2 },
+              ],
+              totalFacts: 6,
+              truncated: false,
+            })
+          );
+        }
+        return base(input, init);
+      })
+    );
+    render(<MemoryTab />);
+    const panel = await screen.findByRole("region", { name: "Facts by subject" });
+    expect(panel).toHaveTextContent("Facts · 2 subjects · 6 facts");
+    const maria = screen.getByRole("button", { name: /Maria Dupont/ });
+    expect(maria).toHaveTextContent("4");
+    expect(screen.getByLabelText("2 facts")).toBeInTheDocument();
+    fireEvent.click(maria);
+    await waitFor(() =>
+      expect(calls.some((c) => c.url === "/api/config/memory?path=Memory%2Fmaria-dupont.md")).toBe(
+        true
+      )
+    );
+  });
+
+  it("MEM-07 — without facts (or an older server), no subjects panel", async () => {
+    stubMemory();
+    render(<MemoryTab />);
+    await screen.findByText("idea.md");
+    expect(screen.queryByRole("region", { name: "Facts by subject" })).toBeNull();
+  });
 });

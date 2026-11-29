@@ -6,6 +6,7 @@ import { describe, it, expect } from "vitest";
 import { contextConnector, CONTEXT_INSTRUCTIONS } from "@/connectors/context/manifest";
 import { vaultConnector } from "@/connectors/vault/manifest";
 import { skillsConnector } from "@/connectors/skills/manifest";
+import { memoryConnector } from "@/connectors/memory/manifest";
 import { buildSkillsInstructions } from "@/connectors/skills/lib/library";
 
 describe("context manifest", () => {
@@ -32,7 +33,9 @@ describe("context manifest", () => {
     // went from 1200 to 1300 characters, still far under the 4096 limit.
     expect(text.length).toBeLessThanOrEqual(1300);
     const known = new Set(
-      [contextConnector, vaultConnector, skillsConnector].flatMap((c) => c.tools.map((t) => t.name))
+      [contextConnector, vaultConnector, skillsConnector, memoryConnector].flatMap((c) =>
+        c.tools.map((t) => t.name)
+      )
     );
     const mentioned = [...text.matchAll(/\b[a-z]+(?:_[a-z]+)+\b/g)].map((m) => m[0]);
     expect(mentioned.length).toBeGreaterThan(5);
@@ -44,6 +47,13 @@ describe("context manifest", () => {
     expect(text).toMatch(/approval link/);
     // PRP-02 / PRP-03: the proposal tools are described.
     for (const must of ["skill_propose", "brain_proposals"]) expect(text).toContain(must);
+  });
+
+  it("MEM-06 — lasting facts go to memory_remember, recall starts with memory_recall", () => {
+    expect(CONTEXT_INSTRUCTIONS).toMatch(/lasting fact[^\n]*memory_remember[^\n]*source/);
+    expect(CONTEXT_INSTRUCTIONS).toMatch(/recall something, call memory_recall, then vault_search/);
+    // my_context_update is no longer where lasting facts go.
+    expect(CONTEXT_INSTRUCTIONS).not.toMatch(/my_context_update only for lasting facts/);
   });
 
   it("does not repeat the skills connector's own instructions", () => {

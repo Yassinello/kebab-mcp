@@ -56,15 +56,21 @@ describe("AGT-13 — chief-of-staff preset", () => {
   });
 
   // Memory tools on the preset: vault writes confined to its zone (AGT-08)
-  // and skill_propose, which never writes — it files a proposal (PRP-03).
-  it("AGT-13 / PRP-03 — its only memory tools are zone writes and skill_propose", () => {
+  // and skill_propose / memory_remember, which never write — they file a
+  // proposal (PRP-03, MEM-02).
+  it("AGT-13 / PRP-03 / MEM-02 — its only memory tools are zone writes, skill_propose and memory_remember", () => {
     expect(tools.filter((n) => byName.get(n)!.effect === "memory").sort()).toEqual([
+      "memory_remember",
       "skill_propose",
       "vault_append",
       "vault_write",
     ]);
     expect(PROPOSAL_BACKED_TOOLS.has("skill_propose")).toBe(true);
+    expect(PROPOSAL_BACKED_TOOLS.has("memory_remember")).toBe(true);
     expect(tools).toContain("brain_proposals");
+    // MEM-03: the fact reader comes with the core read rule; MEM-04 (open) never.
+    expect(tools).toContain("memory_recall");
+    expect(tools).not.toContain("memory_forget");
   });
 
   it("AGT-13 — it lists the reads, the approved sends, the calendar writes, a draft and a Notion page", () => {
@@ -123,12 +129,17 @@ describe("AGT-13 — chief-of-staff preset", () => {
     }
   });
 
-  it("AGT-13 — every write on the list is outbound, one of the two named external tools, a zone write or skill_propose", () => {
+  it("AGT-13 — every write on the list is outbound, one of the two named external tools, a zone write or a proposal", () => {
     const writes = tools.filter((n) => byName.get(n)!.destructive);
     const external = writes.filter((n) => byName.get(n)!.effect === "external");
     expect(external.sort()).toEqual(["gmail_draft", "notion_create"]);
     const memory = writes.filter((n) => byName.get(n)!.effect === "memory");
-    expect(memory.sort()).toEqual(["skill_propose", "vault_append", "vault_write"]);
+    expect(memory.sort()).toEqual([
+      "memory_remember",
+      "skill_propose",
+      "vault_append",
+      "vault_write",
+    ]);
     for (const n of writes.filter((x) => !external.includes(x) && !memory.includes(x))) {
       expect(byName.get(n)!.effect, n).toBe("outbound");
     }
@@ -180,6 +191,13 @@ describe("AGT-13 — chief-of-staff preset", () => {
       {
         id: "context",
         tools: [{ name: "skill_propose", destructive: true, effect: "memory", memoryWrite: true }],
+      },
+      // Lot C: and memory_remember (proposal-backed at assist).
+      {
+        id: "memory",
+        tools: [
+          { name: "memory_remember", destructive: true, effect: "memory", memoryWrite: true },
+        ],
       },
     ];
     expect(materializePresetTools(CHIEF_OF_STAFF_PRESET, fake({}))).toContain("gmail_draft");

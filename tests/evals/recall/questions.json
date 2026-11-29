@@ -1,0 +1,22 @@
+[
+  { "question": "When does Maria prefer to have meetings?", "expected": "Memory/maria-dupont.md" },
+  { "question": "Quel est le budget du projet Atlas ?", "expected": "Memory/project-atlas.md" },
+  { "question": "Does Tom Becker have any dietary restrictions?", "expected": "Memory/tom-becker.md" },
+  { "question": "Où habite Léa ?", "expected": "Memory/lea.md" },
+  { "question": "Which database did we pick for Atlas?", "expected": "Memory/project-atlas.md" },
+  { "question": "What timezone does Kenji work in?", "expected": "Memory/kenji-watanabe.md" },
+  { "question": "Quand est mon prochain rendez-vous chez le dentiste ?", "expected": "Memory/dentiste.md" },
+  { "question": "Combien coûte le loyer de l'appartement ?", "expected": "Memory/appartement.md" },
+  { "question": "Avec quel outil est envoyée la newsletter ?", "expected": "Memory/signal-faible.md" },
+  { "question": "Qui est mon conseiller à la banque ?", "expected": "Memory/banque.md" },
+  { "question": "À quelle heure est le cours de yoga ?", "expected": "Memory/yoga.md" },
+  { "question": "When is my talk at DataLyon?", "expected": "Memory/datalyon-2027.md" },
+  { "question": "Who is Emma Rossi?", "expected": "Memory/emma-rossi.md" },
+  { "question": "What ticket size does Lumen Ventures invest?", "expected": "Memory/lumen-ventures.md" },
+  { "question": "Quand Pixel doit-il faire son vaccin ?", "expected": "Memory/pixel.md" },
+  { "question": "When can I call Paul Moreau?", "expected": "Memory/paul-moreau.md" },
+  { "question": "Hermès website launch deadline", "expected": "Memory/projet-hermes.md" },
+  { "question": "How much funding did Northwind raise?", "expected": "Memory/northwind-labs.md" },
+  { "question": "Est-ce que je suis allergique à quelque chose ?", "expected": "Memory/moi.md" },
+  { "question": "Is the Cartelis contract renewed?", "expected": "Memory/cartelis.md" }
+]

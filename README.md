@@ -137,6 +137,10 @@ Details: [content/docs/skills.md](content/docs/skills.md).
 
 Long-term memory that every client can read and write: search, read, write, append, move, backlinks, and `save_article` to clip a web page into your notes. It works from the first deploy, with nothing to set up: notes are stored in your instance's KV (Upstash, or the local file in Docker). Prefer Obsidian? Point it at a GitHub repo (`GITHUB_PAT` + `GITHUB_REPO`) and every note is plain Markdown in a Git repo you own; a dashboard button imports a GitHub vault into the KV.
 
+### 📌 Facts
+
+`memory_remember` keeps one dated, sourced fact at a time (who someone is, what they prefer, what was decided), one Markdown note per subject under `Memory/` that Obsidian and Basic Memory read as is. Every client finds them again with `memory_recall`; an exact duplicate is never written twice, and a fact that changed replaces the old line. An unattended assistant only proposes facts: you accept them in **Proposals**, several new ones at once if you like. `memory_forget` deletes one fact (full access only). `npm run eval:recall` measures how well facts are found.
+
 ### 🧰 Long-tail tools
 
 The things native connectors don't cover, or cover in only one client: **LinkedIn and WhatsApp** (read and send through Unipile, LinkedIn reads through Apify), **browser automation** (Browserbase + Stagehand) and paywalled-article reading. Also available: Google Workspace, Slack, Notion, GitHub Issues, Linear, Airtable, Composio (1000+ apps via the bridge) and inbound webhooks — but when your AI client has its own connector for one of these, use that. Each connector turns on when its credentials are present.
@@ -352,6 +356,7 @@ src/
       lib/             ← Gmail, Calendar, Contacts, Drive, Chat wrappers
       tools/           ← Individual tool handlers
     vault/             ← Memory Vault (13 tools; KV or GitHub backend)
+    memory/            ← Facts in Memory/ (3 tools; uses the vault backend)
     skills/            ← Skills library (skills_list, skill_load, skill_read_file)
     browser/ slack/ notion/ apify/ unipile/ paywall/ composio/
     github/ linear/ airtable/ webhook/ admin/

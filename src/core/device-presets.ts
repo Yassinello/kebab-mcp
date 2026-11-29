@@ -79,6 +79,10 @@ export const CHIEF_OF_STAFF_PRESET: DevicePreset = {
     // is proposed with my_context_update (a core tool, always available),
     // and brain_proposals (a core read) is listed by the read rule.
     "skill_propose",
+    // MEM-02 (lot C): facts only through the proposal queue (Memory/ is
+    // never in an assist write zone). memory_recall, a core read, is
+    // listed by the read rule.
+    "memory_remember",
   ],
   approvalTtlSeconds: 14_400,
   budgets: { outbound: 30, proposals: 100, external: 100, egress: 200, vaultWrites: 500 },

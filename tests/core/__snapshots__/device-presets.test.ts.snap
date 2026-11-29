@@ -34,6 +34,8 @@ exports[`AGT-13 — chief-of-staff preset > AGT-13 — the materialized list is 
   "linkedin_read_messages",
   "linkedin_search",
   "linkedin_search_messages",
+  "memory_recall",
+  "memory_remember",
   "my_context",
   "notion_create",
   "notion_get_db_schema",

@@ -124,6 +124,7 @@ export function assistClassOf(tool: AccessGatedTool): {
 export const PROPOSAL_BACKED_TOOLS: ReadonlySet<string> = new Set([
   "my_context_update",
   "skill_propose",
+  "memory_remember",
 ]);
 
 function decideForAssist(tool: AccessGatedTool, ctx: ToolGateContext): ToolAccessDecision {

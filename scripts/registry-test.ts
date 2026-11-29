@@ -175,6 +175,20 @@ async function run() {
     assert(vault!.reason.includes("MYMCP_DISABLE_VAULT"), "reason mentions disable var");
   }
 
+  console.log(
+    "\nTest 10: Memory (facts) is a core pack, active even with the vault disabled (MEM-02)"
+  );
+  resetEnv();
+  process.env.MYMCP_DISABLE_VAULT = "true";
+  {
+    const reg = await resolveRegistryAsync();
+    const memory = reg.find((p) => p.manifest.id === "memory");
+    assert(memory !== undefined, "memory pack exists");
+    assert(memory!.enabled === true, "memory pack enabled with the vault connector disabled");
+    assert(memory!.manifest.core === true, "memory pack is core");
+    assert(memory!.manifest.tools.length === 3, "memory exposes its 3 tools");
+  }
+
   // Restore env
   Object.assign(process.env, originalEnv);
 

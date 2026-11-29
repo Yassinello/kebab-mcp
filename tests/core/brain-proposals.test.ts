@@ -128,8 +128,9 @@ describe("PRP-01 — the proposal store", () => {
     expect(proposalKeys()).toEqual([]);
   });
 
-  it("PRP-01 — an unknown type is refused (fact arrives with lot C)", async () => {
-    const bad = { ...profileInput(), type: "fact" } as unknown as NewProposal<ProfileProposal>;
+  // `fact` became a known type with lot C (MEM-02): another unknown type stands in.
+  it("PRP-01 — an unknown type is refused", async () => {
+    const bad = { ...profileInput(), type: "note" } as unknown as NewProposal<ProfileProposal>;
     await expect(createProposal(bad, NONE, NOW)).rejects.toMatchObject({ code: "invalid_type" });
   });
 

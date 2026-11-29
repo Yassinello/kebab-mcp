@@ -7,6 +7,8 @@ import { getVaultBackend } from "@/connectors/vault/lib/select";
 import { validateVaultPath, validateVaultWritePath } from "@/connectors/vault/lib/paths";
 import { noteProvenance } from "@/connectors/vault/lib/provenance";
 import type { RecentNote, VaultBackend } from "@/connectors/vault/lib/backend";
+import { noteSubject, parseMemoryNote } from "@/connectors/memory/lib/format";
+import { loadMemoryNotes } from "@/connectors/memory/lib/store";
 
 /**
  * 2026-11 audit (C1.3) — the dashboard's Memory page: browse, search, read
@@ -14,6 +16,7 @@ import type { RecentNote, VaultBackend } from "@/connectors/vault/lib/backend";
  * serves the vault (KV or GitHub). Admin only; read-only except DELETE.
  *
  * GET    /api/config/memory?view=folders              → { backend, totalNotes, totalSize, folders }
+ * GET    /api/config/memory?view=subjects             → MEM-07: { subjects: [{ subject, path, facts }], totalFacts, truncated }
  * GET    /api/config/memory?folder=<f>&offset=&limit= → notes directly in a folder ("" = root)
  * GET    /api/config/memory?q=<query>&page=&limit=    → search results
  * GET    /api/config/memory?path=<note.md>            → one note (content, provenance, last change)
@@ -175,6 +178,23 @@ async function searchView(
   });
 }
 
+/** MEM-07 — the subjects of Memory/ (one note each) and their number of facts. */
+async function subjectsView(backend: VaultBackend): Promise<Response> {
+  const { notes, truncated } = await loadMemoryNotes(backend);
+  const subjects = notes
+    .map((n) => {
+      const parsed = parseMemoryNote(n.content);
+      return { subject: noteSubject(n.path, parsed), path: n.path, facts: parsed.facts.length };
+    })
+    .sort((a, b) => a.subject.localeCompare(b.subject));
+  return noStore({
+    backend: backend.kind,
+    subjects,
+    totalFacts: subjects.reduce((sum, s) => sum + s.facts, 0),
+    truncated,
+  });
+}
+
 async function noteView(backend: VaultBackend, path: string): Promise<Response> {
   const bad = checkNotePath(path, false);
   if (bad) return noStore({ error: "invalid_path", message: bad }, 400);
@@ -203,6 +223,7 @@ async function getHandler(ctx: PipelineContext): Promise<Response> {
     if (q !== null) return await searchView(backend, q, params);
     const folder = params.get("folder");
     if (folder !== null) return await folderView(backend, folder, params);
+    if (params.get("view") === "subjects") return await subjectsView(backend);
     return await foldersView(backend);
   } catch (err) {
     if (isNotFound(err)) return noStore({ error: "not_found", message: toMsg(err) }, 404);
