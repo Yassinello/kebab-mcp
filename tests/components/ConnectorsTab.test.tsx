@@ -380,3 +380,89 @@ describe("ConnectorsTab — connector deep link", () => {
     expect(screen.queryByRole("note")).toBeNull();
   });
 });
+
+describe("ConnectorsTab — simplification 2026-11: common services first, Advanced folded", () => {
+  const make = (id: string, label: string, enabled = true): ConnectorSummary => ({
+    id,
+    label,
+    description: `${label} connector`,
+    enabled,
+    reason: enabled ? "" : "missing env vars: X",
+    toolCount: 2,
+    requiredEnvVars: [],
+    tools: [],
+  });
+  // Deliberately out of order.
+  const all: ConnectorSummary[] = [
+    make("webhook", "Webhook Receiver"),
+    make("linear", "Linear"),
+    make("custom-tools", "Custom Tools"),
+    make("slack", "Slack"),
+    make("paywall", "Paywall Readers", false),
+    make("google", "Google Workspace"),
+    make("apify", "Apify"),
+    make("vault", "Memory Vault"),
+  ];
+
+  beforeEach(() => {
+    Element.prototype.scrollIntoView = vi.fn();
+    vi.mocked(globalThis.fetch).mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve({ ok: true, vars: {} }),
+    } as unknown as Response);
+  });
+  afterEach(() => {
+    nav.params = new URLSearchParams();
+  });
+
+  const rowIds = (root: ParentNode) =>
+    [...root.querySelectorAll<HTMLElement>("li[id^='connector-']")].map((li) =>
+      li.id.replace("connector-", "")
+    );
+
+  it("lists the common services in a set order and folds the developer ones under Advanced", async () => {
+    render(<ConnectorsTab connectors={all} />);
+    const list = await screen.findByRole("region", { name: "Connectors" });
+    expect(rowIds(list)).toEqual(["google", "slack", "vault", "linear", "apify"]);
+
+    const toggle = screen.getByRole("button", { name: /^Advanced/ });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    const fold = document.getElementById(toggle.getAttribute("aria-controls")!)!;
+    expect(fold).not.toBeVisible();
+    expect(rowIds(fold)).toEqual(["custom-tools", "paywall", "webhook"]);
+    expect(toggle).toHaveTextContent("3");
+
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(fold).toBeVisible();
+    // Statuses stay on the folded rows.
+    expect(document.getElementById("connector-paywall")).toHaveTextContent("Needs setup");
+  });
+
+  it("the filters apply to both lists", async () => {
+    render(<ConnectorsTab connectors={all} />);
+    fireEvent.click(await screen.findByRole("tab", { name: /^Needs setup/ }));
+    const list = screen.getByRole("region", { name: "Connectors that need setup" });
+    expect(rowIds(list)).toEqual([]);
+    expect(list).toHaveTextContent("Nothing to set up");
+    const fold = document.getElementById(
+      screen.getByRole("button", { name: /^Advanced/ }).getAttribute("aria-controls")!
+    )!;
+    expect(rowIds(fold)).toEqual(["paywall"]);
+  });
+
+  it("a deep link to an advanced connector opens the fold", async () => {
+    nav.params = new URLSearchParams("tab=connectors&connector=webhook");
+    render(<ConnectorsTab connectors={all} />);
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /^Advanced/ })).toHaveAttribute(
+        "aria-expanded",
+        "true"
+      )
+    );
+    expect(document.getElementById("connector-webhook")).toHaveAttribute(
+      "data-highlighted",
+      "true"
+    );
+  });
+});
