@@ -107,6 +107,89 @@ describe("DevicesTab — AGT-11 what each device may do and did today", () => {
   });
 });
 
+describe("DevicesTab — U8 / U9 / U10 scope, tool list and last activity", () => {
+  const connectors = [
+    {
+      id: "google",
+      label: "Google Workspace",
+      tools: [
+        { name: "gmail_inbox", destructive: false },
+        { name: "gmail_send", destructive: true, effect: "outbound" as const },
+        { name: "calendar_create", destructive: true, effect: "external" as const },
+        { name: "gmail_draft", destructive: true, effect: "external" as const },
+      ],
+    },
+  ];
+
+  it("U8 — a device with a tool list reads 'Selected tools (N)', never 'All connectors (full access)'", async () => {
+    render(<DevicesTab connectors={connectors} />);
+    expect(await screen.findByText("3 tools")).toBeTruthy();
+    fireEvent.click(screen.getByText("Cos"));
+    const scope = await screen.findByTestId("scope-tools");
+    expect(scope).toHaveTextContent("Selected tools (3)");
+    expect(screen.queryByText("All connectors (full access)")).toBeNull();
+  });
+
+  it("U8 — an unattended assistant without a list is not shown as full access either", async () => {
+    devices = [{ ...cos, tools: null }];
+    render(<DevicesTab connectors={connectors} />);
+    fireEvent.click(await screen.findByText("Cos"));
+    expect(await screen.findByTestId("scope-tools")).toHaveTextContent("No tool list");
+    expect(screen.queryByText("All connectors (full access)")).toBeNull();
+  });
+
+  it("U10 — the tool list, by connector, with each tool's effect; remove and add after a confirmation", async () => {
+    const asked: string[] = [];
+    vi.stubGlobal("confirm", (m: string) => {
+      asked.push(m);
+      return true;
+    });
+    render(<DevicesTab connectors={connectors} />);
+    fireEvent.click(await screen.findByText("Cos"));
+    const list = await screen.findByTestId("device-tool-list");
+    expect(list).toHaveTextContent("Google Workspace (3)");
+    const send = within(list).getByText("gmail_send").closest("li")!;
+    expect(send).toHaveTextContent("Sends messages (after your approval)");
+    expect(within(list).getByText("gmail_inbox").closest("li")).toHaveTextContent("Reads");
+    fireEvent.click(within(list).getByRole("button", { name: "Remove gmail_send" }));
+    await waitFor(() =>
+      expect(posts()).toContainEqual({
+        action: "set-tools",
+        tokenId: "0a1b2c3d",
+        tools: ["gmail_inbox", "calendar_create"],
+      })
+    );
+    fireEvent.change(within(list).getByLabelText("Tool to add"), {
+      target: { value: "gmail_draft" },
+    });
+    fireEvent.click(within(list).getByRole("button", { name: "Add" }));
+    await waitFor(() =>
+      expect(posts()).toContainEqual({
+        action: "set-tools",
+        tokenId: "0a1b2c3d",
+        tools: ["gmail_inbox", "gmail_send", "calendar_create", "gmail_draft"],
+      })
+    );
+    expect(asked).toHaveLength(2);
+  });
+
+  it("U9 — the row and the detail show the same last activity", async () => {
+    devices = [{ ...cos, lastSeenAt: null, lastActivityAt: "2026-11-29T09:24:00Z" }];
+    render(<DevicesTab connectors={connectors} />);
+    const row = await screen.findByText(/Device key/);
+    expect(row).not.toHaveTextContent("last activity never");
+    expect(screen.queryByText("Not seen yet")).toBeNull();
+    fireEvent.click(screen.getByText("Cos"));
+    const panel = await screen.findByTestId("device-agent-summary");
+    expect(within(panel).getByText("Last call").nextSibling?.textContent).toBe(
+      new Date("2026-11-29T09:24:00Z").toLocaleString(undefined, {
+        dateStyle: "medium",
+        timeStyle: "short",
+      })
+    );
+  });
+});
+
 describe("DevicesTab — COS-01 the Chief of staff preset", () => {
   const settings = {
     label: "Chief of staff",

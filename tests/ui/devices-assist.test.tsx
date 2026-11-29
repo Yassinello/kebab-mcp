@@ -91,22 +91,27 @@ describe("DevicesTab — AGT-01 the assist level is selectable since lot A3", ()
     mockDevicesApi();
   });
 
-  it("AGT-01 — a device that is assist shows its level, selectable", async () => {
+  // U7 (UX audit 2026-11): the level is a badge in the row and changes in
+  // the opened row, after a confirmation.
+  it("AGT-01 — a device that is assist shows its level", async () => {
     devices = [{ ...base, access: "assist" }];
     render(<DevicesTab />);
-    const select = (await screen.findByLabelText("What Agent can do")) as HTMLSelectElement;
-    expect(select.value).toBe("assist");
-    const assist = [...select.options].find((o) => o.value === "assist")!;
-    expect(assist.textContent).toBe("Unattended assistant");
-    expect(assist.disabled).toBe(false);
+    expect(await screen.findByTestId("access-badge")).toHaveTextContent("Unattended assistant");
+    fireEvent.click(screen.getByText("Agent"));
+    const select = screen.getByLabelText("Change to") as HTMLSelectElement;
+    // Its own level is not offered again; the others are.
+    expect([...select.options].map((o) => o.value)).toEqual(["", "read", "memory", "full"]);
   });
 
-  it("AGT-01 — any other device is offered assist, and the choice is posted", async () => {
+  it("AGT-01 — any other device is offered assist, and the confirmed choice is posted", async () => {
     devices = [{ ...base, access: "full" }];
     render(<DevicesTab />);
-    const select = (await screen.findByLabelText("What Agent can do")) as HTMLSelectElement;
-    expect([...select.options].map((o) => o.value)).toEqual(["read", "memory", "assist", "full"]);
+    fireEvent.click(await screen.findByText("Agent"));
+    const select = screen.getByLabelText("Change to") as HTMLSelectElement;
+    expect([...select.options].map((o) => o.value)).toEqual(["", "read", "memory", "assist"]);
     fireEvent.change(select, { target: { value: "assist" } });
+    fireEvent.click(screen.getByRole("button", { name: "Review the change" }));
+    fireEvent.click(screen.getByRole("button", { name: "Change to Unattended assistant" }));
     await waitFor(() =>
       expect(posts()).toContainEqual({
         action: "set-access",
@@ -137,8 +142,10 @@ describe("DevicesTab — AGT-01 the assist level is selectable since lot A3", ()
       } as unknown as Response;
     });
     render(<DevicesTab />);
-    const select = (await screen.findByLabelText("What Agent can do")) as HTMLSelectElement;
-    fireEvent.change(select, { target: { value: "full" } });
+    fireEvent.click(await screen.findByText("Agent"));
+    fireEvent.change(screen.getByLabelText("Change to"), { target: { value: "full" } });
+    fireEvent.click(screen.getByRole("button", { name: "Review the change" }));
+    fireEvent.click(screen.getByRole("button", { name: "Change to Everything" }));
     expect(await screen.findByText(/separate ADMIN_AUTH_TOKEN/)).toBeTruthy();
   });
 });
