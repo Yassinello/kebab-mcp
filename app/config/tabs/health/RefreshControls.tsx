@@ -29,7 +29,7 @@ export function RefreshControls({
         alignItems: "center",
         gap: "12px",
         fontSize: "12px",
-        color: "#9ca3af",
+        color: "var(--color-text-muted)",
       }}
     >
       <span>
@@ -41,9 +41,9 @@ export function RefreshControls({
         type="button"
         onClick={onRefresh}
         style={{
-          background: "#1f2937",
-          color: "#e5e7eb",
-          border: "1px solid #374151",
+          background: "var(--color-border)",
+          color: "var(--color-text)",
+          border: "1px solid var(--color-border)",
           borderRadius: "4px",
           padding: "4px 10px",
           fontSize: "12px",

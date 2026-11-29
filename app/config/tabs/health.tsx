@@ -8,6 +8,8 @@
  * without tailing logs. Auto-refreshes every 15s.
  *
  * Sections:
+ *   - Server (UX audit U21, moved from the Overview): connector health,
+ *     updates, counters, version, MCP endpoint, recent tool calls
  *   - Bootstrap state (active | pending | error)
  *   - KV reachability + last rehydrate timestamp
  *   - Destructive env var warnings (complements the dashboard banner)
@@ -18,6 +20,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { MetricsSection } from "./health/MetricsSection";
+import { ServerSection } from "./health/server-section";
 
 interface HealthBody {
   ok: boolean;
@@ -28,6 +31,10 @@ interface HealthBody {
 }
 
 interface AdminStatusBody {
+  version?: string;
+  commitSha?: string | null;
+  totalTools?: number;
+  packs?: Array<{ id: string; enabled: boolean }>;
   firstRun?: {
     rehydrateCount: { total: number; last24h: number };
     kvLatencySamples: Array<{ at: string; op: string; durationMs: number }>;
@@ -37,50 +44,44 @@ interface AdminStatusBody {
 
 const REFRESH_MS = 15_000;
 
-function Block({ children }: { children: React.ReactNode }) {
+function Block({ title, children }: { title: React.ReactNode; children: React.ReactNode }) {
   return (
-    <div
-      style={{
-        background: "#111827",
-        border: "1px solid #1f2937",
-        borderRadius: "6px",
-        padding: "12px 16px",
-        marginBottom: "12px",
-      }}
-    >
+    <section className="rounded-lg border border-border bg-bg-card px-4 py-3">
+      <h3 className="text-sm font-semibold text-text mb-2">{title}</h3>
       {children}
-    </div>
+    </section>
   );
 }
 
-function Badge({
-  tone,
-  children,
-}: {
-  tone: "ok" | "warn" | "bad" | "dim";
-  children: React.ReactNode;
-}) {
-  const colors: Record<string, { bg: string; fg: string }> = {
-    ok: { bg: "#064e3b", fg: "#6ee7b7" },
-    warn: { bg: "#78350f", fg: "#fcd34d" },
-    bad: { bg: "#7f1d1d", fg: "#fca5a5" },
-    dim: { bg: "#1f2937", fg: "#9ca3af" },
-  };
-  const c = colors[tone] ?? { bg: "#1f2937", fg: "#9ca3af" };
+type Tone = "ok" | "warn" | "bad" | "dim";
+
+const BADGE: Record<Tone, string> = {
+  ok: "bg-green-bg text-green border-green/30",
+  warn: "bg-orange-bg text-orange-dark border-orange/30",
+  bad: "bg-red-bg text-red border-red/30",
+  dim: "bg-bg-muted text-text-muted border-border",
+};
+
+function Badge({ tone, children }: { tone: Tone; children: React.ReactNode }) {
   return (
     <span
-      style={{
-        display: "inline-block",
-        padding: "2px 8px",
-        borderRadius: "12px",
-        background: c.bg,
-        color: c.fg,
-        fontSize: "12px",
-        fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
-      }}
+      className={`inline-block rounded-full border px-2 py-0.5 font-mono text-xs ${BADGE[tone]}`}
     >
       {children}
     </span>
+  );
+}
+
+function Muted({ children }: { children: React.ReactNode }) {
+  return <p className="text-sm text-text-muted">{children}</p>;
+}
+
+/** Two-column definition grid (label, value). */
+function Grid({ children }: { children: React.ReactNode }) {
+  return (
+    <dl className="grid grid-cols-[minmax(8rem,11rem)_1fr] gap-x-4 gap-y-1.5 text-sm">
+      {children}
+    </dl>
   );
 }
 
@@ -96,6 +97,11 @@ export function HealthTab({ rootScope = true, tenantIds = [] }: HealthTabProps =
   const [status, setStatus] = useState<AdminStatusBody | null>(null);
   const [adminError, setAdminError] = useState<string | null>(null);
   const [lastRefreshAt, setLastRefreshAt] = useState<Date | null>(null);
+  const [origin, setOrigin] = useState("");
+
+  useEffect(() => {
+    setOrigin(window.location.origin);
+  }, []);
 
   const refresh = useCallback(async () => {
     try {
@@ -127,185 +133,151 @@ export function HealthTab({ rootScope = true, tenantIds = [] }: HealthTabProps =
   }, [refresh]);
 
   const bootstrapState = health?.bootstrap.state;
-  const bootstrapTone =
+  const bootstrapTone: Tone =
     bootstrapState === "active" ? "ok" : bootstrapState === "pending" ? "warn" : "bad";
+  const packs = status?.packs ?? [];
 
   return (
-    <div style={{ maxWidth: "960px" }}>
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          marginBottom: "16px",
-        }}
-      >
-        <h2 style={{ margin: 0, fontSize: "18px", fontWeight: 600 }}>Health</h2>
-        <span style={{ color: "#6b7280", fontSize: "12px" }}>
-          Auto-refresh every {REFRESH_MS / 1000}s
-          {lastRefreshAt && ` · last ${lastRefreshAt.toLocaleTimeString()}`}
-        </span>
-      </div>
+    <div className="max-w-5xl space-y-8">
+      <p className="text-xs text-text-muted">
+        Auto-refresh every {REFRESH_MS / 1000}s
+        {lastRefreshAt && ` · last ${lastRefreshAt.toLocaleTimeString()}`}
+      </p>
 
-      {/* Bootstrap + KV */}
-      <Block>
-        <div style={{ marginBottom: "8px", fontWeight: 600 }}>Instance</div>
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "180px 1fr",
-            rowGap: "6px",
-            fontSize: "14px",
-          }}
-        >
-          <div>Bootstrap state</div>
-          <div>
-            {bootstrapState ? (
-              <Badge tone={bootstrapTone}>{bootstrapState}</Badge>
-            ) : (
-              <Badge tone="dim">loading…</Badge>
-            )}
-          </div>
-          <div>Version</div>
-          <div style={{ fontFamily: "ui-monospace, monospace" }}>{health?.version ?? "—"}</div>
-          <div>KV reachable</div>
-          <div>
-            {health?.kv ? (
-              health.kv.reachable ? (
-                <Badge tone="ok">reachable</Badge>
+      <ServerSection
+        baseUrl={origin}
+        totalTools={status?.totalTools ?? 0}
+        enabledCount={packs.filter((p) => p.enabled).length}
+        connectorCount={packs.length}
+        version={status?.version ?? health?.version ?? "—"}
+        commitSha={status?.commitSha ?? undefined}
+      />
+
+      <section aria-labelledby="instance-title" className="space-y-3">
+        <h2 id="instance-title" className="text-base font-semibold text-text">
+          Instance
+        </h2>
+
+        <Block title="Bootstrap and storage">
+          <Grid>
+            <dt className="text-text-dim">Bootstrap state</dt>
+            <dd>
+              {bootstrapState ? (
+                <Badge tone={bootstrapTone}>{bootstrapState}</Badge>
               ) : (
-                <Badge tone="bad">unreachable</Badge>
-              )
-            ) : (
-              <Badge tone="dim">loading…</Badge>
-            )}
-          </div>
-          <div>Last rehydrate</div>
-          <div style={{ fontFamily: "ui-monospace, monospace", color: "#9ca3af" }}>
-            {health?.kv?.lastRehydrateAt ?? "never"}
-          </div>
-        </div>
-      </Block>
-
-      {/* Warnings (destructive env vars) */}
-      {health?.warnings && health.warnings.length > 0 && (
-        <Block>
-          <div style={{ marginBottom: "8px", fontWeight: 600, color: "#fca5a5" }}>
-            Active warnings
-          </div>
-          <ul style={{ margin: 0, paddingLeft: "20px", fontSize: "14px" }}>
-            {health.warnings.map((w) => (
-              <li key={w.var}>
-                <code>{w.var}</code>: {w.message}
-              </li>
-            ))}
-          </ul>
+                <Badge tone="dim">loading…</Badge>
+              )}
+            </dd>
+            <dt className="text-text-dim">Version</dt>
+            <dd className="font-mono">{health?.version ?? "—"}</dd>
+            <dt className="text-text-dim">KV reachable</dt>
+            <dd>
+              {health?.kv ? (
+                health.kv.reachable ? (
+                  <Badge tone="ok">reachable</Badge>
+                ) : (
+                  <Badge tone="bad">unreachable</Badge>
+                )
+              ) : (
+                <Badge tone="dim">loading…</Badge>
+              )}
+            </dd>
+            <dt className="text-text-dim">Last rehydrate</dt>
+            <dd className="font-mono text-text-muted">{health?.kv?.lastRehydrateAt ?? "never"}</dd>
+          </Grid>
         </Block>
-      )}
 
-      {/* First-run diagnostics (admin-gated) */}
-      <Block>
-        <div style={{ marginBottom: "8px", fontWeight: 600 }}>
-          Rehydrate counters (24h sliding window)
-        </div>
-        {adminError ? (
-          <div style={{ color: "#9ca3af", fontSize: "14px" }}>admin auth required</div>
-        ) : status?.firstRun ? (
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "180px 1fr",
-              rowGap: "6px",
-              fontSize: "14px",
-            }}
-          >
-            <div>Total</div>
-            <div style={{ fontFamily: "ui-monospace, monospace" }}>
-              {status.firstRun.rehydrateCount.total}
-            </div>
-            <div>Last 24h</div>
-            <div style={{ fontFamily: "ui-monospace, monospace" }}>
-              {status.firstRun.rehydrateCount.last24h}
-            </div>
-          </div>
-        ) : (
-          <div style={{ color: "#6b7280", fontSize: "14px" }}>loading…</div>
+        {/* Warnings (destructive env vars) */}
+        {health?.warnings && health.warnings.length > 0 && (
+          <Block title={<span className="text-red">Active warnings</span>}>
+            <ul className="list-disc pl-5 text-sm">
+              {health.warnings.map((w) => (
+                <li key={w.var}>
+                  <code className="font-mono">{w.var}</code>: {w.message}
+                </li>
+              ))}
+            </ul>
+          </Block>
         )}
-      </Block>
 
-      {/* KV latency samples */}
-      <Block>
-        <div style={{ marginBottom: "8px", fontWeight: 600 }}>
-          KV latency samples{" "}
-          {status?.firstRun ? `(${status.firstRun.kvLatencySamples.length})` : ""}
-        </div>
-        {adminError ? (
-          <div style={{ color: "#9ca3af", fontSize: "14px" }}>admin auth required</div>
-        ) : status?.firstRun ? (
-          status.firstRun.kvLatencySamples.length === 0 ? (
-            <div style={{ color: "#6b7280", fontSize: "14px" }}>no samples yet</div>
+        {/* First-run diagnostics (admin-gated) */}
+        <Block title="Rehydrate counters (24h sliding window)">
+          {adminError ? (
+            <Muted>admin auth required</Muted>
+          ) : status?.firstRun ? (
+            <Grid>
+              <dt className="text-text-dim">Total</dt>
+              <dd className="font-mono tabular-nums">{status.firstRun.rehydrateCount.total}</dd>
+              <dt className="text-text-dim">Last 24h</dt>
+              <dd className="font-mono tabular-nums">{status.firstRun.rehydrateCount.last24h}</dd>
+            </Grid>
           ) : (
-            <table
-              style={{ width: "100%", fontSize: "13px", fontFamily: "ui-monospace, monospace" }}
-            >
-              <thead>
-                <tr
-                  style={{ textAlign: "left", color: "#6b7280", borderBottom: "1px solid #1f2937" }}
-                >
-                  <th style={{ padding: "4px 8px" }}>timestamp</th>
-                  <th style={{ padding: "4px 8px" }}>op</th>
-                  <th style={{ padding: "4px 8px", textAlign: "right" }}>duration</th>
-                </tr>
-              </thead>
-              <tbody>
-                {status.firstRun.kvLatencySamples
-                  .slice()
-                  .reverse()
-                  .map((s, i) => (
-                    <tr key={i}>
-                      <td style={{ padding: "4px 8px", color: "#9ca3af" }}>{s.at}</td>
-                      <td style={{ padding: "4px 8px" }}>{s.op}</td>
-                      <td style={{ padding: "4px 8px", textAlign: "right" }}>{s.durationMs}ms</td>
-                    </tr>
-                  ))}
-              </tbody>
-            </table>
-          )
-        ) : (
-          <div style={{ color: "#6b7280", fontSize: "14px" }}>loading…</div>
-        )}
-      </Block>
+            <Muted>loading…</Muted>
+          )}
+        </Block>
 
-      {/* Env presence checklist */}
-      <Block>
-        <div style={{ marginBottom: "8px", fontWeight: 600 }}>
-          Environment variables (presence only — values never shown)
-        </div>
-        {adminError ? (
-          <div style={{ color: "#9ca3af", fontSize: "14px" }}>admin auth required</div>
-        ) : status?.firstRun ? (
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))",
-              gap: "4px 12px",
-              fontSize: "13px",
-              fontFamily: "ui-monospace, monospace",
-            }}
-          >
-            {Object.entries(status.firstRun.envPresent).map(([k, v]) => (
-              <div key={k} style={{ display: "flex", gap: "8px", alignItems: "center" }}>
-                <span style={{ color: v ? "#6ee7b7" : "#4b5563", fontWeight: 700 }}>
-                  {v ? "●" : "○"}
-                </span>
-                <span style={{ color: v ? "#e5e7eb" : "#6b7280" }}>{k}</span>
+        {/* KV latency samples */}
+        <Block
+          title={`KV latency samples ${status?.firstRun ? `(${status.firstRun.kvLatencySamples.length})` : ""}`}
+        >
+          {adminError ? (
+            <Muted>admin auth required</Muted>
+          ) : status?.firstRun ? (
+            status.firstRun.kvLatencySamples.length === 0 ? (
+              <Muted>no samples yet</Muted>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full font-mono text-[13px] tabular-nums">
+                  <thead>
+                    <tr className="text-left text-text-muted border-b border-border">
+                      <th className="px-2 py-1 font-medium">timestamp</th>
+                      <th className="px-2 py-1 font-medium">op</th>
+                      <th className="px-2 py-1 font-medium text-right">duration</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {status.firstRun.kvLatencySamples
+                      .slice()
+                      .reverse()
+                      .map((s, i) => (
+                        <tr key={i}>
+                          <td className="px-2 py-1 text-text-muted">{s.at}</td>
+                          <td className="px-2 py-1">{s.op}</td>
+                          <td className="px-2 py-1 text-right">{s.durationMs}ms</td>
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
               </div>
-            ))}
-          </div>
-        ) : (
-          <div style={{ color: "#6b7280", fontSize: "14px" }}>loading…</div>
-        )}
-      </Block>
+            )
+          ) : (
+            <Muted>loading…</Muted>
+          )}
+        </Block>
+
+        {/* Env presence checklist */}
+        <Block title="Environment variables (presence only — values never shown)">
+          {adminError ? (
+            <Muted>admin auth required</Muted>
+          ) : status?.firstRun ? (
+            <ul className="grid grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] gap-x-3 gap-y-1 font-mono text-[13px]">
+              {Object.entries(status.firstRun.envPresent).map(([k, v]) => (
+                <li key={k} className="flex items-center gap-2">
+                  <span aria-hidden="true" className={v ? "text-green font-bold" : "text-dot-off"}>
+                    {v ? "●" : "○"}
+                  </span>
+                  <span className={v ? "text-text" : "text-text-muted"}>
+                    {k}
+                    <span className="sr-only">{v ? " (set)" : " (not set)"}</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <Muted>loading…</Muted>
+          )}
+        </Block>
+      </section>
 
       {/* Phase 53 / OBS-06..11: Usage & health over time. */}
       <MetricsSection rootScope={rootScope} tenantIds={tenantIds} />

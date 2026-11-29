@@ -62,8 +62,8 @@ export function RequestCountChart({
   return (
     <div
       style={{
-        background: "#111827",
-        border: "1px solid #1f2937",
+        background: "var(--color-bg)",
+        border: "1px solid var(--color-border)",
         borderRadius: "6px",
         padding: "12px 16px",
       }}
@@ -82,9 +82,9 @@ export function RequestCountChart({
           onChange={handleToolChange}
           aria-label="Tool filter"
           style={{
-            background: "#111827",
-            color: "#e5e7eb",
-            border: "1px solid #1f2937",
+            background: "var(--color-bg)",
+            color: "var(--color-text)",
+            border: "1px solid var(--color-border)",
             borderRadius: "4px",
             padding: "4px 8px",
             fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
@@ -100,20 +100,29 @@ export function RequestCountChart({
         </select>
       </div>
       {totalCount === 0 ? (
-        <div style={{ color: "#6b7280", fontSize: "14px", padding: "32px 8px" }}>
+        <div style={{ color: "var(--color-text-muted)", fontSize: "14px", padding: "32px 8px" }}>
           No requests in the last 24h — make a tool call to populate.
         </div>
       ) : (
         <ResponsiveContainer width="100%" aspect={3}>
           <LineChart data={chartData}>
-            <CartesianGrid stroke="#1f2937" strokeDasharray="3 3" />
-            <XAxis dataKey="label" stroke="#6b7280" fontSize={11} />
-            <YAxis stroke="#6b7280" fontSize={11} allowDecimals={false} />
+            <CartesianGrid stroke="var(--color-border)" strokeDasharray="3 3" />
+            <XAxis dataKey="label" stroke="var(--color-text-muted)" fontSize={11} />
+            <YAxis stroke="var(--color-text-muted)" fontSize={11} allowDecimals={false} />
             <Tooltip
-              contentStyle={{ background: "#111827", border: "1px solid #1f2937" }}
-              labelStyle={{ color: "#e5e7eb" }}
+              contentStyle={{
+                background: "var(--color-bg)",
+                border: "1px solid var(--color-border)",
+              }}
+              labelStyle={{ color: "var(--color-text)" }}
             />
-            <Line type="monotone" dataKey="count" stroke="#60a5fa" strokeWidth={2} dot={false} />
+            <Line
+              type="monotone"
+              dataKey="count"
+              stroke="var(--color-chart-1)"
+              strokeWidth={2}
+              dot={false}
+            />
           </LineChart>
         </ResponsiveContainer>
       )}

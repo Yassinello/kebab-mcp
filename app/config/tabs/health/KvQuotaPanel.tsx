@@ -34,15 +34,15 @@ export function KvQuotaPanel({ data }: KvQuotaPanelProps) {
   return (
     <div
       style={{
-        background: "#111827",
-        border: "1px solid #1f2937",
+        background: "var(--color-bg)",
+        border: "1px solid var(--color-border)",
         borderRadius: "6px",
         padding: "12px 16px",
       }}
     >
       <div style={{ fontWeight: 600, marginBottom: "8px" }}>KV quota</div>
       {!data || data.source === "unknown" ? (
-        <div style={{ color: "#6b7280", fontSize: "14px" }}>
+        <div style={{ color: "var(--color-text-muted)", fontSize: "14px" }}>
           KV provider: unknown — quota metrics unavailable (set UPSTASH_REDIS_REST_URL + token).
         </div>
       ) : (
@@ -51,8 +51,8 @@ export function KvQuotaPanel({ data }: KvQuotaPanelProps) {
             <div
               data-testid="kv-quota-warn"
               style={{
-                background: "#7f1d1d",
-                color: "#fca5a5",
+                background: "var(--color-red-bg)",
+                color: "var(--color-red)",
                 padding: "6px 10px",
                 borderRadius: "4px",
                 fontSize: "13px",
@@ -74,7 +74,7 @@ export function KvQuotaPanel({ data }: KvQuotaPanelProps) {
             <span style={{ fontFamily: "ui-monospace, monospace" }}>
               {data.usedHuman ?? formatBytes(data.usedBytes)} / {formatBytes(data.limitBytes)}
             </span>
-            <span style={{ color: "#9ca3af", fontSize: "12px" }}>
+            <span style={{ color: "var(--color-text-muted)", fontSize: "12px" }}>
               {data.percentage !== null ? `${data.percentage.toFixed(1)}%` : "—"}
             </span>
           </div>
@@ -86,7 +86,7 @@ export function KvQuotaPanel({ data }: KvQuotaPanelProps) {
             style={{
               width: "100%",
               height: "8px",
-              background: "#1f2937",
+              background: "var(--color-border)",
               borderRadius: "4px",
               overflow: "hidden",
             }}
@@ -97,10 +97,10 @@ export function KvQuotaPanel({ data }: KvQuotaPanelProps) {
                 height: "100%",
                 background:
                   data.percentage !== null && data.percentage > 80
-                    ? "#ef4444"
+                    ? "var(--color-red)"
                     : data.percentage !== null && data.percentage > 50
-                      ? "#f59e0b"
-                      : "#10b981",
+                      ? "var(--color-chart-2)"
+                      : "var(--color-green)",
                 transition: "width 500ms",
               }}
             />
