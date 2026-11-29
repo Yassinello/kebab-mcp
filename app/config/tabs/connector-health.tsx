@@ -69,7 +69,8 @@ function Badge({
   lastCheck?: string | undefined;
 }) {
   const colors: Record<typeof status, string> = {
-    ok: "bg-green/15 text-green border-green/30",
+    // U28: green on the light green token (>= 4.5:1 at 11px), not on a 15% tint.
+    ok: "bg-green-bg text-green border-green/30",
     degraded: "bg-orange/15 text-orange-dark border-orange/30",
     down: "bg-red/15 text-red border-red/30",
     "no-data": "bg-bg-soft text-text-muted border-border",
