@@ -9,7 +9,8 @@
  * race on a shared blob.
  *
  * Profile history (2026-11 audit, C1.2): every save keeps the content it
- * replaces in a capped list (newest first, MAX_PROFILE_HISTORY versions)
+ * replaces in a capped list (newest first, MAX_PROFILE_HISTORY versions,
+ * at most MAX_PROFILE_HISTORY_BYTES for the stored list)
  * under `context:profile-history:<name>`. The default profile's "last
  * updated / by" lives under `context:profile-meta:default` (its content
  * stays in the legacy inline key). Restoring a version is a plain save of
@@ -34,8 +35,13 @@ const KV_PROFILE_META_PREFIX = "context:profile-meta:";
 export const MAX_PROFILE_BYTES = 64 * 1024;
 /** Named profiles, `default` excluded. */
 export const MAX_NAMED_PROFILES = 20;
-/** Saved versions kept per profile (newest first). */
-export const MAX_PROFILE_HISTORY = 10;
+/** Saved versions kept per profile (newest first). PRP-04: 50 (was 10). */
+export const MAX_PROFILE_HISTORY = 50;
+/**
+ * PRP-04: cap of the stored history value of one profile (1 MB). The
+ * oldest versions are dropped first; the newest one is always kept.
+ */
+export const MAX_PROFILE_HISTORY_BYTES = 1024 * 1024;
 const MAX_BY_LABEL = 60;
 
 const PROFILE_NAME_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;
@@ -325,7 +331,12 @@ async function pushHistory(
     ...(by ? { by } : {}),
   };
   const next = [entry, ...parseHistory(await kv.get(key))].slice(0, MAX_PROFILE_HISTORY);
-  await kv.set(key, JSON.stringify(next));
+  let value = JSON.stringify(next);
+  while (next.length > 1 && byteLength(value) > MAX_PROFILE_HISTORY_BYTES) {
+    next.pop();
+    value = JSON.stringify(next);
+  }
+  await kv.set(key, value);
 }
 
 /** Saved versions of a profile, newest first (at most MAX_PROFILE_HISTORY). */

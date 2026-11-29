@@ -77,6 +77,7 @@ import {
   DEFAULT_PROFILE,
   MAX_NAMED_PROFILES,
   MAX_PROFILE_HISTORY,
+  MAX_PROFILE_HISTORY_BYTES,
   ProfileError,
   deleteProfile,
   getProfileContent,
@@ -154,13 +155,28 @@ describe("profile history (C1.2)", () => {
     expect(def.updatedAt).toMatch(/^\d{4}-/);
   });
 
-  it("caps the history at 10 versions and records nothing for an identical save", async () => {
-    for (let i = 0; i < 13; i++) await saveProfile("work", `v${i}`);
-    await saveProfile("work", "v12");
+  // PRP-04 raised the cap from 10 to 50 versions (spec personal brain §8,
+  // lot B): the same assertions, at the new cap.
+  it("PRP-04 — caps the history at 50 versions and records nothing for an identical save", async () => {
+    expect(MAX_PROFILE_HISTORY).toBe(50);
+    for (let i = 0; i < 53; i++) await saveProfile("work", `v${i}`);
+    await saveProfile("work", "v52");
     const history = await listProfileHistory("work");
     expect(history).toHaveLength(MAX_PROFILE_HISTORY);
-    expect(history[0]!.content).toBe("v11");
-    expect(history[9]!.content).toBe("v2");
+    expect(history[0]!.content).toBe("v51");
+    expect(history[49]!.content).toBe("v2");
+  });
+
+  it("PRP-04 — the stored history of one profile stays under 1 MB, oldest versions dropped first", async () => {
+    const big = (n: number) => `${n}`.padEnd(60 * 1024, "x");
+    for (let i = 0; i < 25; i++) await saveProfile("work", big(i));
+    const raw = store.get("context:profile-history:work")!;
+    expect(new TextEncoder().encode(raw).length).toBeLessThanOrEqual(MAX_PROFILE_HISTORY_BYTES);
+    const history = await listProfileHistory("work");
+    expect(history.length).toBeGreaterThan(10);
+    expect(history.length).toBeLessThan(24);
+    // Newest first, and the newest replaced version is always kept.
+    expect(history[0]!.content.startsWith("23")).toBe(true);
   });
 
   it("restores a version, and the restore itself goes into the history", async () => {

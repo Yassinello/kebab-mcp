@@ -78,6 +78,10 @@ const ALLOWLIST = new Set<string>([
   // uses getContextKVStore() and does NOT need an allowlist entry. See
   // .planning/phases/68-unipile-foundation/68-CONTEXT.md D-11 + D-18.
   "app/api/admin/unipile/cache/urn/route.ts",
+  // Personal brain spec §7.6 (lot B): the brain proposal queue and its
+  // daily budget counter live in the ROOT namespace by design, so a tenant
+  // header can neither hide a device's proposals nor reset its budget.
+  "src/core/brain-proposals.ts",
   // Phase 53 / OBS-10: /api/admin/metrics/ratelimit is the root-scoped
   // cross-tenant live-bucket view for the dashboard. Intentionally
   // scans raw KV (no tenant wrapper) so root operators see every

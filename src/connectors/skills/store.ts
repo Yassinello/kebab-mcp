@@ -482,6 +482,13 @@ interface SkillVersionEntry {
   name: string;
   description: string;
   savedAt: string;
+  /** PRP-03: who wrote this version, when known (e.g. "Agent (proposal)"). */
+  by?: string;
+}
+
+/** Optional details recorded with a saved version. */
+export interface SkillVersionMetaInput {
+  by?: string | undefined;
 }
 
 interface SkillVersionMeta {
@@ -507,16 +514,18 @@ async function getVersionMeta(skillId: string): Promise<SkillVersionMeta | null>
   }
 }
 
-async function saveVersion(skill: Skill): Promise<number> {
+async function saveVersion(skill: Skill, by?: string): Promise<number> {
   const kv = getContextKVStore();
   const meta = await getVersionMeta(skill.id);
   const nextVersion = (meta?.currentVersion ?? 0) + 1;
+  const author = (by ?? "").replace(/\s+/g, " ").trim().slice(0, 80);
   const entry: SkillVersionEntry = {
     version: nextVersion,
     content: skill.content,
     name: skill.name,
     description: skill.description,
     savedAt: new Date().toISOString(),
+    ...(author ? { by: author } : {}),
   };
   await kv.set(versionKey(skill.id, nextVersion), JSON.stringify(entry));
   await kv.set(versionMetaKey(skill.id), JSON.stringify({ currentVersion: nextVersion }));
@@ -643,9 +652,12 @@ const _originalCreateSkill = createSkill;
 /**
  * Wrapped createSkill that also saves the first version.
  */
-export async function createSkillVersioned(input: SkillCreateInput): Promise<Skill> {
+export async function createSkillVersioned(
+  input: SkillCreateInput,
+  meta?: SkillVersionMetaInput
+): Promise<Skill> {
   const skill = await _originalCreateSkill(input);
-  await saveVersion(skill);
+  await saveVersion(skill, meta?.by);
   return skill;
 }
 
@@ -654,9 +666,10 @@ export async function createSkillVersioned(input: SkillCreateInput): Promise<Ski
  */
 export async function updateSkillVersioned(
   id: string,
-  patch: SkillUpdateInput
+  patch: SkillUpdateInput,
+  meta?: SkillVersionMetaInput
 ): Promise<Skill | null> {
   const result = await updateSkill(id, patch);
-  if (result) await saveVersion(result);
+  if (result) await saveVersion(result, meta?.by);
   return result;
 }

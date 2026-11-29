@@ -60,6 +60,9 @@ const EXCLUDED_PREFIXES = [
   "skill:",
   "approvals:",
   "approval:",
+  // Personal brain lot B: the proposal queue and the daily device counters.
+  "proposals:",
+  "budget:",
   "onboarding:",
   "global:update-check",
   // Personal brain spec §7.6: daily budget counters (root namespace).
