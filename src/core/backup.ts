@@ -127,8 +127,6 @@ export const AUTHZ_KEY_PREFIXES: readonly string[] = ["devices:"];
  * reset today's budget nor replay decided proposals.
  */
 export const EPHEMERAL_KEY_PREFIXES: readonly string[] = ["budget:", "proposals:"];
-/** Lot B name for the same list. */
-export const AGENT_STATE_KEY_PREFIXES: readonly string[] = EPHEMERAL_KEY_PREFIXES;
 
 export function isEphemeralKey(key: string): boolean {
   const k = stripTenantPrefix(key);
@@ -145,9 +143,9 @@ export function isSecretKey(key: string): boolean {
   return SECRET_KEY_PREFIXES.some((p) => k.startsWith(p));
 }
 
+/** Lot B name for the agent-state check (same list as isEphemeralKey). */
 function isAgentStateKey(key: string): boolean {
-  const k = stripTenantPrefix(key);
-  return AGENT_STATE_KEY_PREFIXES.some((p) => k.startsWith(p));
+  return isEphemeralKey(key);
 }
 
 function isAuthzKey(key: string): boolean {
