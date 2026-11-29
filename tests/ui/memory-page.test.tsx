@@ -152,7 +152,7 @@ describe("<MemoryTab />", () => {
     expect(await screen.findByText("Deleted Inbox/idea.md.")).toBeInTheDocument();
   });
 
-  it("MEM-07 — shows the subjects of Memory/ with their number of facts; a subject opens its note", async () => {
+  it("MEM-07 / U19 — shows the subjects of Memory/ with their number of facts; a subject shows its facts, then opens its note", async () => {
     const calls = stubMemory();
     const base = globalThis.fetch;
     vi.stubGlobal(
@@ -163,7 +163,21 @@ describe("<MemoryTab />", () => {
           return Promise.resolve(
             json({
               subjects: [
-                { subject: "Maria Dupont", path: "Memory/maria-dupont.md", facts: 4 },
+                {
+                  subject: "Maria Dupont",
+                  path: "Memory/maria-dupont.md",
+                  facts: 4,
+                  items: [
+                    {
+                      id: "abcd1234",
+                      category: "role",
+                      text: "CTO <b>now</b>",
+                      tags: ["work"],
+                      source: "Telegram",
+                      date: "2026-11-29",
+                    },
+                  ],
+                },
                 { subject: "Project Atlas", path: "Memory/project-atlas.md", facts: 2 },
               ],
               totalFacts: 6,
@@ -181,6 +195,14 @@ describe("<MemoryTab />", () => {
     expect(maria).toHaveTextContent("4");
     expect(screen.getByLabelText("2 facts")).toBeInTheDocument();
     fireEvent.click(maria);
+    // U19: the facts in place, with source and date, as plain text.
+    const facts = screen.getByTestId("subject-facts");
+    expect(facts).toHaveTextContent("CTO <b>now</b>");
+    expect(facts.querySelector("b")).toBeNull();
+    expect(facts).toHaveTextContent("Source: Telegram · 2026-11-29");
+    expect(facts).toHaveTextContent("3 more in the note.");
+    expect(maria).toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Open the note" }));
     await waitFor(() =>
       expect(calls.some((c) => c.url === "/api/config/memory?path=Memory%2Fmaria-dupont.md")).toBe(
         true
@@ -193,5 +215,38 @@ describe("<MemoryTab />", () => {
     render(<MemoryTab />);
     await screen.findByText("idea.md");
     expect(screen.queryByRole("region", { name: "Facts by subject" })).toBeNull();
+  });
+
+  it("U19 — notes under Agents/ carry an assistant tag", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("view=folders")) {
+          return Promise.resolve(
+            json({
+              totalNotes: 2,
+              folders: [
+                { path: "Agents/cos", count: 1 },
+                { path: "Inbox", count: 1 },
+              ],
+            })
+          );
+        }
+        if (url.includes("folder=Agents")) {
+          return Promise.resolve(
+            json({
+              total: 1,
+              notes: [{ path: "Agents/cos/daily.md", name: "daily.md", updatedAt: null }],
+            })
+          );
+        }
+        return Promise.resolve(json({}));
+      })
+    );
+    render(<MemoryTab />);
+    const note = await screen.findByRole("button", { name: /daily\.md/ });
+    expect(note).toHaveTextContent("assistant");
+    expect(screen.getByRole("button", { name: /^Inbox/ })).not.toHaveTextContent("assistant");
   });
 });

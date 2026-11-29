@@ -11,7 +11,12 @@ import { formatRelativeTime } from "@/core/relative-time";
  *
  * MEM-07 (personal brain lot C): the subjects of Memory/ — one note per
  * person, project or topic, written by memory_remember — with their number
- * of facts; a subject opens its note.
+ * of facts.
+ *
+ * U19 (UX audit 2026-11): a subject chip shows its facts in place, each
+ * with its source and date (plain text), and opens the note on demand.
+ * Notes under `Agents/` (an unattended assistant's own folders) carry a
+ * small "assistant" tag.
  */
 
 type Provenance = "user" | "assistant" | "external";
@@ -38,10 +43,36 @@ interface NoteDetail {
   change: { message: string; author: string } | null;
 }
 
+interface SubjectFact {
+  id: string;
+  category: string;
+  text: string;
+  tags: string[];
+  source: string | null;
+  date: string | null;
+}
+
 interface SubjectRow {
   subject: string;
   path: string;
   facts: number;
+  items?: SubjectFact[];
+}
+
+/** An unattended assistant's own folder (src/core/vault-zones.ts AGENTS_FOLDER). */
+function isAgentNote(path: string): boolean {
+  return path.startsWith("Agents/");
+}
+
+function AssistantTag() {
+  return (
+    <span
+      title="Written by an unattended assistant, in its own folder"
+      className="inline-block rounded-full border border-border bg-bg-muted px-1.5 py-px text-[10px] font-medium text-text-dim align-middle"
+    >
+      assistant
+    </span>
+  );
 }
 
 const PAGE_SIZE = 50;
@@ -105,6 +136,7 @@ export function MemoryTab() {
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [subjects, setSubjects] = useState<SubjectRow[] | null>(null);
+  const [openSubject, setOpenSubject] = useState<string | null>(null);
 
   const loadSubjects = useCallback(async () => {
     try {
@@ -294,9 +326,15 @@ export function MemoryTab() {
               <li key={s.path}>
                 <button
                   type="button"
-                  onClick={() => void openNote(s.path)}
+                  onClick={() => setOpenSubject(openSubject === s.path ? null : s.path)}
+                  aria-expanded={openSubject === s.path}
+                  aria-controls="memory-subject-facts"
                   title={s.path}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-border text-xs text-text-dim hover:bg-bg-muted hover:text-text"
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs hover:bg-bg-muted hover:text-text ${
+                    openSubject === s.path
+                      ? "border-accent text-accent"
+                      : "border-border text-text-dim"
+                  }`}
                 >
                   <span>{s.subject}</span>
                   <span className="text-text-muted" aria-label={`${s.facts} facts`}>
@@ -306,6 +344,60 @@ export function MemoryTab() {
               </li>
             ))}
           </ul>
+          {(() => {
+            const open = subjects.find((s) => s.path === openSubject);
+            if (!open) return null;
+            const items = open.items ?? [];
+            return (
+              <div
+                id="memory-subject-facts"
+                data-testid="subject-facts"
+                className="mt-3 rounded-md border border-border bg-bg p-3"
+              >
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <p className="text-sm font-medium">{open.subject}</p>
+                  <button
+                    type="button"
+                    onClick={() => void openNote(open.path)}
+                    className="text-xs text-accent underline underline-offset-2 hover:no-underline"
+                  >
+                    Open the note
+                  </button>
+                </div>
+                {items.length === 0 ? (
+                  <p className="mt-1 text-xs text-text-muted">No fact on this subject yet.</p>
+                ) : (
+                  <ul className="mt-2 divide-y divide-border">
+                    {items.map((f) => (
+                      <li key={`${f.id}-${f.text}`} className="py-1.5 text-sm">
+                        <span className="mr-1.5 rounded bg-bg-muted px-1 py-px text-[11px] text-text-dim">
+                          {f.category}
+                        </span>
+                        <span className="text-text break-words">{f.text}</span>
+                        {f.tags.length > 0 && (
+                          <span className="ml-1 text-xs text-text-muted">
+                            {f.tags.map((t) => `#${t}`).join(" ")}
+                          </span>
+                        )}
+                        {(f.source || f.date) && (
+                          <span className="block text-[11px] text-text-muted">
+                            {[f.source ? `Source: ${f.source}` : null, f.date]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </span>
+                        )}
+                      </li>
+                    ))}
+                    {open.facts > items.length && (
+                      <li className="py-1.5 text-xs text-text-muted">
+                        {open.facts - items.length} more in the note.
+                      </li>
+                    )}
+                  </ul>
+                )}
+              </div>
+            );
+          })()}
         </section>
       )}
 
@@ -328,7 +420,10 @@ export function MemoryTab() {
                       : "text-text-dim hover:bg-bg-muted hover:text-text"
                   }`}
                 >
-                  <span className="truncate">{folderLabel(f.path)}</span>
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <span className="truncate">{folderLabel(f.path)}</span>
+                    {isAgentNote(`${f.path}/`) && <AssistantTag />}
+                  </span>
                   <span className="text-xs text-text-muted">{f.count}</span>
                 </button>
               </li>
@@ -365,7 +460,10 @@ export function MemoryTab() {
                       selected?.path === n.path ? "bg-bg-muted" : ""
                     }`}
                   >
-                    <span className="block text-sm text-text truncate">{n.name}</span>
+                    <span className="flex items-center gap-1.5 min-w-0">
+                      <span className="text-sm text-text truncate">{n.name}</span>
+                      {isAgentNote(n.path) && <AssistantTag />}
+                    </span>
                     {searching && (
                       <span className="block text-[11px] text-text-muted truncate">{n.path}</span>
                     )}
@@ -409,7 +507,9 @@ export function MemoryTab() {
             <div className="space-y-3">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <h2 className="text-base font-semibold break-words">{selected.name}</h2>
+                  <h2 className="text-base font-semibold break-words">
+                    {selected.name} {isAgentNote(selected.path) && <AssistantTag />}
+                  </h2>
                   <p className="text-[11px] text-text-muted break-all">{selected.path}</p>
                 </div>
                 <button

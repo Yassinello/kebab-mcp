@@ -16,7 +16,8 @@ import { loadMemoryNotes } from "@/connectors/memory/lib/store";
  * serves the vault (KV or GitHub). Admin only; read-only except DELETE.
  *
  * GET    /api/config/memory?view=folders              → { backend, totalNotes, totalSize, folders }
- * GET    /api/config/memory?view=subjects             → MEM-07: { subjects: [{ subject, path, facts }], totalFacts, truncated }
+ * GET    /api/config/memory?view=subjects             → MEM-07: { subjects: [{ subject, path, facts, items }], totalFacts, truncated }
+ *                                                       (items, U19: up to 50 facts { id, category, text, tags, source, date })
  * GET    /api/config/memory?folder=<f>&offset=&limit= → notes directly in a folder ("" = root)
  * GET    /api/config/memory?q=<query>&page=&limit=    → search results
  * GET    /api/config/memory?path=<note.md>            → one note (content, provenance, last change)
@@ -178,13 +179,29 @@ async function searchView(
   });
 }
 
+/** At most this many facts per subject in the subjects view (the note has them all). */
+const MAX_SUBJECT_FACTS = 50;
+
 /** MEM-07 — the subjects of Memory/ (one note each) and their number of facts. */
 async function subjectsView(backend: VaultBackend): Promise<Response> {
   const { notes, truncated } = await loadMemoryNotes(backend);
   const subjects = notes
     .map((n) => {
       const parsed = parseMemoryNote(n.content);
-      return { subject: noteSubject(n.path, parsed), path: n.path, facts: parsed.facts.length };
+      return {
+        subject: noteSubject(n.path, parsed),
+        path: n.path,
+        facts: parsed.facts.length,
+        // U19 (UX audit 2026-11): the facts themselves, readable in place.
+        items: parsed.facts.slice(0, MAX_SUBJECT_FACTS).map((f) => ({
+          id: f.id,
+          category: f.category,
+          text: f.text,
+          tags: f.tags,
+          source: f.source,
+          date: f.date,
+        })),
+      };
     })
     .sort((a, b) => a.subject.localeCompare(b.subject));
   return noStore({

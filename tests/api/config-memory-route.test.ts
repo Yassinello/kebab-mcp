@@ -156,7 +156,10 @@ describe("/api/config/memory — MEM-07 subjects", () => {
       "Memory/maria-dupont.md",
       "---\ntitle: Maria Dupont\ntype: memory\n---\n# Maria Dupont\n\n## Observations\n\n- [a] one (source: x, 2026-01-01)\n- [b] two (source: x, 2026-01-02)\n- [ ] a task, not a fact\n"
     );
-    await kvVaultBackend.write("Memory/atlas.md", "# Project Atlas\n\n- [date] Launch in February\n");
+    await kvVaultBackend.write(
+      "Memory/atlas.md",
+      "# Project Atlas\n\n- [date] Launch in February\n"
+    );
     expect((await GET(req("?view=subjects", { auth: false }))).status).toBe(401);
     const res = await GET(req("?view=subjects"));
     expect(res.status).toBe(200);
@@ -168,6 +171,26 @@ describe("/api/config/memory — MEM-07 subjects", () => {
       totalFacts: 3,
       truncated: false,
     });
+  });
+
+  it("U19 — each subject carries its facts, with source and date, to read them in place", async () => {
+    await kvVaultBackend.write(
+      "Memory/maria-dupont.md",
+      "# Maria Dupont\n\n## Observations\n\n- [role] CTO #work (source: Telegram, 2026-11-29)\n"
+    );
+    const body = (await (await GET(req("?view=subjects"))).json()) as {
+      subjects: { items: unknown[] }[];
+    };
+    expect(body.subjects[0]!.items).toEqual([
+      {
+        id: expect.stringMatching(/^[0-9a-f]{8}$/),
+        category: "role",
+        text: "CTO",
+        tags: ["work"],
+        source: "Telegram",
+        date: "2026-11-29",
+      },
+    ]);
   });
 
   it("MEM-07 — no Memory/ folder: no subjects", async () => {
