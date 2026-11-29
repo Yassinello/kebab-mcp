@@ -251,7 +251,7 @@ export function Sidebar({
         title="Instance settings"
         className={`hidden md:flex items-center gap-2.5 rounded-lg px-2 py-2 mb-4 hover:bg-bg-nav-hover transition-colors ${FOCUS_RING}`}
       >
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-text">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-logo-bg text-logo-fg">
           <KebabLogo size={20} className="text-amber-400" />
         </span>
         <span className="flex-1 min-w-0">
@@ -460,7 +460,7 @@ function TopBar({
         href="/config"
         className={`md:hidden flex items-center gap-2 min-w-0 rounded-md ${FOCUS_RING}`}
       >
-        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-text">
+        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-logo-bg text-logo-fg">
           <KebabLogo size={16} className="text-amber-400" />
         </span>
         <span className="text-sm font-semibold text-text truncate">{serverName}</span>

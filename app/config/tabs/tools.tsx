@@ -2,7 +2,7 @@
 
 import { useState, useMemo, useEffect } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
-import { UnderlineTabs } from "../../components/page-tabs";
+import { TabPanel, UnderlineTabs } from "../../components/page-tabs";
 import type { ConnectorSummary } from "../tabs";
 import { toMsg } from "@/core/error-utils";
 import { CustomToolsTab } from "./custom-tools";
@@ -71,11 +71,13 @@ export function ToolsTab({
         }
       />
 
-      {sub === "custom" ? (
-        <CustomToolsTab />
-      ) : (
-        <AllToolsView connectors={connectors} initialDisabledTools={initialDisabledTools} />
-      )}
+      <TabPanel idBase="tools" value={sub}>
+        {sub === "custom" ? (
+          <CustomToolsTab />
+        ) : (
+          <AllToolsView connectors={connectors} initialDisabledTools={initialDisabledTools} />
+        )}
+      </TabPanel>
     </div>
   );
 }
@@ -253,6 +255,7 @@ function AllToolsView({
           className="flex-1 min-w-[240px] bg-bg-muted border border-border rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-accent/30 focus:border-accent"
         />
         <select
+          aria-label="Filter by connector"
           value={packFilter}
           onChange={(e) => setPackFilter(e.target.value)}
           className="bg-bg-muted border border-border rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-accent/30 focus:border-accent"

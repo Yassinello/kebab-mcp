@@ -20,7 +20,7 @@ export const dynamic = "force-dynamic";
 const PAGE_META: Record<string, { title: string; subtitle: string }> = {
   overview: {
     title: "Overview",
-    subtitle: "Your skills, profile and memory, shared by every AI client.",
+    subtitle: "What your assistants are doing, and what every AI client knows about you.",
   },
   profile: {
     title: "Profile",

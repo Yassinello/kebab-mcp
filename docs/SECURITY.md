@@ -187,8 +187,8 @@ Only the origins known at run time are recognised (request origin, `KEBAB_PUBLIC
 
 **Approval applied by the transport (AGT-02).** The tools that carry their own approval step declare it (`approval: "own"`: Gmail, Slack, Google Chat, Unipile). For every other `outbound` tool — `calendar_create`, `calendar_update`, `calendar_delete`, `calendar_rsvp`, `github_create_issue`, `github_update_issue`, `github_add_comment`, `linear_create_issue`, `linear_update_issue` — called by an `assist` device, the MCP transport applies a generic gate:
 
-1. the first call stores the arguments exactly as given and returns a `preview_id`, **without** the approval link: the agent is told to ask you to open **Kebab House → Approvals** (the link the agent relays could imitate your instance; the tab, opened from your own bookmark, cannot);
-2. you open the preview from the Approvals tab (signed `/approve/<id>` page: tool, connector, every argument) and approve or reject it;
+1. the first call stores the arguments exactly as given and returns a `preview_id`, **without** the approval link: the agent is told to ask you to open **Kebab House → Inbox** (the link the agent relays could imitate your instance; the tab, opened from your own bookmark, cannot);
+2. you open the preview from the Inbox (signed `/approve/<id>` page: tool, connector, every argument) and approve or reject it;
 3. the agent calls again with `preview_id`: the **stored** arguments run once; arguments passed on that call are ignored and reported back.
 
 `preview_id` is added to these tools' schema in the `tools/list` of an `assist` device only (the manifests and the contract snapshot are unchanged). At the other levels these tools execute directly, as before. In `KEBAB_APPROVAL_MODE=confirm` an `assist` device gets no sending tool at all. A contract test checks that every `outbound` tool is either `approval: "own"` or covered by this gate.
@@ -209,7 +209,7 @@ Retention: writes, approvals and refusals 90 days; plain reads 14 days. The appr
 **Residual risks (spec §7.8), said plainly.**
 
 - **Exfiltration through reads.** As soon as an `egress` tool is on an `assist` device's list, trapped content can make it send out anything that device can read (in a URL or a query string). Nothing here prevents it. Reduce it by keeping those tools off the list, restricting `vaultRead`, and watching the hostnames in the audit.
-- **The link relayed by the agent.** For the self-gated tools the agent still receives an approval link to give you; a compromised agent can send you a link that imitates your instance. The safe path is the Approvals tab, opened from your own bookmark.
+- **The link relayed by the agent.** For the self-gated tools the agent still receives an approval link to give you; a compromised agent can send you a link that imitates your instance. The safe path is the Inbox, opened from your own bookmark.
 - **Archiving.** `gmail_label`, when listed, can remove an e-mail from the inbox (not trash or spam). Reversible, but it can hide an alert.
 - **Redirects.** Refusing the instance's own origins (AGT-05) covers the origins known at run time; it cannot enumerate every alias or custom domain.
 - **A call to a tool that is not listed** is rejected by the MCP SDK before Kebab's code runs: it shows in the request log, not in the device's audit.

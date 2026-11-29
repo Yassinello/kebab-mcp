@@ -103,6 +103,9 @@ export function ErrorHeatmap({ connectors }: ErrorHeatmapProps) {
 
   return (
     <div
+      tabIndex={0}
+      role="region"
+      aria-label="Errors by connector and hour"
       style={{
         background: "var(--color-bg)",
         border: "1px solid var(--color-border)",

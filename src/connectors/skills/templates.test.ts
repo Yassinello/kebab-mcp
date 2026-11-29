@@ -192,7 +192,7 @@ describe("template loader (RIT-01/02)", () => {
     expect(t.body).toMatch(/inbox\.md/);
     expect(t.body).toMatch(/calendar tool/);
     expect(t.body).toMatch(/mail tool/);
-    expect(t.body).toMatch(/Kebab House → Approvals/);
+    expect(t.body).toMatch(/Kebab House → Inbox/);
     expect(t.body).toMatch(/writes nothing durable/);
     // No tool that writes, proposes or sends.
     for (const w of [
@@ -217,7 +217,7 @@ describe("template loader (RIT-01/02)", () => {
     for (const ref of ["`memory_remember`", "`my_context_update`", "`brain_proposals`"]) {
       expect(t.body).toContain(ref);
     }
-    expect(t.body).toMatch(/Kebab House → Proposals/);
+    expect(t.body).toMatch(/Kebab House → Inbox/);
     expect(t.body).toMatch(/only PROPOSES/);
     expect(t.body).toMatch(/## 3\. Summary/);
     // Its only direct write is the summary in its own journal (working memory).

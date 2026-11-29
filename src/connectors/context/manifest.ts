@@ -79,7 +79,7 @@ export const contextConnector: ConnectorManifest = {
       title: "Propose a skill",
       description:
         "Propose a new skill, or a new version of an existing one, for the user's skills library. It is never saved directly: " +
-        "the user reviews the proposal (full SKILL.md and every file) in their Kebab House dashboard, Proposals tab, and accepts, edits or rejects it. " +
+        "the user reviews the proposal (full SKILL.md and every file) in their Kebab House dashboard, Inbox, and accepts, edits or rejects it. " +
         "Pass the whole SKILL.md (frontmatter: name, description, optional tags and arguments; then the instructions) and a source. " +
         "Returns the proposal id; follow it with brain_proposals.",
       schema: skillProposeSchema,

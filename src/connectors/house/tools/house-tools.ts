@@ -411,7 +411,7 @@ export async function handleWeeklyRecap(
     lines.push(
       `- Brain proposals: ${proposals.total} made, ${processed} processed (${Math.round(
         (proposals.processedRate ?? 0) * 100
-      )}%), ${proposals.pending} waiting in the Proposals tab`
+      )}%), ${proposals.pending} waiting in the Inbox`
     );
   }
   if (cur.total === 0) lines.push("", "Nothing was recorded that week.");

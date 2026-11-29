@@ -60,7 +60,7 @@ function lifetimeText(seconds: number): string {
 
 /** Where the owner decides, for an agent that never relays a link (AGT-02). */
 export const APPROVALS_TAB_HINT =
-  "Ask the owner to open Kebab House → Approvals in their browser (from their own bookmark) to check and approve it.";
+  "Ask the owner to open Kebab House → Inbox in their browser (from their own bookmark) to check and approve it.";
 
 export type GateArgs = Record<string, unknown>;
 export type GateHandler = (args: GateArgs) => Promise<ToolResult>;
@@ -183,7 +183,7 @@ export async function offerApproval(opts: {
   notSent?: NotSentEnvelope;
   /**
    * AGT-02: `false` = the agent is NOT given the approval link (the owner
-   * decides from the Approvals tab). Default `true`.
+   * decides from the Inbox). Default `true`.
    */
   linkToAgent?: boolean;
 }): Promise<ToolResult> {
@@ -418,7 +418,7 @@ export async function executeApproved(
 
 /** Sentence appended to the description of a transport-gated tool (assist only). */
 export const TRANSPORT_APPROVAL_HINT =
-  "APPROVAL: for this client nothing is done on the first call — it returns a preview_id and the owner approves the action in Kebab House → Approvals; then call again with preview_id (the approved arguments are executed exactly once).";
+  "APPROVAL: for this client nothing is done on the first call — it returns a preview_id and the owner approves the action in Kebab House → Inbox; then call again with preview_id (the approved arguments are executed exactly once).";
 
 /** `preview_id` of a transport-gated tool, added to its schema for an `assist` device only. */
 export const transportPreviewIdField = z
@@ -426,7 +426,7 @@ export const transportPreviewIdField = z
   .max(64)
   .optional()
   .describe(
-    "Approval id returned by the first call. Call again with it once the owner approved the action in Kebab House → Approvals: the approved arguments stored on the server are executed, other arguments are ignored."
+    "Approval id returned by the first call. Call again with it once the owner approved the action in Kebab House → Inbox: the approved arguments stored on the server are executed, other arguments are ignored."
   );
 
 /**
@@ -434,7 +434,7 @@ export const transportPreviewIdField = z
  * `outbound` tool without its own gate, for an `assist` caller:
  *   - first call: the arguments are stored as they are, and the agent gets a
  *     preview and its `preview_id` — never the link: the owner decides in
- *     the Approvals tab (the agent is the one relaying links, §7.8);
+ *     the Inbox (the agent is the one relaying links, §7.8);
  *   - call with `preview_id`: once approved, the STORED arguments run once,
  *     for the device that asked only.
  */

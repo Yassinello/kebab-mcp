@@ -25,7 +25,7 @@ Save something the user wants kept, so every AI client connected to Kebab House 
    - **Fact**: a lasting fact about a person, a project or the user (a preference, a role, a decision, a date, who works where). Call `memory_recall` with that subject first, then `memory_remember` with the subject, the fact, a one-word category and the source (for example "the user said so in this conversation"). If a fact it returns now contradicts the new one, pass its id as `replaces`. An exact duplicate is not saved twice: say it was already known.
    - **Profile**: only when the user asks to change how they are described to every AI client (who they are, how they like answers). Call `my_context` first, then `my_context_update` with `mode: "append"` and a single bullet. Use `mode: "replace"` only when the user explicitly asks to rewrite the profile, and show the new text before applying it.
    - **Note**: everything else (an idea, a draft, a link, meeting notes). If a note on that topic exists (`vault_search`), add to it with `vault_append`. Otherwise append a bullet to today's inbox note `Inbox/YYYY-MM-DD.md` with `vault_append`, creating it with `vault_write` if it does not exist yet. Follow any folder conventions found in `my_context`.
-3. **Confirm in one line** what was saved and where, e.g. "Remembered (Maria Dupont)", "Added to your profile" or "Added to Inbox/2026-03-14.md". When the fact became a proposal, say the user can accept it in the Proposals tab of their dashboard.
+3. **Confirm in one line** what was saved and where, e.g. "Remembered (Maria Dupont)", "Added to your profile" or "Added to Inbox/2026-03-14.md". When the fact became a proposal, say the user can accept it in the Inbox of their dashboard.
 
 ## If a tool is missing
 

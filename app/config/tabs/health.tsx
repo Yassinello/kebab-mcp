@@ -226,7 +226,12 @@ export function HealthTab({ rootScope = true, tenantIds = [] }: HealthTabProps =
             status.firstRun.kvLatencySamples.length === 0 ? (
               <Muted>no samples yet</Muted>
             ) : (
-              <div className="overflow-x-auto">
+              <div
+                className="overflow-x-auto"
+                tabIndex={0}
+                role="region"
+                aria-label="KV latency samples"
+              >
                 <table className="w-full font-mono text-[13px] tabular-nums">
                   <thead>
                     <tr className="text-left text-text-muted border-b border-border">

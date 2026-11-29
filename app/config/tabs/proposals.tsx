@@ -161,9 +161,9 @@ function Diff({ lines, label }: { lines: (DiffLine | DiffGap)[]; label: string }
             data-diff={l.kind}
             className={
               l.kind === "add"
-                ? "bg-green-bg text-green"
+                ? "bg-diff-added-bg text-diff-added-fg"
                 : l.kind === "del"
-                  ? "bg-red-bg text-red line-through"
+                  ? "bg-diff-removed-bg text-diff-removed-fg line-through"
                   : "text-text-dim"
             }
           >
@@ -271,7 +271,7 @@ function ProposalChange({ row, current }: { row: ProposalRow; current: ProposalR
     return (
       <div className="flex flex-col gap-2">
         <p
-          className="rounded-md border border-green/30 bg-green-bg px-2 py-1 font-mono text-[12px] text-green whitespace-pre-wrap break-words"
+          className="rounded-md border border-green/30 bg-diff-added-bg px-2 py-1 font-mono text-[12px] text-diff-added-fg whitespace-pre-wrap break-words"
           data-testid="fact-line"
         >
           <PlainText text={p.payload.line ?? ""} />

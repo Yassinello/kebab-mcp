@@ -197,7 +197,7 @@ describe("tools (APP-02/10/12, RCP-01)", () => {
     ];
     const all = await handleWeeklyRecap({ week: "2026-W45" });
     expect(all.content[0]!.text).toContain(
-      "Brain proposals: 4 made, 3 processed (75%), 1 waiting in the Proposals tab"
+      "Brain proposals: 4 made, 3 processed (75%), 1 waiting in the Inbox"
     );
     expect(all.structuredContent).toMatchObject({ proposals: { total: 4, processedRate: 0.75 } });
     caller.meta = {
