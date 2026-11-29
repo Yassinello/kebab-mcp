@@ -1,26 +1,34 @@
 "use client";
 
 /**
- * Phase 52 / DEV-01 — /config → Devices tab. LOC-budgeted per DEV-06.
- * Each token in MCP_AUTH_TOKEN renders as a row with rotate/revoke/rename.
- * Root-scope gated.
+ * /config?tab=devices — "AI clients" (2026-11). Root-scope gated.
+ *
+ *   - the main key first (the key the instance was set up with: the
+ *     bootstrap token from /welcome or the first MCP_AUTH_TOKEN entry): its
+ *     name, the clients detected on it, full access, Rotate behind a warning;
+ *   - a calm callout when an assistant that runs without its owner seems to
+ *     use the main key, which opens the chief-of-staff flow;
+ *   - then the dedicated keys and the OAuth sign-ins, each with the clients
+ *     detected on it and its last call. Everything else (access level, tool
+ *     list, zones, scope, suspend, rotate, revoke) is in the opened row;
+ *   - one "Connect a client" button: a chooser in plain words
+ *     (device-connect-chooser.tsx).
+ *
+ * Clients are detected by the server from what each request says about
+ * itself (src/core/client-seen.ts): the owner creates nothing.
  */
 
 import { useCallback, useEffect, useState } from "react";
 import { OutlineIcon } from "../../components/outline-icon";
-import {
-  ListSection,
-  RowChevron,
-  RowList,
-  RowMeta,
-  StatusDot,
-  type RowTone,
-} from "../../components/list-rows";
-import { DeviceInviteModal } from "./device-invite-modal";
+import { ListSection, RowChevron, RowList, StatusDot } from "../../components/list-rows";
+import { BUTTON } from "../../components/buttons";
 import { DeviceInstallSnippet } from "./device-install-snippet";
 import { DeviceProfilesPicker } from "./device-profiles-picker";
 import { DeviceAgentSummary, type DeviceActivityView } from "./device-agent-summary";
 import { DevicePresetModal } from "./device-preset-modal";
+import { ConnectChooser } from "./device-connect-chooser";
+import { MainKeyCard } from "./device-main-key";
+import { usedByLine, type DetectedClient } from "./device-clients";
 import type { AccessLevel } from "@/core/access-levels";
 import { deviceDisplayName } from "@/core/device-name";
 import { AccessLevelBadge, AccessLevelEditor } from "./device-access";
@@ -57,6 +65,16 @@ interface DeviceRow {
   /** U9 — the latest audit event, else lastSeenAt: the one "last activity". */
   lastActivityAt?: string | null;
   deviceId?: string | null;
+  /** AI clients — the clients detected on this key. */
+  clients?: DetectedClient[];
+  /** AI clients — the key the instance was set up with. */
+  main?: boolean;
+  source?: "env" | "bootstrap";
+}
+
+interface UnattendedHint {
+  client: string;
+  reason: string;
 }
 
 /** U9: one "last activity" for the row and the detail. */
@@ -70,39 +88,21 @@ function lastActivity(r: DeviceRow): string | null {
 const SMALL_BTN =
   "px-3 py-1.5 text-[13px] font-medium rounded-lg border border-border bg-bg text-text-dim hover:bg-bg-muted hover:text-text disabled:opacity-50";
 
-/**
- * Suspended or expired first (the device is refused); then seen in the last
- * 30 days = Active; never = Not seen yet; else Idle.
- */
-function deviceStatus(r: {
-  lastSeenAt: string | null;
+/** Only a refused device gets a dot at first glance: suspended or expired. */
+function refusedStatus(r: {
   suspendedAt?: string | null;
   expiresAt?: string | null;
-}): { tone: RowTone; label: string } {
-  if (r.suspendedAt) return { tone: "warn", label: "Suspended" };
-  if (r.expiresAt && Date.parse(r.expiresAt) <= Date.now()) {
-    return { tone: "warn", label: "Expired" };
-  }
-  if (!r.lastSeenAt) return { tone: "off", label: "Not seen yet" };
-  const t = Date.parse(r.lastSeenAt);
-  if (Number.isFinite(t) && Date.now() - t < 30 * 86_400_000)
-    return { tone: "ok", label: "Active" };
-  return { tone: "off", label: "Idle" };
+}): string | null {
+  if (r.suspendedAt) return "Suspended";
+  if (r.expiresAt && Date.parse(r.expiresAt) <= Date.now()) return "Expired";
+  return null;
 }
 
-/** Short scope for the row's right side. */
-function scopeShort(r: {
-  connectors: string[] | null;
-  skillTags?: string[] | null;
-  tools?: string[] | null;
-  access?: AccessLevel;
-}): string {
-  // U8: a tool list, or an unattended assistant, is never "All connectors".
-  if (r.tools) return `${r.tools.length} tool${r.tools.length === 1 ? "" : "s"}`;
-  if (r.access === "assist" && r.connectors === null) return "No tool list";
-  if (r.connectors === null) return r.skillTags ? "All connectors · some skills" : "All connectors";
-  if (r.connectors.length === 0) return "Skills only";
-  return `${r.connectors.length} connector${r.connectors.length === 1 ? "" : "s"}`;
+/** What kind of entry a row is, in a word or two. */
+function typeOf(r: DeviceRow): string {
+  if (r.kind === "oauth") return "Signed in";
+  if (r.access === "assist") return "Assistant key";
+  return "Key";
 }
 
 /** Minimal connector descriptor the scope picker needs. */
@@ -122,17 +122,6 @@ export interface ScopeConnector {
  */
 const TEAM_PRESET_IDS = ["apify", "unipile"];
 
-function fmtRelative(iso: string | null): string {
-  if (!iso) return "never";
-  const t = Date.parse(iso);
-  if (!Number.isFinite(t)) return "—";
-  const d = Date.now() - t;
-  if (d < 60_000) return "just now";
-  if (d < 3_600_000) return `${Math.floor(d / 60_000)}m ago`;
-  if (d < 86_400_000) return `${Math.floor(d / 3_600_000)}h ago`;
-  return `${Math.floor(d / 86_400_000)}d ago`;
-}
-
 function fmtDate(iso: string): string {
   if (iso === "unknown") return "—";
   const t = Date.parse(iso);
@@ -144,6 +133,35 @@ function RootOnly({ msg }: { msg: string }) {
     <div className="rounded-lg border border-border bg-bg-muted p-6">
       <h2 className="text-lg font-semibold">Root admin only</h2>
       <p className="text-sm text-text-dim mt-2">{msg}</p>
+    </div>
+  );
+}
+
+/** The calm callout: an assistant seems to use the main key. */
+function UnattendedCallout({ hint, onFix }: { hint: UnattendedHint; onFix: () => void }) {
+  const why =
+    hint.reason === "schedule"
+      ? "it calls at the same times every day"
+      : hint.reason === "server"
+        ? "it calls from a server"
+        : "it runs without anyone at the keyboard";
+  return (
+    <div
+      role="note"
+      data-testid="unattended-hint"
+      className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-border bg-bg-muted px-4 py-3"
+    >
+      <p className="min-w-0 flex-1 basis-64 text-sm text-text">
+        <strong className="font-medium">
+          An assistant seems to use your main key: it has full access. Give it its own key.
+        </strong>{" "}
+        <span className="text-text-dim">
+          {hint.client} looks like one ({why}).
+        </span>
+      </p>
+      <button type="button" className={BUTTON.secondary} onClick={onFix}>
+        Give it its own key
+      </button>
     </div>
   );
 }
@@ -163,8 +181,9 @@ export function DevicesTab({
 }) {
   const isRoot = !tenantId;
   const [rows, setRows] = useState<DeviceRow[] | null>(null);
+  const [hint, setHint] = useState<UnattendedHint | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [inviteOpen, setInviteOpen] = useState(false);
+  const [chooserOpen, setChooserOpen] = useState(false);
   const [presetOpen, setPresetOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editValue, setEditValue] = useState("");
@@ -188,9 +207,13 @@ export function DevicesTab({
         setError(body.error === "root_only" ? "root_only" : "forbidden");
         return;
       }
-      if (!res.ok) return setError(`Failed to load devices (HTTP ${res.status})`);
-      const body = await res.json();
+      if (!res.ok) return setError(`Failed to load AI clients (HTTP ${res.status})`);
+      const body = (await res.json()) as {
+        devices?: DeviceRow[];
+        main?: { unattended?: UnattendedHint | null } | null;
+      };
       setRows(body.devices || []);
+      setHint(body.main?.unattended ?? null);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Network error");
     }
@@ -200,9 +223,23 @@ export function DevicesTab({
     if (isRoot) void load();
   }, [isRoot, load]);
 
-  if (!isRoot) return <RootOnly msg="Device management is restricted to the root operator." />;
+  if (!isRoot) return <RootOnly msg="AI clients are managed by the root operator only." />;
   if (error === "root_only")
     return <RootOnly msg="Server returned root-only. Open /config without a tenant header." />;
+
+  const post = async (body: Record<string, unknown>): Promise<Record<string, unknown> | null> => {
+    const res = await fetch("/api/admin/devices", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+    if (!res.ok) {
+      setError(String(data.message || data.error || `HTTP ${res.status}`));
+      return null;
+    }
+    return data;
+  };
 
   const mutate = async (
     init: RequestInit & { url: string },
@@ -357,7 +394,7 @@ export function DevicesTab({
   const renderRow = (r: DeviceRow) => {
     const open = scopeEditId === r.tokenId;
     const seen = lastActivity(r);
-    const status = deviceStatus({ ...r, lastSeenAt: seen });
+    const refused = refusedStatus(r);
     const name = deviceDisplayName(r);
     const detailsId = `device-${r.tokenId}-details`;
     const toggle = () => setScopeEditId(open ? null : r.tokenId);
@@ -368,7 +405,7 @@ export function DevicesTab({
           className="flex flex-wrap items-center gap-x-4 gap-y-2 px-1 sm:px-2 py-4 cursor-pointer"
         >
           <span className="text-text-dim shrink-0 self-start mt-0.5">
-            <OutlineIcon name={r.kind === "oauth" ? "plug" : "devices"} size={20} />
+            <OutlineIcon name={r.kind === "oauth" ? "plug" : "key"} size={20} />
           </span>
           <div className="flex-1 min-w-[11rem]">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -390,13 +427,10 @@ export function DevicesTab({
               ) : (
                 <p className="text-[15px] font-medium text-text break-words">{name}</p>
               )}
-              <StatusDot tone={status.tone} label={status.label} />
+              {refused && <StatusDot tone="warn" label={refused} />}
             </div>
-            <p className="text-[13px] text-text-dim mt-0.5">
-              {r.kind === "oauth" ? "Signed in" : "Device key"}{" "}
-              <code className="font-mono text-[12px]">{r.tokenId}</code> · last activity{" "}
-              {fmtRelative(seen)}
-              {fmtDate(r.createdAt) !== "—" && ` · added ${fmtDate(r.createdAt)}`}
+            <p className="text-[13px] text-text-dim mt-0.5" data-testid="device-line">
+              {typeOf(r)} · {usedByLine(r.clients, seen)}
             </p>
           </div>
           <div
@@ -404,7 +438,6 @@ export function DevicesTab({
             onClick={(e) => e.stopPropagation()}
             role="presentation"
           >
-            <RowMeta>{scopeShort(r)}</RowMeta>
             {/* U7: read-only here; changed in the opened row, after a confirmation. */}
             <AccessLevelBadge level={r.access ?? "full"} name={name} />
             <RowChevron open={open} onClick={toggle} label={name} controls={detailsId} />
@@ -412,6 +445,18 @@ export function DevicesTab({
         </div>
         {open && (
           <div id={detailsId} className="pl-1 sm:pl-11 pr-1 sm:pr-2 pb-6 space-y-5">
+            <p className="text-[13px] text-text-dim">
+              <code className="font-mono text-[12px]">{r.tokenId}</code>
+              {fmtDate(r.createdAt) !== "—" && ` · added ${fmtDate(r.createdAt)}`}
+              {r.clients && r.clients.length > 0 && (
+                <>
+                  {" · "}
+                  {r.clients
+                    .map((c) => `${c.name} (${c.calls} call${c.calls === 1 ? "" : "s"})`)
+                    .join(", ")}
+                </>
+              )}
+            </p>
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-[13px] text-text-dim mr-2">{scopeSummary(r)}</span>
               <button
@@ -478,30 +523,40 @@ export function DevicesTab({
     );
   };
 
+  const main = rows?.find((r) => r.main) ?? null;
+  const keys = (rows ?? []).filter((r) => !r.main && r.kind !== "oauth");
+  const signedIn = (rows ?? []).filter((r) => !r.main && r.kind === "oauth");
+
+  const renameMain = async (label: string) => {
+    if (!main) return;
+    setBusy(main.tokenId);
+    if (await post({ action: "rename", tokenId: main.tokenId, label })) await load();
+    setBusy(null);
+  };
+  const rotateMain = async (): Promise<string | null> => {
+    if (!main) return null;
+    setBusy(main.tokenId);
+    const data = await post({ action: "rotate", tokenId: main.tokenId });
+    setBusy(null);
+    if (!data || typeof data.newToken !== "string") return null;
+    await load();
+    return data.newToken;
+  };
+
   return (
-    <div>
+    <div className="min-w-0">
       <ListSection
         id="devices-title"
-        title="AI clients and devices"
-        description="The ones that signed in (Claude, ChatGPT, Cursor…) and the device keys you created. Open a row to choose what it sees, rename, rotate or revoke it."
+        title="AI clients"
+        description="The keys and sign-ins your AI clients use to reach your Kebab House, and which clients use each one. Open a row to choose what it may do, rotate or revoke it."
         actions={
-          <div className="flex gap-2">
-            {/* COS-01: an unattended assistant from the chief-of-staff preset. */}
-            <button
-              type="button"
-              onClick={() => setPresetOpen(true)}
-              className={`${SMALL_BTN} whitespace-nowrap`}
-            >
-              + Chief of staff
-            </button>
-            <button
-              type="button"
-              onClick={() => setInviteOpen(true)}
-              className="px-3 py-1.5 text-sm font-medium rounded-lg bg-accent text-white hover:bg-accent/90 whitespace-nowrap"
-            >
-              + Add device
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => setChooserOpen(true)}
+            className={`${BUTTON.primary} whitespace-nowrap`}
+          >
+            Connect a client
+          </button>
         }
       >
         {error && error !== "root_only" && (
@@ -512,22 +567,49 @@ export function DevicesTab({
             {error}
           </div>
         )}
-        {!rows && !error && <p className="text-sm text-text-muted">Loading devices…</p>}
+        {!rows && !error && <p className="text-sm text-text-muted">Loading AI clients…</p>}
+        {hint && main && <UnattendedCallout hint={hint} onFix={() => setPresetOpen(true)} />}
+        {main && (
+          <MainKeyCard
+            row={main}
+            busy={busy === main.tokenId}
+            onRename={renameMain}
+            onRotate={rotateMain}
+          />
+        )}
         {rows && rows.length === 0 && (
           <p className="border-t border-b border-border py-8 text-sm text-text-dim">
-            No AI client yet. Connect one from your client (Claude: Settings → Connectors → Add
-            custom connector, with your Kebab House URL), or use <strong>Add device</strong> to
-            create a key for a client that cannot sign in.
+            No AI client yet. Use <strong>Connect a client</strong>: Claude and ChatGPT sign in with
+            your Kebab URL, other tools get their own key.
           </p>
         )}
-        {rows && rows.length > 0 && <RowList>{rows.map(renderRow)}</RowList>}
+        {keys.length > 0 && (
+          <section aria-labelledby="keys-title" className="mb-8">
+            <h3 id="keys-title" className="mb-2 text-sm font-semibold text-text-dim">
+              Dedicated keys
+            </h3>
+            <RowList>{keys.map(renderRow)}</RowList>
+          </section>
+        )}
+        {signedIn.length > 0 && (
+          <section aria-labelledby="signed-in-title">
+            <h3 id="signed-in-title" className="mb-2 text-sm font-semibold text-text-dim">
+              Signed in with your Kebab URL
+            </h3>
+            <RowList>{signedIn.map(renderRow)}</RowList>
+          </section>
+        )}
       </ListSection>
-      {inviteOpen && (
-        <DeviceInviteModal
+      {chooserOpen && (
+        <ConnectChooser
           baseUrl={resolvedBaseUrl}
-          onClose={() => {
-            setInviteOpen(false);
-            // fire-and-forget OK: UI refresh after invite modal close
+          onClose={() => setChooserOpen(false)}
+          onAssistant={() => {
+            setChooserOpen(false);
+            setPresetOpen(true);
+          }}
+          onCreated={() => {
+            // fire-and-forget OK: UI refresh after a key was created
             void load();
           }}
         />
@@ -535,6 +617,7 @@ export function DevicesTab({
       {presetOpen && (
         <DevicePresetModal
           baseUrl={resolvedBaseUrl}
+          replaceClient={hint?.client ?? null}
           onClose={() => {
             setPresetOpen(false);
             // fire-and-forget OK: UI refresh after the preset modal closes

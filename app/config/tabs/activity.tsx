@@ -1,28 +1,32 @@
 "use client";
 
 /**
- * AGT-07 / UX audit 2026-11 (U2–U5) — /config → Activity: what each
- * unattended assistant did, from its audit trail. What waits for a
- * decision lives in the Inbox (app/config/tabs/inbox.tsx); the old
- * `?tab=approvals` URL opens this tab.
+ * /config → Activity — one journal of what every AI client did with your
+ * Kebab House (AI clients, 2026-11; before, only unattended assistants).
+ * What waits for a decision lives in the Inbox (app/config/tabs/inbox.tsx);
+ * the old `?tab=approvals` URL opens this tab.
  *
- *   - one section per assistant, newest first: when, what (tool or kind),
- *     effect, outcome and a target without content (note path, web host,
- *     preview or proposal id);
- *   - U5: the outcome says what happened ("Proposed", "Waiting for you",
- *     "Refused"…, app/config/tabs/activity-outcome.ts);
+ *   - newest first, grouped by day, one sentence per event in plain words
+ *     ("Claude Desktop read your profile", "Captain proposed a fact") with
+ *     its outcome (U5, app/config/tabs/activity-outcome.ts);
+ *   - who: a dedicated key or a sign-in is named after its entry; on the
+ *     main key, after the client detected on the call;
+ *   - filter by client, and "Errors only";
  *   - U4: a proposal or preview id links to its Inbox item;
- *   - U2: a table from 640 px, a list of cards below; long ids truncated in
- *     the middle with the full value in a title.
+ *   - a list at every width (no table, no horizontal scroll at 390 px).
  *
  * Everything shown is metadata: the audit never holds message text or
  * arguments. Values are rendered as plain text.
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toMsg } from "@/core/error-utils";
-import { deviceDisplayName } from "@/core/device-name";
+import { deviceDisplayName, hasDeviceName } from "@/core/device-name";
 import {
   activityRows,
+  dayKey,
+  dayLabel,
+  describeEvent,
+  isErrorEvent,
   truncateMiddle,
   type ActivityEvent,
   type ActivityRow,
@@ -39,22 +43,8 @@ interface DeviceInfo {
   tokenId: string;
   deviceId?: string | null;
   label: string;
+  main?: boolean;
 }
-
-const KIND_LABEL: Record<ActivityEvent["kind"], string> = {
-  tool_call: "Tool",
-  approval: "Approval",
-  proposal: "Proposal",
-  egress: "Web host",
-};
-
-const EFFECT_LABEL: Record<string, string> = {
-  read: "read",
-  memory: "memory",
-  outbound: "outgoing",
-  external: "app change",
-  open: "change",
-};
 
 const TONE_CLASS: Record<OutcomeTone, string> = {
   ok: "text-green",
@@ -63,23 +53,21 @@ const TONE_CLASS: Record<OutcomeTone, string> = {
   off: "text-text-dim",
 };
 
-function when(ms: number | string): string {
-  const d = new Date(ms);
-  return Number.isNaN(d.getTime())
-    ? String(ms)
-    : d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
-}
+const PAGE = 150;
 
-function what(ev: ActivityEvent): string {
-  return ev.tool ?? KIND_LABEL[ev.kind] ?? ev.kind;
+function timeOf(iso: string): string {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime())
+    ? ""
+    : d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
 }
 
 /** The target: a link to the Inbox item, and what is left of it. */
 function Target({ row }: { row: ActivityRow }) {
   const t = row.event.target;
-  if (!t) return null;
+  if (!t || row.event.kind === "egress") return null;
   return (
-    <span className="min-w-0 break-words text-text-dim">
+    <span className="min-w-0 break-all">
       {row.link && (
         <a
           href={row.link.href}
@@ -98,15 +86,10 @@ function Target({ row }: { row: ActivityRow }) {
   );
 }
 
-function Outcome({ row }: { row: ActivityRow }) {
-  return (
-    <span className={`font-medium ${TONE_CLASS[row.tone]}`} data-outcome={row.label}>
-      {row.label}
-      {row.event.reason && row.label === "Refused" ? (
-        <span className="font-normal text-text-muted"> ({row.event.reason})</span>
-      ) : null}
-    </span>
-  );
+interface JournalRow extends ActivityRow {
+  actor: string;
+  /** The key, when the actor is the client detected on it. */
+  via: string | null;
 }
 
 export function ActivityTab() {
@@ -116,13 +99,16 @@ export function ActivityTab() {
   const [waiting, setWaiting] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [client, setClient] = useState("");
+  const [errorsOnly, setErrorsOnly] = useState(false);
+  const [shown, setShown] = useState(PAGE);
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
       const [e, a, d, s] = await Promise.all([
-        fetch("/api/admin/audit/devices?limit=300", { credentials: "include" }),
+        fetch("/api/admin/audit/devices?limit=1000", { credentials: "include" }),
         fetch("/api/admin/approvals", { credentials: "include" }).catch(() => null),
         fetch("/api/admin/devices", { credentials: "include" }).catch(() => null),
         fetch("/api/admin/inbox/summary", { credentials: "include" }).catch(() => null),
@@ -154,28 +140,41 @@ export function ActivityTab() {
     void load();
   }, [load]);
 
-  const nameOf = useMemo(() => {
-    const m = new Map<string, string>();
+  const rows = useMemo((): JournalRow[] => {
+    const byId = new Map<string, DeviceInfo>();
     for (const d of devices) {
-      const name = deviceDisplayName(d);
-      m.set(d.tokenId, name);
-      if (d.deviceId) m.set(d.deviceId, name);
+      byId.set(d.tokenId, d);
+      if (d.deviceId) byId.set(d.deviceId, d);
     }
-    return (id: string) => m.get(id) ?? deviceDisplayName({ deviceId: id });
-  }, [devices]);
-
-  const byDevice = useMemo(() => {
     const status = new Map(approvals.map((a) => [a.id, a.status]));
-    const groups = new Map<string, ActivityEvent[]>();
-    for (const ev of events) {
-      const list = groups.get(ev.deviceId) ?? [];
-      list.push(ev);
-      groups.set(ev.deviceId, list);
-    }
-    return [...groups.entries()].map(
-      ([deviceId, list]) => [deviceId, activityRows(list, (id) => status.get(id))] as const
-    );
-  }, [events, approvals]);
+    return activityRows(events, (id) => status.get(id)).map((row) => {
+      const ev = row.event;
+      const d = byId.get(ev.deviceId);
+      const keyName = d
+        ? d.main && !hasDeviceName(d.label)
+          ? "Main key"
+          : deviceDisplayName(d)
+        : deviceDisplayName({ deviceId: ev.deviceId });
+      // A dedicated key or a sign-in speaks under its own name; the main
+      // key (shared by several clients) under the client of the call.
+      const named = d !== undefined && !d.main && hasDeviceName(d.label);
+      const actor = named ? keyName : (ev.client ?? keyName);
+      const via = actor !== keyName ? keyName : null;
+      return { ...row, actor, via };
+    });
+  }, [events, approvals, devices]);
+
+  const actors = useMemo(() => [...new Set(rows.map((r) => r.actor))].sort(), [rows]);
+  const filtered = rows.filter(
+    (r) => (!client || r.actor === client) && (!errorsOnly || isErrorEvent(r.event))
+  );
+  const days: [string, JournalRow[]][] = [];
+  for (const r of filtered.slice(0, shown)) {
+    const k = dayKey(r.event.at);
+    const last = days[days.length - 1];
+    if (last && last[0] === k) last[1].push(r);
+    else days.push([k, [r]]);
+  }
 
   return (
     <div className="space-y-6 min-w-0">
@@ -192,7 +191,7 @@ export function ActivityTab() {
               </a>
             </>
           ) : (
-            "Every call of an unattended assistant, and what came of it."
+            "What every AI client did with your Kebab House, newest first."
           )}
         </p>
         <button
@@ -210,99 +209,120 @@ export function ActivityTab() {
         </p>
       )}
 
-      <section aria-labelledby="activity-devices" className="min-w-0">
-        <h2 id="activity-devices" className="text-base font-semibold mb-1">
-          Activity by assistant
+      <section aria-labelledby="activity-journal" className="min-w-0">
+        <h2 id="activity-journal" className="sr-only">
+          Activity
         </h2>
-        <p className="text-xs text-text-muted mb-4">
-          Tool, effect, outcome and what it touched (a note path, a web host, an approval or
-          proposal). Never what it sent. Reads are kept 14 days, everything else 90 days.
-        </p>
+        {rows.length > 0 && (
+          <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+            <label className="flex min-w-0 items-center gap-2 text-sm text-text-dim">
+              Client
+              <select
+                value={client}
+                onChange={(e) => {
+                  setClient(e.target.value);
+                  setShown(PAGE);
+                }}
+                className="min-w-0 max-w-[14rem] rounded-md border border-border bg-bg px-2 py-1.5 text-sm text-text"
+              >
+                <option value="">All clients</option>
+                {actors.map((a) => (
+                  <option key={a} value={a}>
+                    {a}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex items-center gap-2 text-sm text-text-dim">
+              <input
+                type="checkbox"
+                checked={errorsOnly}
+                onChange={(e) => {
+                  setErrorsOnly(e.target.checked);
+                  setShown(PAGE);
+                }}
+              />
+              Errors only
+            </label>
+          </div>
+        )}
         {loading && events.length === 0 ? (
           <p className="text-sm text-text-muted">Loading…</p>
-        ) : byDevice.length === 0 ? (
-          <div className="rounded-lg border border-border px-4 py-8 text-center">
-            <p className="text-sm text-text-dim">
-              No activity recorded: an unattended assistant&apos;s calls appear here.
-            </p>
-            <a
-              href="/config?tab=devices"
-              className="mt-3 inline-block text-sm text-accent underline underline-offset-2 hover:no-underline"
-            >
-              Set up an assistant in Devices
-            </a>
-          </div>
+        ) : rows.length === 0 ? (
+          <p className="rounded-lg border border-border px-4 py-8 text-center text-sm text-text-dim">
+            Nothing yet: every call an AI client makes to your Kebab House will show up here.
+          </p>
+        ) : filtered.length === 0 ? (
+          <p className="text-sm text-text-dim">Nothing matches these filters.</p>
         ) : (
-          byDevice.map(([deviceId, rows]) => (
-            <details
-              key={deviceId}
-              open
-              className="mb-3 rounded-lg border border-border min-w-0"
-              data-testid="activity-device"
-            >
-              <summary className="cursor-pointer px-4 py-3 text-sm font-medium">
-                {nameOf(deviceId)}{" "}
-                <span className="text-xs font-normal text-text-muted">
-                  ({rows.length} events, last {when(rows[0]?.event.at ?? "")})
-                </span>
-              </summary>
-              {/* U2: from 640 px, a table. */}
-              <table className="hidden sm:table w-full table-fixed text-[13px]">
-                <thead>
-                  <tr className="text-left text-xs text-text-muted">
-                    <th className="w-40 px-4 py-1 font-normal">When</th>
-                    <th className="w-44 px-2 py-1 font-normal">What</th>
-                    <th className="w-24 px-2 py-1 font-normal">Effect</th>
-                    <th className="w-36 px-2 py-1 font-normal">Outcome</th>
-                    <th className="px-2 py-1 font-normal">Target</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.slice(0, 50).map((row) => (
-                    <tr key={row.event.id} className="border-t border-border align-top">
-                      <td className="px-4 py-1.5 text-text-muted">{when(row.event.at)}</td>
-                      <td className="px-2 py-1.5 break-words">{what(row.event)}</td>
-                      <td className="px-2 py-1.5 text-text-muted">
-                        {row.event.effect
-                          ? (EFFECT_LABEL[row.event.effect] ?? row.event.effect)
-                          : ""}
-                      </td>
-                      <td className="px-2 py-1.5">
-                        <Outcome row={row} />
-                      </td>
-                      <td className="px-2 py-1.5">
-                        <Target row={row} />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              {/* U2: below 640 px, one card per event. */}
-              <ul className="sm:hidden divide-y divide-border border-t border-border">
-                {rows.slice(0, 50).map((row) => (
+          days.map(([k, list]) => (
+            <div key={k} className="mb-5 min-w-0" data-testid="activity-day">
+              <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-text-muted">
+                {dayLabel(k)}
+              </h3>
+              <ul className="divide-y divide-border border-y border-border">
+                {list.map((row) => (
                   <li
                     key={row.event.id}
-                    className="flex flex-col gap-0.5 px-4 py-2.5 text-[13px] min-w-0"
-                    data-testid="activity-card"
+                    className="flex min-w-0 gap-3 py-2.5 text-[13px]"
+                    data-testid="activity-item"
                   >
-                    <div className="flex items-baseline justify-between gap-3">
-                      <span className="font-medium break-words min-w-0">{what(row.event)}</span>
-                      <Outcome row={row} />
+                    <time
+                      dateTime={row.event.at}
+                      className="w-[4.5rem] shrink-0 whitespace-nowrap pt-px text-xs tabular-nums text-text-muted"
+                    >
+                      {timeOf(row.event.at)}
+                    </time>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+                        <p className="min-w-0 break-words text-text">
+                          {describeEvent(row.event, row.actor, row.label)}
+                        </p>
+                        <span
+                          className={`shrink-0 text-xs font-medium ${TONE_CLASS[row.tone]}`}
+                          data-outcome={row.label}
+                        >
+                          {row.label}
+                          {row.event.reason && row.label === "Refused" ? (
+                            <span className="font-normal text-text-muted">
+                              {" "}
+                              ({row.event.reason})
+                            </span>
+                          ) : null}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 flex min-w-0 flex-wrap gap-x-2 text-xs text-text-muted">
+                        <Target row={row} />
+                        {row.via && <span>with {row.via}</span>}
+                        {/* Only a slow call: "0 ms" on every line is noise. */}
+                        {typeof row.event.durationMs === "number" &&
+                          row.event.durationMs >= 1000 && (
+                            <span className="tabular-nums">
+                              {(row.event.durationMs / 1000).toFixed(1)} s
+                            </span>
+                          )}
+                      </p>
                     </div>
-                    <span className="text-xs text-text-muted">
-                      {when(row.event.at)}
-                      {row.event.effect
-                        ? ` · ${EFFECT_LABEL[row.event.effect] ?? row.event.effect}`
-                        : ""}
-                    </span>
-                    <span className="text-xs">
-                      <Target row={row} />
-                    </span>
                   </li>
                 ))}
               </ul>
-            </details>
+            </div>
           ))
+        )}
+        {filtered.length > shown && (
+          <button
+            type="button"
+            onClick={() => setShown((n) => n + PAGE)}
+            className="min-h-9 px-3 py-1.5 text-[13px] font-medium rounded-lg border border-border bg-bg text-text-dim hover:bg-bg-muted hover:text-text"
+          >
+            Show older
+          </button>
+        )}
+        {rows.length > 0 && (
+          <p className="mt-4 text-xs text-text-muted">
+            Only what each call touched (a note path, a web host, an approval or a proposal), never
+            what it said. Reads are kept 14 days, everything else 90 days.
+          </p>
         )}
       </section>
     </div>

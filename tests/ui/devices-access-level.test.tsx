@@ -100,13 +100,15 @@ describe("DevicesTab access level", () => {
   it("lists each device as a row that opens in place", async () => {
     render(<DevicesTab />);
     expect(await screen.findByText("Claude")).toBeInTheDocument();
-    // oauth kind, never seen: grey "Not seen yet", "Signed in" line, one "last activity".
-    expect(screen.getByText("Not seen yet")).toBeInTheDocument();
-    expect(screen.getByText(/Signed in/)).toHaveTextContent("last activity never");
-    expect(screen.getByText("All connectors")).toBeInTheDocument();
+    // AI clients (2026-11): oauth kind, never used — "Signed in · Not used yet"
+    // at first glance; the scope ("All connectors") is in the opened row.
+    expect(screen.getByTestId("device-line")).toHaveTextContent("Signed in · Not used yet");
+    expect(screen.getByText("Signed in with your Kebab URL")).toBeInTheDocument();
+    expect(screen.queryByText("All connectors")).toBeNull();
     expect(screen.queryByRole("button", { name: "Revoke" })).toBeNull();
     const chevron = screen.getByRole("button", { name: "Show details for Claude" });
     fireEvent.click(chevron);
+    expect(screen.getAllByText(/^All connectors/).length).toBeGreaterThan(0);
     expect(screen.getByRole("button", { name: "Hide details for Claude" })).toHaveAttribute(
       "aria-expanded",
       "true"

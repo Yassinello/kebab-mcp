@@ -12,13 +12,18 @@
  *      (GET /api/admin/connector-status); the owner can untick any.
  *   2. Its token, shown once, with a copy button ("Create" = action
  *      "create-preset": a managed `assist` device).
- *   3. Next steps: the kit recipe (docs/CHIEF-OF-STAFF.md) and the URLs the
- *      kit reads (MCP endpoint, CLAUDE.md projection).
+ *   3. Hand it over (AI clients, 2026-11): where the key goes — the variable
+ *      KEBAB_TOKEN of the assistant's host (Railway: project → Variables),
+ *      then a redeploy — the MCP URL, the kit recipe (docs/CHIEF-OF-STAFF.md)
+ *      and its CLAUDE.md projection. When the main key already shows an
+ *      unattended-looking client (`replaceClient`), a note says to replace
+ *      the key it uses today.
  * The server refuses it when the device keys also open the dashboard
  * (AGT-05); the message is shown as is. A button that cannot be used says
  * why next to it.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
+import { CopyButton } from "./device-copy";
 import { toMsg } from "@/core/error-utils";
 import type { AssistToolClass } from "@/core/connector-status";
 import { BUTTON } from "../../components/buttons";
@@ -47,7 +52,7 @@ interface ToolInfo {
   assist: AssistToolClass;
 }
 
-const STEPS = ["Name and tools", "Its token", "Next steps"] as const;
+const STEPS = ["Name and tools", "Its key", "Hand it over"] as const;
 
 async function post(body: Record<string, unknown>): Promise<Record<string, unknown>> {
   const res = await fetch("/api/admin/devices", {
@@ -82,31 +87,26 @@ async function loadCatalog(): Promise<Map<string, ToolInfo>> {
   return out;
 }
 
-function CopyButton({ value, label }: { value: string; label: string }) {
-  const [copied, setCopied] = useState(false);
+/** The hand-off sentence, the same on steps 2 and 3. */
+function HandOff() {
   return (
-    <button
-      type="button"
-      className={BUTTON.secondary}
-      onClick={() => {
-        // fire-and-forget OK: clipboard copy in a click handler; failure leaves the text selectable
-        void Promise.resolve()
-          .then(() => navigator.clipboard.writeText(value))
-          .then(() => {
-            setCopied(true);
-            setTimeout(() => setCopied(false), 2000);
-          })
-          .catch(() => {
-            // Clipboard unavailable: the value is on screen to select.
-          });
-      }}
-    >
-      {copied ? "Copied ✓" : label}
-    </button>
+    <>
+      Paste this key in the variable <code className="font-mono">KEBAB_TOKEN</code> of your
+      assistant&apos;s host (Railway: project → Variables), then redeploy.
+    </>
   );
 }
 
-export function DevicePresetModal({ baseUrl, onClose }: { baseUrl: string; onClose: () => void }) {
+export function DevicePresetModal({
+  baseUrl,
+  onClose,
+  replaceClient = null,
+}: {
+  baseUrl: string;
+  onClose: () => void;
+  /** A client on the main key that looks like an assistant: it should move to this key. */
+  replaceClient?: string | null | undefined;
+}) {
   const [step, setStep] = useState<0 | 1 | 2>(0);
   const [name, setName] = useState("Chief of staff");
   const [settings, setSettings] = useState<PresetSettings | null>(null);
@@ -382,7 +382,7 @@ export function DevicePresetModal({ baseUrl, onClose }: { baseUrl: string; onClo
         {step === 1 && token && (
           <div className="mt-4 space-y-4" data-testid="preset-step-2">
             <p className="text-sm text-text">
-              <strong>{name.trim()}</strong> is created. This is its token: the assistant uses it to
+              <strong>{name.trim()}</strong> is created. This is its key: the assistant uses it to
               reach your Kebab House.
             </p>
             <div>
@@ -404,8 +404,7 @@ export function DevicePresetModal({ baseUrl, onClose }: { baseUrl: string; onClo
               role="note"
               className="rounded-lg border border-orange/30 bg-orange-bg px-3 py-2 text-sm text-orange-dark"
             >
-              You won&apos;t see it again. Save it now in the kit&apos;s settings or a password
-              manager. Lost it? Rotate the key in Devices.
+              You won&apos;t see it again. <HandOff /> Lost it? Rotate the key in AI clients.
             </p>
             <div className="flex justify-end">
               <button type="button" className={BUTTON.primary} onClick={() => setStep(2)}>
@@ -417,43 +416,59 @@ export function DevicePresetModal({ baseUrl, onClose }: { baseUrl: string; onClo
 
         {step === 2 && (
           <div className="mt-4 space-y-4" data-testid="preset-step-3">
-            <p className="text-sm text-text">
-              Run the chief-of-staff kit with this token. The recipe walks you through deploying it
-              and checking that it works.
-            </p>
-            <a
-              href={LINKS.chiefOfStaffKit}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={BUTTON.link}
-            >
-              Open the kit recipe (docs/CHIEF-OF-STAFF.md) ↗
-            </a>
-            <dl className="space-y-3 text-sm">
-              <div>
-                <dt className="text-text-muted">MCP endpoint</dt>
-                <dd className="mt-1 flex flex-wrap items-center gap-2">
+            <h3 className="text-sm font-semibold text-text">Hand it to your assistant</h3>
+            <ol className="list-decimal space-y-2 pl-5 text-sm text-text" data-testid="handoff">
+              <li>
+                <HandOff />
+              </li>
+              <li>
+                Set <code className="font-mono">KEBAB_MCP_URL</code> to your MCP endpoint:
+                <span className="mt-1 flex flex-wrap items-center gap-2">
                   <code className="min-w-0 break-all rounded bg-bg-muted px-2 py-1 font-mono text-xs text-text">
                     {mcpUrl}
                   </code>
                   <CopyButton value={mcpUrl} label="Copy" />
-                </dd>
-              </div>
-              <div>
-                <dt className="text-text-muted">
+                </span>
+              </li>
+              <li>
+                Send it a message once it is back: its first call shows up in Activity, and here
+                under its name.
+              </li>
+            </ol>
+            {replaceClient && (
+              <p
+                role="note"
+                data-testid="replace-note"
+                className="rounded-lg border border-orange/30 bg-orange-bg px-3 py-2 text-sm text-orange-dark"
+              >
+                <strong className="font-medium">Replace the key it uses today.</strong> Your main
+                key is used by {replaceClient}, which looks like this assistant. Put the new key in
+                its place; once it works, rotate the main key in AI clients so the assistant no
+                longer has full access.
+              </p>
+            )}
+            <div className="space-y-2 border-t border-border pt-3 text-sm">
+              <p className="text-text-dim">First time? The recipe walks you through the host.</p>
+              <div className="space-y-3">
+                <a
+                  href={LINKS.chiefOfStaffKit}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={BUTTON.link}
+                >
+                  Open the kit recipe (docs/CHIEF-OF-STAFF.md) ↗
+                </a>
+                <p className="text-text-muted">
                   Its <code className="font-mono">CLAUDE.md</code>, rebuilt at every start
-                </dt>
-                <dd className="mt-1">
-                  <code className="block break-all rounded bg-bg-muted px-2 py-1 font-mono text-xs text-text">
-                    curl -fsS -H &quot;Authorization: Bearer $KEBAB_TOKEN&quot; {projectionUrl} -o
-                    CLAUDE.md
-                  </code>
-                </dd>
+                </p>
+                <code className="block break-all rounded bg-bg-muted px-2 py-1 font-mono text-xs text-text">
+                  curl -fsS -H &quot;Authorization: Bearer $KEBAB_TOKEN&quot; {projectionUrl} -o
+                  CLAUDE.md
+                </code>
               </div>
-            </dl>
+            </div>
             <p className="text-sm text-text-dim">
-              Once it makes its first call, its card on the Overview turns active. What it sends
-              waits for your approval; what it proposes waits in Proposals.
+              What it sends waits for your approval; what it proposes waits in the Inbox.
             </p>
             <div className="flex justify-end">
               <button type="button" className={BUTTON.primary} onClick={onClose}>
