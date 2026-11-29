@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { BUTTON } from "../../components/buttons";
 
 /**
  * Skills v2 — "Use your skills in every AI client" guide (spec §2 channels).
@@ -77,9 +78,12 @@ const KEBAB_SKILL_STEPS: { client: string; text: string }[] = [
 export function KebabSkillPanel({
   tags = [],
   focus = false,
+  primary = true,
 }: {
   tags?: string[];
   focus?: boolean;
+  /** Accent button; off where another button is the view's primary action. */
+  primary?: boolean;
 }) {
   const [tag, setTag] = useState("");
   const [highlight, setHighlight] = useState(false);
@@ -127,7 +131,7 @@ export function KebabSkillPanel({
         <button
           type="button"
           onClick={onDownload}
-          className="text-sm font-medium bg-accent text-white px-3.5 py-2 rounded-lg hover:bg-accent/90 whitespace-nowrap"
+          className={`${primary ? BUTTON.primary : BUTTON.secondary} whitespace-nowrap`}
         >
           Download the Kebab House skill (.zip)
         </button>
@@ -169,12 +173,21 @@ function download(href: string) {
   window.location.href = href;
 }
 
-export function SkillsEverywherePanel({ defaultOpen = false }: { defaultOpen?: boolean } = {}) {
+export function SkillsEverywherePanel({
+  defaultOpen = false,
+  embedded = false,
+}: {
+  defaultOpen?: boolean;
+  /** Only the channel list, inside the Skills page's own folded card. */
+  embedded?: boolean;
+} = {}) {
   const [open, setOpen] = useState(defaultOpen);
   const [origin, setOrigin] = useState("https://your-kebab.vercel.app");
   useEffect(() => {
     if (typeof window !== "undefined") setOrigin(window.location.origin);
   }, []);
+
+  if (embedded) return <SkillsChannels origin={origin} />;
 
   return (
     <section>
@@ -195,70 +208,81 @@ export function SkillsEverywherePanel({ defaultOpen = false }: { defaultOpen?: b
         </span>
       </button>
       {open && (
-        <div className="mt-4 border-t border-border text-sm text-text-dim divide-y divide-border [&>div]:py-4">
-          <div>
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-text-muted mb-1">
-              1 · Any client connected to Kebab — nothing to install
-            </h3>
-            <p>
-              Clients see your catalogue in Kebab&apos;s server instructions and load a skill with{" "}
-              <code>skill_load</code> when a request matches (plus <code>skills_list</code> and{" "}
-              <code>skill_read_file</code>). Edits are live everywhere instantly. Tip: if a client
-              doesn&apos;t pick a skill on its own, say &quot;use my <em>name</em> skill&quot;.
-            </p>
-          </div>
-          <div>
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-text-muted mb-1">
-              2 · claude.ai, Claude Desktop, ChatGPT — the Kebab House skill
-            </h3>
-            <p>
-              Add the Kebab House skill once (see{" "}
-              <a href={`#${KEBAB_SKILL_PANEL}`} className="text-accent">
-                Add the Kebab House skill to Claude
-              </a>
-              ): its description lists your skills, so the app reads your profile (
-              <code>my_context</code>), finds the skill (<code>skills_list</code>) and loads it (
-              <code>skill_load</code>) on its own.
-            </p>
-          </div>
-          <div>
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-text-muted mb-1">
-              3 · Optional — a relay per skill
-            </h3>
-            <p>
-              For a skill you want the app to trigger on its own exact description, download its{" "}
-              <strong>relay .zip</strong> (skill → Actions) and upload it the same way. It only
-              carries the description and tells the model to <code>skill_load</code> the real skill
-              from Kebab, so you never have to re-upload after editing.
-            </p>
-          </div>
-          <div>
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-text-muted mb-1">
-              4 · Claude Code / Codex — native copy
-            </h3>
-            <p className="mb-2">
-              Pull the whole library (scoped to the token&apos;s skill tags) into the agent&apos;s
-              skills folder. Re-run (or cron) to update. <code>KEBAB_TOKEN</code> is your MCP token.
-            </p>
-            <div className="space-y-2">
-              <p className="text-xs text-text-muted">Claude Code</p>
-              <CopyLine text={nativeSyncCommand(origin, "~/.claude/skills")} />
-              <p className="text-xs text-text-muted">Codex</p>
-              <CopyLine text={nativeSyncCommand(origin, "~/.codex/skills")} />
-            </div>
-          </div>
-          <div>
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-text-muted mb-1">
-              5 · Profiles
-            </h3>
-            <p>
-              Tag skills (<code>perso</code>, <code>cadens</code>…), then in{" "}
-              <strong>Devices</strong> give each client token the tags it may see. A token without
-              skill tags sees every skill.
-            </p>
-          </div>
+        <div className="mt-4 border-t border-border">
+          <SkillsChannels origin={origin} />
         </div>
       )}
     </section>
+  );
+}
+
+/** The five ways a skill reaches an AI client. */
+function SkillsChannels({ origin }: { origin: string }) {
+  return (
+    <div className="text-sm text-text-dim divide-y divide-border [&>div]:py-4">
+      <div>
+        <h3 className="text-xs font-semibold uppercase tracking-wide text-text-muted mb-1">
+          1 · Any client connected to Kebab — nothing to install
+        </h3>
+        <p>
+          Clients see your catalogue in Kebab&apos;s server instructions and load a skill with{" "}
+          <code>skill_load</code> when a request matches (plus <code>skills_list</code> and{" "}
+          <code>skill_read_file</code>). Edits are live everywhere instantly. Tip: if a client
+          doesn&apos;t pick a skill on its own, say &quot;use my <em>name</em> skill&quot;.
+        </p>
+      </div>
+      <div>
+        <h3 className="text-xs font-semibold uppercase tracking-wide text-text-muted mb-1">
+          2 · claude.ai, Claude Desktop, ChatGPT — the Kebab House skill
+        </h3>
+        <p>
+          Add the Kebab House skill once (see{" "}
+          <a href={`#${KEBAB_SKILL_PANEL}`} className="text-accent underline underline-offset-2">
+            Add the Kebab House skill to Claude
+          </a>
+          ): its description lists your skills, so the app reads your profile (
+          <code>my_context</code>), finds the skill (<code>skills_list</code>) and loads it (
+          <code>skill_load</code>) on its own.
+        </p>
+      </div>
+      <div>
+        <h3 className="text-xs font-semibold uppercase tracking-wide text-text-muted mb-1">
+          3 · Optional — a relay per skill
+        </h3>
+        <p>
+          For a skill you want the app to trigger on its own exact description, download its{" "}
+          <strong>relay .zip</strong> (skill → Actions) and upload it the same way. It only carries
+          the description and tells the model to <code>skill_load</code> the real skill from Kebab,
+          so you never have to re-upload after editing.
+        </p>
+      </div>
+      <div>
+        <h3 className="text-xs font-semibold uppercase tracking-wide text-text-muted mb-1">
+          4 · Claude Code / Codex — native copy
+        </h3>
+        <p className="mb-2">
+          Pull the whole library (scoped to the token&apos;s skill tags) into the agent&apos;s
+          skills folder. Re-run (or cron) to update. <code>KEBAB_TOKEN</code> is your MCP token.
+        </p>
+        <div className="space-y-2">
+          <p className="text-xs text-text-muted">Claude Code</p>
+          <CopyLine text={nativeSyncCommand(origin, "~/.claude/skills")} />
+          <p className="text-xs text-text-muted">Codex</p>
+          <CopyLine text={nativeSyncCommand(origin, "~/.codex/skills")} />
+        </div>
+      </div>
+      <div>
+        <h3 className="text-xs font-semibold uppercase tracking-wide text-text-muted mb-1">
+          5 · Profiles
+        </h3>
+        <p>
+          Tag skills (<code>perso</code>, <code>cadens</code>…), then in{" "}
+          <a href="/config?tab=devices" className="text-accent underline underline-offset-2">
+            AI clients
+          </a>{" "}
+          give each client token the tags it may see. A token without skill tags sees every skill.
+        </p>
+      </div>
+    </div>
   );
 }

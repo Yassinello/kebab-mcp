@@ -7,10 +7,10 @@ import { SkillComposer } from "./skill-composer";
 import { SkillEditPage } from "./skill-edit-page";
 import { BundleImportModal } from "./skills-bundle-import-modal";
 import { KEBAB_SKILL_PANEL, KebabSkillPanel, SkillsEverywherePanel } from "./skills-everywhere";
-import { SkillTemplatesSection } from "./skills-templates";
+import { AddSkillChooser, type AddSkillStep } from "./skills-add-chooser";
 import { OutlineIcon } from "../../components/outline-icon";
 import { formatRelativeTime } from "@/core/relative-time";
-import { UnderlineTabs, TabPanel, useSubTab } from "../../components/page-tabs";
+import { BUTTON } from "../../components/buttons";
 import {
   ListSection,
   RowChevron,
@@ -84,8 +84,6 @@ interface SkillVersionSummary {
   contentPreview: string;
 }
 
-const SKILLS_VIEWS = ["library", "templates", "clients"] as const;
-
 export function SkillsTab() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -95,21 +93,37 @@ export function SkillsTab() {
     return <SkillEditPage skillId={editId} />;
   }
 
+  // Old sub-tab links: ?sub=templates opens the chooser on its templates,
+  // ?sub=clients the "every AI client" card.
+  const sub = searchParams.get("sub");
   return (
     <SkillsListView
       router={router}
       focusKebabSkill={searchParams.get("panel") === KEBAB_SKILL_PANEL}
+      openClients={sub === "clients"}
+      openTemplates={sub === "templates"}
     />
   );
 }
 
+/**
+ * Simplification 2026-11: one list. Your skills first, one "Add a skill"
+ * button (write, template, file, URL, compose), then two folded help
+ * cards: using your skills in every AI client, and how skills work.
+ */
 function SkillsListView({
   router,
   focusKebabSkill = false,
+  openClients = false,
+  openTemplates = false,
 }: {
   router: ReturnType<typeof useRouter>;
   /** Contract 3: /config?tab=skills&panel=kebab-skill. */
   focusKebabSkill?: boolean;
+  /** Old ?sub=clients link: the "every AI client" card starts open. */
+  openClients?: boolean;
+  /** Old ?sub=templates link: the chooser starts on its templates. */
+  openTemplates?: boolean;
 }) {
   const [skills, setSkills] = useState<Skill[]>([]);
   const [loading, setLoading] = useState(true);
@@ -132,12 +146,8 @@ function SkillsListView({
   const [syncing, setSyncing] = useState<string | null>(null);
   const [syncingAll, setSyncingAll] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
-  // Redesign 2026-11: Library · Templates · Every AI client. The Kebab
-  // House skill deep link (contract 3) opens "Every AI client".
-  const [view, setView] = useSubTab(SKILLS_VIEWS, "library", {
-    initial: focusKebabSkill ? "clients" : null,
-    clear: ["panel"],
-  });
+  const [clientsOpen, setClientsOpen] = useState(focusKebabSkill || openClients);
+  const [chooser, setChooser] = useState<AddSkillStep | null>(openTemplates ? "templates" : null);
 
   useEffect(() => {
     try {
@@ -385,215 +395,210 @@ function SkillsListView({
 
   const secondaryBtn =
     "text-sm font-medium text-text-dim hover:text-text bg-bg hover:bg-bg-muted px-3 py-1.5 border border-border rounded-lg whitespace-nowrap disabled:opacity-60";
-  const primaryBtn =
-    "text-sm font-medium text-white bg-accent hover:bg-accent/90 px-3 py-1.5 rounded-lg whitespace-nowrap";
+  const showFlash = (message: string, ms = 2500) => {
+    setFlash(message);
+    setTimeout(() => setFlash(null), ms);
+  };
 
   return (
-    <div>
-      <UnderlineTabs
-        label="Skills sections"
-        idBase="skills"
-        value={view}
-        onChange={setView}
-        tabs={[
-          { id: "library", label: "Library", count: skills.length },
-          { id: "templates", label: "Templates" },
-          { id: "clients", label: "Every AI client" },
-        ]}
-      />
+    <div className="space-y-10">
       {flash && (
         <p
           role="status"
-          className="mb-4 inline-block text-xs font-medium text-green bg-green-bg px-2.5 py-1 rounded-full"
+          className="inline-block text-xs font-medium text-green bg-green-bg px-2.5 py-1 rounded-full"
         >
           {flash}
         </p>
       )}
-      <TabPanel idBase="skills" value={view}>
-        {view === "library" && (
-          <div className="space-y-8">
-            <ListSection
-              id="skills-library-title"
-              title="Your skills"
-              description="Reusable instructions every connected AI client can load. Open a row for its details and history."
-              actions={
-                !composerOpen && (
-                  <>
-                    {syncTargets.length > 0 && skills.length > 0 && (
-                      <button
-                        onClick={syncAllSkills}
-                        disabled={syncingAll}
-                        className={secondaryBtn}
-                        title={`Sync all skills to ${syncTargets.map((t) => t.name).join(", ")}`}
-                      >
-                        {syncingAll ? "Syncing..." : "Sync all"}
-                      </button>
-                    )}
-                    {/* U25: one primary action; the other ways to add or
-                        export skills sit in a "More" menu. */}
-                    <LibraryMoreMenu
-                      buttonClass={secondaryBtn}
-                      items={[
-                        { label: "Compose", onSelect: () => setComposerOpen(true) },
-                        {
-                          label: "Import SKILL.md or zip",
-                          title: "Import SKILL.md or .zip (Claude, ChatGPT, Codex, git…)",
-                          onSelect: () => setBundleImportOpen(true),
-                        },
-                        {
-                          label: "Import from URL",
-                          title: "Keep a skill in sync with a public URL (GitHub raw, Gist…)",
-                          onSelect: () => setImportOpen(true),
-                        },
-                        ...(skills.length > 0
-                          ? [
-                              {
-                                label: "Export all",
-                                title: "Download the whole library as Agent Skills folders (.zip)",
-                                onSelect: () => download("/api/config/skills/export-all"),
-                              },
-                            ]
-                          : []),
-                      ]}
-                    />
-                    <button onClick={startCreate} className={primaryBtn}>
-                      + New skill
-                    </button>
-                  </>
-                )
-              }
+      <ListSection
+        id="skills-library-title"
+        title={
+          <>
+            Your skills
+            {skills.length > 0 && (
+              <span className="ml-2 text-sm font-normal text-text-muted tabular-nums">
+                {skills.length}
+              </span>
+            )}
+          </>
+        }
+        description="Reusable instructions every connected AI client can load. Open a row for its details and history."
+        actions={
+          !composerOpen && (
+            <>
+              {syncTargets.length > 0 && skills.length > 0 && (
+                <button
+                  onClick={syncAllSkills}
+                  disabled={syncingAll}
+                  className={secondaryBtn}
+                  title={`Sync all skills to ${syncTargets.map((t) => t.name).join(", ")}`}
+                >
+                  {syncingAll ? "Syncing..." : "Sync all"}
+                </button>
+              )}
+              {/* One primary action: every way to add a skill is in the chooser. */}
+              <button
+                type="button"
+                onClick={() => setChooser("menu")}
+                aria-haspopup="dialog"
+                className={BUTTON.primary}
+              >
+                Add a skill
+              </button>
+            </>
+          )
+        }
+      >
+        {composerOpen && (
+          <div className="mb-6">
+            <SkillComposer
+              onClose={() => setComposerOpen(false)}
+              onCreated={async () => {
+                setComposerOpen(false);
+                showFlash("Skill created via composer");
+                await reload();
+              }}
+            />
+          </div>
+        )}
+
+        {allTags.length > 0 && (
+          <div className="flex items-center gap-1.5 flex-wrap text-xs mb-4">
+            <span className="text-text-muted">Tags:</span>
+            <button
+              type="button"
+              onClick={() => setTagFilter(null)}
+              aria-pressed={tagFilter === null}
+              className={`px-2 py-0.5 rounded-full border ${tagFilter === null ? "border-accent text-accent" : "border-border text-text-dim"}`}
             >
-              {composerOpen && (
-                <div className="mb-6">
-                  <SkillComposer
-                    onClose={() => setComposerOpen(false)}
-                    onCreated={async () => {
-                      setComposerOpen(false);
-                      setFlash("Skill created via composer");
-                      setTimeout(() => setFlash(null), 2500);
-                      await reload();
-                    }}
-                  />
-                </div>
-              )}
-
-              {allTags.length > 0 && (
-                <div className="flex items-center gap-1.5 flex-wrap text-xs mb-4">
-                  <span className="text-text-muted">Tags:</span>
-                  <button
-                    type="button"
-                    onClick={() => setTagFilter(null)}
-                    aria-pressed={tagFilter === null}
-                    className={`px-2 py-0.5 rounded-full border ${tagFilter === null ? "border-accent text-accent" : "border-border text-text-dim"}`}
-                  >
-                    all ({skills.length})
-                  </button>
-                  {allTags.map(([t, n]) => (
-                    <button
-                      key={t}
-                      type="button"
-                      onClick={() => setTagFilter(tagFilter === t ? null : t)}
-                      aria-pressed={tagFilter === t}
-                      className={`px-2 py-0.5 rounded-full border ${tagFilter === t ? "border-accent text-accent" : "border-border text-text-dim"}`}
-                    >
-                      #{t} ({n})
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              {skills.length === 0 ? (
-                <p className="border-t border-b border-border py-8 text-sm text-text-dim">
-                  No skills defined yet. Install a{" "}
-                  <button
-                    type="button"
-                    onClick={() => setView("templates")}
-                    className="text-accent hover:underline"
-                  >
-                    template
-                  </button>
-                  , or click <strong>+ New skill</strong> to create your own.
-                </p>
-              ) : (
-                <RowList>
-                  {visible.map((skill) => (
-                    <SkillRow
-                      key={skill.id}
-                      skill={skill}
-                      drift={computeDrift(skill)}
-                      syncedTargets={Object.keys(skill.syncState ?? {}).filter(
-                        (t) => (skill.syncState ?? {})[t]?.lastSyncStatus === "ok"
-                      )}
-                      version={versionMap[skill.id] ?? 0}
-                      nativeIssue={nativeIssues[skill.id] ?? null}
-                      lastUsed={lastUsed[skill.id] ?? null}
-                      syncTargets={syncTargets}
-                      refreshing={refreshing === skill.id}
-                      syncing={syncing === skill.id}
-                      historyOpen={historyOpen === skill.id}
-                      historyLoading={historyLoading}
-                      historyData={historyData}
-                      rollingBack={rollingBack}
-                      onEdit={() => startEdit(skill)}
-                      onDelete={() => deleteSkill(skill.id)}
-                      onRefresh={() => refreshSkill(skill.id)}
-                      onSync={() => syncSkill(skill.id)}
-                      onToggleHistory={() => toggleHistory(skill.id)}
-                      onExport={() => exportSkill(skill.id)}
-                      onDownloadZip={() =>
-                        download(`/api/config/skills/${skill.id}/export?format=zip`)
-                      }
-                      onDownloadRelay={() =>
-                        download(`/api/config/skills/${skill.id}/export?format=relay`)
-                      }
-                      onRollback={(version) => rollbackTo(skill.id, version)}
-                    />
-                  ))}
-                </RowList>
-              )}
-
-              {syncTargets.length > 0 && (
-                <p className="mt-4 text-xs text-text-dim">
-                  Sync targets:{" "}
-                  {syncTargets.map((t) => (
-                    <code key={t.name} className="mr-2">
-                      {t.name} → {t.path}
-                    </code>
-                  ))}
-                </p>
-              )}
-            </ListSection>
-
-            <SkillsHelp open={helpOpen} onToggle={toggleHelp} />
+              all ({skills.length})
+            </button>
+            {allTags.map(([t, n]) => (
+              <button
+                key={t}
+                type="button"
+                onClick={() => setTagFilter(tagFilter === t ? null : t)}
+                aria-pressed={tagFilter === t}
+                className={`px-2 py-0.5 rounded-full border ${tagFilter === t ? "border-accent text-accent" : "border-border text-text-dim"}`}
+              >
+                #{t} ({n})
+              </button>
+            ))}
           </div>
         )}
 
-        {view === "templates" && (
-          <SkillTemplatesSection
-            refreshKey={skills.map((sk) => `${sk.id}:${sk.updatedAt}`).join("|")}
-            onInstalled={async (message) => {
-              setFlash(message);
-              setTimeout(() => setFlash(null), 2500);
-              await reload();
-            }}
-          />
+        {skills.length === 0 ? (
+          <p className="border-t border-b border-border py-8 text-sm text-text-dim">
+            No skills yet: a skill teaches every AI client how you like a task done.{" "}
+            <button type="button" onClick={() => setChooser("templates")} className={BUTTON.link}>
+              Start from a template
+            </button>
+          </p>
+        ) : (
+          <RowList>
+            {visible.map((skill) => (
+              <SkillRow
+                key={skill.id}
+                skill={skill}
+                drift={computeDrift(skill)}
+                syncedTargets={Object.keys(skill.syncState ?? {}).filter(
+                  (t) => (skill.syncState ?? {})[t]?.lastSyncStatus === "ok"
+                )}
+                version={versionMap[skill.id] ?? 0}
+                nativeIssue={nativeIssues[skill.id] ?? null}
+                lastUsed={lastUsed[skill.id] ?? null}
+                syncTargets={syncTargets}
+                refreshing={refreshing === skill.id}
+                syncing={syncing === skill.id}
+                historyOpen={historyOpen === skill.id}
+                historyLoading={historyLoading}
+                historyData={historyData}
+                rollingBack={rollingBack}
+                onEdit={() => startEdit(skill)}
+                onDelete={() => deleteSkill(skill.id)}
+                onRefresh={() => refreshSkill(skill.id)}
+                onSync={() => syncSkill(skill.id)}
+                onToggleHistory={() => toggleHistory(skill.id)}
+                onExport={() => exportSkill(skill.id)}
+                onDownloadZip={() => download(`/api/config/skills/${skill.id}/export?format=zip`)}
+                onDownloadRelay={() =>
+                  download(`/api/config/skills/${skill.id}/export?format=relay`)
+                }
+                onRollback={(version) => rollbackTo(skill.id, version)}
+              />
+            ))}
+          </RowList>
         )}
 
-        {view === "clients" && (
-          <div className="space-y-10">
-            <KebabSkillPanel tags={allTags.map(([t]) => t)} focus={focusKebabSkill} />
-            <SkillsEverywherePanel defaultOpen />
+        {(skills.length > 0 || syncTargets.length > 0) && (
+          <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-text-dim">
+            {skills.length > 0 && (
+              <button
+                type="button"
+                onClick={() => download("/api/config/skills/export-all")}
+                title="Download the whole library as Agent Skills folders (.zip)"
+                className={BUTTON.link}
+              >
+                Download all skills (.zip)
+              </button>
+            )}
+            {syncTargets.length > 0 && (
+              <p>
+                Sync targets:{" "}
+                {syncTargets.map((t) => (
+                  <code key={t.name} className="mr-2">
+                    {t.name} → {t.path}
+                  </code>
+                ))}
+              </p>
+            )}
           </div>
         )}
-      </TabPanel>
+      </ListSection>
+
+      <div className="border-t border-border">
+        <FoldedCard
+          id="skills-every-client"
+          icon="devices"
+          title="Use your skills in every AI client"
+          text="The Kebab House skill for Claude and ChatGPT, native copies, per-client tags."
+          open={clientsOpen}
+          onToggle={() => setClientsOpen((o) => !o)}
+        >
+          <div className="space-y-6">
+            <KebabSkillPanel
+              tags={allTags.map(([t]) => t)}
+              focus={focusKebabSkill}
+              primary={focusKebabSkill}
+            />
+            <SkillsEverywherePanel embedded />
+          </div>
+        </FoldedCard>
+        <SkillsHelp open={helpOpen} onToggle={toggleHelp} />
+      </div>
+
+      {chooser && (
+        <AddSkillChooser
+          initialStep={chooser}
+          refreshKey={skills.map((sk) => `${sk.id}:${sk.updatedAt}`).join("|")}
+          onClose={() => setChooser(null)}
+          onWrite={startCreate}
+          onImportFile={() => setBundleImportOpen(true)}
+          onImportUrl={() => setImportOpen(true)}
+          onCompose={() => setComposerOpen(true)}
+          onInstalled={async (message) => {
+            showFlash(message);
+            await reload();
+          }}
+        />
+      )}
 
       {bundleImportOpen && (
         <BundleImportModal
           onClose={() => setBundleImportOpen(false)}
           onImported={async (summary) => {
             setBundleImportOpen(false);
-            setFlash(`Imported: ${summary}`);
-            setTimeout(() => setFlash(null), 3000);
+            showFlash(`Imported: ${summary}`, 3000);
             await reload();
           }}
         />
@@ -604,8 +609,7 @@ function SkillsListView({
           onClose={() => setImportOpen(false)}
           onImported={async () => {
             setImportOpen(false);
-            setFlash("Skill imported");
-            setTimeout(() => setFlash(null), 2500);
+            showFlash("Skill imported");
             await reload();
           }}
         />
@@ -614,88 +618,120 @@ function SkillsListView({
   );
 }
 
+/** A folded help card under the list: icon, title, one line, chevron. */
+function FoldedCard({
+  id,
+  icon,
+  title,
+  text,
+  open,
+  onToggle,
+  children,
+}: {
+  id: string;
+  icon: string;
+  title: string;
+  text: string;
+  open: boolean;
+  onToggle: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <section aria-labelledby={`${id}-title`} className="border-b border-border">
+      <h2 id={`${id}-title`} className="m-0">
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-expanded={open}
+          aria-controls={id}
+          className="w-full flex items-center gap-3 py-3 px-1 text-left rounded-md hover:bg-bg-muted/60 transition-colors focus-visible:outline-2 focus-visible:outline-accent"
+        >
+          <span className="text-text-dim shrink-0">
+            <OutlineIcon name={icon} size={20} />
+          </span>
+          <span className="flex-1 min-w-0">
+            <span className="block text-[15px] font-medium text-text">{title}</span>
+            <span className="block text-[13px] text-text-dim mt-0.5">{text}</span>
+          </span>
+          <span
+            aria-hidden="true"
+            className={`text-text-muted inline-flex transition-transform ${open ? "rotate-90" : ""}`}
+          >
+            <OutlineIcon name="chevron" size={16} />
+          </span>
+        </button>
+      </h2>
+      <div id={id} hidden={!open} className="pl-1 sm:pl-11 pr-1 pb-6 pt-1">
+        {open && children}
+      </div>
+    </section>
+  );
+}
+
 /** "How to use skills": a closed-by-default explainer under the library. */
 function SkillsHelp({ open, onToggle }: { open: boolean; onToggle: () => void }) {
   return (
-    <section>
-      <button
-        type="button"
-        onClick={onToggle}
-        className="w-full flex items-center gap-3 py-3 px-1 text-left rounded-md hover:bg-bg-muted/60 transition-colors focus-visible:outline-2 focus-visible:outline-accent"
-        aria-expanded={open}
-      >
-        <span className="text-text-dim shrink-0">
-          <OutlineIcon name="help" size={20} />
-        </span>
-        <span className="flex-1 min-w-0">
-          <span className="block text-[15px] font-medium text-text">How to use skills</span>
-          <span className="block text-[13px] text-text-dim mt-0.5">
-            {open
-              ? "Click to collapse."
-              : "What skills are, how clients see them, and when to reach for one."}
-          </span>
-        </span>
-        <span
-          className={`text-text-muted inline-flex transition-transform ${open ? "rotate-90" : ""}`}
-        >
-          <OutlineIcon name="chevron" size={16} />
-        </span>
-      </button>
-      {open && (
-        <div className="pl-1 sm:pl-11 pr-1 pb-4 pt-1 text-sm text-text-dim space-y-3">
-          <div>
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-text-muted mb-1">
-              What is a skill?
-            </h3>
-            <p>
-              Reusable instructions in the open <strong>Agent Skills</strong> format (a{" "}
-              <code>SKILL.md</code> + optional bundled files such as references or scripts) — the
-              same format Claude, ChatGPT, Codex and Claude Code use. Optional typed{" "}
-              <strong>arguments</strong> fill <code>{`{{placeholders}}`}</code>.
-            </p>
-          </div>
-          <div>
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-text-muted mb-1">
-              How clients see it
-            </h3>
-            <p>
-              Every client connected to Kebab gets your catalogue (name + description) and loads a
-              skill on demand with <code className="text-text">skill_load</code> — so 50 skills cost
-              3 tools, not 50. Skills also appear as prompts (slash commands) and{" "}
-              <code>skill://</code> resources, and clients that support MCP skills (Claude, Claude
-              Code, VS Code) list and load them natively. Older skills, or ones you opt in,
-              additionally keep a dedicated <code className="text-text">skill_&lt;name&gt;</code>{" "}
-              tool. The <strong>description</strong> is what the model reads to decide when to use a
-              skill, so make it precise.
-            </p>
-          </div>
-          <div>
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-text-muted mb-1">
-              When to use a skill (vs a direct prompt)
-            </h3>
-            <ul className="list-disc pl-5 space-y-1">
-              <li>
-                <strong>Use a skill</strong> when you repeat the same prompt shape often (status
-                reports, brief drafts, code reviews) — the LLM picks it for you and arguments
-                enforce the structure.
-              </li>
-              <li>
-                <strong>Use a direct prompt</strong> for one-shot, exploratory questions where the
-                structure isn&apos;t reusable.
-              </li>
-              <li>
-                Bundle a skill with <code className="text-text">toolsAllowed</code> when you want to
-                constrain which integrations it touches (governance + reviewability).
-              </li>
-            </ul>
-          </div>
-          <p className="text-xs text-text-muted pt-1">
-            Tip: use <strong className="text-text-dim">{`{{argument}}`}</strong> placeholders in the
-            body to inject typed inputs from the caller.
+    <FoldedCard
+      id="skills-help"
+      icon="help"
+      title="How to use skills"
+      text="What skills are, how clients see them, and when to reach for one."
+      open={open}
+      onToggle={onToggle}
+    >
+      <div className="text-sm text-text-dim space-y-3">
+        <div>
+          <h3 className="text-xs font-semibold uppercase tracking-wide text-text-muted mb-1">
+            What is a skill?
+          </h3>
+          <p>
+            Reusable instructions in the open <strong>Agent Skills</strong> format (a{" "}
+            <code>SKILL.md</code> + optional bundled files such as references or scripts) — the same
+            format Claude, ChatGPT, Codex and Claude Code use. Optional typed{" "}
+            <strong>arguments</strong> fill <code>{`{{placeholders}}`}</code>.
           </p>
         </div>
-      )}
-    </section>
+        <div>
+          <h3 className="text-xs font-semibold uppercase tracking-wide text-text-muted mb-1">
+            How clients see it
+          </h3>
+          <p>
+            Every client connected to Kebab gets your catalogue (name + description) and loads a
+            skill on demand with <code className="text-text">skill_load</code> — so 50 skills cost 3
+            tools, not 50. Skills also appear as prompts (slash commands) and <code>skill://</code>{" "}
+            resources, and clients that support MCP skills (Claude, Claude Code, VS Code) list and
+            load them natively. Older skills, or ones you opt in, additionally keep a dedicated{" "}
+            <code className="text-text">skill_&lt;name&gt;</code> tool. The{" "}
+            <strong>description</strong> is what the model reads to decide when to use a skill, so
+            make it precise.
+          </p>
+        </div>
+        <div>
+          <h3 className="text-xs font-semibold uppercase tracking-wide text-text-muted mb-1">
+            When to use a skill (vs a direct prompt)
+          </h3>
+          <ul className="list-disc pl-5 space-y-1">
+            <li>
+              <strong>Use a skill</strong> when you repeat the same prompt shape often (status
+              reports, brief drafts, code reviews) — the LLM picks it for you and arguments enforce
+              the structure.
+            </li>
+            <li>
+              <strong>Use a direct prompt</strong> for one-shot, exploratory questions where the
+              structure isn&apos;t reusable.
+            </li>
+            <li>
+              Bundle a skill with <code className="text-text">toolsAllowed</code> when you want to
+              constrain which integrations it touches (governance + reviewability).
+            </li>
+          </ul>
+        </div>
+        <p className="text-xs text-text-muted pt-1">
+          Tip: use <strong className="text-text-dim">{`{{argument}}`}</strong> placeholders in the
+          body to inject typed inputs from the caller.
+        </p>
+      </div>
+    </FoldedCard>
   );
 }
 
@@ -1033,79 +1069,5 @@ function SkillRow({
         </div>
       )}
     </li>
-  );
-}
-
-/**
- * U25 — the secondary library actions (compose, import, export) in one
- * menu next to the primary "New skill" button.
- */
-function LibraryMoreMenu({
-  items,
-  buttonClass,
-}: {
-  items: { label: string; title?: string; onSelect: () => void }[];
-  buttonClass: string;
-}) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  const buttonRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const onDoc = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setOpen(false);
-        buttonRef.current?.focus();
-      }
-    };
-    document.addEventListener("mousedown", onDoc);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onDoc);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
-  return (
-    <div className="relative" ref={ref}>
-      <button
-        ref={buttonRef}
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        className={`${buttonClass} inline-flex items-center gap-1`}
-      >
-        More
-        <span aria-hidden="true" className={`inline-flex ${open ? "rotate-180" : ""}`}>
-          <OutlineIcon name="chevron-down" size={12} />
-        </span>
-      </button>
-      {open && (
-        <div
-          role="menu"
-          aria-label="More skill actions"
-          className="absolute right-0 top-full mt-1 w-56 bg-bg border border-border rounded-lg shadow-lg overflow-hidden z-10 py-1"
-        >
-          {items.map((it) => (
-            <button
-              key={it.label}
-              type="button"
-              role="menuitem"
-              title={it.title}
-              onClick={() => {
-                setOpen(false);
-                it.onSelect();
-              }}
-              className="w-full text-left text-sm px-3 py-2 text-text-dim hover:bg-bg-muted hover:text-text"
-            >
-              {it.label}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
   );
 }
