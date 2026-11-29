@@ -2,6 +2,13 @@
 
 All notable changes to Kebab House (formerly Kebab MCP).
 
+## [0.1.23](https://github.com/Yassinello/kebab-mcp/compare/v0.1.22...v0.1.23) (2026-11-29)
+
+
+### Features
+
+* **devices:** choose and edit the work folder of an unattended assistant ([#100](https://github.com/Yassinello/kebab-mcp/issues/100)) ([79f66ad](https://github.com/Yassinello/kebab-mcp/commit/79f66adffffd81783c00d8aa735f68a631b3ee5f))
+
 ## [0.1.22](https://github.com/Yassinello/kebab-mcp/compare/v0.1.21...v0.1.22) (2026-11-29)
 
 
