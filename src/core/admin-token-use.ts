@@ -30,16 +30,36 @@ export function __resetAdminTokenUseForTests(): void {
   lastRecordedAt = 0;
 }
 
-/** Token ids that also open the dashboard (same resolution as checkAdminAuth). */
-export async function adminTokenIds(): Promise<Set<string>> {
+/**
+ * checkAdminAuth answers 503 in this configuration (production, no
+ * ADMIN_AUTH_TOKEN, no explicit fallback): no MCP token opens the dashboard.
+ */
+function mcpFallbackRefused(): boolean {
   const adminEnv = getConfig("ADMIN_AUTH_TOKEN");
   const mcpEnv = getConfig("MCP_AUTH_TOKEN");
   const fallback = getConfig("KEBAB_ADMIN_TOKEN_FALLBACK");
   const fallbackOptIn = fallback === "1" || fallback === "true";
   const isProd = getConfig("NODE_ENV") === "production" || getConfig("VERCEL") === "1";
+  return Boolean(isProd && !adminEnv && mcpEnv && !fallbackOptIn);
+}
+
+/**
+ * AGT-05 — true when EVERY token of `MCP_AUTH_TOKEN` also opens the
+ * dashboard (no separate `ADMIN_AUTH_TOKEN`, fallback active): a device key
+ * created now would be an admin key too.
+ */
+export function mcpTokensOpenDashboard(): boolean {
+  if (getConfig("ADMIN_AUTH_TOKEN")) return false;
+  return !mcpFallbackRefused();
+}
+
+/** Token ids that also open the dashboard (same resolution as checkAdminAuth). */
+export async function adminTokenIds(): Promise<Set<string>> {
+  const adminEnv = getConfig("ADMIN_AUTH_TOKEN");
+  const mcpEnv = getConfig("MCP_AUTH_TOKEN");
   // checkAdminAuth answers 503 in this configuration: the MCP token does
   // not open the dashboard.
-  if (isProd && !adminEnv && mcpEnv && !fallbackOptIn) return new Set();
+  if (mcpFallbackRefused()) return new Set();
   // Loaded lazily: auth/first-run pull logging and bootstrap state that the
   // transport module must not load eagerly.
   const [{ parseTokens, tokenId }, { getBootstrapAuthToken }] = await Promise.all([
@@ -85,4 +105,35 @@ export function noteAdminTokenMcpUse(callerTokenId: string | null | undefined): 
     if (Number.isFinite(prevAt) && now - prevAt < THROTTLE_MS) return;
     await kv.set(ADMIN_TOKEN_MCP_LAST_KEY, new Date(now).toISOString());
   }, "security.adminTokenMcpUse");
+}
+
+/**
+ * AGT-05 (degraded case) — a key that opens the dashboard must never be an
+ * `assist` device: setting it is refused (devices.ts). If an entry says so
+ * anyway (written by hand, or the admin key was later reused for an agent),
+ * the dashboard session that carries this key cannot decide an approval or a
+ * proposal: the agent holding it would be approving its own actions.
+ *
+ * Returns the refusal for such a session, `null` otherwise. The decision
+ * routes only accept the cookie session (browserSessionStep), so the cookie
+ * is the token to look at.
+ */
+export async function assistSessionRefusal(request: Request): Promise<Response | null> {
+  const [{ readAdminCookie, tokenId }, { accessLevelOf, readDeviceState }] = await Promise.all([
+    import("./auth"),
+    import("./devices"),
+  ]);
+  const sessionToken = readAdminCookie(request.headers.get("cookie"));
+  if (!sessionToken) return null;
+  const state = await readDeviceState(tokenId(sessionToken), getContextKVStore());
+  if (state.kind !== "ok" || accessLevelOf(state.entry) !== "assist") return null;
+  return new Response(
+    JSON.stringify({
+      ok: false,
+      error: "assist_session",
+      message:
+        "This dashboard session uses a key that belongs to an unattended assistant, so it cannot approve or reject anything. Set a separate ADMIN_AUTH_TOKEN for the dashboard and sign in again.",
+    }),
+    { status: 403, headers: { "content-type": "application/json" } }
+  );
 }

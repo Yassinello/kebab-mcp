@@ -50,6 +50,7 @@ const WRAPPERS: WrapperDef[] = [
       schema: apifyLinkedinProfileSchema,
       handler: async (args) => handleApifyLinkedinProfile(args),
       destructive: false,
+      egress: true,
     }),
   },
   {
@@ -61,6 +62,7 @@ const WRAPPERS: WrapperDef[] = [
       schema: apifyLinkedinCompanySchema,
       handler: async (args) => handleApifyLinkedinCompany(args),
       destructive: false,
+      egress: true,
     }),
   },
   {
@@ -72,6 +74,7 @@ const WRAPPERS: WrapperDef[] = [
       schema: apifyLinkedinProfilePostsSchema,
       handler: async (args) => handleApifyLinkedinProfilePosts(args),
       destructive: false,
+      egress: true,
     }),
   },
   {
@@ -83,6 +86,7 @@ const WRAPPERS: WrapperDef[] = [
       schema: apifyLinkedinCompanyPostsSchema,
       handler: async (args) => handleApifyLinkedinCompanyPosts(args),
       destructive: false,
+      egress: true,
     }),
   },
   {
@@ -94,6 +98,7 @@ const WRAPPERS: WrapperDef[] = [
       schema: apifyLinkedinPostSchema,
       handler: async (args) => handleApifyLinkedinPost(args),
       destructive: false,
+      egress: true,
     }),
   },
   {
@@ -105,6 +110,7 @@ const WRAPPERS: WrapperDef[] = [
       schema: apifyLinkedinCompanyInsightsSchema,
       handler: async (args) => handleApifyLinkedinCompanyInsights(args),
       destructive: false,
+      egress: true,
     }),
   },
 ];
@@ -117,6 +123,7 @@ const ALWAYS_ON_TOOLS: ToolDefinition[] = [
     schema: apifySearchActorsSchema,
     handler: async (args) => handleApifySearchActors(args),
     destructive: false,
+    egress: true,
   }),
   defineTool({
     name: "apify_run_actor",
@@ -125,6 +132,8 @@ const ALWAYS_ON_TOOLS: ToolDefinition[] = [
     schema: apifyRunActorSchema,
     handler: async (args) => handleApifyRunActor(args),
     destructive: true,
+    effect: "open",
+    egress: true,
   }),
   defineTool({
     name: "apify_search_docs",
@@ -133,6 +142,7 @@ const ALWAYS_ON_TOOLS: ToolDefinition[] = [
     schema: apifySearchDocsSchema,
     handler: async (args) => handleApifySearchDocs(args),
     destructive: false,
+    egress: true,
   }),
   defineTool({
     name: "apify_fetch_doc",
@@ -141,6 +151,7 @@ const ALWAYS_ON_TOOLS: ToolDefinition[] = [
     schema: apifyFetchDocSchema,
     handler: async (args) => handleApifyFetchDoc(args),
     destructive: false,
+    egress: true,
   }),
 ];
 

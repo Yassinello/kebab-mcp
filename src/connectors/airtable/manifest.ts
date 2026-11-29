@@ -92,6 +92,7 @@ An Airtable account with access to at least one base. Free plans work fine.
       schema: airtableCreateRecordSchema,
       handler: async (args) => handleAirtableCreateRecord(args),
       destructive: true,
+      effect: "external",
     }),
     defineTool({
       name: "airtable_update_record",
@@ -100,6 +101,7 @@ An Airtable account with access to at least one base. Free plans work fine.
       schema: airtableUpdateRecordSchema,
       handler: async (args) => handleAirtableUpdateRecord(args),
       destructive: true,
+      effect: "external",
     }),
     defineTool({
       name: "airtable_search_records",

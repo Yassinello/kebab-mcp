@@ -4,6 +4,7 @@ import {
   createApiTool,
   apiToolCreateSchema,
   getApiConnection,
+  isInconsistentApiTool,
 } from "@/connectors/api/store";
 import { getEnabledPacksLazy } from "@/core/registry";
 import { withAdminAuth } from "@/core/with-admin-auth";
@@ -13,7 +14,10 @@ import { toMsg } from "@/core/error-utils";
 async function getHandler() {
   try {
     const tools = await listApiTools();
-    return NextResponse.json({ ok: true, tools });
+    // AGT-03: stored tools are never rewritten; the ones whose method writes
+    // but whose flag says "read" are reported so the dashboard can warn.
+    const inconsistent = tools.filter(isInconsistentApiTool).map((t) => t.name);
+    return NextResponse.json({ ok: true, tools, inconsistent });
   } catch (err) {
     return NextResponse.json({ ok: false, error: toMsg(err) }, { status: 500 });
   }

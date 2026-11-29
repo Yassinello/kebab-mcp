@@ -275,6 +275,8 @@ function buildTools(): ToolDefinition[] {
           handleLinkedinSendConnection(a as Parameters<typeof handleLinkedinSendConnection>[0])
         ),
       destructive: true,
+      effect: "outbound",
+      approval: "own",
     }),
     defineTool({
       name: "linkedin_get_relationship_status",
@@ -302,6 +304,8 @@ function buildTools(): ToolDefinition[] {
           handleLinkedinSendMessage(a as Parameters<typeof handleLinkedinSendMessage>[0])
         ),
       destructive: true,
+      effect: "outbound",
+      approval: "own",
     }),
     defineTool({
       name: "linkedin_send_inmail",
@@ -317,6 +321,8 @@ function buildTools(): ToolDefinition[] {
           handleLinkedinSendInmail(a as Parameters<typeof handleLinkedinSendInmail>[0])
         ),
       destructive: true,
+      effect: "outbound",
+      approval: "own",
     }),
     defineTool({
       name: "linkedin_engage",
@@ -332,6 +338,8 @@ function buildTools(): ToolDefinition[] {
           handleLinkedinEngage(a as Parameters<typeof handleLinkedinEngage>[0])
         ),
       destructive: true,
+      effect: "outbound",
+      approval: "own",
     }),
     defineTool({
       name: "linkedin_list_pending",
@@ -427,6 +435,8 @@ function buildTools(): ToolDefinition[] {
           handleWhatsappSendMessage(a as Parameters<typeof handleWhatsappSendMessage>[0])
         ),
       destructive: true,
+      effect: "outbound",
+      approval: "own",
     }),
     // ── Spec v2 (ADR 0002) — LinkedIn ──
     defineTool({
@@ -452,6 +462,8 @@ function buildTools(): ToolDefinition[] {
           handleLinkedinReply(a as Parameters<typeof handleLinkedinReply>[0])
         ),
       destructive: true,
+      effect: "outbound",
+      approval: "own",
     }),
     defineTool({
       name: "linkedin_get_profile",
@@ -462,6 +474,7 @@ function buildTools(): ToolDefinition[] {
       handler: async (args) =>
         handleLinkedinGetProfile(args as Parameters<typeof handleLinkedinGetProfile>[0]),
       destructive: false,
+      egress: true,
     }),
     defineTool({
       name: "linkedin_list_connections",
@@ -506,6 +519,8 @@ function buildTools(): ToolDefinition[] {
           handleLinkedinReactPost(a as Parameters<typeof handleLinkedinReactPost>[0])
         ),
       destructive: true,
+      effect: "outbound",
+      approval: "own",
     }),
     defineTool({
       name: "linkedin_comment_post",
@@ -520,6 +535,8 @@ function buildTools(): ToolDefinition[] {
           handleLinkedinCommentPost(a as Parameters<typeof handleLinkedinCommentPost>[0])
         ),
       destructive: true,
+      effect: "outbound",
+      approval: "own",
     }),
     defineTool({
       name: "linkedin_create_post",
@@ -534,6 +551,8 @@ function buildTools(): ToolDefinition[] {
           handleLinkedinCreatePost(a as Parameters<typeof handleLinkedinCreatePost>[0])
         ),
       destructive: true,
+      effect: "outbound",
+      approval: "own",
     }),
     defineTool({
       name: "linkedin_cancel_invitation",
@@ -548,6 +567,8 @@ function buildTools(): ToolDefinition[] {
           handleLinkedinCancelInvitation(a as Parameters<typeof handleLinkedinCancelInvitation>[0])
         ),
       destructive: true,
+      effect: "outbound",
+      approval: "own",
     }),
   ];
 }

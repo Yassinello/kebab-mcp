@@ -46,6 +46,12 @@ export interface PipelineContext {
    */
   tokenId: string | null;
   /**
+   * AGT-04: the authenticated MCP token is a managed one (it carries the
+   * managed prefix, see src/core/managed-token.ts). Written by
+   * `authStep('mcp')`, which is the only place that sees the raw token.
+   */
+  tokenManaged?: boolean | undefined;
+  /**
    * Unique id for this request. Echoed on the response as `x-request-id`.
    * Read from `x-request-id` header if present, otherwise a random UUID.
    */

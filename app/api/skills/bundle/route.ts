@@ -7,11 +7,8 @@ import {
 } from "@/core/pipeline";
 import { primeSkillsCache } from "@/connectors/skills/store";
 import { exportLibraryZip, zipResponse } from "@/connectors/skills/lib/exporter";
-import {
-  resolveTokenConnectorScope,
-  resolveTokenSkillScope,
-  isConnectorAllowed,
-} from "@/core/token-scope";
+import { resolveTokenAccess, resolveTokenSkillScope, isConnectorAllowed } from "@/core/token-scope";
+import { deviceRefusalMessage } from "@/core/access-levels";
 
 /**
  * Skills v2 §7 / channel C — the whole skills library (scoped to the
@@ -32,7 +29,17 @@ async function handler(ctx: PipelineContext): Promise<Response> {
       headers: { "WWW-Authenticate": "Bearer" },
     });
   }
-  const connectorScope = await resolveTokenConnectorScope(ctx.tokenId);
+  // AGT-04 / AGT-06a: the MCP auth step already refused a revoked, suspended
+  // or expired device and a managed token without an entry; this is the
+  // route's own check, like the transport's.
+  const access = await resolveTokenAccess(ctx.tokenId, { managed: ctx.tokenManaged === true });
+  if (access.kind === "revoked") {
+    return new Response(deviceRefusalMessage(access.reason), {
+      status: 401,
+      headers: { "WWW-Authenticate": "Bearer" },
+    });
+  }
+  const connectorScope = access.kind === "full" ? null : access.connectors;
   if (!isConnectorAllowed(connectorScope, "skills")) {
     return new Response("Forbidden", { status: 403 });
   }

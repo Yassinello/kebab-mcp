@@ -1,9 +1,12 @@
 import { z } from "zod";
 import type { ConnectorManifest, ToolDefinition, ToolResult } from "@/core/types";
 import { listCustomToolsSync, primeCustomToolsCache } from "./store";
-import { runCustomTool } from "./runner";
+import { CALLABLE_FROM_CUSTOM_TOOLS, runCustomTool } from "./runner";
 import type { CustomTool, CustomToolInput } from "./types";
 import { toMsg } from "@/core/error-utils";
+import { getEnabledPacksLazy } from "@/core/registry";
+import { TenantCache } from "@/core/tenant-cache";
+import { assistClassOf } from "@/core/tool-access";
 
 /**
  * Custom Tools connector — always-on. Tools array is computed fresh on
@@ -42,7 +45,71 @@ function buildSchema(tool: CustomTool): Record<string, z.ZodTypeAny> {
   return shape;
 }
 
+const CUSTOM_TOOLS_ID = "custom-tools";
+
+/**
+ * AGT-03 — per tenant, what each tool a step may call is for an `assist`
+ * device: a read (plain or egress) or a write. Rebuilt by `refresh()` from
+ * the enabled connectors, so it follows the live registry rather than the
+ * `destructive` flag frozen in a stored Custom Tool. Never built (cold) =
+ * unknown: a Custom Tool with tool steps is then `open` (fail closed).
+ */
+const _stepFacts = new TenantCache<Map<string, "read" | "write">>();
+
+async function primeStepFacts(): Promise<void> {
+  try {
+    const facts = new Map<string, "read" | "write">();
+    for (const p of await getEnabledPacksLazy()) {
+      // Custom Tools calling Custom Tools are resolved from the store below.
+      if (p.manifest.id === CUSTOM_TOOLS_ID) continue;
+      if (!CALLABLE_FROM_CUSTOM_TOOLS.has(p.manifest.id)) continue;
+      // A callable connector with dynamic tools (API connections) reads its
+      // own cache: prime it first so its tools are classified on a cold start.
+      if (p.manifest.refresh) await p.manifest.refresh();
+      for (const t of p.manifest.tools) {
+        facts.set(t.name, assistClassOf(t).effect === null ? "read" : "write");
+      }
+    }
+    _stepFacts.set(facts);
+  } catch (err) {
+    // Keep the previous snapshot; none at all = every tool step is unknown.
+    console.error(`[Kebab MCP] custom tools step classification failed: ${toMsg(err)}`);
+  }
+}
+
+/** Test-only — drop the step classification so tests don't leak state. */
+export function _resetCustomToolStepFactsForTests(): void {
+  _stepFacts.clear();
+}
+
+/**
+ * AGT-03 — true when a step of the tool calls something that is not a read
+ * for an `assist` device, or something that cannot be classified. Nested
+ * Custom Tools are followed; a cycle counts as a write.
+ */
+function hasWriteStep(tool: CustomTool, seen: ReadonlySet<string>): boolean {
+  const facts = _stepFacts.get();
+  for (const step of tool.steps) {
+    if (step.kind !== "tool") continue;
+    const nested = listCustomToolsSync().find((t) => t.id === step.toolName);
+    if (nested) {
+      if (seen.has(nested.id) || nested.destructive) return true;
+      if (hasWriteStep(nested, new Set([...seen, nested.id]))) return true;
+      continue;
+    }
+    if (facts?.get(step.toolName) !== "read") return true;
+  }
+  return false;
+}
+
 export function buildCustomToolDefinition(tool: CustomTool): ToolDefinition {
+  // AGT-03: for an `assist` device a Custom Tool is `open` when it is
+  // destructive or when any of its steps is; otherwise a read that leaves
+  // the instance. Derived here, each time the manifest is built — the stored
+  // tool is not rewritten, and the other access levels keep reading
+  // `destructive` only. Whatever this says, the runner sends every step back
+  // through the access gate with the caller's context.
+  const open = tool.destructive || hasWriteStep(tool, new Set([tool.id]));
   return {
     name: tool.id,
     description: tool.description || `Custom Tool — ${tool.id}`,
@@ -51,6 +118,8 @@ export function buildCustomToolDefinition(tool: CustomTool): ToolDefinition {
     // author can still opt-IN to destructive without composing destructive
     // steps; they just can't opt-OUT when the composition demands it.
     destructive: tool.destructive,
+    dynamicEffect: open ? "open" : "read",
+    ...(open ? {} : { egress: true }),
     schema: buildSchema(tool),
     handler: async (params): Promise<ToolResult> => {
       try {
@@ -85,7 +154,7 @@ export function buildCustomToolDefinition(tool: CustomTool): ToolDefinition {
 }
 
 export const customToolsConnector: ConnectorManifest = {
-  id: "custom-tools",
+  id: CUSTOM_TOOLS_ID,
   label: "Custom Tools",
   core: false,
   description:
@@ -100,6 +169,7 @@ export const customToolsConnector: ConnectorManifest = {
   },
   refresh: async () => {
     await primeCustomToolsCache();
+    await primeStepFacts();
   },
   diagnose: async () => {
     try {

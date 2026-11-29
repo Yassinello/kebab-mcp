@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { getEnabledPacksLazy } from "@/core/registry";
 import { getCallerMeta, getToolAccessContext, isConnectorAllowed } from "@/core/token-scope";
-import { isToolAllowedForAccess } from "@/core/tool-access";
+import { accessRefusalText, decideToolAccess } from "@/core/tool-access";
+import { toolGateContext } from "@/core/tool-gate-context";
 import { getDisabledTools } from "@/core/tool-toggles";
 import { runWithCredentials } from "@/core/request-context";
 import { getHydratedCredentialSnapshot } from "@/core/credential-store";
@@ -591,13 +592,20 @@ async function runStep(
       `tool "${step.toolName}" is outside this token's connector scope (connector "${lookup.packId}")`
     );
   }
-  // Audit 2026-11 (access levels): a step may not use a tool the calling
-  // client could not call directly (e.g. mcp_logs from a "memory" device).
-  const callerAccess = getCallerMeta()?.access;
-  if (callerAccess && !isToolAllowedForAccess(lookup.tool, callerAccess)) {
-    throw new Error(
-      `tool "${step.toolName}" needs a higher access level than this client has (${callerAccess})`
-    );
+  // Audit 2026-11 (access levels) / AGT-03: a step may not use a tool the
+  // calling client could not call directly (e.g. mcp_logs from a "memory"
+  // device, a send from an `assist` one). Every step goes back through the
+  // access gate with the CALLER's context: level, tool list, approval mode.
+  const callerMeta = getCallerMeta();
+  if (callerMeta?.access) {
+    const gate = toolGateContext(callerMeta);
+    const decision = decideToolAccess(lookup.tool, gate, lookup.packId);
+    if (!decision.allowed) {
+      throw new Error(
+        `tool "${step.toolName}" needs a higher access level than this client has (${gate.access}): ` +
+          accessRefusalText(step.toolName, decision.reason, gate.access)
+      );
+    }
   }
   if ((await getDisabledTools()).has(step.toolName)) {
     throw new Error(`tool "${step.toolName}" is currently disabled`);

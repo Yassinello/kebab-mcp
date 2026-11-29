@@ -54,6 +54,7 @@ A Composio account. You'll connect each target app _inside_ the Composio dashboa
         return handleComposioAction(args);
       },
       destructive: true,
+      effect: "open",
     }),
     defineTool({
       name: "composio_list",

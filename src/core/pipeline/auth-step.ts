@@ -28,6 +28,8 @@ import { publicOrigin, resolveAccessToken, wwwAuthenticate } from "../oauth";
 import { isLoopbackRequest } from "../request-utils";
 import { requestContext } from "../request-context";
 import { getConfig } from "../config-facade";
+import { resolveTokenStanding } from "../token-scope";
+import { toMsg } from "../error-utils";
 
 export type AuthKind = "mcp" | "admin" | "cron";
 
@@ -55,10 +57,39 @@ function runWithResolvedContext(
   );
 }
 
+/**
+ * AGT-04 / AGT-06a — after a token authenticated, decide whether it may be
+ * served at all. Lives in the MCP auth step so EVERY route that accepts an
+ * MCP token (transport, skills bundle, future projections) refuses a
+ * revoked, suspended or expired device, a managed token without a readable
+ * entry (401), and an `assist` or managed token sent with a tenant header
+ * (403). Legacy tokens without an entry are served as before.
+ *
+ * Must run inside `runWithResolvedContext` (the standing is read from the
+ * root namespace and, with a tenant header, from the tenant's).
+ */
+async function standingRefusal(ctx: PipelineContext): Promise<Response | null> {
+  if (!ctx.tokenId) return null;
+  let standing;
+  try {
+    standing = await resolveTokenStanding(ctx.tokenId, { managed: ctx.tokenManaged === true });
+  } catch (err) {
+    // Fail closed: a token whose device state cannot be read is not served.
+    console.error(`[Kebab MCP] device state unreadable for ${ctx.tokenId}: ${toMsg(err)}`);
+    return new Response("Service unavailable: this token's device state could not be read", {
+      status: 503,
+    });
+  }
+  return standing.ok ? null : new Response(standing.message, { status: standing.status });
+}
+
 export function authStep(kind: AuthKind): Step {
   if (kind === "mcp") {
+    /** Serve the request unless the token's standing refuses it. */
+    const serve = (ctx: PipelineContext, next: () => Promise<Response>) =>
+      runWithResolvedContext(ctx, async () => (await standingRefusal(ctx)) ?? next());
     return async (ctx, next) => {
-      const { error, tokenId, tenantId } = checkMcpAuth(ctx.request);
+      const { error, tokenId, tenantId, managed } = checkMcpAuth(ctx.request);
       if (error) {
         // Kebab House phase 1 (OAU-08): an OAuth access token resolves to
         // its device id; every per-token feature then applies unchanged.
@@ -70,8 +101,9 @@ export function authStep(kind: AuthKind): Step {
         if (deviceId) {
           ctx.tokenId = deviceId;
           ctx.tenantId = null;
+          ctx.tokenManaged = false;
           ctx.authKind = "mcp";
-          return runWithResolvedContext(ctx, next);
+          return serve(ctx, next);
         }
         // OAU-03: point MCP clients at the protected resource metadata.
         if (error.status === 401) {
@@ -83,8 +115,9 @@ export function authStep(kind: AuthKind): Step {
       }
       ctx.tokenId = tokenId;
       ctx.tenantId = tenantId;
+      ctx.tokenManaged = managed === true;
       ctx.authKind = "mcp";
-      return runWithResolvedContext(ctx, next);
+      return serve(ctx, next);
     };
   }
 

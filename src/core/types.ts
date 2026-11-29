@@ -31,6 +31,19 @@ export interface ToolResult {
   structuredContent?: Record<string, unknown>;
 }
 
+/**
+ * Personal brain spec §7.1 — what a tool that changes things does.
+ *   - `memory`:   writes or replaces a part of the user's own brain (profile,
+ *                 notes, skills). Never deletes.
+ *   - `outbound`: reaches another person, or changes what others see and
+ *                 receive (messages, invitations, issues, comments).
+ *   - `external`: changes a third-party workspace without notifying anyone
+ *                 (a draft, a label, a Notion page, an Airtable record).
+ *   - `open`:     unbounded or irreversible (delete, browser actions, any
+ *                 generic action runner). When in doubt, a tool is `open`.
+ */
+export type ToolEffect = "memory" | "outbound" | "external" | "open";
+
 /** Single tool definition — the unit of functionality.
  *
  * Stored heterogeneously inside `ConnectorManifest.tools` so its handler takes
@@ -112,6 +125,7 @@ export interface ToolDefinition {
    * user's own profile, notes or skills (vault_write, my_context_update…).
    * Such tools stay available to devices at access level "memory". Never
    * set it on deletes, sends, posts or anything reaching a third party.
+   * Always equal to `effect === "memory"` (contract test `tool-effects`).
    */
   memoryWrite?: boolean;
   /**
@@ -119,6 +133,35 @@ export interface ToolDefinition {
    * backups). Only listed and callable for devices at access level "full".
    */
   adminOnly?: boolean;
+  /**
+   * AGT-01 — what the tool changes (see ToolEffect). REQUIRED on every
+   * `destructive: true` tool, forbidden on the others. Read by the access
+   * gate (src/core/tool-access.ts) for `assist` devices; `read`, `memory`
+   * and `full` keep deciding on `destructive` / `memoryWrite` alone.
+   */
+  effect?: ToolEffect;
+  /**
+   * AGT-01 — the tool loads a URL chosen by the model, or spends a paid
+   * quota (browser, article readers, scrapers). Destructive or not. A read
+   * that opens a URL acts: it can confirm a link and carry data out in a
+   * query string, so an `assist` device only gets it when it is on its
+   * tool list.
+   */
+  egress?: boolean;
+  /**
+   * AGT-01 — `"own"`: the tool wraps itself in the out-of-band approval
+   * gate (src/core/approval-gate.ts): nothing leaves before the owner
+   * approved the exact message in the browser.
+   */
+  approval?: "own";
+  /**
+   * AGT-03 — dynamic tools only (API connections, Custom Tools): what the
+   * tool is for an `assist` device, derived each time the manifest is built
+   * from the store, whatever the stored `destructive` flag says. `"read"` is
+   * a read that leaves the instance (treated as `egress`); `"open"` is
+   * unbounded. Other access levels ignore it. Never set on a static tool.
+   */
+  dynamicEffect?: "read" | "open";
 }
 
 /**
@@ -139,6 +182,12 @@ export interface TypedToolDefinition<TSchema extends z.ZodRawShape> {
   memoryWrite?: boolean;
   /** See ToolDefinition.adminOnly. */
   adminOnly?: boolean;
+  /** See ToolDefinition.effect. */
+  effect?: ToolEffect;
+  /** See ToolDefinition.egress. */
+  egress?: boolean;
+  /** See ToolDefinition.approval. */
+  approval?: "own";
   openWorld?: boolean;
   /**
    * Kebab House phase 3 (APP-02): tool `_meta`, e.g. the MCP Apps view

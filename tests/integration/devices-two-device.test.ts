@@ -160,7 +160,8 @@ describe("devices-two-device integration (DEV-05)", () => {
     const claimRes = await claimPost(claimReq({ token: inviteToken }));
     expect(claimRes.status).toBe(200);
     const claimBody = await claimRes.json();
-    expect(claimBody.token).toMatch(/^[a-f0-9]{64}$/);
+    // AGT-04 (personal brain spec §7.4): an invite creates a managed token.
+    expect(claimBody.token).toMatch(/^kbm_[a-f0-9]{64}$/);
     expect(claimBody.label).toBe("Device B");
     const tokenB = claimBody.token as string;
     const tidB = tokenId(tokenB);

@@ -5,6 +5,7 @@ import { getTenantId } from "./tenant";
 import { withSpan, withSpanSync } from "./tracing";
 import { getConfig } from "./config-facade";
 import { BRAND, LEGACY_BRAND } from "./constants/brand";
+import { isManagedToken } from "./managed-token";
 
 /**
  * Auth utilities for Kebab MCP.
@@ -188,6 +189,8 @@ export function checkMcpAuth(request: Request): {
   error: Response | null;
   tokenId: string | null;
   tenantId: string | null;
+  /** AGT-04: the matched token carries the managed prefix. */
+  managed?: boolean;
 } {
   // Phase 50 / BRAND-03: withSpan/withSpanSync normalize names via
   // brandSpanName() and brand-namespace attrs via brandSpanAttrs().
@@ -201,6 +204,7 @@ function _checkMcpAuthImpl(request: Request): {
   error: Response | null;
   tokenId: string | null;
   tenantId: string | null;
+  managed?: boolean;
 } {
   // Extract tenant from header (null = default tenant, same as before).
   let tenantIdValue: string | null;
@@ -244,7 +248,13 @@ function _checkMcpAuthImpl(request: Request): {
   if (provided) {
     for (const t of tokens) {
       if (safeCompare(provided, t)) {
-        return { error: null, tokenId: tokenId(t), tenantId: tenantIdValue };
+        return {
+          error: null,
+          tokenId: tokenId(t),
+          tenantId: tenantIdValue,
+          // AGT-04: the raw token is only visible here.
+          managed: isManagedToken(t),
+        };
       }
     }
   }

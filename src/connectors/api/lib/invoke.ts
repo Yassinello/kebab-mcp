@@ -1,6 +1,7 @@
 import type { ApiConnection, ApiTool } from "../store";
 import { safeFetch } from "@/core/safe-fetch";
 import { isPublicUrl } from "@/core/url-safety";
+import { toolUrlSafety } from "@/core/instance-origins";
 import { getConfig } from "@/core/config-facade";
 import { toMsg } from "@/core/error-utils";
 
@@ -211,11 +212,16 @@ export async function invokeApiTool(
   // hostname whose A/AAAA record points at 169.254.169.254 / 10.x / loopback
   // would otherwise slip past a syntactic-only check). The added lookup
   // latency is acceptable on these low-frequency, admin-defined fetches.
-  const safety = await isPublicUrl(url.toString(), {
-    allowLoopback: allowLocal(),
-    allowPrivateNetwork: allowLocal(),
-    resolveDns: true,
-  });
+  // AGT-05: an API tool never calls this instance itself, even with the
+  // local-network override on (`toolUrlSafety`), on any redirect hop.
+  const safety = await isPublicUrl(
+    url.toString(),
+    toolUrlSafety({
+      allowLoopback: allowLocal(),
+      allowPrivateNetwork: allowLocal(),
+      resolveDns: true,
+    })
+  );
   if (!safety.ok) {
     throw new Error(`URL rejected: ${safety.error.message}`);
   }
@@ -256,7 +262,10 @@ export async function invokeApiTool(
   // origin change (custom connection headers count as credentials).
   const { response: res } = await safeFetch(url.toString(), init, {
     timeoutMs,
-    urlSafety: { allowLoopback: allowLocal(), allowPrivateNetwork: allowLocal() },
+    urlSafety: toolUrlSafety({
+      allowLoopback: allowLocal(),
+      allowPrivateNetwork: allowLocal(),
+    }),
     sensitiveHeaders: [
       ...Object.keys(connection.headers ?? {}),
       ...Object.keys(authHeaders(connection.auth)),

@@ -32,10 +32,19 @@ function buildSchema(tool: ApiTool): Record<string, z.ZodTypeAny> {
 
 /** Build a ToolDefinition for a single custom API tool. */
 export function buildApiToolDefinition(tool: ApiTool): ToolDefinition {
+  // AGT-03: for an `assist` device the effect comes from the HTTP method,
+  // computed here each time the manifest is built — never from the stored
+  // `destructive` flag, so tools saved before this rule are covered too.
+  // GET = a read that leaves the instance; anything else = unbounded.
+  // `destructive` is passed through untouched: read / memory / full devices
+  // see the tool exactly as before.
+  const isGet = tool.method === "GET";
   return {
     name: tool.name,
     description: tool.description || `Custom API tool — ${tool.name}`,
     destructive: tool.destructive,
+    dynamicEffect: isGet ? "read" : "open",
+    ...(isGet ? { egress: true } : {}),
     schema: buildSchema(tool),
     ...(tool.outputSchema !== undefined ? { outputSchema: tool.outputSchema } : {}),
     handler: async (params): Promise<ToolResult> => {

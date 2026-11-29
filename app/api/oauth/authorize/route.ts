@@ -50,7 +50,11 @@ function normalizeTags(v: unknown): string[] | null {
   return out.length ? out.slice(0, 20) : null;
 }
 
-/** The chosen access level; a body without a valid choice fails closed to "read". */
+/**
+ * The chosen access level; a body without a valid choice fails closed to
+ * "read". `assist` is not offered on the consent page: applyOAuthConsent only
+ * keeps it for a device that already has it (src/core/devices.ts).
+ */
 function accessFrom(body: DecisionBody): AccessLevel {
   if (isAccessLevel(body.access)) return body.access;
   return body.writeAllowed === true ? "full" : "read";

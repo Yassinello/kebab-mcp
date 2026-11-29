@@ -3,6 +3,7 @@ import yaml from "js-yaml";
 import { getVaultBackend } from "../lib/select";
 import { withMarkdownExtension } from "../lib/paths";
 import { getConfig } from "@/core/config-facade";
+import { isInstanceUrl } from "@/core/instance-origins";
 
 const MAX_ARTICLE_SIZE = 5 * 1024 * 1024; // 5MB
 const JINA_TIMEOUT = 15_000; // 15 seconds
@@ -44,6 +45,11 @@ export async function handleSaveArticle(params: {
   // SEC-10 (2026-11 audit): match on the parsed hostname. A substring test
   // sent MEDIUM_SID to Jina for URLs like https://evil.example/medium.com.
   const isMedium = isMediumHost(params.url);
+
+  // AGT-05: never hand this instance's own URLs to the reader.
+  if (isInstanceUrl(params.url)) {
+    throw new Error("URL rejected: Access to this Kebab House instance is not allowed");
+  }
 
   const jinaUrl = `https://r.jina.ai/${params.url}`;
   const controller = new AbortController();

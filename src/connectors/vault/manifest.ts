@@ -85,6 +85,7 @@ export const vaultConnector: ConnectorManifest = {
       handler: async (args) => handleVaultWrite(args),
       destructive: true,
       memoryWrite: true,
+      effect: "memory",
     }),
     defineTool({
       name: "vault_read",
@@ -116,6 +117,7 @@ export const vaultConnector: ConnectorManifest = {
       schema: vaultDeleteSchema,
       handler: async (args) => handleVaultDelete(args),
       destructive: true,
+      effect: "open",
     }),
     defineTool({
       name: "vault_move",
@@ -125,6 +127,7 @@ export const vaultConnector: ConnectorManifest = {
       handler: async (args) => handleVaultMove(args),
       destructive: true,
       memoryWrite: true,
+      effect: "memory",
     }),
     defineTool({
       name: "save_article",
@@ -134,6 +137,8 @@ export const vaultConnector: ConnectorManifest = {
       handler: async (args) => handleSaveArticle(args),
       destructive: true,
       memoryWrite: true,
+      effect: "memory",
+      egress: true,
       // TRU-01: fetches an arbitrary URL — open world, unlike the rest of the vault.
       openWorld: true,
     }),
@@ -145,6 +150,7 @@ export const vaultConnector: ConnectorManifest = {
       handler: async (args) => handleVaultAppend(args),
       destructive: true,
       memoryWrite: true,
+      effect: "memory",
     }),
     defineTool({
       name: "vault_batch_read",

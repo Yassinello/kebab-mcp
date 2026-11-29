@@ -82,6 +82,9 @@ export function ApiConnectionsSection() {
     Record<string, { ok: boolean; status?: number; ms: number; error?: string }>
   >({});
   const [flash, setFlash] = useState<string | null>(null);
+  // AGT-03: custom tools whose method writes (POST, PUT, PATCH, DELETE) but
+  // that are still stored as non-destructive.
+  const [inconsistentTools, setInconsistentTools] = useState<string[]>([]);
 
   const reload = useCallback(async () => {
     setLoading(true);
@@ -91,6 +94,14 @@ export function ApiConnectionsSection() {
       if (data.ok) setConnections(data.connections || []);
     } finally {
       setLoading(false);
+    }
+    try {
+      const res = await fetch("/api/config/api-tools", { credentials: "include" });
+      const data = await res.json();
+      setInconsistentTools(Array.isArray(data?.inconsistent) ? data.inconsistent : []);
+    } catch {
+      // silent-swallow-ok: the warning is advisory, the connection list above still renders
+      setInconsistentTools([]);
     }
   }, []);
 
@@ -242,6 +253,22 @@ export function ApiConnectionsSection() {
           )}
         </div>
       </div>
+
+      {inconsistentTools.length > 0 && (
+        <div
+          role="alert"
+          className="mb-4 rounded-lg border border-orange/30 bg-orange-bg text-orange px-3 py-2 text-xs"
+        >
+          <strong>
+            {inconsistentTools.length === 1
+              ? "1 custom tool changes data but is marked as read-only:"
+              : `${inconsistentTools.length} custom tools change data but are marked as read-only:`}
+          </strong>{" "}
+          <span className="font-mono">{inconsistentTools.join(", ")}</span>. They use POST, PUT,
+          PATCH or DELETE, so read-only devices can still call them. Mark each one as destructive
+          (PATCH /api/config/api-tools/&lt;id&gt; with {'{"destructive": true}'}), or recreate it.
+        </div>
+      )}
 
       {draft && (
         <DraftForm

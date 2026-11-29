@@ -196,6 +196,8 @@ A Google account and a Google Cloud project where you can create an OAuth client
           handleGmailSend(a as Parameters<typeof handleGmailSend>[0])
         ),
       destructive: true,
+      effect: "outbound",
+      approval: "own",
     }),
     defineTool({
       name: "gmail_reply",
@@ -209,6 +211,8 @@ A Google account and a Google Cloud project where you can create an OAuth client
           handleGmailReply(a as Parameters<typeof handleGmailReply>[0])
         ),
       destructive: true,
+      effect: "outbound",
+      approval: "own",
     }),
     defineTool({
       name: "gmail_trash",
@@ -216,6 +220,7 @@ A Google account and a Google Cloud project where you can create an OAuth client
       schema: gmailTrashSchema,
       handler: async (args) => handleGmailTrash(args),
       destructive: true,
+      effect: "open",
     }),
     defineTool({
       name: "gmail_label",
@@ -224,6 +229,7 @@ A Google account and a Google Cloud project where you can create an OAuth client
       schema: gmailLabelSchema,
       handler: async (args) => handleGmailLabel(args),
       destructive: true,
+      effect: "external",
     }),
     defineTool({
       name: "gmail_search",
@@ -240,6 +246,7 @@ A Google account and a Google Cloud project where you can create an OAuth client
       schema: gmailDraftSchema,
       handler: async (args) => handleGmailDraft(args),
       destructive: true,
+      effect: "external",
     }),
     defineTool({
       name: "gmail_attachment",
@@ -264,6 +271,7 @@ A Google account and a Google Cloud project where you can create an OAuth client
       schema: calendarCreateSchema,
       handler: async (args) => handleCalendarCreate(args),
       destructive: true,
+      effect: "outbound",
     }),
     defineTool({
       name: "calendar_delete",
@@ -272,6 +280,7 @@ A Google account and a Google Cloud project where you can create an OAuth client
       schema: calendarDeleteSchema,
       handler: async (args) => handleCalendarDelete(args),
       destructive: true,
+      effect: "outbound",
     }),
     defineTool({
       name: "calendar_update",
@@ -280,6 +289,7 @@ A Google account and a Google Cloud project where you can create an OAuth client
       schema: calendarUpdateSchema,
       handler: async (args) => handleCalendarUpdate(args),
       destructive: true,
+      effect: "outbound",
     }),
     defineTool({
       name: "calendar_find_free",
@@ -296,6 +306,7 @@ A Google account and a Google Cloud project where you can create an OAuth client
       schema: calendarRsvpSchema,
       handler: async (args) => handleCalendarRsvp(args),
       destructive: true,
+      effect: "outbound",
     }),
     defineTool({
       name: "contacts_search",
@@ -346,6 +357,8 @@ A Google account and a Google Cloud project where you can create an OAuth client
           handleChatSendMessage(a as Parameters<typeof handleChatSendMessage>[0])
         ),
       destructive: true,
+      effect: "outbound",
+      approval: "own",
     }),
   ],
 };

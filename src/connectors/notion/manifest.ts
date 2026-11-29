@@ -94,6 +94,7 @@ export const notionConnector: ConnectorManifest = {
       schema: notionCreateSchema,
       handler: async (args) => handleNotionCreate(args),
       destructive: true,
+      effect: "external",
     }),
     defineTool({
       name: "notion_update",
@@ -102,6 +103,7 @@ export const notionConnector: ConnectorManifest = {
       schema: notionUpdateSchema,
       handler: async (args) => handleNotionUpdate(args),
       destructive: true,
+      effect: "external",
     }),
     defineTool({
       name: "notion_query",

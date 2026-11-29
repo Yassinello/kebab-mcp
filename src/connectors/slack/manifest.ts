@@ -113,6 +113,8 @@ export const slackConnector: ConnectorManifest = {
           handleSlackSend(a as Parameters<typeof handleSlackSend>[0])
         ),
       destructive: true,
+      effect: "outbound",
+      approval: "own",
     }),
     defineTool({
       name: "slack_send_dm",
@@ -126,6 +128,8 @@ export const slackConnector: ConnectorManifest = {
           handleSlackSendDm(a as Parameters<typeof handleSlackSendDm>[0])
         ),
       destructive: true,
+      effect: "outbound",
+      approval: "own",
     }),
     defineTool({
       name: "slack_search",

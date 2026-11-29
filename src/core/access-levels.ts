@@ -1,0 +1,95 @@
+/**
+ * Access levels of a device (audit 2026-11, personal brain spec §7.2).
+ *
+ * Pure module: no Node import, so client components (consent form, Devices
+ * tab) can read the same constants as the server.
+ *
+ *   - `read`:   read-only tools only (load skills, read profile and notes).
+ *   - `memory`: also tools whose only effect is writing the user's own
+ *               profile, notes or skills (`effect: "memory"`).
+ *   - `assist`: for an agent running without supervision. Reads; a tool that
+ *               loads a URL or changes a third-party workspace only when it
+ *               is on the device's tool list; messages to other people only
+ *               through the out-of-band approval; nothing unbounded. See
+ *               src/core/tool-access.ts.
+ *   - `full`:   every tool, including sends and third-party changes
+ *               (outgoing messages still need out-of-band approval).
+ *
+ * Order: read < memory < assist < full.
+ */
+export type AccessLevel = "read" | "memory" | "assist" | "full";
+
+export const ACCESS_LEVELS: readonly AccessLevel[] = ["read", "memory", "assist", "full"];
+
+export function isAccessLevel(v: unknown): v is AccessLevel {
+  return v === "read" || v === "memory" || v === "assist" || v === "full";
+}
+
+/**
+ * AGT-01 — whether a human can pick `assist` (dashboard, OAuth consent, admin
+ * device API) or `kebab_config` can propose it. Off until the approval gate,
+ * budgets and audit of lot A3 are in place: until then `assist` only exists
+ * in the gate and in entries written directly (tests, presets).
+ */
+export const ASSIST_LEVEL_SELECTABLE: boolean = false;
+
+/** A level a human may choose today (see ASSIST_LEVEL_SELECTABLE). */
+export function isSelectableAccessLevel(v: unknown): v is AccessLevel {
+  if (!isAccessLevel(v)) return false;
+  return v !== "assist" || ASSIST_LEVEL_SELECTABLE;
+}
+
+/** The levels, as the owner reads them in the dashboard (Devices, invites). */
+export const ACCESS_LEVEL_LABELS: Record<AccessLevel, string> = {
+  read: "Read only",
+  memory: "Read + profile and notes",
+  assist: "Unattended assistant",
+  full: "Everything",
+};
+
+/**
+ * The levels a select offers for a device: every selectable level, plus
+ * `assist` (disabled) for a device that already has it, so its current
+ * value is shown and saving another setting never changes it.
+ */
+export function accessLevelOptions(
+  current?: AccessLevel
+): { value: AccessLevel; label: string; disabled: boolean }[] {
+  return ACCESS_LEVELS.filter((l) => isSelectableAccessLevel(l) || l === current).map((l) => ({
+    value: l,
+    label: ACCESS_LEVEL_LABELS[l],
+    disabled: !isSelectableAccessLevel(l),
+  }));
+}
+
+const ACCESS_RANK: Record<AccessLevel, number> = { read: 0, memory: 1, assist: 2, full: 3 };
+
+/** The most restrictive of several access levels (`full` for an empty list). */
+export function mostRestrictiveAccess(levels: readonly AccessLevel[]): AccessLevel {
+  let out: AccessLevel = "full";
+  for (const l of levels) if (ACCESS_RANK[l] < ACCESS_RANK[out]) out = l;
+  return out;
+}
+
+/**
+ * AGT-06a — why a device is refused outright, whatever the route:
+ *   - `revoked`:       rotated or revoked (SEC-06 tombstone);
+ *   - `suspended`:     suspended by the owner, until resumed;
+ *   - `expired`:       past its `expiresAt`;
+ *   - `missing_entry`: a MANAGED token without a readable entry (AGT-04).
+ */
+export type DeviceRefusal = "revoked" | "suspended" | "expired" | "missing_entry";
+
+/** What a refused token is told (never more than its own state). */
+export function deviceRefusalMessage(reason: DeviceRefusal | undefined): string {
+  switch (reason) {
+    case "suspended":
+      return "Unauthorized: this device is suspended. The owner can resume it in Kebab House → Devices.";
+    case "expired":
+      return "Unauthorized: this device key has expired. The owner can extend it in Kebab House → Devices.";
+    case "missing_entry":
+      return "Unauthorized: this device key has no settings on this instance any more. The owner must create a new one in Kebab House → Devices.";
+    default:
+      return "Unauthorized: this token has been revoked or rotated";
+  }
+}

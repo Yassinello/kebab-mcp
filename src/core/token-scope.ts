@@ -22,12 +22,16 @@
 
 import { AsyncLocalStorage } from "node:async_hooks";
 import {
-  getDeviceAccess,
-  getDeviceAccessLevelFrom,
-  getDeviceMetaFrom,
+  accessLevelOf,
+  deviceAccessFromState,
+  deviceRefusalMessage,
+  deviceRefusalOf,
   getDeviceSkillTagsFrom,
   mostRestrictiveAccess,
+  readDeviceState,
   type AccessLevel,
+  type DeviceEntryState,
+  type DeviceRefusal,
 } from "./devices";
 import { getKVStore, getTenantKVStore } from "./kv-store";
 import { getCurrentTenantId } from "./request-context";
@@ -47,16 +51,58 @@ export function getScopeExemptConnectorIds(): string[] {
  * Tri-state access decision for a caller token (SEC-04 / SEC-06).
  * - `full`: no restriction.
  * - `scoped`: only `connectors` (allowlist ∪ scope-exempt core).
- * - `revoked`: the token was rotated/revoked — refuse the request.
+ * - `revoked`: refuse the request. `reason` says why: the token was
+ *   rotated/revoked, its device is suspended or expired (AGT-06a), or it is
+ *   a managed token without a readable entry (AGT-04).
  */
 export type TokenAccess =
   | { kind: "full" }
   | { kind: "scoped"; connectors: Set<string> }
-  | { kind: "revoked" };
+  | { kind: "revoked"; reason?: DeviceRefusal };
 
 function intersect(a: string[], b: string[]): string[] {
   const set = new Set(b);
   return a.filter((x) => set.has(x));
+}
+
+export interface TokenResolveOptions {
+  /**
+   * Whether the token is a managed one (AGT-04). Only the raw token tells:
+   * the MCP auth step reads its prefix and publishes the answer on the
+   * pipeline context (`ctx.tokenManaged`); routes pass it on. Absent = a
+   * legacy token.
+   */
+  managed?: boolean | undefined;
+}
+
+/**
+ * The caller token's device entries: the ROOT namespace, plus the tenant
+ * namespace when the request carries a tenant header (SEC-04). A managed
+ * token's entry lives at the root, so only the root one is mandatory.
+ */
+async function readTokenStates(
+  callerTokenId: string,
+  opts: TokenResolveOptions
+): Promise<{ state: DeviceEntryState; managed: boolean }[]> {
+  const tenantId = getCurrentTenantId();
+  const managed = opts.managed === true;
+  const reads = [readDeviceState(callerTokenId, getKVStore())];
+  if (tenantId) reads.push(readDeviceState(callerTokenId, getTenantKVStore(tenantId)));
+  const [root, tenant] = await Promise.all(reads);
+  const out = [{ state: root as DeviceEntryState, managed }];
+  if (tenant) out.push({ state: tenant, managed: false });
+  return out;
+}
+
+/** The first refusal among a token's entries, or `null`. */
+function refusalAmong(
+  states: { state: DeviceEntryState; managed: boolean }[]
+): DeviceRefusal | null {
+  for (const { state, managed } of states) {
+    const refusal = deviceRefusalOf(state, { managed });
+    if (refusal) return refusal;
+  }
+  return null;
 }
 
 /**
@@ -71,24 +117,66 @@ function intersect(a: string[], b: string[]): string[] {
  *   revoked anywhere → revoked; otherwise the intersection of every
  *   allowlist present; no allowlist anywhere → full access.
  * A missing entry stays "no restriction" (documented contract; the KV-only
- * bootstrap token never has an entry). A corrupt entry is fail-closed.
+ * bootstrap token never has an entry) — except for a managed token, which
+ * is refused without one (AGT-04). A corrupt entry is fail-closed.
+ * AGT-06a: a suspended or expired device is refused like a revoked one.
  */
 export async function resolveTokenAccess(
-  callerTokenId: string | null | undefined
+  callerTokenId: string | null | undefined,
+  opts: TokenResolveOptions = {}
 ): Promise<TokenAccess> {
   if (!callerTokenId) return { kind: "full" };
-  const tenantId = getCurrentTenantId();
-  const namespaces = [getKVStore()];
-  if (tenantId) namespaces.push(getTenantKVStore(tenantId));
-  const results = await Promise.all(namespaces.map((kv) => getDeviceAccess(callerTokenId, kv)));
-  if (results.includes("revoked")) return { kind: "revoked" };
+  const states = await readTokenStates(callerTokenId, opts);
+  const refusal = refusalAmong(states);
+  if (refusal) return { kind: "revoked", reason: refusal };
   let allow: string[] | null = null;
-  for (const r of results) {
+  for (const { state } of states) {
+    const r = deviceAccessFromState(state);
     if (r === null || r === "revoked") continue;
     allow = allow === null ? r : intersect(allow, r);
   }
   if (allow === null) return { kind: "full" };
   return { kind: "scoped", connectors: new Set([...allow, ...getScopeExemptConnectorIds()]) };
+}
+
+/**
+ * AGT-04 / AGT-06a — whether a token that just authenticated may be served
+ * at all. Run by the MCP auth step, so EVERY route that accepts an MCP token
+ * refuses:
+ *   - a revoked, suspended or expired device, and a managed token without a
+ *     readable entry (401);
+ *   - an `assist` or managed token that comes with a tenant header (403):
+ *     budgets, audit, suspension and proposals live in the root namespace,
+ *     so switching the header must never reset or sidestep them.
+ * Legacy tokens are unchanged: no entry = served, tenant header accepted.
+ */
+export type TokenStanding = { ok: true } | { ok: false; status: 401 | 403; message: string };
+
+export async function resolveTokenStanding(
+  callerTokenId: string | null | undefined,
+  opts: TokenResolveOptions = {}
+): Promise<TokenStanding> {
+  if (!callerTokenId) return { ok: true };
+  const states = await readTokenStates(callerTokenId, opts);
+  const refusal = refusalAmong(states);
+  if (refusal) return { ok: false, status: 401, message: deviceRefusalMessage(refusal) };
+  if (getCurrentTenantId() !== null) {
+    const rootOnly = states.some(
+      ({ state, managed }) =>
+        managed ||
+        (state.kind === "ok" &&
+          (state.entry.managed === true || accessLevelOf(state.entry) === "assist"))
+    );
+    if (rootOnly) {
+      return {
+        ok: false,
+        status: 403,
+        message:
+          "Forbidden: this device key cannot be used with a tenant header. Remove the x-kebab-tenant header.",
+      };
+    }
+  }
+  return { ok: true };
 }
 
 /**
@@ -201,9 +289,9 @@ export interface CallerMeta {
   /** Profile bound to the token. `null` = default profile. */
   profile: string | null;
   /**
-   * Audit 2026-11: the device's access level ("read" | "memory" | "full").
-   * Static tokens and dashboard-minted devices are "full" unless the owner
-   * lowered them; OAuth clients get what the owner chose on the consent page.
+   * Audit 2026-11: the device's access level ("read" | "memory" | "assist" |
+   * "full"). Static tokens are "full" unless the owner lowered them; OAuth
+   * clients get what the owner chose on the consent page.
    */
   access: AccessLevel;
   /**
@@ -211,16 +299,28 @@ export interface CallerMeta {
    * `access` is "full".
    */
   writeAllowed: boolean;
+  /**
+   * AGT-04: the device's tool list (root ∩ tenant). `null` / absent = no
+   * list. Read by the access gate (src/core/tool-gate-context.ts).
+   */
+  tools?: ReadonlySet<string> | null;
+  /** AGT-04: connectors whose tools a tool list never hides. */
+  toolListExempt?: ReadonlySet<string>;
+  /** AGT-04: stable device id (audit, budgets); the token id when unset. */
+  deviceId?: string | null;
+  /** AGT-04: the caller is a managed token. */
+  managed?: boolean;
 }
 
 /**
- * Resolve the caller's device label and bound profile once per request.
- * The tenant namespace wins over the root one (a tenant may bind its own
- * profile); neither field grants access, so no "most restrictive" merge
- * is needed. Never throws.
+ * Resolve the caller's device label, bound profile, access level and tool
+ * list once per request. For label and profile the tenant namespace wins
+ * over the root one (a tenant may bind its own profile); the access level
+ * and the tool list keep the most restrictive answer. Never throws.
  */
 export async function resolveCallerMeta(
-  callerTokenId: string | null | undefined
+  callerTokenId: string | null | undefined,
+  opts: TokenResolveOptions = {}
 ): Promise<CallerMeta> {
   const empty: CallerMeta = {
     tokenId: callerTokenId ?? null,
@@ -228,25 +328,54 @@ export async function resolveCallerMeta(
     profile: null,
     access: "full",
     writeAllowed: true,
+    tools: null,
+    deviceId: callerTokenId ?? null,
+    managed: false,
   };
   if (!callerTokenId) return empty;
   try {
-    const tenantId = getCurrentTenantId();
-    const namespaces = [getKVStore()];
-    if (tenantId) namespaces.push(getTenantKVStore(tenantId));
-    const metas = await Promise.all(namespaces.map((kv) => getDeviceMetaFrom(callerTokenId, kv)));
-    const levels = await Promise.all(
-      namespaces.map((kv) => getDeviceAccessLevelFrom(callerTokenId, kv))
-    );
+    const states = await readTokenStates(callerTokenId, opts);
     let label: string | null = null;
     let profile: string | null = null;
-    for (const m of metas) {
-      if (m.label) label = m.label;
-      if (m.profile) profile = m.profile;
+    let tools: string[] | null = null;
+    let deviceId: string | null = null;
+    let managed = false;
+    const levels: AccessLevel[] = [];
+    for (const { state, managed: managedToken } of states) {
+      if (managedToken) managed = true;
+      // No entry → "full" (static token never labelled, KV-only bootstrap
+      // token); corrupt, revoked, suspended, expired, or a managed token
+      // without an entry → "read" (fail closed).
+      if (deviceRefusalOf(state, { managed: managedToken }) !== null || state.kind === "corrupt") {
+        levels.push("read");
+        continue;
+      }
+      if (state.kind === "absent") {
+        levels.push("full");
+        continue;
+      }
+      const e = state.entry;
+      levels.push(accessLevelOf(e));
+      if (typeof e.label === "string" && e.label) label = e.label;
+      if (typeof e.profile === "string" && e.profile) profile = e.profile;
+      if (e.managed === true) managed = true;
+      if (e.deviceId) deviceId = deviceId ?? e.deviceId;
+      if (e.tools !== undefined) tools = tools === null ? e.tools : intersect(tools, e.tools);
     }
     // Most restrictive answer wins (a tenant header can't grant writes).
     const access = mostRestrictiveAccess(levels);
-    return { tokenId: callerTokenId, label, profile, access, writeAllowed: access === "full" };
+    return {
+      tokenId: callerTokenId,
+      label,
+      profile,
+      access,
+      writeAllowed: access === "full",
+      tools: tools === null ? null : new Set(tools),
+      // Only resolved when a list exists: it is never read otherwise.
+      ...(tools === null ? {} : { toolListExempt: new Set(getScopeExemptConnectorIds()) }),
+      deviceId: deviceId ?? callerTokenId,
+      managed,
+    };
   } catch {
     // Fail closed on writes: a KV error never grants write access.
     return { ...empty, access: "read", writeAllowed: false };

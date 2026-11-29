@@ -79,6 +79,7 @@ A [Linear](https://linear.app) account. The API key acts on your behalf, so perm
       schema: linearCreateIssueSchema,
       handler: async (args) => handleLinearCreateIssue(args),
       destructive: true,
+      effect: "outbound",
     }),
     defineTool({
       name: "linear_update_issue",
@@ -87,6 +88,7 @@ A [Linear](https://linear.app) account. The API key acts on your behalf, so perm
       schema: linearUpdateIssueSchema,
       handler: async (args) => handleLinearUpdateIssue(args),
       destructive: true,
+      effect: "outbound",
     }),
   ],
 };

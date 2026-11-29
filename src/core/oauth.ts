@@ -32,6 +32,7 @@ import { getKVStore, kvScanAll } from "./kv-store";
 import { safeFetch } from "./safe-fetch";
 import { getConfig } from "./config-facade";
 import { toMsg } from "./error-utils";
+import type { AccessLevel } from "./access-levels";
 
 export const OAUTH_SCOPE = "mcp";
 export const ACCESS_TOKEN_TTL_S = 60 * 60;
@@ -492,7 +493,7 @@ export interface PendingDevice {
   clientName: string;
   skillTags: string[] | null;
   profile: string | null;
-  access: "read" | "memory" | "full";
+  access: AccessLevel;
 }
 
 interface CodeRecord {

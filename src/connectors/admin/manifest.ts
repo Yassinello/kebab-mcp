@@ -27,6 +27,7 @@ const baseTools = [
     schema: cacheEvictSchema,
     handler: async (args) => handleCacheEvict(args),
     destructive: true,
+    effect: "open",
     adminOnly: true,
   }),
 ];
@@ -55,6 +56,7 @@ if (getConfig("KEBAB_MCP_BACKUP_TOOLS") === "1") {
       schema: backupImportSchema,
       handler: async (args) => handleBackupImport(args),
       destructive: true,
+      effect: "open",
       adminOnly: true,
     })
   );

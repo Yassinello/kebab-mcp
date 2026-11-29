@@ -7,8 +7,8 @@
  *   - UrlSafetyError + IsPublicUrlOptions types
  *
  * Categories (discriminated union via UrlSafetyError.code):
- *   invalid_url | bad_scheme | loopback | private_ip | cloud_metadata
- *   | link_local | cgnat | dns_resolved_private
+ *   invalid_url | bad_scheme | own_origin | loopback | private_ip
+ *   | cloud_metadata | link_local | cgnat | dns_resolved_private
  *
  * Coverage:
  *   - Scheme allowlist:    http, https
@@ -35,6 +35,7 @@ import { lookup } from "node:dns/promises";
 export type UrlSafetyCode =
   | "invalid_url"
   | "bad_scheme"
+  | "own_origin"
   | "loopback"
   | "private_ip"
   | "cloud_metadata"
@@ -62,6 +63,15 @@ export interface IsPublicUrlOptions {
   /** If true, resolve DNS via node:dns/promises.lookup and validate each record.
    *  Only honored by `isPublicUrl` (async). `isPublicUrlSync` ignores it. */
   resolveDns?: boolean;
+  /**
+   * AGT-05: refuse the URLs for which this returns true — this instance's
+   * own origins (see src/core/instance-origins.ts, which supplies it for
+   * every fetch started by a tool). Checked before anything else, so no
+   * `allow*` option can lift it, and on every URL the guard validates
+   * (each redirect hop included). The predicate comes from the caller so
+   * this module stays free of configuration.
+   */
+  isOwnOrigin?: (url: URL) => boolean;
 }
 
 type Result = { ok: true } | { ok: false; error: UrlSafetyError };
@@ -241,6 +251,11 @@ export function isPublicUrlSync(url: string, opts: IsPublicUrlOptions = {}): Res
     return err("bad_scheme", "Only http/https URLs are allowed");
   }
 
+  // AGT-05: this instance itself is never a valid target for a tool.
+  if (opts.isOwnOrigin?.(parsed)) {
+    return err("own_origin", "Access to this Kebab House instance is not allowed");
+  }
+
   const rawHost = parsed.hostname.toLowerCase();
   // SEC-08: strip a trailing root dot ("localhost.", "metadata.google.internal.")
   // so FQDN spellings can't slip past the hostname checks.
@@ -299,6 +314,8 @@ function messageFor(code: UrlSafetyCode): string {
       return "Access to CGNAT ranges is not allowed";
     case "dns_resolved_private":
       return "Hostname resolves to a blocked network";
+    case "own_origin":
+      return "Access to this Kebab House instance is not allowed";
     default:
       return "URL is not public";
   }

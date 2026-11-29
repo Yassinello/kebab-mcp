@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import { ASSIST_LEVEL_SELECTABLE, type AccessLevel } from "@/core/access-levels";
 
-/** Mirrors AccessLevel in src/core/devices.ts (kept local: this is a client component). */
-type Access = "read" | "memory" | "full";
+type Access = AccessLevel;
 
 /**
  * Audit 2026-11 — the three access levels offered on the consent page, in
@@ -28,6 +28,18 @@ const ACCESS_CHOICES: { value: Access; title: string; detail: string }[] = [
       "Also send messages and change things in your connected apps. Each message still needs your approval.",
   },
 ];
+
+/**
+ * AGT-01 — the `assist` level (an agent running without supervision). Not
+ * offered while ASSIST_LEVEL_SELECTABLE is off; a client that already has it
+ * keeps seeing it, so approving again does not change its level.
+ */
+const ASSIST_CHOICE: { value: Access; title: string; detail: string } = {
+  value: "assist",
+  title: "Unattended assistant",
+  detail:
+    "Reads, and sends only what you approve in the browser. Changes in your connected apps are limited to the tools you list for it. Never deletes.",
+};
 
 /**
  * Kebab House phase 1 (OAU-06, TRU-05) — consent form. The decision is
@@ -59,6 +71,10 @@ export function AuthorizeForm(props: {
   const [access, setAccess] = useState<Access>(existing?.access ?? "memory");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const choices =
+    ASSIST_LEVEL_SELECTABLE || existing?.access === "assist"
+      ? [...ACCESS_CHOICES.slice(0, 2), ASSIST_CHOICE, ...ACCESS_CHOICES.slice(2)]
+      : ACCESS_CHOICES;
 
   const decide = async (decision: "approve" | "deny") => {
     setBusy(true);
@@ -127,7 +143,7 @@ export function AuthorizeForm(props: {
 
       <fieldset className="space-y-2">
         <legend className="text-xs font-medium mb-1">What can it do?</legend>
-        {ACCESS_CHOICES.map((c) => (
+        {choices.map((c) => (
           <label key={c.value} className="flex items-start gap-2 text-xs cursor-pointer">
             <input
               type="radio"

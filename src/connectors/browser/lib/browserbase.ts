@@ -1,5 +1,6 @@
 import { getInstanceConfig } from "@/core/config";
 import { isPublicUrl } from "@/core/url-safety";
+import { toolUrlSafety } from "@/core/instance-origins";
 import { Stagehand } from "@browserbasehq/stagehand";
 import Browserbase from "@browserbasehq/sdk";
 import { getConfig } from "@/core/config-facade";
@@ -60,7 +61,9 @@ export function validateContextName(name: string): string {
  * resolved record and fails closed on lookup error.
  */
 export async function validatePublicUrl(url: string): Promise<void> {
-  const result = await isPublicUrl(url, { resolveDns: true });
+  // AGT-05: the browser never opens this instance itself (an agent could
+  // otherwise open its own approval link).
+  const result = await isPublicUrl(url, toolUrlSafety({ resolveDns: true }));
   if (!result.ok) {
     throw new Error(result.error.message);
   }

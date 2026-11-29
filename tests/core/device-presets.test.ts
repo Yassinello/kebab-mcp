@@ -1,0 +1,220 @@
+/**
+ * AGT-13 — the chief-of-staff preset (src/core/device-presets.ts).
+ *
+ * The preset holds rules; the tool list is materialized from the live
+ * registry when the device is created. Whatever the registry contains, the
+ * list never holds an `open` tool or an `egress` tool.
+ */
+import { describe, it, expect, beforeAll } from "vitest";
+import {
+  CHIEF_OF_STAFF_PRESET,
+  materializePresetTools,
+  presetDeviceSettings,
+  presetVaultZone,
+  type PresetManifest,
+} from "@/core/device-presets";
+import { isVaultFolder, parseDeviceEntry } from "@/core/devices";
+import { assistClassOf, decideToolAccess, type ToolGateContext } from "@/core/tool-access";
+import type { ConnectorManifest, ToolDefinition } from "@/core/types";
+
+let manifests: ConnectorManifest[] = [];
+let byName = new Map<string, ToolDefinition & { pack: string }>();
+let tools: string[] = [];
+
+beforeAll(async () => {
+  const { ALL_CONNECTOR_LOADERS } = await import("@/core/registry");
+  manifests = await Promise.all(ALL_CONNECTOR_LOADERS.map((e) => e.loader()));
+  byName = new Map(manifests.flatMap((m) => m.tools.map((t) => [t.name, { ...t, pack: m.id }])));
+  tools = materializePresetTools(CHIEF_OF_STAFF_PRESET, manifests);
+}, 60_000);
+
+describe("AGT-13 — chief-of-staff preset", () => {
+  it("AGT-13 — the constant: assist, 4-hour previews, the default assist ceilings", () => {
+    expect(CHIEF_OF_STAFF_PRESET).toMatchObject({
+      id: "chief-of-staff",
+      access: "assist",
+      approvalTtlSeconds: 14400,
+      budgets: { outbound: 30, proposals: 100, external: 100, egress: 200, vaultWrites: 500 },
+    });
+  });
+
+  it("AGT-13 — the materialized list contains no open tool and no egress tool", () => {
+    expect(tools.length).toBeGreaterThan(30);
+    for (const name of tools) {
+      const tool = byName.get(name);
+      expect(tool, name).toBeDefined();
+      const { effect, egress } = assistClassOf(tool!);
+      expect(effect, name).not.toBe("open");
+      expect(egress, name).toBe(false);
+      expect(tool!.adminOnly, name).toBeFalsy();
+    }
+  });
+
+  it("AGT-13 — no memory write either: the agent writes its brain through zones and proposals", () => {
+    expect(tools.filter((n) => byName.get(n)!.effect === "memory")).toEqual([]);
+  });
+
+  it("AGT-13 — it lists the reads, the approved sends, the calendar writes, a draft and a Notion page", () => {
+    expect(tools).toEqual(
+      expect.arrayContaining([
+        // reads of the preset connectors and of the core ones
+        "gmail_inbox",
+        "gmail_read",
+        "calendar_events",
+        "slack_read",
+        "notion_search",
+        "vault_read",
+        "vault_due",
+        "linkedin_list_inbox",
+        "my_context",
+        "skill_load",
+        "kebab_status",
+        // sends that wait for the owner's approval
+        "gmail_send",
+        "gmail_reply",
+        "google_chat_send_message",
+        "slack_send",
+        "slack_send_dm",
+        // calendar writes (under the transport approval gate for `assist`)
+        "calendar_create",
+        "calendar_update",
+        "calendar_delete",
+        "calendar_rsvp",
+        // third-party writes that reach nobody
+        "gmail_draft",
+        "notion_create",
+      ])
+    );
+    for (const absent of [
+      "gmail_trash",
+      "gmail_label",
+      "notion_update",
+      "vault_write",
+      "vault_delete",
+      "my_context_update",
+      "web_browse",
+      "web_act",
+      "save_article",
+      "linkedin_get_profile",
+      "linkedin_send_message",
+      "composio_action",
+      "apify_run_actor",
+      "github_create_issue",
+      "mcp_logs",
+      "mcp_cache_evict",
+    ]) {
+      expect(tools, absent).not.toContain(absent);
+    }
+  });
+
+  it("AGT-13 — every write on the list is outbound or one of the two named external tools", () => {
+    const writes = tools.filter((n) => byName.get(n)!.destructive);
+    const external = writes.filter((n) => byName.get(n)!.effect === "external");
+    expect(external.sort()).toEqual(["gmail_draft", "notion_create"]);
+    for (const n of writes.filter((x) => !external.includes(x))) {
+      expect(byName.get(n)!.effect, n).toBe("outbound");
+    }
+  });
+
+  it("AGT-13 — with its list, an assist device is refused nothing but the calendar writes (lot A3)", () => {
+    const ctx: ToolGateContext = {
+      access: "assist",
+      tools: new Set(tools),
+      approvalMode: "link",
+    };
+    const refused = tools.filter(
+      (n) => !decideToolAccess(byName.get(n)!, ctx, byName.get(n)!.pack).allowed
+    );
+    expect(refused.sort()).toEqual([
+      "calendar_create",
+      "calendar_delete",
+      "calendar_rsvp",
+      "calendar_update",
+    ]);
+  });
+
+  it("AGT-13 — the materialized list is pinned (a connector gaining a tool is a visible diff)", () => {
+    expect(tools).toMatchSnapshot();
+  });
+
+  it("AGT-13 — a rule that would list an open or egress tool throws instead of widening", () => {
+    const fake = (extra: Record<string, unknown>): PresetManifest[] => [
+      {
+        id: "google",
+        tools: [
+          { name: "calendar_create", destructive: true, effect: "outbound" },
+          { name: "calendar_update", destructive: true, effect: "outbound" },
+          { name: "calendar_delete", destructive: true, effect: "outbound" },
+          { name: "calendar_rsvp", destructive: true, effect: "outbound" },
+          { name: "notion_create", destructive: true, effect: "external" },
+          { name: "gmail_draft", destructive: true, effect: "external", ...extra },
+        ],
+      },
+    ];
+    expect(materializePresetTools(CHIEF_OF_STAFF_PRESET, fake({}))).toContain("gmail_draft");
+    expect(() => materializePresetTools(CHIEF_OF_STAFF_PRESET, fake({ effect: "open" }))).toThrow(
+      /open or egress tool: gmail_draft/
+    );
+    expect(() => materializePresetTools(CHIEF_OF_STAFF_PRESET, fake({ egress: true }))).toThrow(
+      /open or egress tool: gmail_draft/
+    );
+    // A destructive tool that lost its effect is open (when in doubt).
+    expect(() =>
+      materializePresetTools(CHIEF_OF_STAFF_PRESET, fake({ effect: undefined }))
+    ).toThrow(/open or egress tool/);
+    expect(() => materializePresetTools(CHIEF_OF_STAFF_PRESET, [])).toThrow(/unknown tool/);
+  });
+
+  it("AGT-13 — egress reads, operator tools and unapproved sends of a preset connector are left out", () => {
+    const names = materializePresetTools({ ...CHIEF_OF_STAFF_PRESET, extraTools: [] }, [
+      {
+        id: "slack",
+        tools: [
+          { name: "s_read", destructive: false },
+          { name: "s_fetch", destructive: false, egress: true },
+          { name: "s_admin", destructive: false, adminOnly: true },
+          { name: "s_send", destructive: true, effect: "outbound", approval: "own" },
+          { name: "s_post", destructive: true, effect: "outbound" },
+          { name: "s_delete", destructive: true, effect: "open" },
+          { name: "s_note", destructive: true, effect: "memory", memoryWrite: true },
+        ],
+      },
+      // Not a preset connector: nothing of it is listed.
+      { id: "github", tools: [{ name: "g_read", destructive: false }] },
+      // Unipile: reads only, its sends are not on the preset.
+      {
+        id: "unipile",
+        tools: [
+          { name: "u_read", destructive: false },
+          { name: "u_send", destructive: true, effect: "outbound", approval: "own" },
+        ],
+      },
+    ]);
+    expect(names).toEqual(["s_read", "s_send", "u_read"]);
+  });
+
+  it("AGT-13 — the write zone is Agents/<name>/", () => {
+    expect(presetVaultZone("Chief of Staff")).toBe("Agents/chief-of-staff/");
+    expect(presetVaultZone("  Élodie's CoS! ")).toBe("Agents/elodie-s-cos/");
+    expect(isVaultFolder(presetVaultZone("cos"))).toBe(true);
+    expect(() => presetVaultZone("!!!")).toThrow(/Invalid name/);
+  });
+
+  it("AGT-13 — the device settings carry the preset and form a valid entry", async () => {
+    const settings = await presetDeviceSettings(CHIEF_OF_STAFF_PRESET, "Chief of staff");
+    expect(settings).toMatchObject({
+      label: "Chief of staff",
+      access: "assist",
+      vaultWrite: ["Agents/chief-of-staff/"],
+      approvalTtlSeconds: 14400,
+      budgets: CHIEF_OF_STAFF_PRESET.budgets,
+    });
+    // Same rules, same registry: the same list as the direct materialization.
+    expect(settings.tools).toEqual(tools);
+    const { label, ...rest } = settings;
+    const state = parseDeviceEntry(
+      JSON.stringify({ label, createdAt: "2026-11-29T00:00:00Z", managed: true, ...rest })
+    );
+    expect(state.kind).toBe("ok");
+  });
+});

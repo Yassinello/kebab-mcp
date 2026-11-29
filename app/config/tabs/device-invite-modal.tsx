@@ -2,10 +2,13 @@
 
 /**
  * Phase 52 / DEV-01 — Add-device invite modal.
- * Flow: label → POST invite → copy URL + countdown. No QR (DEV-06 LOC).
+ * Flow: label + access level → POST invite → copy URL + countdown. No QR
+ * (DEV-06 LOC). AGT-04: the invite carries the level of the device it
+ * creates, preselected on "Read + profile and notes".
  */
 
 import { useEffect, useState } from "react";
+import { accessLevelOptions, type AccessLevel } from "@/core/access-levels";
 
 function fmtCountdown(ms: number): string {
   if (ms <= 0) return "expired";
@@ -16,6 +19,7 @@ function fmtCountdown(ms: number): string {
 
 export function DeviceInviteModal({ baseUrl, onClose }: { baseUrl: string; onClose: () => void }) {
   const [label, setLabel] = useState("");
+  const [access, setAccess] = useState<AccessLevel>("memory");
   const [loading, setLoading] = useState(false);
   const [invite, setInvite] = useState<{ url: string; expiresAt: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -36,7 +40,7 @@ export function DeviceInviteModal({ baseUrl, onClose }: { baseUrl: string; onClo
       const res = await fetch("/api/admin/devices", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ action: "invite", label: label.trim() }),
+        body: JSON.stringify({ action: "invite", label: label.trim(), access }),
       });
       const body = await res.json();
       if (!res.ok) setError(body.error || "Failed to generate invite");
@@ -84,6 +88,21 @@ export function DeviceInviteModal({ baseUrl, onClose }: { baseUrl: string; onClo
               onChange={(e) => setLabel(e.target.value)}
               className="w-full px-3 py-2 text-sm bg-bg-muted border border-border rounded focus:outline-none focus:border-accent"
             />
+            <label htmlFor="invite-access" className="block text-xs text-text-dim mt-3 mb-1">
+              What it can do
+            </label>
+            <select
+              id="invite-access"
+              value={access}
+              onChange={(e) => setAccess(e.target.value as AccessLevel)}
+              className="w-full px-3 py-2 text-sm bg-bg-muted border border-border rounded focus:outline-none focus:border-accent"
+            >
+              {accessLevelOptions().map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
             {error && <p className="text-xs text-red-400 mt-2">{error}</p>}
             <div className="mt-4 flex items-center gap-2">
               <button

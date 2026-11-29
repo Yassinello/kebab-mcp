@@ -4,10 +4,19 @@
  * GET    → list devices (root-scope only); each device carries its
  *          optional connector allowlist (`connectors: string[] | null`).
  * POST   → { action: "rotate" | "rename" | "set-connectors" | "set-skill-tags" | "set-profile"
- *            | "set-access" | "set-write-allowed" | "invite", ... }
+ *            | "set-access" | "set-write-allowed" | "set-tools" | "suspend" | "resume"
+ *            | "set-expiry" | "invite", ... }
  *          set-access: { tokenId, access: "read" | "memory" | "full" } (audit 2026-11).
+ *            `assist` is refused while ASSIST_LEVEL_SELECTABLE is off, and
+ *            always for a key that also opens the dashboard (AGT-05).
  *          set-connectors: { tokenId, connectors: string[] | null } — pin or
  *          clear a token's per-connector scope (v0.20). null = full access.
+ *          set-tools: { tokenId, tools: string[] | null } — per-token tool list (AGT-04).
+ *          suspend / resume: { tokenId } — refuse the device everywhere, then
+ *            restore it with identical settings (AGT-06a).
+ *          set-expiry: { tokenId, expiresAt: ISO date | null } (AGT-06a).
+ *          invite: { label, access? } — the invite carries the level of the
+ *            device it will create (default "memory").
  * DELETE → ?tokenId=XXXXXXXX revoke a device
  *
  * All three verbs compose the standard admin pipeline:
@@ -50,7 +59,13 @@ import {
   revokeOAuthDevice,
   setDeviceWriteAllowed,
   setDeviceAccessLevel,
+  setDeviceTools,
+  suspendDevice,
+  resumeDevice,
+  setDeviceExpiry,
   isAccessLevel,
+  isSelectableAccessLevel,
+  AdminTokenAssistError,
 } from "@/core/devices";
 import { mintDeviceInvite } from "@/core/device-invite";
 import { SigningSecretUnavailableError } from "@/core/signing-secret";
@@ -92,6 +107,8 @@ interface PostBody {
   profile?: string | null;
   writeAllowed?: boolean;
   access?: string;
+  tools?: string[] | null;
+  expiresAt?: string | null;
 }
 
 async function handleSetAccess(body: PostBody): Promise<Response> {
@@ -102,6 +119,16 @@ async function handleSetAccess(body: PostBody): Promise<Response> {
   if (!isAccessLevel(body.access)) {
     return NextResponse.json({ error: "invalid_access" }, { status: 400 });
   }
+  // AGT-01: `assist` cannot be chosen by hand until lot A3 turns it on.
+  if (!isSelectableAccessLevel(body.access)) {
+    return NextResponse.json(
+      {
+        error: "assist_not_available",
+        message: "The unattended assistant level cannot be selected yet.",
+      },
+      { status: 400 }
+    );
+  }
   if (!(await isKnownDevice(targetId))) {
     return NextResponse.json({ error: "not_found" }, { status: 404 });
   }
@@ -109,7 +136,85 @@ async function handleSetAccess(body: PostBody): Promise<Response> {
     await setDeviceAccessLevel(targetId, body.access);
     return NextResponse.json({ ok: true });
   } catch (err) {
+    // AGT-05: a key that also opens the dashboard can never be `assist`.
+    if (err instanceof AdminTokenAssistError) {
+      return NextResponse.json(
+        { error: "admin_token_assist", message: err.message },
+        { status: 409 }
+      );
+    }
     return NextResponse.json({ error: "set_access_failed", message: toMsg(err) }, { status: 500 });
+  }
+}
+
+/** AGT-04: pin (array) or clear (null) a device's tool list. */
+async function handleSetTools(body: PostBody): Promise<Response> {
+  const targetId = body.tokenId;
+  if (!targetId || typeof targetId !== "string") {
+    return NextResponse.json({ error: "missing_tokenId" }, { status: 400 });
+  }
+  const tools = body.tools;
+  if (tools !== null && !Array.isArray(tools)) {
+    return NextResponse.json({ error: "invalid_tools" }, { status: 400 });
+  }
+  if (!(await isKnownDevice(targetId))) {
+    return NextResponse.json({ error: "not_found" }, { status: 404 });
+  }
+  try {
+    await setDeviceTools(targetId, tools);
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    const msg = toMsg(err);
+    if (msg.toLowerCase().includes("invalid tools")) {
+      return NextResponse.json({ error: "invalid_tools", message: msg }, { status: 400 });
+    }
+    return NextResponse.json({ error: "set_tools_failed", message: msg }, { status: 500 });
+  }
+}
+
+/** AGT-06a: suspend or resume a device; no other setting is touched. */
+async function handleSuspension(body: PostBody, suspend: boolean): Promise<Response> {
+  const targetId = body.tokenId;
+  if (!targetId || typeof targetId !== "string") {
+    return NextResponse.json({ error: "missing_tokenId" }, { status: 400 });
+  }
+  if (!(await isKnownDevice(targetId))) {
+    return NextResponse.json({ error: "not_found" }, { status: 404 });
+  }
+  try {
+    if (suspend) await suspendDevice(targetId);
+    else await resumeDevice(targetId);
+    return NextResponse.json({ ok: true, suspended: suspend });
+  } catch (err) {
+    return NextResponse.json(
+      { error: suspend ? "suspend_failed" : "resume_failed", message: toMsg(err) },
+      { status: 500 }
+    );
+  }
+}
+
+/** AGT-06a: set (ISO date) or clear (null) the end of validity of a device. */
+async function handleSetExpiry(body: PostBody): Promise<Response> {
+  const targetId = body.tokenId;
+  if (!targetId || typeof targetId !== "string") {
+    return NextResponse.json({ error: "missing_tokenId" }, { status: 400 });
+  }
+  const expiresAt = body.expiresAt;
+  if (expiresAt !== null && typeof expiresAt !== "string") {
+    return NextResponse.json({ error: "invalid_expiry" }, { status: 400 });
+  }
+  if (!(await isKnownDevice(targetId))) {
+    return NextResponse.json({ error: "not_found" }, { status: 404 });
+  }
+  try {
+    await setDeviceExpiry(targetId, expiresAt);
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    const msg = toMsg(err);
+    if (msg.toLowerCase().includes("invalid expiry")) {
+      return NextResponse.json({ error: "invalid_expiry", message: msg }, { status: 400 });
+    }
+    return NextResponse.json({ error: "set_expiry_failed", message: msg }, { status: 500 });
   }
 }
 
@@ -252,12 +357,19 @@ async function handleInvite(body: PostBody): Promise<Response> {
   if (typeof label !== "string" || label.trim().length === 0 || label.length > 40) {
     return NextResponse.json({ error: "invalid_label" }, { status: 400 });
   }
+  // AGT-04: the device an invite creates gets an explicit level, carried by
+  // the invite itself. Default "memory" (read + profile and notes).
+  const access = body.access === undefined ? "memory" : body.access;
+  if (!isSelectableAccessLevel(access)) {
+    return NextResponse.json({ error: "invalid_access" }, { status: 400 });
+  }
   try {
     const { url, nonce, expiresAt } = await mintDeviceInvite({
       tenantId: getCurrentTenantId(),
       label: label.trim(),
+      access,
     });
-    return NextResponse.json({ url, nonce, expiresAt });
+    return NextResponse.json({ url, nonce, expiresAt, access });
   } catch (err) {
     if (err instanceof SigningSecretUnavailableError) {
       return NextResponse.json(
@@ -301,6 +413,14 @@ async function postHandler(ctx: PipelineContext): Promise<Response> {
       return handleSetWriteAllowed(body);
     case "set-access":
       return handleSetAccess(body);
+    case "set-tools":
+      return handleSetTools(body);
+    case "suspend":
+      return handleSuspension(body, true);
+    case "resume":
+      return handleSuspension(body, false);
+    case "set-expiry":
+      return handleSetExpiry(body);
     case "invite":
       return handleInvite(body);
     default:
