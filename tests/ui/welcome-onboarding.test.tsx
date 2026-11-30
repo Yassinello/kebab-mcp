@@ -128,6 +128,18 @@ describe("connect step", () => {
     expect(others.open).toBe(false);
   });
 
+  it("offers to import an existing brain, signed in to Settings → Your data", () => {
+    renderConnect();
+    const panel = screen.getByRole("region", { name: "I already have a Doggybrain" });
+    const link = within(panel).getByRole("link", { name: /Import my brain/ });
+    const url = new URL(link.getAttribute("href")!, ORIGIN);
+    expect(url.pathname).toBe("/config");
+    expect(url.searchParams.get("tab")).toBe("settings");
+    expect(url.searchParams.get("section")).toBe("data");
+    expect(url.searchParams.get("import")).toBe("1");
+    expect(url.searchParams.get("token")).toBe(TOKEN);
+  });
+
   it("links the Doggybrain skill in the dashboard, signed in", () => {
     renderConnect();
     const link = screen.getByRole("link", { name: "add the Doggybrain skill" });

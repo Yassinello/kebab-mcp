@@ -21,6 +21,7 @@
  * fields they replace, so the resolution reuses the tested code (§1.2).
  */
 import { createHash } from "node:crypto";
+import { toMsg } from "./error-utils";
 import { getKVStore, kvScanAll, type KVStore } from "./kv-store";
 import { isAccessLevel, type AccessLevel } from "./access-levels";
 import {
@@ -936,6 +937,89 @@ export async function storeMigratedProfile(p: BrainProfile): Promise<boolean> {
   if (parseBrainProfile(JSON.stringify(p), p.id) === null) return false;
   await writeProfile(p);
   return true;
+}
+
+/** A profile with its dates dropped, for "is it the same profile?". */
+function comparable(p: BrainProfile): string {
+  const { createdAt: _c, updatedAt: _u, origin: _o, ...rest } = p;
+  const sorted = (v: unknown): unknown =>
+    Array.isArray(v)
+      ? v.map(sorted)
+      : v && typeof v === "object"
+        ? Object.fromEntries(
+            Object.keys(v as object)
+              .sort()
+              .map((k) => [k, sorted((v as Record<string, unknown>)[k])])
+          )
+        : v;
+  return JSON.stringify(sorted(rest));
+}
+
+export type ImportedProfileOutcome =
+  | { kind: "added" | "replaced" | "kept" | "unchanged" }
+  | { kind: "skipped"; reason: string };
+
+/**
+ * "Bring your brain" — bring a profile from a `.dbrain` file into this
+ * instance. The ONLY import path that writes `brainprofile:*` (an
+ * authorization key): it runs from the owner's browser session, never from
+ * a backup or an MCP tool (PRF-07 stays true for `mcp_backup_import`).
+ *
+ * Safe by construction: no client is bound by an import (AI clients come
+ * back as entries to reconnect), so a new profile widens nobody's access.
+ * A profile that already exists here is kept unless `overwrite`; then it
+ * goes through `updateBrainProfile` — the same validation, AGT-05/08
+ * checks and mirror on its bound clients as an edit in the dashboard. A
+ * profile deleted here before (tombstone) is never re-created. `default`
+ * always goes through `updateBrainProfile`.
+ */
+export async function importBrainProfile(
+  raw: unknown,
+  opts: { overwrite: boolean }
+): Promise<ImportedProfileOutcome> {
+  const id = raw && typeof raw === "object" ? (raw as { id?: unknown }).id : undefined;
+  if (typeof id !== "string" || !isBrainProfileId(id) || RESERVED_IDS.has(id)) {
+    return { kind: "skipped", reason: "not a profile" };
+  }
+  const incoming = parseBrainProfile(JSON.stringify(raw), id);
+  if (!incoming) return { kind: "skipped", reason: "unreadable in the file" };
+  if ((await readTombstones()).includes(id)) {
+    return { kind: "skipped", reason: "deleted on this instance before" };
+  }
+  const stored = await store().get(keyOf(id));
+  const current = stored === null ? null : parseBrainProfile(stored, id);
+  if (stored !== null && current === null) {
+    return { kind: "skipped", reason: "the profile here is unreadable" };
+  }
+  const existing =
+    current ?? (id === DEFAULT_BRAIN_PROFILE_ID ? synthesizedDefaultProfile() : null);
+  if (existing && comparable(existing) === comparable(incoming)) return { kind: "unchanged" };
+  // `default` untouched here (never stored) counts as missing: the file's wins.
+  const isNew = stored === null;
+  if (!isNew && !opts.overwrite) return { kind: "kept" };
+  try {
+    if (existing) {
+      const { id: _i, origin: _o, createdAt: _c, updatedAt: _u, ...fields } = incoming;
+      await updateBrainProfile(id, {
+        ...fields,
+        role: incoming.role ?? null,
+        groupRules: incoming.groupRules ?? null,
+      });
+      return { kind: isNew ? "added" : "replaced" };
+    }
+    if ((await profileCount()) >= BRAIN_PROFILES_MAX) {
+      return {
+        kind: "skipped",
+        reason: `this instance already has ${BRAIN_PROFILES_MAX} profiles`,
+      };
+    }
+    if (incoming.mode === "assist") await assertAssistWriteZone(incoming.vaultWrite);
+    const now = new Date().toISOString();
+    await writeProfile({ ...incoming, origin: "owner", updatedAt: now });
+    return { kind: "added" };
+  } catch (err) {
+    return { kind: "skipped", reason: toMsg(err) };
+  }
 }
 
 /**

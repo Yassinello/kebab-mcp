@@ -1,7 +1,8 @@
 /**
  * 2026-11 audit (C1.2 / C1.4): the Profile page — one Save button, status
- * line, empty state with the guided-setup phrase, history with restore,
- * and "Your data" export / import.
+ * line, empty state with the guided-setup phrase, history with restore;
+ * and the readable copy (export / import of the Markdown zip), now under
+ * Settings → Your data.
  */
 /// <reference lib="dom" />
 import { describe, it, expect, vi, afterEach } from "vitest";
@@ -139,23 +140,17 @@ describe("<ProfileTab />", () => {
 });
 
 describe("<ProfileTab /> tabs (redesign 2026-11, Profiles v3)", () => {
-  it("splits the page into About you · Your data (no Other profiles any more)", async () => {
+  it("is one page (Your data moved to Settings → Your data)", async () => {
     stubApi({ inline: "# Me" });
     render(<ProfileTab vaultEnabled={false} initialPath="System/context.md" />);
-    const mine = await screen.findByRole("tab", { name: "About you" });
-    expect(mine).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByRole("heading", { name: "About you" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "About you" })).toBeInTheDocument();
     expect(screen.getByLabelText("About you text")).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Your data" })).toBeNull();
     expect(screen.queryByRole("tab", { name: "Other profiles" })).toBeNull();
-    expect(screen.queryByRole("link", { name: "Export everything (.zip)" })).toBeNull();
-
-    fireEvent.click(screen.getByRole("tab", { name: "Your data" }));
-    expect(screen.getByRole("link", { name: "Export everything (.zip)" })).toBeInTheDocument();
-    expect(screen.queryByLabelText("About you text")).toBeNull();
-    expect(window.location.search).toContain("sub=data");
-
-    fireEvent.click(screen.getByRole("tab", { name: "About you" }));
-    expect(window.location.search).not.toContain("sub=");
+    expect(screen.getByRole("link", { name: "Settings → Your data" })).toHaveAttribute(
+      "href",
+      "/config?tab=settings&section=data"
+    );
   });
 
   it("lists the instruction docs no profile uses, read-only", async () => {
