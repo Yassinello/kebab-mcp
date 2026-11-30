@@ -1,0 +1,15 @@
+{
+  "name": "doggybrain-runner",
+  "version": "0.0.0-r0",
+  "private": true,
+  "description": "Doggybrain Runner R0 prototype: connect Claude Code and pair Telegram from a web page.",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node src/server.mjs",
+    "test": "vitest run --config vitest.config.mjs"
+  }
+}

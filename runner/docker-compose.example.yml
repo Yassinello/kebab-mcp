@@ -1,0 +1,28 @@
+# Doggybrain Runner R0 — local example.
+#
+#   cp runner/docker-compose.example.yml runner/docker-compose.yml
+#   echo "RUNNER_ADMIN_PASSWORD=$(openssl rand -base64 18)" > runner/.env
+#   docker compose -f runner/docker-compose.yml up --build
+#   open http://localhost:8787
+#
+# The page is bound to localhost only. To reach it from another machine,
+# put it behind HTTPS (a reverse proxy, or a host like Railway) and set
+# RUNNER_COOKIE_SECURE=1 and RUNNER_TRUST_PROXY=1.
+services:
+  runner:
+    build: .
+    image: doggybrain-runner:r0
+    ports:
+      - "127.0.0.1:8787:8787"
+    env_file:
+      - .env # RUNNER_ADMIN_PASSWORD (12+ characters); never commit it
+    environment:
+      RUNNER_COOKIE_SECURE: "0" # plain http on localhost
+      # RUNNER_MODEL: sonnet
+    volumes:
+      - runner-data:/data
+    restart: unless-stopped
+    stop_grace_period: 10s
+
+volumes:
+  runner-data:

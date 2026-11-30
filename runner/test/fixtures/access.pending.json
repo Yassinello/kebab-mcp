@@ -1,0 +1,23 @@
+{
+  "dmPolicy": "pairing",
+  "allowFrom": [],
+  "groups": {},
+  "pending": {
+    "a4f91c": {
+      "senderId": "412587349",
+      "chatId": "412587349",
+      "createdAt": 1796060000000,
+      "expiresAt": 4102444800000,
+      "replies": 1
+    },
+    "0b1d2e": {
+      "senderId": "628194073",
+      "chatId": "628194073",
+      "createdAt": 1796000000000,
+      "expiresAt": 1796003600000,
+      "replies": 2
+    }
+  },
+  "ackReaction": "👀",
+  "textChunkLimit": 4096
+}

@@ -1,0 +1,9 @@
+{
+  "loggedIn": false,
+  "authMethod": "none",
+  "apiProvider": "firstParty",
+  "analyticsDisabled": false,
+  "projectsDirectory": "/data/claude/projects",
+  "configDirectory": "/data/claude",
+  "loginExpiresAt": null
+}
