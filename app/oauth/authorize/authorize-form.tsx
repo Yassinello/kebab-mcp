@@ -11,6 +11,10 @@ export interface ConsentProfileOption {
   id: string;
   name: string;
   mode: AccessLevel;
+  /** A Custom profile: its grid differs from the mode's. */
+  custom?: boolean;
+  /** One line on what it may do (else the mode's subtitle). */
+  summary?: string;
 }
 
 /**
@@ -122,12 +126,21 @@ export function AuthorizeForm(props: {
           {profile && (
             <>
               {" "}
-              — <span data-testid="consent-mode">{ACCESS_LEVEL_LABELS[profile.mode]}</span>
+              —{" "}
+              <span data-testid="consent-mode">
+                {profile.custom
+                  ? `Custom · based on ${ACCESS_LEVEL_LABELS[profile.mode]}`
+                  : ACCESS_LEVEL_LABELS[profile.mode]}
+              </span>
             </>
           )}
         </p>
         <p id={subtitleId} className="mt-1 text-xs text-text-dim">
-          {profile ? ACCESS_LEVEL_SUBTITLES[profile.mode] : ""}
+          {profile
+            ? profile.custom
+              ? profile.summary || "Some tools differ from the mode."
+              : ACCESS_LEVEL_SUBTITLES[profile.mode]
+            : ""}
         </p>
       </div>
 

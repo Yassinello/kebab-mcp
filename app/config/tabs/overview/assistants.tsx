@@ -7,7 +7,9 @@
  * wait for from you, how much of today's budget is used. Without any
  * assistant, one sentence and the button that creates a chief of staff.
  */
+import Link from "next/link";
 import { formatRelativeTime } from "@/core/relative-time";
+import { profileHref } from "../profile-editor/api";
 import { StatusDot } from "../../../components/list-rows";
 import { BUDGETS_GLOSSARY, budgetLabel } from "../../../components/glossary";
 import { BUTTON } from "../../../components/buttons";
@@ -28,8 +30,8 @@ export function AssistantsSection({
   onCreate,
   profileOf,
 }: {
-  /** The name of a device's profile, when known. */
-  profileOf?: ((id: string) => string | null) | undefined;
+  /** A device's profile (its id may be "" when unknown), when known. */
+  profileOf?: ((id: string) => { id: string; name: string } | null) | undefined;
   /** `null` while loading. */
   assistants: AssistantSummary[] | null;
   failed: boolean;
@@ -108,7 +110,7 @@ function AssistantCard({
 }: {
   assistant: AssistantSummary;
   inboxAvailable: boolean;
-  profile: string | null;
+  profile: { id: string; name: string } | null;
 }) {
   const state = STATE_COPY[a.state];
   const waiting = waitingTotal(a);
@@ -123,11 +125,26 @@ function AssistantCard({
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <h3 id={titleId} className="text-[15px] font-semibold text-text truncate">
-            {profile ? `${profile} · ${a.name}` : a.name}
+            {profile ? `${profile.name} · ${a.name}` : a.name}
           </h3>
-          <p className="text-xs text-text-muted">
-            {a.lastCallAt ? `Last call ${formatRelativeTime(a.lastCallAt)}` : "No call yet"}
+          <p className="text-xs text-text-muted" data-testid="assistant-last-call">
+            {a.lastCallAt ? `Last call ${formatRelativeTime(a.lastCallAt)}` : "Not connected yet"}
           </p>
+          {profile && (
+            <p className="text-xs text-text-dim" data-testid="assistant-profile">
+              Uses the profile{" "}
+              {profile.id ? (
+                <Link
+                  href={profileHref(profile.id)}
+                  className="font-medium text-accent underline underline-offset-2 hover:no-underline"
+                >
+                  {profile.name}
+                </Link>
+              ) : (
+                <span className="font-medium text-text">{profile.name}</span>
+              )}
+            </p>
+          )}
         </div>
         <StatusDot tone={state.tone} label={state.label} />
       </div>

@@ -60,7 +60,9 @@ export interface TabDef<T extends string> {
 /**
  * Tab row: accent text and a 2px accent underline on the selected tab, a
  * hairline under the row. Arrow keys, Home and End move between tabs.
- * Scrolls horizontally when the labels do not fit (mobile).
+ * Scrolls horizontally when the labels do not fit (mobile): a fade on the
+ * side that hides more tabs shows there are more, and the selected tab is
+ * scrolled into view.
  */
 export function UnderlineTabs<T extends string>({
   label,
@@ -78,6 +80,39 @@ export function UnderlineTabs<T extends string>({
   onChange: (next: T) => void;
 }) {
   const refs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const scroller = useRef<HTMLDivElement>(null);
+  const [edges, setEdges] = useState({ start: false, end: false });
+
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return undefined;
+    const update = () => {
+      const max = el.scrollWidth - el.clientWidth;
+      setEdges({ start: el.scrollLeft > 1, end: max - el.scrollLeft > 1 });
+    };
+    update();
+    el.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update);
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update);
+    ro?.observe(el);
+    return () => {
+      el.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+      ro?.disconnect();
+    };
+  }, [tabs.length]);
+
+  // Keep the selected tab reachable when the row scrolls.
+  useEffect(() => {
+    // Scroll the row only (never the page): bring the tab inside the visible part.
+    const el = scroller.current;
+    const tab = refs.current[value];
+    if (!el || !tab || el.scrollWidth <= el.clientWidth) return;
+    const left = tab.offsetLeft - el.offsetLeft;
+    const right = left + tab.offsetWidth;
+    if (left < el.scrollLeft) el.scrollLeft = Math.max(0, left - 16);
+    else if (right > el.scrollLeft + el.clientWidth) el.scrollLeft = right - el.clientWidth + 40;
+  }, [value]);
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const i = tabs.findIndex((t) => t.id === value);
@@ -94,46 +129,67 @@ export function UnderlineTabs<T extends string>({
   };
 
   return (
-    <div className="-mx-4 px-4 md:mx-0 md:px-0 mb-8 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+    <div className="relative -mx-4 md:mx-0 mb-8">
       <div
-        role="tablist"
-        aria-label={label}
-        onKeyDown={onKeyDown}
-        className="flex gap-7 border-b border-border min-w-max md:min-w-0"
+        ref={scroller}
+        className="px-4 md:px-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
-        {tabs.map((t) => {
-          const selected = t.id === value;
-          return (
-            <button
-              key={t.id}
-              ref={(el) => {
-                refs.current[t.id] = el;
-              }}
-              type="button"
-              role="tab"
-              id={`${idBase}-tab-${t.id}`}
-              aria-selected={selected}
-              aria-controls={`${idBase}-panel`}
-              tabIndex={selected ? 0 : -1}
-              onClick={() => onChange(t.id)}
-              className={`-mb-px inline-flex items-center gap-1.5 whitespace-nowrap border-b-2 px-1 pb-3 pt-1 text-sm font-medium transition-colors rounded-t-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
-                selected
-                  ? "border-accent text-accent"
-                  : "border-transparent text-text-dim hover:text-text hover:border-border"
-              }`}
-            >
-              {t.label}
-              {t.count !== undefined && (
-                <span
-                  className={`text-xs tabular-nums ${selected ? "text-accent" : "text-text-muted"}`}
-                >
-                  {t.count}
-                </span>
-              )}
-            </button>
-          );
-        })}
+        <div
+          role="tablist"
+          aria-label={label}
+          onKeyDown={onKeyDown}
+          className="flex gap-5 sm:gap-7 border-b border-border min-w-max md:min-w-0"
+        >
+          {tabs.map((t) => {
+            const selected = t.id === value;
+            return (
+              <button
+                key={t.id}
+                ref={(el) => {
+                  refs.current[t.id] = el;
+                }}
+                type="button"
+                role="tab"
+                id={`${idBase}-tab-${t.id}`}
+                aria-selected={selected}
+                aria-controls={`${idBase}-panel`}
+                tabIndex={selected ? 0 : -1}
+                onClick={() => onChange(t.id)}
+                className={`-mb-px inline-flex items-center gap-1.5 whitespace-nowrap border-b-2 px-1 pb-3 pt-1 text-sm font-medium transition-colors rounded-t-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                  selected
+                    ? "border-accent text-accent"
+                    : "border-transparent text-text-dim hover:text-text hover:border-border"
+                }`}
+              >
+                {t.label}
+                {t.count !== undefined && (
+                  <span
+                    className={`text-xs tabular-nums ${selected ? "text-accent" : "text-text-muted"}`}
+                  >
+                    {t.count}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
       </div>
+      {edges.start && (
+        <span
+          aria-hidden="true"
+          data-testid="tabs-fade-start"
+          className="pointer-events-none absolute inset-y-0 left-0 w-8 bg-gradient-to-r from-bg to-transparent"
+        />
+      )}
+      {edges.end && (
+        <span
+          aria-hidden="true"
+          data-testid="tabs-fade-end"
+          className="pointer-events-none absolute inset-y-0 right-0 flex w-10 items-center justify-end bg-gradient-to-l from-bg to-transparent pb-2 text-text-muted"
+        >
+          ›
+        </span>
+      )}
     </div>
   );
 }

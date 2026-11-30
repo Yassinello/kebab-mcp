@@ -22,9 +22,11 @@ import {
   ApiError,
   api,
   clientDisplayName,
+  customChangeCount,
   modeLabel,
   modeSummary,
   profileUrl,
+  toolDisplayTitle,
   type BrainProfile,
   type ClientRef,
   type DiffResult,
@@ -74,6 +76,8 @@ export function ProfileEditor({ id }: { id: string }) {
   const [modeChange, setModeChange] = useState<{
     mode: ProfileMode;
     diff: DiffResult | null;
+    /** Back to the profile's own mode (a Custom profile's "Reset"). */
+    reset?: boolean;
   } | null>(null);
   const [view, setView] = useSubTab(VIEWS, "instructions");
 
@@ -162,7 +166,7 @@ export function ProfileEditor({ id }: { id: string }) {
   const titles = useMemo(() => {
     const m = new Map<string, string>();
     for (const g of groups)
-      for (const r of [...g.read, ...g.write]) if (r.title) m.set(r.name, r.title);
+      for (const r of [...g.read, ...g.write]) m.set(r.name, toolDisplayTitle(r));
     return m;
   }, [groups]);
 
@@ -246,13 +250,14 @@ export function ProfileEditor({ id }: { id: string }) {
     setPending({ patch: p, diff });
   };
 
-  const askMode = (mode: ProfileMode) => {
-    if (!saved || mode === saved.mode) return;
-    setModeChange({ mode, diff: null });
+  /** Choosing a mode — or, with `reset`, the same mode again — resets the grid after a confirmation. */
+  const askMode = (mode: ProfileMode, reset = false) => {
+    if (!saved || (mode === saved.mode && !reset)) return;
+    setModeChange({ mode, diff: null, reset });
     api<DiffResult>(profileUrl(id, "/diff"), { method: "POST", body: { patch: { mode } } })
-      .then((diff) => setModeChange((m) => (m && m.mode === mode ? { mode, diff } : m)))
+      .then((diff) => setModeChange((m) => (m && m.mode === mode ? { ...m, diff } : m)))
       .catch(() =>
-        setModeChange((m) => (m && m.mode === mode ? { mode, diff: { clients: [] } } : m))
+        setModeChange((m) => (m && m.mode === mode ? { ...m, diff: { clients: [] } } : m))
       );
   };
 
@@ -278,8 +283,9 @@ export function ProfileEditor({ id }: { id: string }) {
   const noApproval = grid.approvalMode === "confirm";
   const clients = detail.clients;
   const missingDocs = detail.contextDocs.filter((d) => !d.exists).map((d) => d.name);
+  const changedCount = customChangeCount(saved);
   const custom =
-    list?.profiles.find((p) => p.id === saved.id)?.custom ?? Object.keys(saved.rules).length > 0;
+    changedCount > 0 || (list?.profiles.find((p) => p.id === saved.id)?.custom ?? false);
 
   return (
     <div className={`max-w-3xl ${dirty ? "pb-24" : ""}`}>
@@ -327,6 +333,24 @@ export function ProfileEditor({ id }: { id: string }) {
               <p className="text-sm text-text-dim mt-1 mb-3">
                 The starting point for every tool below. Choosing another mode resets them.
               </p>
+              {changedCount > 0 && (
+                <div
+                  className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-border bg-bg-muted px-3 py-2"
+                  data-testid="custom-note"
+                >
+                  <p className="min-w-0 flex-1 basis-48 text-sm text-text">
+                    Custom: {changedCount} tool{changedCount === 1 ? "" : "s"} changed from{" "}
+                    {modeLabel(saved.mode)}.
+                  </p>
+                  <button
+                    type="button"
+                    className={BUTTON.secondary}
+                    onClick={() => askMode(saved.mode, true)}
+                  >
+                    Reset to {modeLabel(saved.mode)}
+                  </button>
+                </div>
+              )}
               <ModeCards
                 value={saved.mode}
                 onChange={askMode}
@@ -452,8 +476,8 @@ export function ProfileEditor({ id }: { id: string }) {
 
       {modeChange && (
         <Dialog
-          title={`Switch to ${modeLabel(modeChange.mode)}?`}
-          confirmLabel={`Switch to ${modeLabel(modeChange.mode)}`}
+          title={`${modeChange.reset ? "Reset" : "Switch"} to ${modeLabel(modeChange.mode)}?`}
+          confirmLabel={`${modeChange.reset ? "Reset" : "Switch"} to ${modeLabel(modeChange.mode)}`}
           onConfirm={() => void commit({ mode: modeChange.mode })}
           onCancel={() => setModeChange(null)}
           busy={saving}

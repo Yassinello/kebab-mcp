@@ -10,6 +10,7 @@ import {
   modeSummary,
   profileUrl,
   stateLabel,
+  toolDisplayTitle,
   type ClientChange,
   type ClientRef,
   type PermissionConnector,
@@ -30,7 +31,7 @@ function gridStates(
   for (const g of groups) {
     if (!g.configured) continue;
     for (const r of [...g.read, ...g.write]) {
-      out.set(r.name, { title: r.title || r.name, state: g.enabled ? r.state : "blocked" });
+      out.set(r.name, { title: toolDisplayTitle(r), state: g.enabled ? r.state : "blocked" });
     }
   }
   return out;

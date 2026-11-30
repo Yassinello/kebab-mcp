@@ -149,7 +149,7 @@ describe("<OverviewTab /> — assistant cards", () => {
     const card = await screen.findByTestId("assistant-card");
     expect(card).toHaveAttribute("data-state", state);
     expect(within(card).getByText(label)).toBeTruthy();
-    expect(within(card).getByText("No call yet")).toBeTruthy();
+    expect(within(card).getByText("Not connected yet")).toBeTruthy();
     expect(within(card).getByText("Waits for nothing")).toBeTruthy();
     expect(within(card).queryByRole("link")).toBeNull();
   });

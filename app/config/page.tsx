@@ -32,7 +32,8 @@ const PAGE_META: Record<string, { title: string; subtitle: string }> = {
   },
   profiles: {
     title: "Profiles",
-    subtitle: "The role each AI plays for you, what it may use, and what it asks you first.",
+    subtitle:
+      "A profile is the brief an AI gets from your brain: the role it plays for you, what it may use, and what it must ask you first. Every AI client uses one.",
   },
   memory: {
     title: "Memory",

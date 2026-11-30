@@ -10,24 +10,39 @@
  */
 import { DEFAULT_BRAIN_PROFILE_ID, listBrainProfiles } from "@/core/brain-profiles";
 import { getDeviceProfileId } from "@/core/devices";
-import type { AccessLevel } from "@/core/access-levels";
+import { ACCESS_LEVEL_SUBTITLES, type AccessLevel } from "@/core/access-levels";
+import { customChangeCount, localProfileSummary } from "../../config/tabs/profile-editor/api";
 
 export interface ConsentProfile {
   id: string;
   name: string;
   mode: AccessLevel;
+  /** The grid differs from the mode's (a tool rule, a group rule or a tool list). */
+  custom: boolean;
+  /** One line on what the profile may do. */
+  summary: string;
 }
 
 export const DEFAULT_CONSENT_PROFILE: ConsentProfile = {
   id: DEFAULT_BRAIN_PROFILE_ID,
   name: "Assistant",
   mode: "full",
+  custom: false,
+  summary: ACCESS_LEVEL_SUBTITLES.full,
 };
 
 /** Every profile, `default` first; never empty. */
 export async function loadConsentProfiles(): Promise<ConsentProfile[]> {
   try {
-    const list = (await listBrainProfiles()).map((p) => ({ id: p.id, name: p.name, mode: p.mode }));
+    const list = (await listBrainProfiles()).map(
+      (p): ConsentProfile => ({
+        id: p.id,
+        name: p.name,
+        mode: p.mode,
+        custom: customChangeCount(p) > 0,
+        summary: localProfileSummary(p),
+      })
+    );
     const def = list.find((p) => p.id === DEFAULT_BRAIN_PROFILE_ID) ?? DEFAULT_CONSENT_PROFILE;
     return [def, ...list.filter((p) => p.id !== DEFAULT_BRAIN_PROFILE_ID)];
   } catch {

@@ -6,7 +6,8 @@
  *
  *   - `ProfileLine`: the profile (a link to its page) and its mode, or
  *     "Custom settings" for a client not on a profile yet;
- *   - `ChangeProfile`: a select of profiles, then a confirmation that names
+ *   - `ChangeProfile`: one "Change profile…" action; its dialog holds the
+ *     profile select, then a confirmation that names
  *     the old and the new profile with their modes (and, when both grids
  *     load, what the client gains and loses), then `set-profile-id`;
  *   - `SharedKeyNote`: the main key (it also opens the dashboard, §4.4) and
@@ -14,7 +15,7 @@
  *   - `useProfiles`: GET /api/admin/profiles, `null` while loading and
  *     `[]` when the server has no profiles yet.
  */
-import { useCallback, useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { BUTTON } from "../../components/buttons";
 import {
@@ -116,7 +117,11 @@ function describe(p: { name: string; mode: ProfileMode | null; custom?: boolean 
   return p.mode ? `${p.name} (${modeSummary(p.mode, p.custom ?? false)})` : p.name;
 }
 
-/** Select + "Change profile", then the confirmation and `set-profile-id`. */
+/**
+ * One "Change profile…" action: a dialog with the profile select, then —
+ * once a profile is chosen — what the client gains and loses, and
+ * `set-profile-id` on "Change profile".
+ */
 export function ChangeProfile({
   clientId,
   clientName,
@@ -130,137 +135,145 @@ export function ChangeProfile({
   current: CurrentProfile | null;
   profiles: readonly ProfileSummary[];
   onChanged: () => void;
-  /** "Change profile" (default) or "Move to a profile". */
+  /** "Change profile…" (default) or "Move to a profile…". */
   label?: string | undefined;
 }) {
-  const buttonLabel = label ?? "Change profile";
+  const buttonLabel = label ?? "Change profile…";
   const targets = profiles.filter((p) => p.id !== current?.id);
+  const [open, setOpen] = useState(false);
   const [target, setTarget] = useState("");
-  const [confirm, setConfirm] = useState<{
-    to: ProfileSummary;
-    changes: ClientChange[] | null;
-  } | null>(null);
+  /** The comparison for `target` (null while it loads). */
+  const [changes, setChanges] = useState<ClientChange[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const selectId = useId();
+  const latest = useRef("");
 
   if (targets.length === 0) return null;
+  const to = targets.find((p) => p.id === target) ?? null;
 
-  const start = async () => {
-    const to = targets.find((p) => p.id === target);
-    if (!to) return;
+  const choose = async (id: string) => {
+    setTarget(id);
+    latest.current = id;
     setError(null);
-    if (!current) {
+    if (!id || !current) {
       // Custom settings: there is no profile grid to compare with.
-      setConfirm({ to, changes: [] });
+      setChanges([]);
       return;
     }
-    setConfirm({ to, changes: null });
+    setChanges(null);
+    let next: ClientChange[] = [];
     try {
       const [a, b] = await Promise.all([
         api<PermissionsGrid>(profileUrl(current.id, "/permissions")),
-        api<PermissionsGrid>(profileUrl(to.id, "/permissions")),
+        api<PermissionsGrid>(profileUrl(id, "/permissions")),
       ]);
-      setConfirm({ to, changes: moveChanges(a.groups, b.groups) });
+      next = moveChanges(a.groups, b.groups);
     } catch {
       // Without the grids, the change can still be confirmed on the modes.
-      setConfirm({ to, changes: [] });
     }
+    if (latest.current === id) setChanges(next);
+  };
+
+  const close = () => {
+    setOpen(false);
+    setTarget("");
+    latest.current = "";
+    setChanges(null);
   };
 
   const save = async () => {
-    if (!confirm) return;
+    if (!to) return;
     setBusy(true);
     try {
       await api("/api/admin/devices", {
         method: "POST",
-        body: { action: "set-profile-id", id: clientId, profileId: confirm.to.id },
+        body: { action: "set-profile-id", id: clientId, profileId: to.id },
       });
-      setConfirm(null);
-      setTarget("");
+      close();
       onChanged();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not change the profile.");
-      setConfirm(null);
     } finally {
       setBusy(false);
     }
   };
 
-  const gains = confirm?.changes?.filter((ch) => RANK[ch.to] > RANK[ch.from]) ?? [];
-  const loses = confirm?.changes?.filter((ch) => RANK[ch.to] < RANK[ch.from]) ?? [];
+  const gains = changes?.filter((ch) => RANK[ch.to] > RANK[ch.from]) ?? [];
+  const loses = changes?.filter((ch) => RANK[ch.to] < RANK[ch.from]) ?? [];
 
   return (
     <div className="flex flex-col gap-2" data-testid="change-profile">
-      <div className="flex flex-wrap items-center gap-2">
-        <label htmlFor={selectId} className="text-[13px] text-text-dim">
-          {current ? "Move it to" : "Profile"}
-        </label>
-        <select
-          id={selectId}
-          value={target}
-          onChange={(e) => setTarget(e.target.value)}
-          className="max-w-full rounded-lg border border-border bg-bg px-2 py-1 text-[13px] text-text"
-        >
-          <option value="">Choose a profile…</option>
-          {targets.map((p) => (
-            <option key={p.id} value={p.id}>
-              {describe(p)}
-            </option>
-          ))}
-        </select>
-        <button
-          type="button"
-          className={BUTTON.secondary}
-          disabled={!target}
-          onClick={() => void start()}
-        >
+      <div>
+        <button type="button" className={BUTTON.secondary} onClick={() => setOpen(true)}>
           {buttonLabel}
         </button>
       </div>
-      {error && (
-        <p role="alert" className="text-xs text-red">
-          {error}
-        </p>
-      )}
-      {confirm && (
+      {open && (
         <Dialog
-          title={`Move ${clientName} to ${confirm.to.name}?`}
+          title={to ? `Move ${clientName} to ${to.name}?` : `Change the profile of ${clientName}`}
           confirmLabel="Change profile"
           onConfirm={() => void save()}
-          onCancel={() => setConfirm(null)}
+          onCancel={close}
           busy={busy}
-          confirmDisabled={confirm.changes === null}
+          confirmDisabled={!to || changes === null}
           wide
         >
-          <p data-testid="change-profile-summary">
-            {current ? (
-              <>
-                From <strong className="font-medium text-text">{describe(current)}</strong> to{" "}
-                <strong className="font-medium text-text">{describe(confirm.to)}</strong>.
-              </>
-            ) : (
-              <>
-                From its custom settings to{" "}
-                <strong className="font-medium text-text">{describe(confirm.to)}</strong>. Its own
-                settings stop applying.
-              </>
-            )}{" "}
-            It uses the new profile from its next call.
-          </p>
-          <p>
-            {modeLabel(confirm.to.mode)}: {ACCESS_LEVEL_SUBTITLES[confirm.to.mode]}
-          </p>
-          {confirm.changes === null ? (
-            <p>Comparing the two profiles…</p>
-          ) : confirm.changes.length > 0 ? (
-            <div data-testid="move-summary" className="space-y-2">
-              <ChangeList title="It gains" changes={gains} />
-              <ChangeList title="It loses" changes={loses} />
-            </div>
-          ) : current ? (
-            <p>It keeps the same permissions.</p>
-          ) : null}
+          <div className="flex flex-col gap-1">
+            <label htmlFor={selectId} className="text-sm font-medium text-text">
+              New profile
+            </label>
+            <select
+              id={selectId}
+              value={target}
+              onChange={(e) => void choose(e.target.value)}
+              className="max-w-full rounded-lg border border-border bg-bg px-2 py-1.5 text-sm text-text"
+            >
+              <option value="">Choose a profile…</option>
+              {targets.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {describe(p)}
+                </option>
+              ))}
+            </select>
+          </div>
+          {to && (
+            <>
+              <p data-testid="change-profile-summary">
+                {current ? (
+                  <>
+                    From <strong className="font-medium text-text">{describe(current)}</strong> to{" "}
+                    <strong className="font-medium text-text">{describe(to)}</strong>.
+                  </>
+                ) : (
+                  <>
+                    From its custom settings to{" "}
+                    <strong className="font-medium text-text">{describe(to)}</strong>. Its own
+                    settings stop applying.
+                  </>
+                )}{" "}
+                It uses the new profile from its next call.
+              </p>
+              <p>
+                {modeLabel(to.mode)}: {ACCESS_LEVEL_SUBTITLES[to.mode]}
+              </p>
+              {changes === null ? (
+                <p>Comparing the two profiles…</p>
+              ) : changes.length > 0 ? (
+                <div data-testid="move-summary" className="space-y-2">
+                  <ChangeList title="It gains" changes={gains} />
+                  <ChangeList title="It loses" changes={loses} />
+                </div>
+              ) : current ? (
+                <p>It keeps the same permissions.</p>
+              ) : null}
+            </>
+          )}
+          {error && (
+            <p role="alert" className="text-xs text-red">
+              {error}
+            </p>
+          )}
         </Dialog>
       )}
     </div>

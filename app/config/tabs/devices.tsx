@@ -542,7 +542,7 @@ export function DevicesTab({
                 current={current}
                 profiles={profiles.profiles}
                 onChanged={() => void reloadAll()}
-                label={current ? undefined : "Move to a profile"}
+                label={current ? undefined : "Move to a profile…"}
               />
             )}
             {current ? (
@@ -657,7 +657,7 @@ export function DevicesTab({
                     current={currentProfile(main, profiles.profiles)}
                     profiles={profiles.profiles}
                     onChanged={() => void reloadAll()}
-                    label={main.profileId ? undefined : "Move to a profile"}
+                    label={main.profileId ? undefined : "Move to a profile…"}
                   />
                 )}
                 <SharedKeyNote main onOwnConnection={() => setChooserOpen(true)} />

@@ -11,6 +11,8 @@ import {
   type AccessLevel,
 } from "@/core/access-levels";
 import type { ToolRule } from "@/core/tool-rules";
+import { deriveToolTitle } from "@/core/tool-annotations";
+import { hasDeviceName } from "@/core/device-name";
 
 export type ProfileMode = AccessLevel;
 export type { ToolRule };
@@ -36,6 +38,8 @@ export interface ProfileSummary {
   clients: ClientRef[];
   /** Not in the list contract yet; read when the server sends it. */
   contextDocs?: string[] | undefined;
+  /** One line on what the profile may do ("6 always allowed · 2 ask you"), when the server sends it. */
+  summary?: string | undefined;
 }
 
 export interface ProfilesList {
@@ -157,19 +161,93 @@ export function modeSummary(mode: ProfileMode, custom: boolean): string {
   return custom ? `Custom · based on ${modeLabel(mode)}` : modeLabel(mode);
 }
 
+/**
+ * The mode as a profile card shows it — or null when it would only repeat
+ * the name (a migrated "Read only" profile on Read only).
+ */
+export function profileModeTag(p: {
+  name: string;
+  mode: ProfileMode;
+  custom: boolean;
+}): string | null {
+  if (!p.custom && p.name.trim().toLowerCase() === modeLabel(p.mode).toLowerCase()) return null;
+  return modeSummary(p.mode, p.custom);
+}
+
+/** One line on what a profile may do: the server's summary, else a local fallback. */
+export function profileSummaryLine(p: {
+  mode: ProfileMode;
+  custom: boolean;
+  summary?: string | undefined;
+}): string {
+  if (p.summary?.trim()) return p.summary.trim();
+  return p.custom ? `Some tools differ from ${modeLabel(p.mode)}.` : ACCESS_LEVEL_SUBTITLES[p.mode];
+}
+
 /** The three tool states, as Claude's permission menus word them. */
 export const STATES: readonly { id: ToolRule; label: string; hint: string }[] = [
-  { id: "allow", label: "Always allow", hint: "Runs without asking you" },
-  { id: "approval", label: "Needs approval", hint: "You approve each call in Kebab's Inbox" },
-  { id: "blocked", label: "Blocked", hint: "Hidden from this profile" },
+  { id: "allow", label: "Always allow", hint: "Runs without asking" },
+  {
+    id: "approval",
+    label: "Needs approval",
+    hint: "Each call waits until you approve it in Inbox. The AI is told to ask you.",
+  },
+  { id: "blocked", label: "Blocked", hint: "Hidden from clients using this profile" },
 ];
+
+/** "6 always allowed · 2 ask you · 1 blocked" — zero counts left out ("" when all are zero). */
+export function stateCountsLabel(c: Partial<Record<ToolRule, number>>): string {
+  const allow = c.allow ?? 0;
+  const approval = c.approval ?? 0;
+  const blocked = c.blocked ?? 0;
+  const parts: string[] = [];
+  if (allow > 0) parts.push(`${allow} always allowed`);
+  if (approval > 0) parts.push(`${approval} ${approval === 1 ? "asks" : "ask"} you`);
+  if (blocked > 0) parts.push(`${blocked} blocked`);
+  return parts.join(" · ");
+}
+
+type RuleFields = Pick<BrainProfile, "rules" | "tools"> & {
+  groupRules?: Record<string, ToolRule> | null | undefined;
+};
+
+/** How far a profile's grid is from its mode: one per tool rule, per group rule, and one for a tool list. */
+export function customChangeCount(p: RuleFields): number {
+  return (
+    Object.keys(p.rules ?? {}).length + Object.keys(p.groupRules ?? {}).length + (p.tools ? 1 : 0)
+  );
+}
+
+/**
+ * One line on a profile, from its stored fields only (no tool catalog):
+ * the mode's own sentence, or what the owner changed —
+ * "3 changes from Acts directly: 2 ask you · 1 blocked".
+ */
+export function localProfileSummary(p: RuleFields & { mode: ProfileMode }): string {
+  const n = customChangeCount(p);
+  if (n === 0) return ACCESS_LEVEL_SUBTITLES[p.mode];
+  const counts: Partial<Record<ToolRule, number>> = {};
+  for (const r of [...Object.values(p.rules ?? {}), ...Object.values(p.groupRules ?? {})]) {
+    counts[r] = (counts[r] ?? 0) + 1;
+  }
+  const parts = [stateCountsLabel(counts), p.tools ? "limited to a tool list" : ""].filter(Boolean);
+  return `${n} change${n === 1 ? "" : "s"} from ${modeLabel(p.mode)}: ${parts.join(" · ")}`;
+}
 
 export function stateLabel(s: ToolRule): string {
   return STATES.find((x) => x.id === s)?.label ?? s;
 }
 
+/** A tool's human title: the server's, else one derived from its id ("vault_write" → "Vault write"). */
+export function toolDisplayTitle(row: { name: string; title?: string | null | undefined }): string {
+  const t = row.title?.trim();
+  return t && t !== row.name ? t : deriveToolTitle(row.name);
+}
+
 /** The name a client shows: what the owner called it, else what it calls itself. */
 export function clientDisplayName(c: ClientRef): string {
+  // The main key without a name of its own ("unnamed"): "Main key".
+  if (c.mainKey && !hasDeviceName(c.label)) return "Main key";
   return c.label || c.clientName || (c.kind === "oauth" ? "Connected app" : "Unnamed key");
 }
 

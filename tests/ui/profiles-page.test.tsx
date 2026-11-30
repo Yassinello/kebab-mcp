@@ -21,6 +21,12 @@ import { ProfilesTab } from "@/../app/config/tabs/profiles";
 import { ProfileEditor } from "@/../app/config/tabs/profile-editor/editor";
 import { moveChanges } from "@/../app/config/tabs/profile-editor/clients";
 import { docNameFor } from "@/../app/config/tabs/profile-editor/instructions";
+import {
+  clientDisplayName,
+  localProfileSummary,
+  profileModeTag,
+  stateCountsLabel,
+} from "@/../app/config/tabs/profile-editor/api";
 import type {
   BrainProfile,
   ClientRef,
@@ -75,6 +81,17 @@ function summaries(): ProfileSummary[] {
       origin: "owner",
       connectors: ["gmail"],
       clients: [bot],
+      summary: "6 always allowed · 2 ask you · 1 blocked",
+    },
+    {
+      id: "reader",
+      name: "Read only",
+      role: null,
+      mode: "read",
+      custom: false,
+      origin: "migration",
+      connectors: null,
+      clients: [],
     },
   ];
 }
@@ -288,18 +305,40 @@ async function openEditor(
 const tabName = (v: string) =>
   v === "permissions" ? "Permissions" : v === "data" ? "Accounts & data" : /^Clients/;
 
+describe("Profile words", () => {
+  it("counts states with the right singular and plural", () => {
+    expect(stateCountsLabel({ allow: 6, approval: 2, blocked: 1 })).toBe(
+      "6 always allowed · 2 ask you · 1 blocked"
+    );
+    expect(stateCountsLabel({ allow: 1, approval: 1 })).toBe("1 always allowed · 1 asks you");
+    expect(stateCountsLabel({})).toBe("");
+  });
+
+  it("a local summary and a mode tag that never repeats the name", () => {
+    expect(localProfileSummary({ mode: "read", rules: {}, tools: null })).toMatch(/^Reads/);
+    expect(localProfileSummary({ mode: "full", rules: { a: "blocked" }, tools: ["a"] })).toBe(
+      "2 changes from Acts directly: 1 blocked · limited to a tool list"
+    );
+    expect(profileModeTag({ name: "Read only", mode: "read", custom: false })).toBeNull();
+    expect(clientDisplayName({ ...bot, label: "unnamed" })).toBe("Main key");
+    expect(clientDisplayName(bot)).toBe("Railway bot");
+    expect(profileModeTag({ name: "Read only", mode: "read", custom: true })).toBe(
+      "Custom · based on Read only"
+    );
+  });
+});
+
 describe("Profiles list", () => {
-  it("explains profiles and shows one card per profile with mode, role, clients and Default", async () => {
+  it("shows one card per profile with mode, role, summary, clients and Default", async () => {
     stubApi();
     render(<ProfilesTab />);
-    expect(
-      screen.getByText(/A profile is the brief an AI gets from your brain/)
-    ).toBeInTheDocument();
+    // The page subtitle explains profiles: no second paragraph in the tab.
+    expect(screen.queryByText(/A profile is the brief an AI gets from your brain/)).toBeNull();
     const list = await screen.findByRole("list", { name: "Profiles" });
     const cards = within(list)
       .getAllByRole("listitem")
       .filter((li) => li.parentElement === list);
-    expect(cards).toHaveLength(2);
+    expect(cards).toHaveLength(3);
     const main = cards[0]!;
     expect(within(main).getByRole("link", { name: "Main" })).toHaveAttribute(
       "href",
@@ -313,6 +352,15 @@ describe("Profiles list", () => {
     expect(within(cap).getByText("Chief of staff")).toBeInTheDocument();
     expect(within(cap).getByText("Railway bot")).toBeInTheDocument();
     expect(within(cap).queryByText("Default")).toBeNull();
+    expect(within(cap).getByTestId("profile-summary")).toHaveTextContent(
+      "6 always allowed · 2 ask you · 1 blocked"
+    );
+    // No server summary: the mode's sentence.
+    expect(within(main).getByTestId("profile-summary")).toHaveTextContent(/Uses every tool/);
+    // A migrated profile named like its mode shows the mode once.
+    const reader = cards[2]!;
+    expect(within(reader).getAllByText("Read only")).toHaveLength(1);
+    expect(within(reader).queryByTestId("profile-mode")).toBeNull();
     expect(screen.queryByTestId("confirm-mode-banner")).toBeNull();
   });
 
@@ -354,6 +402,33 @@ describe("Profiles list", () => {
     expect(
       await screen.findByRole("heading", { name: "Captain" }, { timeout: 5000 })
     ).toBeInTheDocument();
+  });
+});
+
+describe("Profile editor — tabs on a phone", () => {
+  it("a fade shows that more tabs are off to the side, and every tab stays reachable", async () => {
+    const sw = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollWidth");
+    const cw = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth");
+    Object.defineProperty(HTMLElement.prototype, "scrollWidth", {
+      configurable: true,
+      get: () => 600,
+    });
+    Object.defineProperty(HTMLElement.prototype, "clientWidth", {
+      configurable: true,
+      get: () => 360,
+    });
+    try {
+      stubApi();
+      render(<ProfileEditor id="captain" />);
+      await screen.findByRole("heading", { name: "Captain" });
+      expect(await screen.findByTestId("tabs-fade-end")).toHaveAttribute("aria-hidden", "true");
+      expect(screen.getByRole("tab", { name: /^Clients/ })).toBeInTheDocument();
+    } finally {
+      if (sw) Object.defineProperty(HTMLElement.prototype, "scrollWidth", sw);
+      else delete (HTMLElement.prototype as unknown as Record<string, unknown>).scrollWidth;
+      if (cw) Object.defineProperty(HTMLElement.prototype, "clientWidth", cw);
+      else delete (HTMLElement.prototype as unknown as Record<string, unknown>).clientWidth;
+    }
   });
 });
 
@@ -499,8 +574,13 @@ describe("Profile editor — Permissions", () => {
     ).toBeInTheDocument();
     fireEvent.click(write);
     const panel = document.getElementById(write.getAttribute("aria-controls")!)!;
-    expect(within(panel).getByText("You approve each call in Kebab's Inbox")).toBeInTheDocument();
-    expect(within(panel).getByText("Hidden from this profile")).toBeInTheDocument();
+    expect(within(panel).getByText("Runs without asking")).toBeInTheDocument();
+    expect(
+      within(panel).getByText(
+        "Each call waits until you approve it in Inbox. The AI is told to ask you."
+      )
+    ).toBeInTheDocument();
+    expect(within(panel).getByText("Hidden from clients using this profile")).toBeInTheDocument();
     fireEvent.click(within(panel).getByRole("radio", { name: /Always allow/ }));
     expect(
       screen.getByRole("button", { name: "Permission for Send an email: Always allow" })
@@ -579,6 +659,7 @@ describe("Profile editor — Permissions", () => {
           changes: [
             { tool: "gmail_send", from: "approval", to: "allow" },
             { tool: "gmail_search", from: "allow", to: "blocked" },
+            { tool: "gmail_read", from: "allow", to: "approval" },
           ],
         },
       ],
@@ -595,8 +676,12 @@ describe("Profile editor — Permissions", () => {
     const dialog = await screen.findByRole("dialog", { name: "Save these changes?" });
     const summary = within(dialog).getByTestId("diff-summary");
     expect(summary).toHaveTextContent("Railway bot");
-    expect(summary).toHaveTextContent("Send an email: Needs approval → Always allow");
-    expect(summary).toHaveTextContent("Search emails: Always allow → Blocked");
+    // Grouped by where each tool goes, by title.
+    const group = (to: string) => summary.querySelector(`[data-change="${to}"]`) as HTMLElement;
+    expect(group("approval")).toHaveTextContent("Will ask you first:Read an email");
+    expect(group("blocked")).toHaveTextContent("Can no longer:Search emails");
+    expect(group("allow")).toHaveTextContent("Can now:Send an email");
+    expect(summary).not.toHaveTextContent("gmail_");
     const expected = {
       connectors: ["gmail", "slack"],
       rules: { gmail_search: "allow", gmail_send: "allow" },
@@ -620,6 +705,40 @@ describe("Profile editor — Permissions", () => {
     fireEvent.click(confirm);
     await waitFor(() => expect(calls.some((c) => c.method === "PATCH")).toBe(true));
     expect(calls.find((c) => c.method === "PATCH")!.body).toEqual({ mode: "read" });
+  });
+
+  it("a Custom profile says how far it is from its mode and can reset to it", async () => {
+    const calls = stubApi({
+      profile: captain({
+        rules: { gmail_search: "allow", gmail_send: "blocked" },
+        groupRules: { "slack:write": "approval" },
+        tools: ["gmail_search"],
+      }),
+    });
+    await openEditor();
+    const note = screen.getByTestId("custom-note");
+    expect(note).toHaveTextContent("Custom: 4 tools changed from Asks first.");
+    fireEvent.click(within(note).getByRole("button", { name: "Reset to Asks first" }));
+    const dialog = screen.getByRole("dialog", { name: "Reset to Asks first?" });
+    expect(within(dialog).getByText("This resets the permissions below.")).toBeInTheDocument();
+    const confirm = within(dialog).getByRole("button", { name: "Reset to Asks first" });
+    await waitFor(() => expect(confirm).toBeEnabled());
+    fireEvent.click(confirm);
+    await waitFor(() => expect(calls.some((c) => c.method === "PATCH")).toBe(true));
+    expect(calls.find((c) => c.method === "PATCH")!.body).toEqual({ mode: "assist" });
+  });
+
+  it("rows show the title with the raw tool id under it; summaries count each state", async () => {
+    stubApi();
+    await openEditor();
+    const brain = document.querySelector('[data-connector="brain"]') as HTMLElement;
+    expect(within(brain).getByTestId("brain-hint")).toHaveTextContent(
+      "Reading your notes and facts: see Memory Vault and Facts below."
+    );
+    expect(brain).toHaveTextContent("1 always allowed · 2 ask you");
+    const row = document.querySelector('[data-tool="vault_write"]') as HTMLElement;
+    expect(within(row).getByText("Write a note")).toBeInTheDocument();
+    expect(within(row).getByTestId("tool-id")).toHaveTextContent("vault_write");
   });
 
   it("in confirm mode, Needs approval cannot be chosen and the banner says why", async () => {

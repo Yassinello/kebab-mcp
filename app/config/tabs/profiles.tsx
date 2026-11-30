@@ -15,8 +15,9 @@ import { OutlineIcon } from "../../components/outline-icon";
 import {
   api,
   clientDisplayName,
-  modeSummary,
   profileHref,
+  profileModeTag,
+  profileSummaryLine,
   type BrainProfile,
   type ProfileMode,
   type ProfileSummary,
@@ -29,9 +30,6 @@ const ProfileEditor = dynamic(
   () => import("./profile-editor/editor").then((m) => ({ default: m.ProfileEditor })),
   { ssr: false, loading: () => <p className="text-sm text-text-muted">Loading the profile…</p> }
 );
-
-export const PROFILES_INTRO =
-  "A profile is the brief an AI gets from your brain: the role it plays for you, what it may use, and what it must ask you first. Every AI client uses one.";
 
 export function ProfilesTab() {
   const params = useSearchParams();
@@ -62,8 +60,8 @@ function ProfilesListView() {
 
   return (
     <div className="max-w-3xl">
-      <div className="flex flex-wrap items-start justify-between gap-3 mb-6">
-        <p className="text-sm text-text-dim max-w-xl">{PROFILES_INTRO}</p>
+      {/* The page subtitle explains what a profile is: no second paragraph here. */}
+      <div className="flex flex-wrap items-start justify-end gap-3 mb-6">
         <button type="button" className={BUTTON.primary} onClick={() => setCreating(true)}>
           New profile
         </button>
@@ -104,6 +102,7 @@ function ProfilesListView() {
 
 function ProfileCard({ profile: p, isDefault }: { profile: ProfileSummary; isDefault: boolean }) {
   const clients = p.clients;
+  const modeTag = profileModeTag(p);
   return (
     <li className="relative rounded-lg border border-border bg-bg-card px-4 py-3 hover:border-accent/50 focus-within:border-accent/50">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -121,11 +120,16 @@ function ProfileCard({ profile: p, isDefault }: { profile: ProfileSummary; isDef
             Default
           </span>
         )}
-        <span className="ml-auto text-xs text-text-muted" data-testid="profile-mode">
-          {modeSummary(p.mode, p.custom)}
-        </span>
+        {modeTag && (
+          <span className="ml-auto text-xs text-text-muted" data-testid="profile-mode">
+            {modeTag}
+          </span>
+        )}
       </div>
       {p.role && <p className="mt-1 text-sm text-text-dim break-words">{p.role}</p>}
+      <p className="mt-1 text-xs text-text-muted break-words" data-testid="profile-summary">
+        {profileSummaryLine(p)}
+      </p>
       <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
         {clients.length === 0 ? (
           <span className="text-text-muted">No client uses it yet</span>
@@ -206,7 +210,7 @@ function NewProfileModal({
           className="mt-1 w-full px-3 py-2 bg-bg border border-border rounded-md text-sm text-text focus-visible:outline-2 focus-visible:outline-accent"
         />
       </div>
-      <ModeCards value={mode} onChange={setMode} legend="How it works" />
+      <ModeCards value={mode} onChange={setMode} legend="Mode" />
       <p className="text-xs text-text-muted">You can fine-tune each tool after creating it.</p>
       {error && (
         <p role="alert" className="text-red">

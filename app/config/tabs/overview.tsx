@@ -17,6 +17,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import type { ToolLog } from "@/core/logging";
+import { deviceDisplayName } from "@/core/device-name";
 import { UsageCard } from "./overview/usage-card";
 import { HubSection } from "./overview/hub-card";
 import { gettingStartedSteps } from "./overview/hub-state";
@@ -28,7 +29,44 @@ import { ProfilesUpgradeCard } from "./overview/profiles-upgrade";
 interface DeviceProfileInfo {
   tokenId: string;
   deviceId?: string | null;
+  label?: string | null;
+  access?: string;
+  profileId?: string | null;
   profileName?: string | null;
+  suspendedAt?: string | null;
+  lastActivityAt?: string | null;
+  clients?: unknown[];
+}
+
+/**
+ * Asks first clients the assistants list does not have yet and that never
+ * called: shown as "Not connected yet" rather than left out.
+ */
+function notConnectedAssistants(
+  devices: readonly DeviceProfileInfo[],
+  listed: readonly AssistantSummary[]
+): AssistantSummary[] {
+  const known = new Set(listed.map((a) => a.id));
+  return devices
+    .filter(
+      (d) =>
+        d.access === "assist" &&
+        !d.suspendedAt &&
+        !(d.label ?? "").includes("(revoked") &&
+        !d.lastActivityAt &&
+        (d.clients?.length ?? 0) === 0 &&
+        !known.has(d.deviceId ?? d.tokenId) &&
+        !known.has(d.tokenId)
+    )
+    .map((d) => ({
+      id: d.deviceId ?? d.tokenId,
+      name: deviceDisplayName(d),
+      state: "idle" as const,
+      lastCallAt: null,
+      today: { reads: 0, done: 0, proposed: 0, asked: 0, refused: 0, failed: 0 },
+      waiting: { approvals: 0, proposals: 0 },
+      budget: [],
+    }));
 }
 
 export interface OverviewTabProps {
@@ -49,8 +87,11 @@ export function OverviewTab({ baseUrl, tenantId }: OverviewTabProps) {
   const [inboxAvailable, setInboxAvailable] = useState(false);
   const [brainDone, setBrainDone] = useState(false);
   const [creating, setCreating] = useState(false);
-  /** device id → its profile's name (profiles v3). */
-  const [profileNames, setProfileNames] = useState<Map<string, string>>(new Map());
+  /** device id → its profile (profiles v3). */
+  const [profileNames, setProfileNames] = useState<Map<string, { id: string; name: string }>>(
+    new Map()
+  );
+  const [devices, setDevices] = useState<DeviceProfileInfo[]>([]);
   /** A client on the main key that looks like a bot. */
   const [botOnMainKey, setBotOnMainKey] = useState<string | null>(null);
 
@@ -90,16 +131,20 @@ export function OverviewTab({ baseUrl, tenantId }: OverviewTabProps) {
         if (!r.ok) return;
         const body = (await r.json()) as {
           devices?: DeviceProfileInfo[];
-          main?: { unattended?: { client?: string } | null } | null;
+          main?: { unattended?: { client?: string; reason?: string } | null } | null;
         };
-        const m = new Map<string, string>();
+        const m = new Map<string, { id: string; name: string }>();
         for (const d of body.devices ?? []) {
           if (!d.profileName) continue;
-          m.set(d.tokenId, d.profileName);
-          if (d.deviceId) m.set(d.deviceId, d.profileName);
+          const p = { id: d.profileId ?? "", name: d.profileName };
+          m.set(d.tokenId, p);
+          if (d.deviceId) m.set(d.deviceId, p);
         }
         setProfileNames(m);
-        setBotOnMainKey(body.main?.unattended?.client ?? null);
+        setDevices(body.devices ?? []);
+        // Only the server's main-key signal (a reason it gave), never a name.
+        const u = body.main?.unattended;
+        setBotOnMainKey(u && u.client && u.reason ? u.client : null);
       })
       .catch(() => undefined);
     return () => clearInterval(id);
@@ -119,7 +164,9 @@ export function OverviewTab({ baseUrl, tenantId }: OverviewTabProps) {
       {!tenantId && <ProfilesUpgradeCard botOnMainKey={botOnMainKey} onBot={openCreate} />}
 
       <AssistantsSection
-        assistants={assistants}
+        assistants={
+          assistants ? [...assistants, ...notConnectedAssistants(devices, assistants)] : null
+        }
         failed={failed}
         inboxAvailable={inboxAvailable}
         primary={brainDone}

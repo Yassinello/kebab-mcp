@@ -100,6 +100,7 @@ describe("Inbox", () => {
     // Decided items are hidden until "Show decided".
     expect(within(list).queryByRole("listitem", { name: /bbbbbbbb/ })).toBeNull();
     // U12: the device's label, never "AI client <id>".
+    expect(list).toHaveTextContent("Chief of staff asked to gmail send");
     expect(list).toHaveTextContent("Asked by Chief of staff");
     expect(list.textContent).not.toContain("AI client");
     const card = items[1]!;
@@ -136,8 +137,8 @@ describe("Inbox", () => {
       within(types)
         .getAllByRole("radio")
         .map((r) => r.textContent)
-    ).toEqual(["All3", "Outgoing1", "Profile", "Facts2", "Skills"]);
-    fireEvent.click(within(types).getByRole("radio", { name: /^Outgoing/ }));
+    ).toEqual(["All3", "Needs your OK1", "Profile", "Facts2", "Skills"]);
+    fireEvent.click(within(types).getByRole("radio", { name: /^Needs your OK/ }));
     expect(within(list).getAllByTestId("inbox-item")).toHaveLength(1);
     const decided = screen.getByRole("switch", { name: "Show decided" });
     expect(types).not.toContainElement(decided);
@@ -185,6 +186,48 @@ describe("Inbox", () => {
     expect(card.className).toContain("ring-2");
     expect(screen.getByRole("switch", { name: "Show decided" })).toBeChecked();
     window.history.replaceState(null, "", "/");
+  });
+
+  it("Profiles v3 — names the profile and client, and a non-send approval sits under Needs your OK", async () => {
+    const generic = {
+      ...pendingApproval,
+      id: "c".repeat(32),
+      tool: "vault_write",
+      deviceId: "f5f5aaaa",
+      requestedBy: null,
+      createdAt: NOW + 1000,
+      effect: "write",
+      profileName: "Captain",
+      clientName: "Railway bot",
+      preview: { account: null, recipient: "vault_write (Memory Vault)", text: 'path: "a.md"' },
+    };
+    const mainUnnamed = {
+      ...pendingApproval,
+      id: "d".repeat(32),
+      deviceId: "mainkey1",
+      createdAt: NOW + 2000,
+      effect: "outbound",
+    };
+    vi.mocked(globalThis.fetch).mockImplementation(async (url) => {
+      const u = String(url);
+      const body = u.includes("approvals")
+        ? { pending: [generic, mainUnnamed], history: [] }
+        : u.includes("devices")
+          ? { devices: [{ tokenId: "mainkey1", label: "unnamed", main: true }] }
+          : { proposals: [], stats: null };
+      return { ok: true, status: 200, json: () => Promise.resolve(body) } as unknown as Response;
+    });
+    render(<InboxTab />);
+    const card = await screen.findByRole("listitem", {
+      name: `Approval request ${"c".repeat(32)}`,
+    });
+    expect(card).toHaveTextContent("Captain · Railway bot asked to vault write");
+    expect(card).not.toHaveTextContent("Unnamed device");
+    const main = screen.getByRole("listitem", { name: `Outgoing action ${"d".repeat(32)}` });
+    expect(main).toHaveTextContent("Main key asked to gmail send");
+    const types = screen.getByRole("radiogroup", { name: "Type" });
+    fireEvent.click(within(types).getByRole("radio", { name: /^Needs your OK/ }));
+    expect(screen.getAllByTestId("inbox-item")).toHaveLength(2);
   });
 
   it("an empty Inbox says so in one sentence, with one action", async () => {

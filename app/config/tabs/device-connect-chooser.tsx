@@ -200,14 +200,22 @@ function SignInPath({ mcpUrl, state }: { mcpUrl: string; state: ProfilesState })
   );
 }
 
+/**
+ * The key path. Its own footer: before the key exists, Back, Cancel and
+ * "Create the key" (no "Done": nothing is done yet); once created, Done.
+ */
 function KeySteps({
   mcpUrl,
   state,
   onCreated,
+  onBack,
+  onClose,
 }: {
   mcpUrl: string;
   state: ProfilesState;
   onCreated: () => void;
+  onBack: () => void;
+  onClose: () => void;
 }) {
   const [name, setName] = useState("Claude Code");
   const { value, setValue, draft, setDraft } = useChoice(state);
@@ -275,15 +283,23 @@ function KeySteps({
             {error}
           </p>
         )}
-        <div className="flex justify-end">
-          <button
-            type="button"
-            className={BUTTON.primary}
-            disabled={busy || !name.trim() || !choiceReady(value, draft)}
-            onClick={() => void create()}
-          >
-            {busy ? "Creating…" : "Create the key"}
+        <div className="mt-5 flex flex-wrap justify-between gap-2">
+          <button type="button" className={BUTTON.secondary} onClick={onBack}>
+            Back
           </button>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={BUTTON.secondary} onClick={onClose}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              className={BUTTON.primary}
+              disabled={busy || !name.trim() || !choiceReady(value, draft)}
+              onClick={() => void create()}
+            >
+              {busy ? "Creating…" : "Create the key"}
+            </button>
+          </div>
         </div>
       </div>
     );
@@ -329,6 +345,11 @@ function KeySteps({
             Scripts send it as <code className="font-mono">Authorization: Bearer &lt;key&gt;</code>.
           </p>
         </div>
+      </div>
+      <div className="mt-5 flex justify-end">
+        <button type="button" className={BUTTON.primary} onClick={onClose}>
+          Done
+        </button>
       </div>
     </div>
   );
@@ -404,8 +425,16 @@ export function ConnectChooser({
           </ul>
         )}
         {path === "signin" && <SignInPath mcpUrl={mcpUrl} state={profiles} />}
-        {path === "key" && <KeySteps mcpUrl={mcpUrl} state={profiles} onCreated={onCreated} />}
-        {path !== null && (
+        {path === "key" && (
+          <KeySteps
+            mcpUrl={mcpUrl}
+            state={profiles}
+            onCreated={onCreated}
+            onBack={() => setPath(null)}
+            onClose={onClose}
+          />
+        )}
+        {path === "signin" && (
           <div className="mt-5 flex flex-wrap justify-between gap-2">
             <button type="button" className={BUTTON.secondary} onClick={() => setPath(null)}>
               Back

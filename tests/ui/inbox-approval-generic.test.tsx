@@ -12,7 +12,9 @@ import { describe, it, expect } from "vitest";
 import { render, screen } from "@testing-library/react";
 import {
   ApprovalCard,
+  approvalAction,
   approvalSummary,
+  isOutgoingApproval,
   genericPreviewConnector,
   type ApprovalItem,
 } from "../../app/config/tabs/inbox-approval-card";
@@ -49,6 +51,15 @@ describe("PRF-05 — Inbox card of a generic approval", () => {
     expect(screen.getByText("Arguments")).toBeInTheDocument();
     expect(screen.getByTestId("approval-text")).toHaveTextContent("title: Board meeting");
     expect(screen.queryByText(/From account/)).toBeNull();
+    expect(screen.getByRole("listitem")).toHaveAttribute("aria-label", `Approval request ${ID}`);
+    expect(screen.getByRole("listitem")).toHaveTextContent("Railway bot asked to calendar create");
+  });
+
+  it("PRF-05 — the server's effect and tool title win", () => {
+    const item: ApprovalItem = { ...generic, effect: "write", toolTitle: "Create an event" };
+    expect(isOutgoingApproval(item)).toBe(false);
+    expect(approvalAction(item)).toBe("create an event");
+    expect(isOutgoingApproval({ ...generic, effect: "outbound" })).toBe(true);
   });
 
   it("PRF-05 — a send tool's own preview is unchanged", () => {

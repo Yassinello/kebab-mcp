@@ -29,6 +29,8 @@ interface Call {
 let calls: Call[] = [];
 let unattended: { client: string; reason: string } | null = null;
 let profilesStatus = 200;
+let defaultOverride: Record<string, unknown> = {};
+let extraDevices: Record<string, unknown>[] = [];
 
 const bot = {
   tokenId: "0a1b2c3d",
@@ -56,6 +58,8 @@ beforeEach(() => {
   calls = [];
   unattended = null;
   profilesStatus = 200;
+  defaultOverride = {};
+  extraDevices = [];
   localStorage.clear();
   vi.mocked(globalThis.fetch).mockImplementation(async (input, init) => {
     const url = String(input);
@@ -64,13 +68,13 @@ beforeEach(() => {
     if (method !== "GET") return reply(200, { ok: true, profile: defaultProfile });
     if (url.includes("/api/admin/profiles")) {
       return reply(profilesStatus, {
-        profiles: [defaultProfile],
+        profiles: [{ ...defaultProfile, ...defaultOverride }],
         approvalMode: "link",
         defaultProfileId: "default",
       });
     }
     if (url.includes("/api/admin/devices")) {
-      return reply(200, { devices: [bot], main: { unattended } });
+      return reply(200, { devices: [bot, ...extraDevices], main: { unattended } });
     }
     if (url.includes("/api/admin/assistants")) {
       return reply(200, {
@@ -185,6 +189,35 @@ describe("Overview — after the update", () => {
     expect(await screen.findByText("New chief of staff")).toBeTruthy();
   });
 
+  it("hidden once the main profile has its own name or a role; the bot line stays alone", async () => {
+    defaultOverride = { name: "Captain" };
+    const { unmount } = render(<OverviewTab baseUrl="https://house.example.org" />);
+    await screen.findByTestId("assistant-card");
+    await waitFor(() =>
+      expect(calls.some((c) => c.url.includes("/api/admin/profiles"))).toBe(true)
+    );
+    expect(screen.queryByTestId("profiles-upgrade")).toBeNull();
+    unmount();
+    defaultOverride = { role: "chief of staff" };
+    unattended = { client: "night-runner", reason: "server" };
+    render(<OverviewTab baseUrl="https://house.example.org" />);
+    const card = await screen.findByTestId("profiles-upgrade");
+    expect(within(card).queryByLabelText("Name")).toBeNull();
+    expect(within(card).getByTestId("profiles-upgrade-bot")).toHaveTextContent(
+      "night-runner looks like one."
+    );
+    fireEvent.click(within(card).getByRole("button", { name: "Not now" }));
+    expect(screen.queryByTestId("profiles-upgrade")).toBeNull();
+  });
+
+  it("no bot line without the server's main-key signal", async () => {
+    unattended = { client: "e2e" } as unknown as { client: string; reason: string };
+    render(<OverviewTab baseUrl="https://house.example.org" />);
+    await screen.findByTestId("profiles-upgrade");
+    await waitFor(() => expect(calls.some((c) => c.url.includes("/api/admin/devices"))).toBe(true));
+    expect(screen.queryByTestId("profiles-upgrade-bot")).toBeNull();
+  });
+
   it("saves the name typed in the setup wizard on default, and skips the card", async () => {
     localStorage.setItem(PENDING_ASSISTANT_KEY, JSON.stringify({ name: "Jarvis", role: "" }));
     render(<OverviewTab baseUrl="https://house.example.org" />);
@@ -209,6 +242,26 @@ describe("Overview — after the update", () => {
     await waitFor(() =>
       expect(within(card).getByRole("heading")).toHaveTextContent("Captain · Railway bot")
     );
+    expect(within(card).getByTestId("assistant-profile")).toHaveTextContent(
+      "Uses the profile Captain"
+    );
+    expect(within(card).getByRole("link", { name: "Captain" })).toHaveAttribute(
+      "href",
+      "/config?tab=profiles&id=captain"
+    );
+    expect(within(card).getByTestId("assistant-last-call")).toHaveTextContent("Not connected yet");
+  });
+
+  it("an Asks first client missing from the assistants list, never called: Not connected yet", async () => {
+    localStorage.setItem(UPGRADE_DISMISS_KEY, "1");
+    extraDevices = [
+      { tokenId: "0e0e0e0e", deviceId: "dev_new", label: "New bot", access: "assist" },
+    ];
+    render(<OverviewTab baseUrl="https://house.example.org" />);
+    await waitFor(() => expect(screen.getAllByTestId("assistant-card")).toHaveLength(2));
+    const card = screen.getAllByTestId("assistant-card")[1]!;
+    expect(card).toHaveTextContent("New bot");
+    expect(card).toHaveTextContent("Not connected yet");
   });
 });
 
@@ -219,10 +272,10 @@ describe("Activity and Inbox name the profile with the client", () => {
     expect(item.querySelector("p")?.textContent).toBe("Captain · Railway bot proposed a fact");
   });
 
-  it("Inbox: 'Asked by Captain · Railway bot'", async () => {
+  it("Inbox: 'Captain · Railway bot asked to …'", async () => {
     render(<InboxTab />);
     const list = await screen.findByRole("list", { name: "Inbox" });
-    await waitFor(() => expect(list).toHaveTextContent("Asked by Captain · Railway bot"));
+    await waitFor(() => expect(list).toHaveTextContent("Captain · Railway bot asked to"));
   });
 });
 

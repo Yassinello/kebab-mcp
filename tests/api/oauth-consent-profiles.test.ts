@@ -50,7 +50,12 @@ afterEach(async () => {
 describe("loadConsentProfiles", () => {
   it("synthesizes default when there is no profile yet", async () => {
     expect(await loadConsentProfiles()).toEqual([DEFAULT_CONSENT_PROFILE]);
-    expect(DEFAULT_CONSENT_PROFILE).toEqual({ id: "default", name: "Assistant", mode: "full" });
+    expect(DEFAULT_CONSENT_PROFILE).toMatchObject({
+      id: "default",
+      name: "Assistant",
+      mode: "full",
+      custom: false,
+    });
   });
 
   it("lists the stored profiles, default first, and skips what is not a profile", async () => {
@@ -67,11 +72,29 @@ describe("loadConsentProfiles", () => {
     await kv.set("brainprofile:broken", "{not json");
     await kv.set("brainprofile:badmode", JSON.stringify({ name: "X", mode: "everything" }));
     await kv.set("brainprofile:tombstones", JSON.stringify(["old"]));
-    expect(await loadConsentProfiles()).toEqual([
-      { id: "default", name: "Jarvis", mode: "full" },
-      { id: "captain", name: "Captain", mode: "assist" },
-      { id: "work", name: "Work", mode: "memory" },
+    const list = await loadConsentProfiles();
+    expect(list.map(({ id, name, mode, custom }) => ({ id, name, mode, custom }))).toEqual([
+      { id: "default", name: "Jarvis", mode: "full", custom: false },
+      { id: "captain", name: "Captain", mode: "assist", custom: false },
+      { id: "work", name: "Work", mode: "memory", custom: false },
     ]);
+  });
+
+  it("marks a profile with rules as Custom, with a summary of the changes", async () => {
+    const kv = getKVStore();
+    await kv.set(
+      "brainprofile:cap",
+      JSON.stringify({
+        ...JSON.parse(record("cap", "Cap", "full", "2026-11-02T00:00:00Z")),
+        rules: { gmail_send: "approval", vault_delete: "blocked" },
+        groupRules: { "slack:write": "approval" },
+      })
+    );
+    const cap = (await loadConsentProfiles()).find((p) => p.id === "cap");
+    expect(cap).toMatchObject({
+      custom: true,
+      summary: "3 changes from Acts directly: 2 ask you · 1 blocked",
+    });
   });
 });
 
