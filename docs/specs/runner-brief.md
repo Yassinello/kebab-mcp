@@ -1,16 +1,15 @@
 # Brief — Kebab Runner : ton assistant, allumé même quand tu dors
 
-> Statut : **brief de vision**, décisions prises le 30/11/2026 ([ADR 0007](../adr/0007-runner-native-connectors-cloud.md)). Base : `main` @ v0.1.22.
-> S'appuie sur le brief et le CDC **Profiles** (branche `claude/sharp-pasteur-teqzkc`). Remplace, une fois livré, le kit `docs/examples/chief-of-staff/`.
+> Statut : **brief de vision**, décisions prises le 30/11/2026 ([ADR 0007](../adr/0007-runner-native-connectors-cloud.md)). Aligné sur **Profiles v3** (`main` @ v0.1.24, [`profiles-cdc.md`](./profiles-cdc.md)). Remplace, une fois livré, le kit `docs/examples/chief-of-staff/`.
 > Le CDC détaillé (exigences, tests) sera écrit après le prototype du lot R0.
 
 ## 0. En bref
 
-1. **Captain est ton assistant, et il vit déjà partout** : Claude, ChatGPT, Cursor se connectent « as Captain ». C'est le profil par défaut du CDC Profiles.
+1. **Captain est ton assistant, et il vit déjà partout** : Claude, ChatGPT, Cursor utilisent le profil Captain, le profil par défaut de Profiles v3.
 2. **Le Runner est optionnel.** Il ajoute deux choses : joindre Captain sur Telegram, et le faire travailler à heure fixe (brief de 9h, revue du lundi).
 3. **Une image, aucun repo chez l'utilisateur.** Le Runner tourne dans la même image que Kebab (un service Railway, un volume), ou seul à côté d'une instance Vercel.
 4. **Tout se règle dans le cockpit** : connecter Claude, appairer Telegram, choisir les rituels. Pas de terminal, pas de tmux.
-5. **Par défaut, le Runner utilise les connecteurs claude.ai de l'utilisateur** (Gmail, Agenda…). Il prépare des brouillons ; il n'envoie, ne supprime et ne publie rien. Il n'atteint Kebab que par sa clé Asks first.
+5. **Par défaut, le Runner utilise les connecteurs claude.ai de l'utilisateur** (Gmail, Agenda…). Il prépare des brouillons ; il n'envoie, ne supprime et ne publie rien. Il n'atteint Kebab que par sa propre clé, rattachée à un profil Asks first.
 
 ## 1. Pour qui, et les deux paliers
 
@@ -28,19 +27,24 @@ Le public visé : un bricoleur qui a un abonnement Claude, souvent ChatGPT aussi
 
 ## 2. Où se place le Runner dans le modèle Profiles
 
+Dans Profiles v3, le profil porte tout (instructions, apps, comptes, une permission par outil) et chaque client en choisit un. Un même rôle utilisé sous surveillance et seul demande donc **deux profils qui partagent les mêmes instructions** :
+
 ```
-              CAPTAIN = profil par défaut = « ton assistant »
-        nom · rôle · règles · skills · comptes · dossier de travail Captain/
-                                    │
-       ┌────────────────────┬───────┴───────────┬─────────────────────────┐
-  Claude Desktop         ChatGPT        Claude sur ton tél.        Kebab Runner (Telegram)
-  as Captain             as Captain     as Captain                 as Captain
-  Acts directly          Read+notes     Acts directly              Asks first
+          INSTRUCTIONS DE CAPTAIN (un document, édité une fois dans le cockpit)
+        rôle · règles personnelles · heures calmes · adresses · clients
+                     │                                        │
+        PROFIL « Captain »                       PROFIL « Captain · Telegram »
+        Acts directly                            Asks first
+        (ou Custom : quelques outils             dossier de travail Captain/
+         en Needs approval)                      budgets quotidiens
+                     │                                        │
+   Claude Desktop · ChatGPT · Claude mobile           Kebab Runner (Telegram, rituels)
 ```
 
-- Le Runner est **une connexion de plus**, avec une clé gérée en Asks first.
-- Son `CLAUDE.md` est la **projection du profil** (PRF-21), suivie des règles du Runner. Les règles personnelles (adresses mail, clients, heures calmes) vivent dans le contexte du profil, éditées dans le cockpit. L'image ne contient rien de personnel.
-- Le journal et l'état de Captain sont dans le dossier de travail du profil (`Captain/`), donc lisibles depuis tous les clients.
+- Le Runner est **un client de plus**, avec une clé gérée, rattachée au profil « Captain · Telegram ». Le parcours « Connect a client → bot » de v0.1.24 crée déjà ce profil, sa clé et son dossier de travail.
+- Son `CLAUDE.md` est la **projection de son profil** (ligne de rôle et instructions, profiles-cdc §3), suivie des règles du Runner. Les règles personnelles vivent dans le document d'instructions partagé, édité dans le cockpit. L'image ne contient rien de personnel.
+- Le journal et l'état de Captain sont dans `Captain/`, inscriptible par le profil Telegram et lisible par tous les clients. Les notes qu'il y écrit restent encadrées comme contenu d'agent quand un autre client les lit.
+- Ce que le Runner fait par Kebab passe par les permissions de son profil : Needs approval dans l'Inbox, Blocked, comptes permis. Ce qu'il fait par les connecteurs natifs claude.ai n'y passe pas (§6).
 
 ## 3. Architecture
 
@@ -66,16 +70,16 @@ Le public visé : un bricoleur qui a un abonnement Claude, souvent ChatGPT aussi
 
 ## 4. Le parcours
 
-| #   | Étape                                                                                                 | Durée visée |
-| --- | ----------------------------------------------------------------------------------------------------- | ----------- |
-| 1   | Bouton « Deploy on Railway » sur le site ; créer un compte Railway                                    | 2 min       |
-| 2   | Le cockpit s'ouvre ; choisir un mot de passe ; nommer son assistant (PRF-20, « Captain » par exemple) | 1 min       |
-| 3   | Claude : Réglages → Connecteurs → URL ; ChatGPT : pareil ; « Set up my Kebab House »                  | 3 min       |
-| 4   | Cockpit → Captain → Telegram → **Activer**                                                            | —           |
-| 5   | **Connecter Claude** : le cockpit affiche le lien de connexion, tu valides, tu colles le code         | 1 min       |
-| 6   | BotFather → `/newbot` sur le téléphone ; coller le jeton dans le cockpit                              | 2 min       |
-| 7   | Écrire « salut » au bot ; le cockpit affiche la demande d'appairage → **Approuver**                   | 1 min       |
-| 8   | Choisir les rituels (brief à 9h, revue le lundi) et les heures calmes                                 | 1 min       |
+| #   | Étape                                                                                                                                   | Durée visée |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
+| 1   | Bouton « Deploy on Railway » sur le site ; créer un compte Railway                                                                      | 2 min       |
+| 2   | Le cockpit s'ouvre ; choisir un mot de passe ; nommer son assistant (étape « Name your assistant » de v0.1.24, « Captain » par exemple) | 1 min       |
+| 3   | Claude : Réglages → Connecteurs → URL ; ChatGPT : pareil ; « Set up my Kebab House »                                                    | 3 min       |
+| 4   | Cockpit → Captain → Telegram → **Activer**                                                                                              | —           |
+| 5   | **Connecter Claude** : le cockpit affiche le lien de connexion, tu valides, tu colles le code                                           | 1 min       |
+| 6   | BotFather → `/newbot` sur le téléphone ; coller le jeton dans le cockpit                                                                | 2 min       |
+| 7   | Écrire « salut » au bot ; le cockpit affiche la demande d'appairage → **Approuver**                                                     | 1 min       |
+| 8   | Choisir les rituels (brief à 9h, revue le lundi) et les heures calmes                                                                   | 1 min       |
 
 L'objectif est de passer d'« une à deux heures en ligne de commande » à **moins de 15 minutes, sans terminal**.
 
@@ -126,7 +130,7 @@ L'objectif est de passer d'« une à deux heures en ligne de commande » à **mo
 | R3  | Écran Runner du cockpit (§5), parcours du §4                                               | M      | Un bricoleur fait le parcours en moins de 15 minutes              |
 | R4  | Bouton Railway sur le site ; docs ; retrait du kit `docs/examples/chief-of-staff/`         | S      | README et `docs/CHIEF-OF-STAFF.md` à jour                         |
 
-Dépendance : le CDC Profiles, au moins PR 1 (profils, projection par profil) et PRF-20 (nommer l'assistant), avant R3.
+Dépendance : Profiles v3, livré en v0.1.24 (profils, projection par profil, parcours bot, nom de l'assistant). Rien ne bloque R0.
 
 ## 9. À vérifier avant de lancer
 
