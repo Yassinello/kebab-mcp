@@ -163,7 +163,7 @@ function rowOf({ tool, connectorId }: RegistryTool, ctx: ToolGateContext): ToolR
     lockReason: view.lockReason,
     ownApproval: view.ownApproval,
     // Filled by the gate's describeToolState once merged (prf-gate).
-    unavailable: (view as { unavailable?: Partial<Record<ToolRule, string>> }).unavailable ?? {},
+    unavailable: view.unavailable,
   };
 }
 
