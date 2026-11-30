@@ -1,0 +1,121 @@
+/* /manifesto: one centred column of text, in the site's identity. */
+
+.page {
+  max-width: 700px;
+  margin: 0 auto;
+  padding: clamp(40px, 7vw, 88px) clamp(18px, 5vw, 32px) 88px;
+}
+.head {
+  text-align: center;
+  margin-bottom: clamp(32px, 5vw, 52px);
+}
+.kicker {
+  display: inline-block;
+  margin-bottom: 18px !important;
+  padding: 4px 14px;
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  background: var(--orange);
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  box-shadow: 3px 3px 0 var(--ink);
+}
+.head h1 {
+  font-size: clamp(2.6rem, 7.4vw, 4.8rem);
+  font-weight: 800;
+  line-height: 0.93;
+  letter-spacing: -0.055em;
+  text-wrap: balance;
+}
+.body p {
+  font-size: clamp(1.08rem, 1.7vw, 1.22rem);
+  line-height: 1.68;
+}
+.body p + p {
+  margin-top: 1.1em;
+}
+.body > p:first-child {
+  font-size: clamp(1.3rem, 2.4vw, 1.55rem);
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: -0.01em;
+}
+.quote {
+  margin: 2em 0 !important;
+  padding: 28px clamp(20px, 4vw, 36px);
+  border: 3px solid var(--ink);
+  border-radius: 28px;
+  background: var(--paper);
+  box-shadow: 7px 8px 0 var(--ink);
+  text-align: center;
+}
+.body .quote p {
+  font-size: clamp(1.7rem, 4.2vw, 2.5rem);
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.04em;
+  text-wrap: balance;
+}
+.sign {
+  margin-top: 56px;
+  text-align: center;
+}
+.signature {
+  font-family: var(--font-signature), "Brush Script MT", cursive;
+  font-size: clamp(1.7rem, 5vw, 2.4rem);
+  line-height: 1.5;
+  transform: rotate(-3deg);
+}
+.flourish {
+  display: block;
+  width: 220px;
+  max-width: 70%;
+  height: 22px;
+  margin: -6px auto 8px;
+  fill: none;
+  stroke: var(--orange);
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+.role {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--grey);
+}
+.end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 18px 26px;
+  margin-top: 64px;
+  padding-top: 40px;
+  border-top: 5px solid var(--ink);
+}
+.dog {
+  position: relative;
+  width: 120px;
+  height: 108px;
+}
+.cta {
+  display: inline-flex;
+  align-items: center;
+  min-height: 54px;
+  padding: 12px 26px;
+  border: 2px solid var(--ink);
+  border-radius: 14px;
+  background: var(--orange);
+  color: var(--ink);
+  font-size: 19px;
+  font-weight: 800;
+  text-decoration: none;
+  box-shadow: 5px 5px 0 var(--ink);
+}
+.more {
+  font-weight: 800;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+  padding: 10px 0;
+}

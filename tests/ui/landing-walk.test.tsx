@@ -8,7 +8,6 @@
 import { describe, it, expect, afterEach } from "vitest";
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { Walk, ADOPT_URL, CODE_URL } from "@/../app/landing/walk";
-import { VERCEL_DEPLOY_BUTTON_URL } from "@/../app/landing/deploy-url";
 import { LEASHES } from "@/../app/landing/leashes";
 
 afterEach(cleanup);
@@ -66,14 +65,21 @@ describe("landing: The Walk", () => {
     expect(container.querySelector("#askfirst")).toBeNull();
   });
 
-  it("sends Adopt to the one-click deploy and the code link to the repo", () => {
+  it("sends Adopt to the set-up guide and the code link to the repo", () => {
     const { container } = render(<Walk />);
-    expect(ADOPT_URL).toBe(VERCEL_DEPLOY_BUTTON_URL);
+    // Owner decision: "Adopt him, free" opens /how-it-works#set-up, whose
+    // first step is the Vercel button (no longer straight to Vercel).
+    expect(ADOPT_URL).toBe("/how-it-works#set-up");
     const adopt = [...container.querySelectorAll("a")].filter(
       (a) => a.textContent === "Adopt him, free"
     );
     expect(adopt).toHaveLength(2);
-    for (const a of adopt) expect(a.getAttribute("href")).toBe(VERCEL_DEPLOY_BUTTON_URL);
+    for (const a of adopt) expect(a.getAttribute("href")).toBe("/how-it-works#set-up");
+    // The header's CTA holds César's leash.
+    expect(adopt[0]?.getAttribute("data-w")).toBe("hand");
+    // The shared top navigation and footer are on the home too.
+    expect(container.querySelector('nav[aria-label="Main"]')).not.toBeNull();
+    expect(container.querySelector('nav[aria-label="Footer"]')).not.toBeNull();
     const code = [...container.querySelectorAll("a")].find(
       (a) => a.textContent === "Read the code first"
     );

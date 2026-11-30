@@ -1,13 +1,7 @@
 import { headers } from "next/headers";
-import { Wix_Madefor_Display } from "next/font/google";
+import { wix } from "./fonts";
+import { getGitHubStars } from "./github-stars";
 import { Walk } from "./walk";
-
-const wix = Wix_Madefor_Display({
-  subsets: ["latin"],
-  weight: "variable",
-  variable: "--font-wix",
-  display: "swap",
-});
 
 /**
  * The public homepage of the showcase (`INSTANCE_MODE=showcase`): "The Walk".
@@ -15,6 +9,7 @@ const wix = Wix_Madefor_Display({
  * the layout (live street or vertical fallback) is allowed to run.
  */
 export default async function LandingPage() {
-  const nonce = (await headers()).get("x-nonce") ?? undefined;
-  return <Walk className={wix.variable} nonce={nonce} />;
+  const [h, stars] = await Promise.all([headers(), getGitHubStars()]);
+  const nonce = h.get("x-nonce") ?? undefined;
+  return <Walk className={wix.variable} nonce={nonce} stars={stars} />;
 }

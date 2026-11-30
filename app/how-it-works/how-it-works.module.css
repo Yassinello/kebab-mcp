@@ -1,0 +1,749 @@
+/*
+ * /how-it-works: a docs page in the site's identity. Sticky sidebar on the
+ * left (a dropdown bar on phones), a readable column on the right, ink-
+ * bordered cards with hard offset shadows, César in the margins.
+ */
+
+.docs {
+  display: grid;
+  grid-template-columns: 250px minmax(0, 1fr);
+  gap: clamp(28px, 5vw, 72px);
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 40px clamp(16px, 4vw, 48px) 80px;
+}
+.side {
+  position: relative;
+}
+.content {
+  min-width: 0;
+  max-width: 740px;
+}
+
+/* ---- the "On this page" navigation ---- */
+.toc {
+  position: sticky;
+  top: 104px;
+  font-size: 16px;
+}
+.tocToggle {
+  display: none;
+}
+.tocTitle {
+  margin-bottom: 10px !important;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--grey);
+}
+.tocList {
+  list-style: none;
+  padding: 0;
+  border-left: 3px solid var(--faint);
+}
+.tocList a {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-height: 40px;
+  margin-left: -3px;
+  padding: 8px 12px;
+  border-left: 3px solid transparent;
+  font-weight: 600;
+  text-decoration: none;
+  line-height: 1.3;
+}
+.tocList a:hover {
+  border-left-color: var(--ink);
+}
+.tocList a[aria-current="location"] {
+  border-left-color: var(--orange);
+  background: var(--paper);
+  font-weight: 800;
+  box-shadow: inset 0 0 0 2px var(--ink);
+  border-radius: 0 12px 12px 0;
+}
+.tocNum {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--grey);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- hero ---- */
+.hero {
+  position: relative;
+  padding-bottom: 36px;
+  margin-bottom: 8px;
+}
+.hero h1 {
+  max-width: 13ch;
+  font-size: clamp(2.5rem, 6vw, 4.4rem);
+  font-weight: 800;
+  line-height: 0.95;
+  letter-spacing: -0.05em;
+  text-wrap: balance;
+}
+.lede {
+  max-width: 34em;
+  margin-top: 22px !important;
+  font-size: clamp(1.1rem, 1.6vw, 1.3rem);
+  line-height: 1.5;
+}
+.kicker {
+  margin-bottom: 10px !important;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--grey);
+}
+
+/* ---- sections ---- */
+.section {
+  position: relative;
+  padding: 48px 0 8px;
+  border-top: 5px solid var(--ink);
+  margin-top: 40px;
+}
+.section h2 {
+  margin-bottom: 18px !important;
+  font-size: clamp(2rem, 4vw, 3rem);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.045em;
+}
+.anchor {
+  text-decoration: none;
+}
+.anchor:hover {
+  text-decoration: underline;
+  text-decoration-color: var(--orange);
+  text-decoration-thickness: 4px;
+  text-underline-offset: 6px;
+}
+.section h3 {
+  margin: 30px 0 8px !important;
+  font-size: 1.35rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+.section p + p {
+  margin-top: 14px;
+}
+.section > p,
+.section li,
+.section dd {
+  max-width: 40em;
+}
+.section a {
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+.section code {
+  padding: 1px 6px;
+  border: 1.5px solid var(--faint);
+  border-radius: 6px;
+  background: var(--paper);
+  font-size: 0.88em;
+  overflow-wrap: anywhere;
+}
+.section q {
+  font-weight: 700;
+}
+.honest {
+  margin-top: 18px !important;
+  padding: 14px 18px;
+  border-left: 5px solid var(--orange);
+  background: var(--soft);
+  border-radius: 0 14px 14px 0;
+  font-size: 0.95rem;
+}
+.deep {
+  margin-top: 22px !important;
+}
+.deep a {
+  font-weight: 800;
+}
+.deep a::after {
+  content: " →";
+}
+
+/* cards: the four things */
+.cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  list-style: none;
+  padding: 0;
+  margin: 22px 0 24px !important;
+}
+.card,
+.leash {
+  padding: 20px 20px 18px;
+  border: 2px solid var(--ink);
+  border-radius: 22px;
+  background: var(--paper);
+  box-shadow: 5px 6px 0 var(--ink);
+}
+.card h3 {
+  margin: 0 0 6px !important;
+  font-size: 1.3rem;
+}
+.card p {
+  font-size: 0.98rem;
+  line-height: 1.45;
+}
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  list-style: none;
+  padding: 0;
+  margin-top: 22px !important;
+}
+.facts li {
+  padding: 6px 14px;
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+/* check lists */
+.checks {
+  list-style: none;
+  padding: 0;
+  margin-top: 10px !important;
+}
+.checks li {
+  position: relative;
+  padding: 7px 0 7px 32px;
+}
+.checks li::before {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 0.95em;
+  width: 15px;
+  height: 8px;
+  border-left: 3px solid var(--orange);
+  border-bottom: 3px solid var(--orange);
+  transform: rotate(-45deg);
+}
+
+/* the architecture */
+.figure {
+  margin: 26px 0 8px !important;
+}
+.figure figcaption {
+  margin-top: 10px;
+  font-size: 0.95rem;
+  color: var(--grey);
+  text-align: center;
+}
+.diagram {
+  display: block;
+  width: 100%;
+  max-width: 620px;
+  height: auto;
+  margin: 0 auto;
+  font-family: var(--font);
+}
+.dShadow {
+  fill: var(--ink);
+}
+.dCard {
+  fill: var(--paper);
+  stroke: var(--ink);
+  stroke-width: 3;
+}
+.dBrain {
+  fill: #ffe6d8;
+  stroke: var(--ink);
+  stroke-width: 4;
+}
+.dPill {
+  fill: var(--paper);
+  stroke: var(--ink);
+  stroke-width: 2.5;
+}
+.dBrain ~ g .dPill {
+  fill: var(--paper);
+}
+.dPillText {
+  fill: var(--ink);
+  font-size: 22px;
+  font-weight: 700;
+}
+.dTitle {
+  fill: var(--ink);
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+.dTitle2 {
+  fill: var(--ink);
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+.dNote {
+  fill: var(--ink);
+  font-size: 21px;
+  font-weight: 700;
+}
+.dSmall {
+  fill: #4a4c54;
+  font-size: 19px;
+}
+.dLine {
+  fill: var(--ink);
+  font-size: 19px;
+}
+.dArrow path {
+  fill: none;
+  stroke: var(--orange);
+  stroke-width: 6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* the cockpit */
+.shot {
+  margin: 30px 0 0 !important;
+}
+.shotFrame {
+  position: relative;
+  border: 3px solid var(--ink);
+  border-radius: 18px;
+  overflow: hidden;
+  background: var(--paper);
+  box-shadow: 7px 8px 0 var(--ink);
+}
+.shotFrame img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.pin {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  margin: -15px 0 0 -15px;
+  border: 2.5px solid var(--ink);
+  border-radius: 50%;
+  background: var(--orange);
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1;
+}
+.shot figcaption {
+  margin-top: 18px;
+  font-size: 1rem;
+}
+.notes {
+  margin-top: 8px !important;
+  padding-left: 0;
+  list-style: none;
+  counter-reset: note;
+}
+.notes li {
+  position: relative;
+  padding: 4px 0 4px 38px;
+  counter-increment: note;
+}
+.notes li::before {
+  content: counter(note);
+  position: absolute;
+  left: 0;
+  top: 5px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  background: var(--orange);
+  font-size: 13px;
+  font-weight: 800;
+}
+
+/* the leash */
+.leashes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  list-style: none;
+  padding: 0;
+  margin-top: 16px !important;
+}
+.leash p {
+  font-size: 0.98rem;
+  line-height: 1.45;
+}
+.leashName {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 10px;
+  margin-bottom: 6px;
+}
+.leashName b {
+  font-size: 1.2rem;
+  letter-spacing: -0.02em;
+}
+.leashName span {
+  padding: 1px 10px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--bg);
+  font-size: 13px;
+  font-weight: 700;
+}
+.leash:first-child {
+  background: #ffe6d8;
+}
+.rules {
+  display: grid;
+  gap: 10px;
+  margin-top: 8px !important;
+}
+.rules > div {
+  display: grid;
+  grid-template-columns: 170px minmax(0, 1fr);
+  gap: 4px 18px;
+  padding: 12px 0;
+  border-bottom: 2px solid var(--faint);
+}
+.rules + p {
+  margin-top: 18px;
+}
+.rules dt {
+  font-weight: 800;
+}
+
+/* set up */
+.deploy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px 24px;
+  margin: 10px 0 30px;
+  padding: 24px;
+  border: 3px solid var(--ink);
+  border-radius: 26px;
+  background: #ffe6d8;
+  box-shadow: 7px 8px 0 var(--ink);
+}
+.deployLead {
+  font-size: 1.35rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+.deploy p + p {
+  margin-top: 4px;
+}
+.deployButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 54px;
+  padding: 12px 24px;
+  border: 2px solid var(--ink);
+  border-radius: 14px;
+  background: var(--ink);
+  color: #fff !important;
+  font-size: 18px;
+  font-weight: 800;
+  text-decoration: none !important;
+  white-space: nowrap;
+  box-shadow: 5px 5px 0 var(--orange);
+}
+.deployButton svg {
+  fill: currentColor;
+}
+.deployButton:hover {
+  transform: translate(-1px, -1px);
+  box-shadow: 6px 6px 0 var(--orange);
+}
+.steps {
+  list-style: none;
+  padding: 0;
+  counter-reset: step;
+}
+.steps > li {
+  position: relative;
+  padding: 0 0 24px 64px;
+  counter-increment: step;
+}
+.steps > li::before {
+  content: counter(step);
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 2.5px solid var(--ink);
+  border-radius: 50%;
+  background: var(--orange);
+  font-size: 20px;
+  font-weight: 800;
+  box-shadow: 3px 3px 0 var(--ink);
+}
+.steps > li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  left: 21px;
+  top: 50px;
+  bottom: 6px;
+  width: 3px;
+  background: var(--faint);
+}
+.steps h3 {
+  margin: 6px 0 6px !important;
+}
+.soon {
+  margin-top: 28px;
+  padding: 20px 22px;
+  border: 2px dashed var(--ink);
+  border-radius: 22px;
+  background: var(--paper);
+}
+.soon h3 {
+  margin-top: 6px !important;
+}
+.soonTag {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--bg);
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* faq */
+.faq details {
+  border-bottom: 2px solid var(--faint);
+}
+.faq details:first-child {
+  border-top: 2px solid var(--faint);
+}
+.faq summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  min-height: 52px;
+  padding: 12px 4px;
+  font-size: 1.1rem;
+  font-weight: 800;
+  cursor: pointer;
+  list-style: none;
+}
+.faq summary::-webkit-details-marker {
+  display: none;
+}
+.faq summary::after {
+  content: "+";
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  font-size: 20px;
+  line-height: 1;
+}
+.faq details[open] summary::after {
+  content: "–";
+  background: var(--orange);
+}
+.faq details p {
+  padding: 0 4px 18px;
+}
+
+/* César in the margins */
+.cesar {
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  gap: 4px;
+  margin: 20px 0 0;
+  pointer-events: none;
+}
+.cesarFlip {
+  flex-direction: row-reverse;
+}
+.cesarFlip .dogBox {
+  transform: scaleX(-1);
+}
+.dogBox {
+  display: block;
+  position: relative;
+  width: 110px;
+  height: 99px;
+}
+.bubble {
+  position: relative;
+  align-self: flex-start;
+  margin-top: 4px;
+  padding: 8px 13px;
+  border-radius: 14px;
+  background: var(--ink);
+  color: var(--bg);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: pre-line;
+}
+.hero .cesar {
+  margin-top: 12px;
+}
+
+/* ---- phones and small tablets: the sidebar becomes a dropdown bar ---- */
+@media (max-width: 900px) {
+  :global(html):has(.docs) {
+    scroll-padding-top: 140px;
+  }
+  .docs {
+    display: block;
+    padding-top: 0;
+  }
+  .side {
+    position: sticky;
+    top: 69px;
+    z-index: 30;
+    margin: 0 calc(-1 * clamp(16px, 4vw, 48px));
+  }
+  .toc {
+    position: relative;
+    top: 0;
+    padding: 8px clamp(16px, 4vw, 48px);
+    background: var(--bg);
+    border-bottom: 2px solid var(--ink);
+  }
+  .tocToggle {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 46px;
+    padding: 8px 14px;
+    border: 2px solid var(--ink);
+    border-radius: 14px;
+    background: var(--paper);
+    color: var(--ink);
+    font: inherit;
+    font-weight: 700;
+    text-align: left;
+    cursor: pointer;
+  }
+  .tocToggle svg {
+    margin-left: auto;
+    flex: none;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .toc[data-open="true"] .tocToggle svg {
+    transform: rotate(180deg);
+  }
+  .tocHint {
+    font-size: 13px;
+    color: var(--grey);
+    white-space: nowrap;
+  }
+  .tocNow {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .tocTitle {
+    display: none;
+  }
+  .tocList {
+    position: absolute;
+    left: clamp(16px, 4vw, 48px);
+    right: clamp(16px, 4vw, 48px);
+    top: calc(100% - 4px);
+    padding: 6px;
+    border: 2px solid var(--ink);
+    border-radius: 16px;
+    background: var(--paper);
+    box-shadow: 5px 6px 0 var(--ink);
+    max-height: calc(100vh - 160px);
+    overflow-y: auto;
+  }
+  .toc[data-ready][data-open="false"] .tocList {
+    display: none;
+  }
+  /* without JS: a plain list under the bar's toggle-less title */
+  .toc:not([data-ready]) .tocToggle {
+    display: none;
+  }
+  .toc:not([data-ready]) .tocList {
+    position: static;
+    box-shadow: none;
+  }
+  .tocList a {
+    border-left: 0;
+    border-radius: 10px;
+    margin-left: 0;
+  }
+  .tocList a[aria-current="location"] {
+    border-radius: 10px;
+    box-shadow: inset 4px 0 0 var(--orange);
+    background: var(--soft);
+  }
+  .hero {
+    padding-top: 30px;
+  }
+}
+@media (max-width: 600px) {
+  .cards,
+  .leashes {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rules > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .steps > li {
+    padding-left: 56px;
+  }
+  .deploy {
+    padding: 20px 18px;
+  }
+  .deployButton {
+    width: 100%;
+    justify-content: center;
+  }
+  .pin {
+    width: 24px;
+    height: 24px;
+    margin: -12px 0 0 -12px;
+    font-size: 12px;
+    border-width: 2px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .deployButton:hover {
+    transform: none;
+  }
+}
