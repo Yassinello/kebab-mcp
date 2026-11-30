@@ -21,8 +21,9 @@
  * API: /api/admin/vault/storage.
  */
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { formatRelativeTime } from "@/core/relative-time";
+import { StatusBadge } from "../../components/list-rows";
 
 type Kind = "kv" | "github" | "drive";
 
@@ -67,7 +68,20 @@ interface MoveJob {
 
 interface StorageState {
   ok: boolean;
-  active: { kind: Kind; reason: "forced" | "github-credentials" | "setting" | "default" };
+  active: {
+    kind: Kind;
+    reason: "forced" | "github-credentials" | "github-connectors" | "setting" | "default";
+    /** Notes in the storage in use (null: it could not be listed just now). */
+    notes?: number | null;
+  };
+  /** The repository the GitHub storage uses, wherever it was set (never the token). */
+  github?: {
+    repo: string;
+    branch: string;
+    root: string;
+    url: string;
+    source: "env" | "connectors" | "setting";
+  } | null;
   envOverride: { variable: "KEBAB_VAULT_BACKEND" | "GITHUB_PAT"; kind: Kind } | null;
   setting: {
     kind: Kind;
@@ -133,22 +147,6 @@ const BTN_PRIMARY =
   "text-sm font-medium px-3 py-1.5 rounded-md bg-accent text-white hover:bg-accent/90 disabled:opacity-60";
 const INPUT = "w-full min-w-0 rounded-md border border-border bg-bg px-2 py-1.5 text-sm text-text";
 
-function Badge({ children, tone }: { children: React.ReactNode; tone: "accent" | "muted" | "ok" }) {
-  const cls =
-    tone === "accent"
-      ? "border-accent/30 bg-accent/5 text-accent-ink"
-      : tone === "ok"
-        ? "border-green/30 bg-green/5 text-green"
-        : "border-border bg-bg-muted text-text-dim";
-  return (
-    <span
-      className={`inline-block rounded-full border px-1.5 py-px text-[11px] font-medium ${cls}`}
-    >
-      {children}
-    </span>
-  );
-}
-
 function CheckResult({ check }: { check: Check | null }) {
   if (!check) return null;
   return (
@@ -179,16 +177,62 @@ function ProgressBar({ done, total, label }: { done: number; total: number; labe
   );
 }
 
-function whyText(s: StorageState): string {
+/** Where the choice of storage comes from, in plain words, and how to change it. */
+function whyText(s: StorageState): { text: string; locked: boolean } {
   const o = s.envOverride;
   if (o?.variable === "KEBAB_VAULT_BACKEND") {
-    return `Set by your host: the environment variable KEBAB_VAULT_BACKEND=${o.kind} decides where notes are stored, so the choice below is not used. To choose here, remove that variable in your host's settings and redeploy.`;
+    return {
+      locked: true,
+      text: `Set by your host settings: the environment variable KEBAB_VAULT_BACKEND=${o.kind} decides, so the choices below cannot be used. To choose here, remove that variable in your host's settings (on Vercel: Settings → Environment Variables) and redeploy.`,
+    };
   }
   if (o?.variable === "GITHUB_PAT") {
-    return "Set by your host: GITHUB_PAT and GITHUB_REPO are set (as environment variables, or in Connectors → Memory Vault), so notes stay in that repository and the choice below is not used. To choose here, remove them and redeploy.";
+    return {
+      locked: true,
+      text: "Set by your host settings: the environment variables GITHUB_PAT and GITHUB_REPO decide, so the choices below cannot be used. To choose here, remove them in your host's settings (on Vercel: Settings → Environment Variables) and redeploy.",
+    };
   }
-  if (s.active.reason === "setting") return "Chosen on this page.";
-  return "The default: nothing else is set up.";
+  if (s.active.reason === "github-connectors") {
+    return {
+      locked: false,
+      text: "Set in Connectors → Memory Vault, where this GitHub token and repository were saved. You can pick another storage below at any time.",
+    };
+  }
+  if (s.active.reason === "setting") {
+    return {
+      locked: false,
+      text: s.setting.updatedAt
+        ? `Chosen on this page, ${formatRelativeTime(s.setting.updatedAt)}.`
+        : "Chosen on this page.",
+    };
+  }
+  return { locked: false, text: "The default: no other storage is set up." };
+}
+
+const SOURCE_TEXT: Record<"env" | "connectors" | "setting", string> = {
+  env: "set by your host settings",
+  connectors: "saved in Connectors → Memory Vault",
+  setting: "set up on this page",
+};
+
+/** "me/notes", branch "main", folder "vault": the repository the GitHub storage uses. */
+function RepoLine({ g }: { g: NonNullable<StorageState["github"]> }) {
+  return (
+    <>
+      <a
+        href={g.url}
+        target="_blank"
+        rel="noreferrer"
+        className="font-mono text-accent-ink underline break-all"
+      >
+        {g.repo}
+      </a>{" "}
+      <span className="text-text-muted">
+        (branch {g.branch}
+        {g.root ? `, folder ${g.root}` : ""})
+      </span>
+    </>
+  );
 }
 
 // ── GitHub ───────────────────────────────────────────────────────────
@@ -197,10 +241,16 @@ function GithubSetup({
   state,
   onSaved,
   disabled,
+  replacesConnectors = false,
 }: {
   state: StorageState;
   onSaved: () => Promise<void>;
   disabled: boolean;
+  /**
+   * The repository in use was saved in Connectors → Memory Vault: saving
+   * here also makes this repository the one in use (sent as `use: true`).
+   */
+  replacesConnectors?: boolean;
 }) {
   const g = state.setting.github;
   const [token, setToken] = useState("");
@@ -239,6 +289,7 @@ function GithubSetup({
         repo,
         root,
         ...(token.trim() ? { token: token.trim() } : {}),
+        ...(replacesConnectors ? { use: true } : {}),
       });
       setToken("");
       await onSaved();
@@ -267,6 +318,13 @@ function GithubSetup({
   const canList = Boolean(token.trim()) || g.tokenSaved;
   return (
     <div className="space-y-3">
+      {replacesConnectors && (
+        <p className="text-xs text-text-dim" role="note">
+          Saving here replaces the repository of Connectors → Memory Vault for your notes:
+          Doggybrain reads and writes in the repository you pick from then on. Your notes are not
+          copied — they stay where they are.
+        </p>
+      )}
       <ol className="list-decimal pl-5 text-xs text-text-dim space-y-1">
         <li>
           On GitHub, create a{" "}
@@ -713,6 +771,7 @@ function MoveNotes({
   const [error, setError] = useState<string | null>(null);
   const running = useRef(false);
   const mounted = useRef(true);
+  const whyId = useId();
 
   useEffect(() => {
     mounted.current = true;
@@ -773,9 +832,16 @@ function MoveNotes({
   const off = disabled || busy !== null;
   if (ready.length < 2) {
     return (
-      <p className="text-sm text-text-dim">
-        Set up a second storage above to copy your notes to it.
-      </p>
+      <div className="space-y-2" data-testid="move-unavailable">
+        <p id={whyId} className="text-sm text-text-dim">
+          Only one storage is set up ({STORAGE_NAMES[active]}), so there is nowhere to copy to yet.
+          Set up GitHub or Google Drive above first; this section then shows what would be copied
+          before anything happens.
+        </p>
+        <button type="button" className={BTN_PRIMARY} disabled aria-describedby={whyId}>
+          Check what will be copied
+        </button>
+      </div>
     );
   }
   const inProgress = job !== null && ["compare", "copy", "switch", "index"].includes(job.phase);
@@ -1052,29 +1118,64 @@ export function MemoryStorageSection() {
   if (!state) return <p className="text-sm text-text-muted">Loading…</p>;
 
   const active = state.active.kind;
-  const locked = state.envOverride !== null;
-  const cards: Array<{ kind: Kind; text: string; status: string }> = [
+  const why = whyText(state);
+  const locked = why.locked;
+  const g = state.github ?? null;
+  const githubFromConnectors = g?.source === "connectors";
+  const notes = state.active.notes ?? (active === "kv" ? state.kv.notes : null);
+  const cards: Array<{
+    kind: Kind;
+    text: string;
+    good: string[];
+    mind: string[];
+    status: React.ReactNode;
+  }> = [
     {
       kind: "kv",
-      text: "Your notes are kept in this instance's own database. Nothing to set up; Obsidian cannot open them directly.",
+      text: "Your notes are kept in this instance's own database.",
+      good: ["Nothing to set up", "The fastest to read and write"],
+      mind: [
+        "Obsidian cannot open these notes",
+        "They live with this instance: a new instance starts empty",
+      ],
       status: `${plural(state.kv.notes, "note")}, ${size(state.kv.totalBytes)}`,
     },
     {
       kind: "github",
-      text: "Your notes are Markdown files in one of your GitHub repositories, with their full history. Works with Obsidian (Obsidian Git).",
-      status: state.setting.github.repo
-        ? `${state.setting.github.repo}${state.setting.github.root ? ` / ${state.setting.github.root}` : ""}`
-        : "Not set up",
+      text: "Your notes are Markdown files in one of your GitHub repositories.",
+      good: [
+        "Plain Markdown files you own",
+        "The full history of every change",
+        "Opens in Obsidian (with the Obsidian Git plugin)",
+      ],
+      mind: ["Needs a GitHub token", "Saving a note takes a moment longer"],
+      status: g ? (
+        <>
+          <RepoLine g={g} /> · {SOURCE_TEXT[g.source]}
+        </>
+      ) : (
+        "Not set up yet."
+      ),
     },
     {
       kind: "drive",
-      text: "Your notes are Markdown files in a folder of your Google Drive. Works with Obsidian through Google Drive for desktop.",
-      status: state.setting.drive ? `Folder “${state.setting.drive.folderName}”` : "Not set up",
+      text: "Your notes are Markdown files in a folder of your Google Drive.",
+      good: [
+        "Markdown files in your own Google Drive",
+        "Opens in Obsidian through Google Drive for desktop",
+      ],
+      mind: [
+        "Google must be connected again, this time with Drive access",
+        "Saving a note takes a moment longer",
+      ],
+      status: state.setting.drive
+        ? `Folder “${state.setting.drive.folderName}”`
+        : "Not set up yet.",
     },
   ];
 
   return (
-    <div className="space-y-4" data-testid="memory-storage">
+    <div className="space-y-6" data-testid="memory-storage">
       {error && (
         <p className="text-xs text-red" role="alert">
           {error}
@@ -1088,76 +1189,151 @@ export function MemoryStorageSection() {
 
       <section
         aria-labelledby="storage-now"
-        className="border border-border rounded-lg p-4 space-y-2"
+        className="rounded-lg border border-border bg-bg p-4 space-y-2"
+        data-testid="storage-summary"
       >
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 id="storage-now" className="text-base font-semibold">
-            Where your notes are stored
+            Where your notes live
           </h2>
-          <Badge tone="accent">{STORAGE_NAMES[active]}</Badge>
+          <StatusBadge tone="ok">In use</StatusBadge>
         </div>
-        <p className={`text-sm ${locked ? "text-orange-dark" : "text-text-dim"}`}>
-          {whyText(state)}
+        <p className="text-[15px] text-text break-words">
+          <span className="font-semibold">{STORAGE_NAMES[active]}</span>
+          {active === "github" && g && (
+            <>
+              {" "}
+              <RepoLine g={g} />
+            </>
+          )}
+          {active === "drive" && state.setting.drive && (
+            <> — folder “{state.setting.drive.folderName}”</>
+          )}
         </p>
-        {state.setting.updatedAt && !locked && (
-          <p className="text-xs text-text-muted">
-            Last changed {formatRelativeTime(state.setting.updatedAt)}.
-          </p>
-        )}
+        <p className="text-sm text-text-dim">
+          {notes === null
+            ? "The number of notes could not be read just now."
+            : `${plural(notes, "note")} stored there.`}
+        </p>
+        <p className={`text-sm ${locked ? "text-orange-dark" : "text-text-dim"}`}>
+          {why.text}
+          {state.active.reason === "github-connectors" && (
+            <>
+              {" "}
+              <a href="/config?tab=connectors" className="text-accent-ink underline">
+                Open Connectors
+              </a>
+            </>
+          )}
+        </p>
       </section>
 
       <section aria-labelledby="storage-choices" className="space-y-3">
-        <h2 id="storage-choices" className="text-base font-semibold">
-          Storages
-        </h2>
-        {cards.map(({ kind, text, status }) => (
-          <div key={kind} className="border border-border rounded-lg p-4 space-y-2 min-w-0">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h3 className="text-sm font-semibold">{STORAGE_NAMES[kind]}</h3>
-              {kind === active ? (
-                <Badge tone="accent">In use</Badge>
-              ) : state.configured[kind] ? (
-                <Badge tone="ok">Ready</Badge>
-              ) : (
-                <Badge tone="muted">Not set up</Badge>
-              )}
-            </div>
-            <p className="text-sm text-text-dim">{text}</p>
-            <p className="text-xs text-text-muted break-words">{status}</p>
-            <div className="flex flex-wrap gap-2">
-              {kind !== "kv" && (
-                <button
-                  type="button"
-                  className={BTN}
-                  aria-expanded={open === kind}
-                  onClick={() => setOpen(open === kind ? null : kind)}
-                >
-                  {open === kind ? "Close" : state.configured[kind] ? "Change" : "Set up"}
-                </button>
-              )}
-              {kind !== active && state.configured[kind] && !locked && (
-                <button
-                  type="button"
-                  className={BTN}
+        <div>
+          <h2 id="storage-choices" className="text-base font-semibold">
+            Your options
+          </h2>
+          <p className="text-sm text-text-dim">
+            Each one keeps the same notes; they differ in where the files sit and what else can open
+            them.
+          </p>
+        </div>
+        {cards.map(({ kind, text, good, mind, status }) => {
+          const ready = state.configured[kind];
+          const isActive = kind === active;
+          const hostSet = kind === "github" && g?.source === "env";
+          return (
+            <div
+              key={kind}
+              className={`rounded-lg border p-4 space-y-3 min-w-0 ${isActive ? "border-green/50 bg-bg" : "border-border"}`}
+              data-testid={`storage-card-${kind}`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold">{STORAGE_NAMES[kind]}</h3>
+                {isActive ? (
+                  <StatusBadge tone="ok">In use</StatusBadge>
+                ) : ready ? (
+                  <StatusBadge tone="neutral">Ready</StatusBadge>
+                ) : (
+                  <StatusBadge tone="muted">Not set up</StatusBadge>
+                )}
+              </div>
+              <p className="text-sm text-text-dim">{text}</p>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-text">Good for</p>
+                  <ul className="mt-1 list-disc pl-4 text-xs text-text-dim space-y-0.5">
+                    {good.map((x) => (
+                      <li key={x}>{x}</li>
+                    ))}
+                  </ul>
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-text">Keep in mind</p>
+                  <ul className="mt-1 list-disc pl-4 text-xs text-text-dim space-y-0.5">
+                    {mind.map((x) => (
+                      <li key={x}>{x}</li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+              <p className="text-xs text-text-dim break-words">{status}</p>
+              <div className="flex flex-wrap items-center gap-2">
+                {kind !== "kv" && !hostSet && (
+                  <button
+                    type="button"
+                    className={BTN}
+                    aria-expanded={open === kind}
+                    onClick={() => setOpen(open === kind ? null : kind)}
+                  >
+                    {open === kind
+                      ? "Close"
+                      : kind === "github" && githubFromConnectors
+                        ? "Use another repository"
+                        : ready
+                          ? "Change"
+                          : "Set up"}
+                  </button>
+                )}
+                {!isActive && ready && !locked && (
+                  <button
+                    type="button"
+                    className={BTN}
+                    disabled={busy}
+                    onClick={() => void use(kind)}
+                  >
+                    Use without copying
+                  </button>
+                )}
+                {hostSet && (
+                  <p className="text-xs text-text-muted">
+                    Set by your host settings (GITHUB_PAT and GITHUB_REPO): change it there.
+                  </p>
+                )}
+                {!isActive && ready && locked && !hostSet && (
+                  <p className="text-xs text-text-muted">
+                    Your host settings decide the storage for now (see above).
+                  </p>
+                )}
+              </div>
+              {open === "github" && kind === "github" && (
+                <GithubSetup
+                  state={state}
+                  onSaved={async () => void (await load())}
                   disabled={busy}
-                  onClick={() => void use(kind)}
-                >
-                  Use without copying
-                </button>
+                  replacesConnectors={githubFromConnectors && active === "github"}
+                />
+              )}
+              {open === "drive" && kind === "drive" && (
+                <DriveSetup
+                  state={state}
+                  onSaved={async () => void (await load())}
+                  disabled={busy}
+                />
               )}
             </div>
-            {open === "github" && kind === "github" && (
-              <GithubSetup
-                state={state}
-                onSaved={async () => void (await load())}
-                disabled={busy}
-              />
-            )}
-            {open === "drive" && kind === "drive" && (
-              <DriveSetup state={state} onSaved={async () => void (await load())} disabled={busy} />
-            )}
-          </div>
-        ))}
+          );
+        })}
       </section>
 
       <section
@@ -1168,9 +1344,10 @@ export function MemoryStorageSection() {
           Move your notes
         </h2>
         <p className="text-sm text-text-dim">
-          Copy your notes from one storage to another. You see a report first; nothing is ever
-          deleted. When a note exists in both with different content, both versions are kept: the
-          newer one at its place, the other one in a Conflicts folder.
+          Copy your notes from one storage to another, for example from the Doggybrain database to
+          GitHub. First you see a report of what would be copied; nothing is ever deleted. When a
+          note exists in both places with different content, both versions are kept: the newer one
+          stays in place, the other goes to a Conflicts folder.
         </p>
         <MoveNotes state={state} reload={load} disabled={busy} />
       </section>

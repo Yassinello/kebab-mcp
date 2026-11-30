@@ -15,12 +15,21 @@
  *   the results flagged low confidence (keywords only).
  * - "Measure on your own questions": metrics only (MSR-08).
  *
+ * UX 2026-11: a "How search works" explainer first, then the status (what
+ * is on, notes indexed, last update, health), then the actions. Opening the
+ * screen builds the keywords index when it is not built yet (or continues
+ * the build) and checks for changed notes when the last check is over an
+ * hour old; "Build the index now" is the primary action until it is ready.
+ * Technical words carry an (i) that explains them.
+ *
  * APIs: /api/admin/vault/semantic, /api/admin/vault/reindex,
  * /api/admin/vault/vector-reindex, /api/admin/vault/search-test,
  * /api/admin/vault/search-eval.
  */
 
 import { Cesar } from "../../components/cesar";
+import { InfoTip } from "../../components/info-tip";
+import { StatusBadge, type BadgeTone } from "../../components/list-rows";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { formatRelativeTime } from "@/core/relative-time";
 
@@ -162,6 +171,15 @@ export function formatEta(ms: number | null): string | null {
 
 const pct = (x: number) => `${Math.round(x * 100)} %`;
 
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** The keywords index was last compared with the notes over an hour ago (or never). */
+export function isStale(iso: string | null, now = Date.now()): boolean {
+  if (!iso) return true;
+  const t = Date.parse(iso);
+  return !Number.isFinite(t) || now - t > 60 * 60_000;
+}
+
 function Badge({ children, tone }: { children: React.ReactNode; tone: "accent" | "muted" }) {
   return (
     <span
@@ -176,12 +194,94 @@ function Badge({ children, tone }: { children: React.ReactNode; tone: "accent" |
   );
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
+function Stat({ label, value, tip }: { label: string; value: string; tip?: React.ReactNode }) {
   return (
     <div className="min-w-0">
-      <dt className="text-[11px] text-text-muted">{label}</dt>
-      <dd className="text-sm text-text break-words">{value}</dd>
+      <dt className="text-[11.5px] text-text-muted">
+        {label}
+        {tip}
+      </dt>
+      <dd className="text-sm font-medium text-text break-words">{value}</dd>
     </div>
+  );
+}
+
+const BTN =
+  "text-sm font-medium px-3 py-1.5 rounded-md border border-border hover:bg-bg-muted disabled:opacity-60";
+const BTN_PRIMARY =
+  "text-sm font-medium px-3 py-1.5 rounded-md bg-accent text-white hover:bg-accent/90 disabled:opacity-60";
+
+/** The (i) explanations of the technical words of this screen. */
+export const TERMS = {
+  index:
+    "A ready-made list of the words (or meanings) in your notes, so a search answers in a blink instead of reading every note each time.",
+  passages:
+    "Your notes cut into short pieces (a section or a few paragraphs). Search finds the passage that answers, not only the note.",
+  sync: "The last time the index was compared with your notes. Notes changed outside Doggybrain (in Obsidian, on GitHub) are picked up at the next check — at most an hour later, or now with “Check for changed notes”.",
+  provider:
+    "The outside service that turns each passage into numbers describing its meaning. Only needed for search by meaning.",
+  strictness:
+    "How close in meaning a note must be to count as an answer, from 0 to 1. Higher means fewer but surer results.",
+} as const;
+
+/** "14:05" — when a paused build continues. */
+function clock(ms: number): string {
+  return new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
+/** A collapsible explainer: the two indexes, what each finds, and an example. */
+function HowSearchWorks({ meaningOn }: { meaningOn: boolean }) {
+  return (
+    <details
+      className="group rounded-lg border border-border bg-bg-muted/50 p-4"
+      data-testid="how-search-works"
+    >
+      <summary className="cursor-pointer text-sm font-semibold text-text">How search works</summary>
+      <div className="mt-3 space-y-3 text-sm text-text-dim">
+        <p>
+          When your AI client looks something up in your notes, Doggybrain searches two ways. Both
+          read from an index — a ready-made list kept up to date as notes change.
+        </p>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="rounded-md border border-border bg-bg p-3 min-w-0">
+            <p className="font-semibold text-text">Keywords index · always on</p>
+            <p className="mt-1">
+              Finds notes that contain the words of the question (and their variants: “meeting” also
+              finds “meetings”). Fast, free, and nothing leaves this instance.
+            </p>
+          </div>
+          <div className="rounded-md border border-border bg-bg p-3 min-w-0">
+            <p className="font-semibold text-text">
+              Meaning index · {meaningOn ? "on" : "off, optional"}
+            </p>
+            <p className="mt-1">
+              Finds notes that say the same thing in other words or another language. Needs an
+              outside service, which receives the text of your notes.
+            </p>
+          </div>
+        </div>
+        <figure className="rounded-md border border-border bg-bg p-3" aria-label="Example">
+          <figcaption className="text-xs font-semibold uppercase tracking-wide text-text-muted">
+            Example
+          </figcaption>
+          <p className="mt-1">
+            Your note says: <q>Maria works from home two days a week.</q>
+          </p>
+          <p className="mt-1">
+            You ask: <q lang="fr">Combien de jours Maria télétravaille-t-elle ?</q>
+          </p>
+          <ul className="mt-2 space-y-1">
+            <li>
+              <span className="font-medium text-text">Keywords:</span> no shared word — the note is
+              not found.
+            </li>
+            <li>
+              <span className="font-medium text-text">Meaning:</span> same idea — the note is found.
+            </li>
+          </ul>
+        </figure>
+      </div>
+    </details>
   );
 }
 
@@ -240,6 +340,7 @@ export function MemorySearchSection() {
   const [test, setTest] = useState<TestResult | null>(null);
   const [questions, setQuestions] = useState("");
   const indexing = useRef(false);
+  const building = useRef(false);
   const mounted = useRef(true);
 
   const load = useCallback(async () => {
@@ -280,19 +381,100 @@ export function MemorySearchSection() {
     [load]
   );
 
+  /**
+   * Build (or continue building) the keywords index while this page is
+   * open, showing its progress. `restart` starts over from a fresh list.
+   */
+  const buildKeywords = useCallback(async (restart = false) => {
+    if (building.current) return;
+    building.current = true;
+    setBusy("lexical");
+    setError(null);
+    setInfo(null);
+    let last = "";
+    try {
+      for (let i = 0; i < 60 && mounted.current; i++) {
+        const r = await call<{ progress: Progress; status: LexicalStatus }>(
+          "/api/admin/vault/reindex",
+          { method: "POST", body: JSON.stringify({ restart: restart && i === 0 }) }
+        );
+        if (!mounted.current) break;
+        setState((s) => (s ? { ...s, lexical: r.status } : s));
+        if (r.progress.finished) {
+          setInfo(
+            `The keywords index is ready: ${r.status.notes} note${r.status.notes === 1 ? "" : "s"} indexed.`
+          );
+          break;
+        }
+        if (r.progress.pausedUntil) break;
+        // Another step holds the build (a search started it): wait for it.
+        const now = `${r.progress.phase}:${r.progress.done}:${r.progress.total}`;
+        if (now === last) await sleep(2000);
+        last = now;
+      }
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? `The keywords index could not be built: ${err.message}`
+          : "The keywords index could not be built."
+      );
+    } finally {
+      building.current = false;
+      if (mounted.current) setBusy(null);
+    }
+  }, []);
+
+  /** Compare the index with the notes (changes made outside Doggybrain). */
+  const syncKeywords = useCallback(async (quiet: boolean) => {
+    if (building.current) return;
+    building.current = true;
+    if (!quiet) {
+      setBusy("sync");
+      setError(null);
+      setInfo(null);
+    }
+    try {
+      const r = await call<{
+        sync: { changed: number; removed: number; complete: boolean };
+        status: LexicalStatus;
+      }>("/api/admin/vault/reindex", { method: "POST", body: JSON.stringify({ mode: "sync" }) });
+      if (!mounted.current) return;
+      setState((s) => (s ? { ...s, lexical: r.status } : s));
+      if (!quiet) {
+        const n = r.sync.changed + r.sync.removed;
+        setInfo(
+          n === 0
+            ? "The index is up to date with your notes."
+            : `${n} changed note${n === 1 ? "" : "s"} ${r.sync.complete ? "updated" : "found; the rest follows at the next check"}.`
+        );
+      }
+    } catch (err) {
+      if (!quiet) setError(err instanceof Error ? err.message : "The check failed.");
+    } finally {
+      building.current = false;
+      if (mounted.current && !quiet) setBusy(null);
+    }
+  }, []);
+
   useEffect(() => {
     mounted.current = true;
     // fire-and-forget OK: errors are shown in the section.
     void (async () => {
       const d = await load();
       if (d) setProvider(d.settings.provider);
+      // UX 2026-11: opening this screen builds the keywords index when it is
+      // not built yet (or continues the build), and checks for changed notes
+      // when the last check is over an hour old.
+      const lex = d?.lexical;
+      if (lex && !lex.ready && !lex.job?.pausedUntil) await buildKeywords(false);
+      else if (lex?.ready && isStale(lex.syncedAt ?? lex.builtAt)) await syncKeywords(true);
       const v = d?.vector;
       if (v && v.state !== "ready" && !v.job?.pausedUntil) await continueIndexing();
     })();
     return () => {
       mounted.current = false;
     };
-  }, [load, continueIndexing]);
+  }, [load, continueIndexing, buildKeywords, syncKeywords]);
 
   const post = async (body: unknown, label: string, done: string) => {
     setBusy(label);
@@ -348,33 +530,6 @@ export function MemorySearchSection() {
         ? "Search by meaning is off and its stored data was deleted."
         : "Search by meaning is off."
     );
-  };
-
-  const reindexKeywords = async () => {
-    setBusy("lexical");
-    setError(null);
-    setInfo(null);
-    try {
-      for (let i = 0; i < 40 && mounted.current; i++) {
-        const r = await call<{ progress: Progress }>("/api/admin/vault/reindex", {
-          method: "POST",
-          body: JSON.stringify({ restart: i === 0 }),
-        });
-        await load();
-        if (r.progress.finished) {
-          setInfo("The keywords index is up to date.");
-          break;
-        }
-        if (r.progress.pausedUntil) {
-          setInfo("Paused by the GitHub rate limit; it resumes on its own.");
-          break;
-        }
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Reindex failed.");
-    } finally {
-      if (mounted.current) setBusy(null);
-    }
   };
 
   const runTest = async (e: React.FormEvent) => {
@@ -438,9 +593,44 @@ export function MemorySearchSection() {
     state.index && !state.index.ok && settings.provider === provider ? state.index.problem : null;
   const eta = formatEta(vector?.etaMs ?? null);
   const paused = vector?.job?.pausedUntil;
+  const lexicalJob = lexical.job;
+  // Not built yet or building: it needs attention (orange), never "off".
+  const lexicalTone: BadgeTone = lexical.state === "ready" ? "ok" : "warn";
+  const lexicalLabel =
+    lexical.state === "ready"
+      ? "Ready"
+      : lexical.state === "building" || busy === "lexical"
+        ? "Building"
+        : "Not built yet";
+  const lexicalHealth =
+    lexical.state === "ready"
+      ? lexicalJob
+        ? "Working, rebuilding"
+        : "Working"
+      : lexicalJob?.pausedUntil
+        ? "Paused (GitHub limit)"
+        : lexical.state === "building" || busy === "lexical"
+          ? "Being built"
+          : "Not built: searches are slower";
+  const vectorTone: BadgeTone = !vector
+    ? "muted"
+    : vector.lastError
+      ? "bad"
+      : vector.state === "ready"
+        ? "ok"
+        : "warn";
+  const vectorLabel = !vector
+    ? "Off"
+    : vector.lastError
+      ? "Problem"
+      : vector.state === "ready"
+        ? "Ready"
+        : paused
+          ? "Paused"
+          : "Building";
 
   return (
-    <div className="space-y-4" data-testid="memory-search">
+    <div className="space-y-6" data-testid="memory-search">
       {error && (
         <p className="text-xs text-red" role="alert">
           {error}
@@ -452,16 +642,20 @@ export function MemorySearchSection() {
         </p>
       )}
 
-      {/* What is active */}
+      <HowSearchWorks meaningOn={on && Boolean(vector)} />
+
+      {/* Status first: what is on, how much is indexed, when, and whether it is healthy. */}
       <section
         aria-labelledby="search-active"
-        className="border border-border rounded-lg p-4 space-y-3"
+        className="rounded-lg border border-border bg-bg p-4 space-y-4"
       >
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 id="search-active" className="text-base font-semibold">
-            How your notes are searched
+            Search status
           </h2>
-          <Badge tone="accent">{on && vector ? "Keywords + meaning" : "Keywords"}</Badge>
+          <StatusBadge tone={lexical.ready ? "ok" : "warn"}>
+            {on && vector ? "Keywords + meaning" : "Keywords"}
+          </StatusBadge>
         </div>
         <p className="text-sm text-text-dim">
           {on && vector
@@ -481,53 +675,117 @@ export function MemorySearchSection() {
         )}
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div className="rounded-md border border-border p-3 space-y-2 min-w-0">
-            <h3 className="text-sm font-medium">Keywords index</h3>
+          <div
+            className="rounded-md border border-border p-3 space-y-3 min-w-0"
+            data-testid="keywords-index"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold">
+                Keywords index
+                <InfoTip term="Index">{TERMS.index}</InfoTip>
+              </h3>
+              <StatusBadge tone={lexicalTone}>{lexicalLabel}</StatusBadge>
+            </div>
             <dl className="grid grid-cols-2 gap-2">
-              <Stat label="Notes" value={String(lexical.notes)} />
-              <Stat label="Passages" value={String(lexical.passages)} />
-              <Stat label="Last sync" value={when(lexical.syncedAt ?? lexical.builtAt)} />
+              <Stat label="Notes indexed" value={String(lexical.notes)} />
               <Stat
-                label="State"
-                value={
-                  lexical.state === "ready"
-                    ? "Ready"
-                    : lexical.state === "building"
-                      ? "Building"
-                      : "Not built yet"
-                }
+                label="Passages"
+                value={String(lexical.passages)}
+                tip={<InfoTip term="Passages">{TERMS.passages}</InfoTip>}
               />
+              <Stat
+                label="Last update"
+                value={when(lexical.syncedAt ?? lexical.builtAt)}
+                tip={<InfoTip term="Last update (sync)">{TERMS.sync}</InfoTip>}
+              />
+              <Stat label="Health" value={lexicalHealth} />
             </dl>
-            {lexical.job && !lexical.job.finished && (
-              <ProgressBar
-                done={lexical.job.done}
-                total={lexical.job.total}
-                label="Keywords indexing"
-              />
+            {lexicalJob && !lexicalJob.finished && (
+              <>
+                <ProgressBar
+                  done={lexicalJob.done}
+                  total={lexicalJob.total}
+                  label="Keywords indexing"
+                  walker={busy === "lexical"}
+                />
+                <p className="text-xs text-text-dim" role="status">
+                  {lexicalJob.pausedUntil
+                    ? `GitHub's hourly limit is almost used up: indexing pauses and continues on its own after ${clock(lexicalJob.pausedUntil)}.`
+                    : lexicalJob.phase === "list" || lexicalJob.total === 0
+                      ? "Listing your notes…"
+                      : busy === "lexical"
+                        ? "Reading your notes. Searches already work meanwhile, with the slower search."
+                        : "Paused while this page was closed. It continues now."}
+                </p>
+              </>
             )}
-            <button
-              type="button"
-              onClick={() => void reindexKeywords()}
-              disabled={busy !== null}
-              className="text-xs font-medium px-3 py-1.5 rounded-md border border-border hover:bg-bg-muted disabled:opacity-60"
-            >
-              {busy === "lexical" ? "Reindexing…" : "Reindex"}
-            </button>
+            <div className="flex flex-wrap gap-2">
+              {!lexical.ready ? (
+                <button
+                  type="button"
+                  onClick={() => void buildKeywords(false)}
+                  disabled={busy !== null || Boolean(lexicalJob?.pausedUntil)}
+                  className={BTN_PRIMARY}
+                >
+                  {busy === "lexical" ? "Building…" : "Build the index now"}
+                </button>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => void syncKeywords(false)}
+                    disabled={busy !== null}
+                    className={BTN}
+                  >
+                    {busy === "sync" ? "Checking…" : "Check for changed notes"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (
+                        window.confirm(
+                          "Build the keywords index again from scratch? Searches keep working meanwhile."
+                        )
+                      ) {
+                        // fire-and-forget OK: errors are shown in the section.
+                        void buildKeywords(true);
+                      }
+                    }}
+                    disabled={busy !== null}
+                    className={BTN}
+                  >
+                    Rebuild from scratch
+                  </button>
+                </>
+              )}
+            </div>
           </div>
 
-          <div className="rounded-md border border-border p-3 space-y-2 min-w-0">
-            <h3 className="text-sm font-medium">Meaning index</h3>
+          <div
+            className="rounded-md border border-border p-3 space-y-3 min-w-0"
+            data-testid="meaning-index"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold">Meaning index</h3>
+              <StatusBadge tone={vectorTone}>{vectorLabel}</StatusBadge>
+            </div>
             {!vector ? (
-              <p className="text-xs text-text-muted">Off.</p>
+              <p className="text-xs text-text-dim">
+                Off. Turn on search by meaning below to build it.
+              </p>
             ) : (
               <>
                 <dl className="grid grid-cols-2 gap-2">
                   <Stat
-                    label="Notes"
+                    label="Notes indexed"
                     value={`${vector.notes} of ${Math.max(vector.notes, lexical.notes)}`}
                   />
-                  <Stat label="Passages" value={String(vector.passages)} />
-                  <Stat label="Last sync" value={when(vector.syncedAt)} />
+                  <Stat
+                    label="Passages"
+                    value={String(vector.passages)}
+                    tip={<InfoTip term="Passages">{TERMS.passages}</InfoTip>}
+                  />
+                  <Stat label="Last update" value={when(vector.syncedAt)} />
                   <Stat
                     label="Updates today"
                     value={`${vector.quota.used} of ${vector.quota.budget}`}
@@ -539,7 +797,7 @@ export function MemorySearchSection() {
                       done={vector.notes}
                       total={Math.max(vector.notes, lexical.notes)}
                       label="Meaning indexing"
-                      walker
+                      walker={busy !== "lexical"}
                     />
                     <p className="text-xs text-text-dim">
                       {paused
@@ -571,7 +829,7 @@ export function MemorySearchSection() {
                     type="button"
                     onClick={() => void continueIndexing(false)}
                     disabled={busy !== null || Boolean(paused)}
-                    className="text-xs font-medium px-3 py-1.5 rounded-md border border-border hover:bg-bg-muted disabled:opacity-60"
+                    className={BTN}
                   >
                     {busy === "vector" ? "Indexing…" : "Continue indexing"}
                   </button>
@@ -588,15 +846,95 @@ export function MemorySearchSection() {
                       }
                     }}
                     disabled={busy !== null}
-                    className="text-xs font-medium px-3 py-1.5 rounded-md border border-border hover:bg-bg-muted disabled:opacity-60"
+                    className={BTN}
                   >
-                    Reindex
+                    Rebuild from scratch
                   </button>
                 </div>
               </>
             )}
           </div>
         </div>
+      </section>
+
+      {/* Test a search */}
+      <section
+        aria-labelledby="search-test"
+        className="border border-border rounded-lg p-4 space-y-3"
+      >
+        <h2 id="search-test" className="text-base font-semibold">
+          Test a search
+        </h2>
+        <form onSubmit={(e) => void runTest(e)} className="flex flex-wrap gap-2" role="search">
+          <label htmlFor="search-test-query" className="sr-only">
+            A question to test
+          </label>
+          <input
+            id="search-test-query"
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Ask what you would ask your AI client"
+            maxLength={300}
+            className="flex-1 min-w-0 bg-bg-muted border border-border rounded-md px-3 py-2 text-sm"
+          />
+          <button
+            type="submit"
+            disabled={!query.trim() || busy !== null}
+            className="bg-accent text-white text-sm font-medium px-4 py-2 rounded-md hover:bg-accent/90 disabled:opacity-60"
+          >
+            {busy === "test" ? "Searching…" : "Test"}
+          </button>
+        </form>
+        {test && (
+          <div className="space-y-2" data-testid="search-test-results">
+            <p className="text-xs text-text-muted">
+              {test.engine === "keywords+meaning" ? "Keywords + meaning" : "Keywords"} · {test.ms}{" "}
+              ms
+              {test.vector === "failed" && " · search by meaning failed, keywords only"}
+            </p>
+            {test.mode === "nothing" && (
+              <p className="text-sm font-medium">
+                Nothing relevant found.
+                {test.weakLeads.length > 0 && (
+                  <span className="font-normal text-text-dim">
+                    {" "}
+                    Weak leads, probably not the answer:
+                  </span>
+                )}
+              </p>
+            )}
+            {test.mode === "low" && (
+              <p className="text-sm text-text-dim" role="status">
+                <span className="font-medium text-text">Low confidence:</span> no note matches most
+                words of this question, so these results may be unrelated. Questions in another
+                language than your notes need search by meaning, or rephrasing.
+              </p>
+            )}
+            <ol className="divide-y divide-border rounded-md border border-border">
+              {(test.mode === "nothing" ? test.weakLeads : test.results).map((r) => (
+                <li key={r.path} className="px-3 py-2 min-w-0">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-sm text-text break-all">{r.path}</span>
+                    {test.mode === "nothing" && <Badge tone="muted">weak lead</Badge>}
+                    {test.mode === "low" && <Badge tone="muted">low confidence</Badge>}
+                    {r.foundBy.map((f) => (
+                      <Badge key={f} tone={f === "meaning" ? "accent" : "muted"}>
+                        {f === "meaning" ? "by meaning" : "by keywords"}
+                      </Badge>
+                    ))}
+                  </div>
+                  {r.heading && (
+                    <p className="text-[11px] text-text-muted break-words">{r.heading}</p>
+                  )}
+                  {r.passage && (
+                    <p className="text-xs text-text-dim line-clamp-2 break-words">{r.passage}</p>
+                  )}
+                </li>
+              ))}
+            </ol>
+          </div>
+        )}
       </section>
 
       {/* Search by meaning: provider, credentials, notice */}
@@ -636,7 +974,10 @@ export function MemorySearchSection() {
               Off. Your notes stay on this instance: only the keywords index is used.
             </p>
             <fieldset className="space-y-1">
-              <legend className="text-xs font-medium text-text-dim">Provider</legend>
+              <legend className="text-xs font-medium text-text-dim">
+                Provider
+                <InfoTip term="Provider">{TERMS.provider}</InfoTip>
+              </legend>
               {(Object.keys(PROVIDERS) as Provider[]).map((id) => (
                 <label key={id} className="flex items-start gap-2 text-sm">
                   <input
@@ -798,86 +1139,6 @@ export function MemorySearchSection() {
         )}
       </section>
 
-      {/* Test a search */}
-      <section
-        aria-labelledby="search-test"
-        className="border border-border rounded-lg p-4 space-y-3"
-      >
-        <h2 id="search-test" className="text-base font-semibold">
-          Test a search
-        </h2>
-        <form onSubmit={(e) => void runTest(e)} className="flex flex-wrap gap-2" role="search">
-          <label htmlFor="search-test-query" className="sr-only">
-            A question to test
-          </label>
-          <input
-            id="search-test-query"
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Ask what you would ask your AI client"
-            maxLength={300}
-            className="flex-1 min-w-0 bg-bg-muted border border-border rounded-md px-3 py-2 text-sm"
-          />
-          <button
-            type="submit"
-            disabled={!query.trim() || busy !== null}
-            className="bg-accent text-white text-sm font-medium px-4 py-2 rounded-md hover:bg-accent/90 disabled:opacity-60"
-          >
-            {busy === "test" ? "Searching…" : "Test"}
-          </button>
-        </form>
-        {test && (
-          <div className="space-y-2" data-testid="search-test-results">
-            <p className="text-xs text-text-muted">
-              {test.engine === "keywords+meaning" ? "Keywords + meaning" : "Keywords"} · {test.ms}{" "}
-              ms
-              {test.vector === "failed" && " · search by meaning failed, keywords only"}
-            </p>
-            {test.mode === "nothing" && (
-              <p className="text-sm font-medium">
-                Nothing relevant found.
-                {test.weakLeads.length > 0 && (
-                  <span className="font-normal text-text-dim">
-                    {" "}
-                    Weak leads, probably not the answer:
-                  </span>
-                )}
-              </p>
-            )}
-            {test.mode === "low" && (
-              <p className="text-sm text-text-dim" role="status">
-                <span className="font-medium text-text">Low confidence:</span> no note matches most
-                words of this question, so these results may be unrelated. Questions in another
-                language than your notes need search by meaning, or rephrasing.
-              </p>
-            )}
-            <ol className="divide-y divide-border rounded-md border border-border">
-              {(test.mode === "nothing" ? test.weakLeads : test.results).map((r) => (
-                <li key={r.path} className="px-3 py-2 min-w-0">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-sm text-text break-all">{r.path}</span>
-                    {test.mode === "nothing" && <Badge tone="muted">weak lead</Badge>}
-                    {test.mode === "low" && <Badge tone="muted">low confidence</Badge>}
-                    {r.foundBy.map((f) => (
-                      <Badge key={f} tone={f === "meaning" ? "accent" : "muted"}>
-                        {f === "meaning" ? "by meaning" : "by keywords"}
-                      </Badge>
-                    ))}
-                  </div>
-                  {r.heading && (
-                    <p className="text-[11px] text-text-muted break-words">{r.heading}</p>
-                  )}
-                  {r.passage && (
-                    <p className="text-xs text-text-dim line-clamp-2 break-words">{r.passage}</p>
-                  )}
-                </li>
-              ))}
-            </ol>
-          </div>
-        )}
-      </section>
-
       {/* Measure */}
       <section
         aria-labelledby="search-eval"
@@ -950,8 +1211,9 @@ export function MemorySearchSection() {
             {on && state.lastEval.suggestedMinSimilarity !== null && (
               <div className="flex flex-wrap items-center gap-2 text-xs">
                 <span className="text-text-dim">
-                  Suggested strictness: {state.lastEval.suggestedMinSimilarity} (now{" "}
-                  {state.thresholds.minSimilarity}).
+                  Suggested strictness
+                  <InfoTip term="Strictness">{TERMS.strictness}</InfoTip>:{" "}
+                  {state.lastEval.suggestedMinSimilarity} (now {state.thresholds.minSimilarity}).
                 </span>
                 <button
                   type="button"

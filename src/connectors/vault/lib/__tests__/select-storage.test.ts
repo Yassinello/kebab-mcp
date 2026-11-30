@@ -15,6 +15,14 @@ vi.mock("@/core/request-context", async () => {
   return { ...actual, getContextKVStore: () => kvRef.current };
 });
 
+const savedCreds: { current: Record<string, string> } = { current: {} };
+vi.mock("@/core/credential-store", async () => {
+  const actual =
+    await vi.importActual<typeof import("@/core/credential-store")>("@/core/credential-store");
+  return { ...actual, getHydratedCredentialSnapshot: () => savedCreds.current };
+});
+
+import { runWithCredentials } from "@/core/request-context";
 import {
   __resetVaultStorageSnapshotForTests,
   currentVaultStorageSettings,
@@ -24,6 +32,7 @@ import {
 } from "@/core/vault-storage";
 import {
   getVaultBackend,
+  githubCredentialSource,
   githubStorageTarget,
   resolveVaultBackendKind,
   storageBackend,
@@ -42,6 +51,7 @@ const saved: Record<string, string | undefined> = {};
 
 beforeEach(() => {
   kvRef.current = makeMemoryKV();
+  savedCreds.current = {};
   __resetVaultStorageSnapshotForTests();
   for (const k of ENV_KEYS) {
     saved[k] = process.env[k];
@@ -58,6 +68,54 @@ afterEach(() => {
 
 const DRIVE = { account: "me", folderId: "f1", folderName: "Brain" };
 const GITHUB = { repo: "me/notes", branch: "main", root: "vault" };
+
+describe("UX 2026-11: GITHUB_PAT + GITHUB_REPO saved in Connectors → Memory Vault", () => {
+  const CONNECTORS = { GITHUB_PAT: "saved-pat", GITHUB_REPO: "me/brain" };
+  const inRequest = <T>(fn: () => T | Promise<T>) => runWithCredentials(CONNECTORS, fn);
+
+  it("are not a host lock: GitHub until another storage is picked on the Storage screen", async () => {
+    savedCreds.current = { ...CONNECTORS };
+    await inRequest(async () => {
+      expect(githubCredentialSource()).toBe("connectors");
+      expect(resolveVaultBackendKind()).toMatchObject({
+        kind: "github",
+        reason: "github-connectors",
+      });
+      expect(githubStorageTarget()).toMatchObject({ repo: "me/brain", source: "connectors" });
+      expect(storageBackend("github")).toBe(githubVaultBackend);
+      // A setting saved while setting a storage up (no pick) does not change it.
+      await writeVaultStorageSettings({ kind: "kv", github: null, drive: DRIVE });
+      expect(resolveVaultBackendKind()).toMatchObject({ reason: "github-connectors" });
+      // A pick on the screen wins.
+      await writeVaultStorageSettings(
+        { kind: "drive", github: null, drive: DRIVE },
+        { chosen: true }
+      );
+      expect(resolveVaultBackendKind()).toMatchObject({ kind: "drive", reason: "setting" });
+      expect(currentVaultStorageSettings()?.chosenAt).toBeTruthy();
+      // A repository set up on the screen and picked: that one, with its own token.
+      process.env.KEBAB_VAULT_GITHUB_TOKEN = "tok";
+      await writeVaultStorageSettings(
+        { kind: "github", github: GITHUB, drive: null },
+        { chosen: true }
+      );
+      expect(githubStorageTarget()).toEqual({ pat: "tok", ...GITHUB, source: "setting" });
+      expect(storageBackend("github")).not.toBe(githubVaultBackend);
+    });
+  });
+
+  it("the host's own variables stay a lock", async () => {
+    process.env.GITHUB_PAT = "pat";
+    process.env.GITHUB_REPO = "me/env-repo";
+    expect(githubCredentialSource()).toBe("host");
+    await writeVaultStorageSettings({ kind: "kv", github: null, drive: null }, { chosen: true });
+    expect(resolveVaultBackendKind()).toMatchObject({
+      kind: "github",
+      reason: "github-credentials",
+    });
+    expect(githubStorageTarget()).toMatchObject({ repo: "me/env-repo", source: "env" });
+  });
+});
 
 describe("MST-01: storage setting vs environment", () => {
   it("environment only: unchanged (KV by default, GitHub with GITHUB_PAT + GITHUB_REPO, forced)", () => {

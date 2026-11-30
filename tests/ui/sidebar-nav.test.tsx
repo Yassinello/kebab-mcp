@@ -398,3 +398,31 @@ describe("<AppShell /> — no top bar on desktop, the owner menu, the phone draw
     ).toHaveLength(1);
   });
 });
+
+describe("UX 2026-11: one page container on every tab", () => {
+  it("every page sits in the same container with the same title block", () => {
+    const pages = ["Overview", "Memory", "Settings", "AI clients"];
+    const containers = pages.map((title) => {
+      const { unmount } = render(
+        <AppShell title={title} subtitle="One line.">
+          <p>content</p>
+        </AppShell>
+      );
+      const container = screen.getByTestId("page-container");
+      const h1 = screen.getByRole("heading", { level: 1, name: title });
+      expect(container).toContainElement(h1);
+      expect(screen.getByTestId("page-title")).toBe(h1);
+      const out = `${container.className} | ${container.parentElement!.className}`;
+      unmount();
+      return out;
+    });
+    expect(new Set(containers).size).toBe(1);
+    expect(containers[0]).toContain("max-w-6xl");
+  });
+
+  it("the dashboard page passes no width variant", async () => {
+    const { readFileSync } = await import("node:fs");
+    const src = readFileSync("app/config/page.tsx", "utf8");
+    expect(src).not.toMatch(/\bwide=|\bnarrow=/);
+  });
+});

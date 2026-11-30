@@ -31,6 +31,13 @@ vi.mock("@/core/config-facade", async (orig) => ({
   getConfig: (k: string) => config[k],
 }));
 
+// The keys saved from the dashboard (Connectors → Memory Vault), as hydrated.
+const connectorsCreds: Record<string, string> = {};
+vi.mock("@/core/credential-store", async (orig) => ({
+  ...(await orig<typeof import("@/core/credential-store")>()),
+  getHydratedCredentialSnapshot: () => connectorsCreds,
+}));
+
 vi.mock("@/connectors/vault/lib/search/credentials", () => ({
   saveDashboardCredentials: async (vars: Record<string, string>) => {
     saved.push(vars);
@@ -91,6 +98,7 @@ beforeEach(() => {
   clearSearchIndexCache();
   __resetVaultStorageSnapshotForTests();
   for (const k of Object.keys(config)) delete config[k];
+  for (const k of Object.keys(connectorsCreds)) delete connectorsCreds[k];
   saved.length = 0;
   gh = new FakeGitHub();
   gh.addRepo("me/notes", { private: true });
@@ -233,5 +241,51 @@ describe("/api/admin/vault/storage", () => {
     const move = await post({ action: "move-report", from: "kv", to: "github" });
     expect(move.status).toBe(400);
     expect((await post({ action: "nope" })).status).toBe(400);
+  });
+
+  it("UX 2026-11: GitHub saved in Connectors → Memory Vault — named with its source, not a lock", async () => {
+    gh.addRepo("me/brain", { private: true });
+    gh.edit("me/brain", { "a.md": "# A", "b.md": "# B", "img.png": "x" }, "init");
+    Object.assign(config, { GITHUB_PAT: "connectors-pat", GITHUB_REPO: "me/brain" });
+    Object.assign(connectorsCreds, { GITHUB_PAT: "connectors-pat", GITHUB_REPO: "me/brain" });
+    const data = (await (await GET(req("GET"))).json()) as Json;
+    expect(data.envOverride).toBeNull();
+    expect(data.active).toEqual({ kind: "github", reason: "github-connectors", notes: 2 });
+    expect(data.github).toEqual({
+      repo: "me/brain",
+      branch: "main",
+      root: "",
+      url: "https://github.com/me/brain",
+      source: "connectors",
+    });
+    expect(data.configured.github).toBe(true);
+    expect(JSON.stringify(data)).not.toContain("connectors-pat");
+
+    // Another storage can be picked on the screen, and it wins.
+    const use = await post({ action: "use", kind: "kv" });
+    expect(use.status).toBe(200);
+    expect(use.data.active).toMatchObject({ kind: "kv", reason: "setting" });
+    expect(resolveVaultBackendKind().kind).toBe("kv");
+    // And back to the Connectors repository.
+    const back = await post({ action: "use", kind: "github" });
+    expect(back.data.active).toMatchObject({ kind: "github", reason: "setting", notes: 2 });
+    expect(back.data.github.repo).toBe("me/brain");
+
+    // Another repository set up here replaces it when `use` is sent.
+    const save = await post({ action: "github-save", token: TOKEN, repo: "me/notes", use: true });
+    expect(save.status).toBe(200);
+    expect(save.data.used).toBe(true);
+    expect(save.data.github).toMatchObject({ repo: "me/notes", source: "setting" });
+  });
+
+  it("UX 2026-11: the host's GITHUB_PAT + GITHUB_REPO stay a lock, and say how to unlock", async () => {
+    Object.assign(config, { GITHUB_PAT: "host-pat", GITHUB_REPO: "me/notes" });
+    const data = (await (await GET(req("GET"))).json()) as Json;
+    expect(data.envOverride).toEqual({ variable: "GITHUB_PAT", kind: "github" });
+    expect(data.github).toMatchObject({ repo: "me/notes", source: "env" });
+    const use = await post({ action: "use", kind: "kv" });
+    expect(use.status).toBe(409);
+    expect(use.data.message).toMatch(/GITHUB_PAT and GITHUB_REPO environment variables/);
+    expect(use.data.message).toMatch(/redeploy/);
   });
 });

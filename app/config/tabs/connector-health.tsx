@@ -3,6 +3,7 @@
 import { useEffect, useState, useCallback } from "react";
 import type { HealthReason } from "@/core/connector-status";
 import { connectorStatusText } from "../../components/glossary";
+import { BADGE_TONES } from "../../components/list-rows";
 
 interface ConnectorSample {
   ok: boolean;
@@ -72,12 +73,12 @@ function Badge({
   label: string;
   lastCheck?: string | undefined;
 }) {
+  // U28 / UX 2026-11: the dashboard's one set of state colours (ok / wait / stop).
   const colors: Record<typeof status, string> = {
-    // U28: green on the light green token (>= 4.5:1 at 11px), not on a 15% tint.
-    ok: "bg-green-bg text-green border-green/30",
-    degraded: "bg-orange/15 text-orange-dark border-orange/30",
-    down: "bg-red/15 text-red border-red/30",
-    "no-data": "bg-bg-soft text-text-muted border-border",
+    ok: BADGE_TONES.ok,
+    degraded: BADGE_TONES.warn,
+    down: BADGE_TONES.bad,
+    "no-data": BADGE_TONES.muted,
   };
 
   return (

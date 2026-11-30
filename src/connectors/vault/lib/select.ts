@@ -4,14 +4,20 @@
  *
  *   1. `KEBAB_VAULT_BACKEND=github|kv|drive` forces a backend (explicit
  *      choice of the host — e.g. `kv` after importing a GitHub vault).
- *   2. Otherwise `github` when both `GITHUB_PAT` and `GITHUB_REPO` are set
- *      (existing instances keep their vault, unchanged);
- *   3. otherwise the storage chosen in Memory → Storage (the instance
- *      setting `settings:vaultStorage`, `@/core/vault-storage`);
- *   4. otherwise `kv` — the vault lives in the instance's KV store.
+ *   2. Otherwise `github` when both `GITHUB_PAT` and `GITHUB_REPO` are
+ *      environment variables of the host (existing instances keep their
+ *      vault, unchanged);
+ *   3. otherwise the storage picked in Memory → Storage ("Use", which
+ *      records `chosenAt` in the setting `settings:vaultStorage`);
+ *   4. otherwise `github` when `GITHUB_PAT` and `GITHUB_REPO` were saved in
+ *      Connectors → Memory Vault (the credential store) — UX 2026-11: these
+ *      are not a host lock, the owner can pick another storage on the
+ *      Storage screen (3);
+ *   5. otherwise the setting as saved before `chosenAt` existed;
+ *   6. otherwise `kv` — the vault lives in the instance's KV store.
  *
- * The environment (1, 2) wins over the setting (3), and the Storage screen
- * says so. Resolved on every call (not cached): credentials saved from the
+ * The host's environment (1, 2) wins over the setting, and the Storage
+ * screen says so. Resolved on every call (not cached): credentials saved from the
  * dashboard arrive through the request context, the setting through its
  * per-request snapshot, and an operator switching the env var expects the
  * next call to follow.
@@ -22,6 +28,7 @@ import {
   VAULT_GITHUB_TOKEN_ENV,
   type VaultStorageSettings,
 } from "@/core/vault-storage";
+import { getHydratedCredentialSnapshot } from "@/core/credential-store";
 import type { DatedVaultBackend, VaultBackend, VaultBackendKind } from "./backend";
 import { createGithubVaultBackend, githubVaultBackend } from "./github-backend";
 import type { GithubTarget } from "./github-target";
@@ -41,13 +48,30 @@ export interface VaultBackendChoice {
    * Why this backend: forced by the env var, detected from the GitHub
    * credentials, chosen in Memory → Storage, or the default.
    */
-  reason: "forced" | "github-credentials" | "setting" | "default";
+  reason: "forced" | "github-credentials" | "github-connectors" | "setting" | "default";
   githubConfigured: boolean;
 }
 
 /** `GITHUB_PAT` and `GITHUB_REPO` are set (environment, or Connectors → Memory Vault). */
 export function githubVaultConfigured(): boolean {
   return Boolean(getConfig("GITHUB_PAT") && getConfig("GITHUB_REPO"));
+}
+
+/**
+ * Where `GITHUB_PAT` + `GITHUB_REPO` come from: the host's environment
+ * variables, or saved in Connectors → Memory Vault (the credential store —
+ * hydration never shadows a variable of the host, so a key present in the
+ * hydrated snapshot was saved from the dashboard). Null when not both set.
+ */
+export function githubCredentialSource(): "host" | "connectors" | null {
+  if (!githubVaultConfigured()) return null;
+  let saved: Record<string, string> = {};
+  try {
+    saved = getHydratedCredentialSnapshot();
+  } catch {
+    // silent-swallow-ok: no snapshot reads as the host's environment
+  }
+  return saved.GITHUB_PAT || saved.GITHUB_REPO ? "connectors" : "host";
 }
 
 const warnedInvalid = new Set<string>();
@@ -68,10 +92,15 @@ export function forcedVaultBackend(): VaultBackendKind | null {
 export function resolveVaultBackendKind(
   setting: VaultStorageSettings | null = currentVaultStorageSettings()
 ): VaultBackendChoice {
-  const githubConfigured = githubVaultConfigured();
+  const source = githubCredentialSource();
+  const githubConfigured = source !== null;
   const forced = forcedVaultBackend();
   if (forced) return { kind: forced, reason: "forced", githubConfigured };
-  if (githubConfigured) return { kind: "github", reason: "github-credentials", githubConfigured };
+  if (source === "host") return { kind: "github", reason: "github-credentials", githubConfigured };
+  if (setting?.chosenAt) return { kind: setting.kind, reason: "setting", githubConfigured };
+  if (source === "connectors") {
+    return { kind: "github", reason: "github-connectors", githubConfigured };
+  }
   if (setting) return { kind: setting.kind, reason: "setting", githubConfigured };
   return { kind: "kv", reason: "default", githubConfigured };
 }
@@ -79,26 +108,35 @@ export function resolveVaultBackendKind(
 // ── Backends built from the setting ──────────────────────────────────
 
 /**
- * The repository of the GitHub vault: the environment when `GITHUB_PAT` and
- * `GITHUB_REPO` are set, else the Memory → Storage setting with its token.
- * Null when neither is complete.
+ * The repository of the GitHub vault: the host's environment when
+ * `GITHUB_PAT` and `GITHUB_REPO` are set there; else the repository set up
+ * in Memory → Storage when GitHub was picked there; else the one saved in
+ * Connectors → Memory Vault; else the Memory → Storage setting with its
+ * token. Null when none is complete. `source` says which (`env` = the
+ * host's variables, `connectors` = saved in Connectors → Memory Vault).
  */
 export function githubStorageTarget(
   setting: VaultStorageSettings | null = currentVaultStorageSettings()
-): (GithubTarget & { source: "env" | "setting" }) | null {
-  if (githubVaultConfigured()) {
+): (GithubTarget & { source: "env" | "connectors" | "setting" }) | null {
+  const credentials = githubCredentialSource();
+  const g = setting?.github;
+  const pat = getConfig(VAULT_GITHUB_TOKEN_ENV);
+  const fromSetting =
+    g && pat
+      ? { pat, repo: g.repo, branch: g.branch, root: g.root, source: "setting" as const }
+      : null;
+  if (credentials !== null) {
+    const pickedHere = setting?.chosenAt && setting.kind === "github" && fromSetting;
+    if (credentials === "connectors" && pickedHere) return fromSetting;
     return {
       pat: getConfig("GITHUB_PAT")!,
       repo: getConfig("GITHUB_REPO")!,
       branch: getConfig("GITHUB_BRANCH") || "main",
       root: "",
-      source: "env",
+      source: credentials === "host" ? "env" : "connectors",
     };
   }
-  const g = setting?.github;
-  const pat = getConfig(VAULT_GITHUB_TOKEN_ENV);
-  if (!g || !pat) return null;
-  return { pat, repo: g.repo, branch: g.branch, root: g.root, source: "setting" };
+  return fromSetting;
 }
 
 class StorageNotConfiguredError extends Error {}
@@ -132,7 +170,9 @@ export function storageBackend(
 ): DatedVaultBackend {
   if (kind === "kv") return kvVaultBackend;
   if (kind === "github") {
-    if (githubVaultConfigured()) return githubVaultBackend;
+    const target = githubStorageTarget(setting);
+    // The environment's or Connectors' repository: the default GitHub backend reads them itself.
+    if (target && target.source !== "setting") return githubVaultBackend;
     const g = setting?.github;
     if (!g) return githubVaultBackend; // reports "Missing GITHUB_PAT or GITHUB_REPO" on use
     const key = `${g.repo}|${g.branch}|${g.root}`;

@@ -26,6 +26,7 @@
  */
 
 import { useState, useEffect, useCallback } from "react";
+import { StatusBadge } from "../../components/list-rows";
 
 interface AccountSummary {
   slug: string;
@@ -337,9 +338,7 @@ export function MultiAccountSelector({
                 />
                 <span className="text-sm flex-1 truncate">{a.name}</span>
                 {isDefault && (
-                  <span className="text-[11px] font-medium px-2 py-0.5 rounded-full text-green bg-green-bg">
-                    {savedDefault ? "Saved" : "Default"}
-                  </span>
+                  <StatusBadge tone="ok">{savedDefault ? "Saved" : "Default"}</StatusBadge>
                 )}
                 <button
                   onClick={() => removeAccount(a.slug)}

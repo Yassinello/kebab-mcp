@@ -6,6 +6,7 @@ import { TabPanel, UnderlineTabs } from "../../components/page-tabs";
 import type { ConnectorSummary } from "../tabs";
 import { toMsg } from "@/core/error-utils";
 import { CustomToolsTab } from "./custom-tools";
+import { StatusBadge } from "../../components/list-rows";
 
 interface ToolEntry {
   name: string;
@@ -408,19 +409,11 @@ function ConnectorBanner({
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
               <p className="font-semibold text-sm">{packLabel}</p>
-              <span className="text-[11px] font-medium text-text-muted bg-bg-muted px-2 py-0.5 rounded-full">
+              <StatusBadge tone={allDisabled ? "muted" : someDisabled ? "neutral" : "ok"}>
                 {enabledCount}/{tools.length} on
-              </span>
-              {someDisabled && (
-                <span className="text-[11px] font-medium text-orange bg-orange-bg px-2 py-0.5 rounded-full">
-                  partial
-                </span>
-              )}
-              {allDisabled && (
-                <span className="text-[11px] font-medium text-text-muted bg-bg-muted px-2 py-0.5 rounded-full">
-                  all off
-                </span>
-              )}
+              </StatusBadge>
+              {someDisabled && <StatusBadge tone="warn">partial</StatusBadge>}
+              {allDisabled && <StatusBadge tone="muted">all off</StatusBadge>}
             </div>
             <p className="text-xs text-text-dim mt-0.5 truncate">{packDescription}</p>
           </div>

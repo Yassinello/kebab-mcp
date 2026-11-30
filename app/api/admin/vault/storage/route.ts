@@ -2,14 +2,17 @@
  * /api/admin/vault/storage — Memory spec v2, lot 2 (MST-01..03):
  * Memory → Storage.
  *
- * GET  → the storage in use and why (setting, environment), the
+ * GET  → the storage in use, why (setting, the host's environment, the
+ *        repository saved in Connectors → Memory Vault) and how many notes
+ *        it holds, the GitHub repository in use wherever it was set, the
  *        environment variable that overrides the setting (if any), each
  *        storage's setup (GitHub repository, branch, folder, whether a token
  *        is saved — never its value; Drive account and folder), the Google
  *        accounts of the Google connector, and the copy in progress.
  * POST → `{ action, … }`:
  *   github-repos   { token? }               repositories the token (or the saved one) reaches
- *   github-save    { token?, repo, root? }  saves the repository (token → credential store)
+ *   github-save    { token?, repo, root?, use? }  saves the repository (token → credential
+ *                                          store); `use` also makes it the storage in use
  *   github-test                             reads the repository, checks write access
  *   drive-folders  { account, parent? }     folders of a Drive folder ("root" = My Drive)
  *   drive-create   { account, parent?, name } creates a folder
@@ -33,7 +36,7 @@ import {
 } from "@/core/pipeline";
 import { errorResponse } from "@/core/error-response";
 import { McpToolError } from "@/core/errors";
-import { getContextKVStore } from "@/core/request-context";
+import { getContextKVStore, runWithCredentials } from "@/core/request-context";
 import {
   DEFAULT_VAULT_STORAGE,
   readVaultStorageSettings,
@@ -53,6 +56,7 @@ import {
   driveAccess,
   driveFolderName,
   githubRepoInfo,
+  githubStorageInfo,
   googleAccountsForStorage,
   listDriveFolders,
   listGithubRepos,
@@ -60,6 +64,7 @@ import {
   savedGithubToken,
   storageEnvOverride,
   storageMoveDeps,
+  storageNoteCount,
   StorageSetupError,
   switchStorage,
 } from "@/connectors/vault/lib/storage-admin";
@@ -104,8 +109,14 @@ async function statusBody(tokenJustSaved = false) {
   const choice = resolveVaultBackendKind(stored);
   const kvTree = await kvVaultBackend.tree().catch(() => []);
   const tokenSaved = tokenJustSaved || Boolean(savedGithubToken());
+  const github = githubStorageInfo(settings);
+  // UX 2026-11: the summary says how many notes the storage in use holds.
+  const activeNotes =
+    choice.kind === "kv" ? kvTree.length : await storageNoteCount(choice.kind, settings);
   return {
-    active: { kind: choice.kind, reason: choice.reason },
+    active: { kind: choice.kind, reason: choice.reason, notes: activeNotes },
+    // The repository the GitHub storage uses, wherever it was set (never the token).
+    github,
     envOverride: storageEnvOverride(),
     setting: {
       kind: settings.kind,
@@ -164,12 +175,32 @@ async function postHandler(ctx: PipelineContext): Promise<Response> {
           if (!saved.ok) return bad(saved.error, saved.message, saved.status);
         }
         const current = await loadStorageSettings();
-        await writeVaultStorageSettings({
-          kind: current.kind,
-          drive: current.drive,
-          github: { repo, branch: info.defaultBranch, root },
+        // UX 2026-11: `use: true` (the repository in use came from Connectors →
+        // Memory Vault) makes the repository saved here the one in use.
+        const use = body.use === true && storageEnvOverride() === null;
+        await writeVaultStorageSettings(
+          {
+            kind: use ? "github" : current.kind,
+            chosenAt: current.chosenAt ?? null,
+            drive: current.drive,
+            github: { repo, branch: info.defaultBranch, root },
+          },
+          { chosen: use }
+        );
+        if (use) {
+          // The search index follows the new repository (with the token just pasted, if any).
+          await Promise.resolve(
+            runWithCredentials(pasted ? { [VAULT_GITHUB_TOKEN_ENV]: pasted } : {}, () =>
+              getVaultSearchEngine().reindex(undefined, { budgetMs: 20_000, restart: true })
+            )
+          ).catch(() => null);
+        }
+        return ok({
+          saved: true,
+          used: use,
+          canWrite: info.canWrite,
+          ...(await statusBody(Boolean(pasted))),
         });
-        return ok({ saved: true, canWrite: info.canWrite, ...(await statusBody(Boolean(pasted))) });
       }
       case "github-test":
         return ok({ check: await checkGithubStorage(await loadStorageSettings()) });
@@ -191,6 +222,7 @@ async function postHandler(ctx: PipelineContext): Promise<Response> {
         const current = await loadStorageSettings();
         await writeVaultStorageSettings({
           kind: current.kind,
+          chosenAt: current.chosenAt ?? null,
           github: current.github,
           drive: { account, folderId, folderName },
         });
@@ -205,7 +237,9 @@ async function postHandler(ctx: PipelineContext): Promise<Response> {
         if (override) {
           return bad(
             "env_override",
-            `Your host's ${override.variable} environment variable decides the storage. Remove it and redeploy to choose here.`,
+            override.variable === "GITHUB_PAT"
+              ? "Your host's GITHUB_PAT and GITHUB_REPO environment variables decide the storage. Remove them in your host's settings and redeploy to choose here."
+              : `Your host's ${override.variable} environment variable decides the storage. Remove it in your host's settings and redeploy to choose here.`,
             409
           );
         }
