@@ -2,6 +2,13 @@
 
 All notable changes to Kebab House (formerly Kebab MCP).
 
+## [0.1.26](https://github.com/Yassinello/doggybrain/compare/v0.1.25...v0.1.26) (2026-11-30)
+
+
+### Features
+
+* **memory:** search by meaning (opt-in), relevance threshold, Memory → Search ([#108](https://github.com/Yassinello/doggybrain/issues/108)) ([17f9436](https://github.com/Yassinello/doggybrain/commit/17f9436854c999bddc0e08a7e12f59dbc6ddca14))
+
 ## [0.1.25](https://github.com/Yassinello/doggybrain/compare/v0.1.24...v0.1.25) (2026-11-30)
 
 
