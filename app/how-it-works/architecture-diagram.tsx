@@ -64,8 +64,8 @@ export function ArchitectureDiagram() {
         Your AI clients (Claude, ChatGPT, Claude Code, Codex, Hermes, OpenClaw) each connect with
         one MCP link to your Doggybrain, which runs on your own Vercel account. It holds About you,
         your memory, your skills and your connectors, with a profile per client and an inbox for
-        your approvals. It keeps your notes in your storage (its database, a GitHub repository,
-        Google Drive soon) and reaches your apps through the connectors you set up.
+        your approvals. It keeps your notes in your storage (its database, a GitHub repository or
+        Google Drive) and reaches your apps through the connectors you set up.
       </desc>
 
       <Card x={20} y={20} w={600} hgt={182} />
@@ -112,7 +112,7 @@ export function ArchitectureDiagram() {
         A GitHub repo (Obsidian)
       </text>
       <text className={h.dLine} x="44" y="766">
-        Google Drive: soon
+        Google Drive
       </text>
 
       <Card x={330} y={636} w={290} hgt={146} />

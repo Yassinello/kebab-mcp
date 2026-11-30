@@ -376,7 +376,8 @@ export default async function HowItWorksPage() {
                 <b>A GitHub repository</b>: plain Markdown you own, Obsidian-friendly.
               </li>
               <li>
-                <b>Google Drive</b>: coming soon.
+                <b>Google Drive</b>: a folder in your Drive, synced to your computer if you like.
+                You can move your notes between storages from Memory → Storage.
               </li>
             </ul>
             <h3>How it finds things</h3>
