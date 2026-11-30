@@ -28,20 +28,6 @@ const ALLOWLIST: readonly string[] = [
   "src/core/constants/brand.ts",
 ];
 
-/**
- * The marketing landing is being rebuilt separately; these files still
- * carry the old name until that lands. Entries may disappear (no
- * existence check); never add a new one.
- */
-const PENDING_LANDING: readonly string[] = [
-  "app/landing/cta-section.tsx",
-  "app/landing/faq.tsx",
-  "app/landing/guardrails.tsx",
-  "app/landing/hero.tsx",
-  "app/landing/how-it-works.tsx",
-  "app/landing/open-instance-button.tsx",
-];
-
 const ALLOWLIST_BUDGET = ALLOWLIST.length + 1;
 
 const SKIP_DIRS = new Set(["node_modules", ".next", ".git", "coverage", "__tests__"]);
@@ -91,7 +77,7 @@ describe("Doggybrain rename — no stray Kebab House / Kebab MCP names", () => {
     if (fs.existsSync(path.join(PROJECT_ROOT, "proxy.ts"))) files.push("proxy.ts");
     expect(files.length).toBeGreaterThan(100);
 
-    const allow = new Set([...ALLOWLIST, ...PENDING_LANDING]);
+    const allow = new Set(ALLOWLIST);
     const offenders: string[] = [];
     for (const file of files) {
       if (allow.has(file)) continue;

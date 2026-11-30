@@ -1,9 +1,9 @@
 import { describe, it, expect } from "vitest";
 
 describe("deploy-url constants", () => {
-  it("REPO_URL exports the kebab-mcp GitHub URL", async () => {
+  it("REPO_URL exports the doggybrain GitHub URL", async () => {
     const { REPO_URL } = await import("../../app/landing/deploy-url");
-    expect(REPO_URL).toBe("https://github.com/Yassinello/kebab-mcp");
+    expect(REPO_URL).toBe("https://github.com/Yassinello/doggybrain");
   });
 
   it("UPSTREAM_OWNER is 'Yassinello' derived from REPO_URL", async () => {
@@ -11,9 +11,9 @@ describe("deploy-url constants", () => {
     expect(UPSTREAM_OWNER).toBe("Yassinello");
   });
 
-  it("UPSTREAM_REPO_SLUG is 'kebab-mcp' derived from REPO_URL", async () => {
+  it("UPSTREAM_REPO_SLUG is 'doggybrain' derived from REPO_URL", async () => {
     const { UPSTREAM_REPO_SLUG } = await import("../../app/landing/deploy-url");
-    expect(UPSTREAM_REPO_SLUG).toBe("kebab-mcp");
+    expect(UPSTREAM_REPO_SLUG).toBe("doggybrain");
   });
 
   it("UPSTREAM_OWNER and UPSTREAM_REPO_SLUG are derived from REPO_URL segments", async () => {
@@ -31,8 +31,8 @@ describe("VERCEL_DEPLOY_BUTTON_URL (DEP-01)", () => {
     const url = new URL(VERCEL_DEPLOY_BUTTON_URL);
     expect(url.origin + url.pathname).toBe("https://vercel.com/new/clone");
     expect(url.searchParams.get("repository-url")).toBe(REPO_URL);
-    expect(url.searchParams.get("project-name")).toBe("kebab-house");
-    expect(url.searchParams.get("repository-name")).toBe("kebab-house");
+    expect(url.searchParams.get("project-name")).toBe("doggybrain");
+    expect(url.searchParams.get("repository-name")).toBe("doggybrain");
 
     const stores = JSON.parse(url.searchParams.get("stores")!) as unknown;
     expect(stores).toEqual([
