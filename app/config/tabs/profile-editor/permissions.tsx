@@ -244,6 +244,13 @@ function ToolGroup({
   if (visible.length === 0) return null;
   const changeable = rows.filter((r) => !r.locked);
   const common = commonState(changeable, edits);
+  // A state is off for the group only when no row of it can take it.
+  const groupUnavailable: Partial<Record<ToolRule, string>> = {};
+  for (const st of ["allow", "approval", "blocked"] as const) {
+    if (changeable.length > 0 && changeable.every((r) => r.unavailable?.[st])) {
+      groupUnavailable[st] = changeable[0]!.unavailable![st]!;
+    }
+  }
 
   return (
     <div role="group" aria-labelledby={headingId} className="pt-3">
@@ -260,9 +267,10 @@ function ToolGroup({
             value={common}
             label={`All ${title.toLowerCase()} of ${connector}`}
             noApproval={noApproval}
+            unavailable={groupUnavailable}
             onChange={(s) =>
               onRule(
-                changeable.map((r) => r.name),
+                changeable.filter((r) => !r.unavailable?.[s]).map((r) => r.name),
                 s
               )
             }
@@ -333,6 +341,7 @@ function ToolRowItem({
           value={state}
           label={`Permission for ${row.title || row.name}`}
           noApproval={noApproval}
+          unavailable={row.unavailable ?? {}}
           onChange={(s) => onRule([row.name], s)}
         />
       )}

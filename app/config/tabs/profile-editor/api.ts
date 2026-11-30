@@ -84,6 +84,8 @@ export interface ToolRow {
   locked: boolean;
   lockReason: string | null;
   ownApproval: boolean;
+  /** States the owner cannot pick for this tool, each with its reason. */
+  unavailable?: Partial<Record<ToolRule, string>> | undefined;
 }
 
 export interface PermissionConnector {

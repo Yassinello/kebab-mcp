@@ -30,6 +30,7 @@ export function StatePicker({
   onChange,
   label,
   noApproval = false,
+  unavailable = {},
   compact = false,
 }: {
   /** null = the tools under it are mixed (group picker). */
@@ -39,6 +40,8 @@ export function StatePicker({
   label: string;
   /** Needs approval cannot be used (confirm mode). */
   noApproval?: boolean;
+  /** States that cannot be picked here, each with the reason shown under it. */
+  unavailable?: Partial<Record<ToolRule, string>>;
   compact?: boolean;
 }) {
   const [open, setOpen] = useState(false);
@@ -102,8 +105,13 @@ export function StatePicker({
           <fieldset>
             <legend className="sr-only">{label}</legend>
             {STATES.map((s) => {
-              const disabled = s.id === "approval" && noApproval;
-              const hint = disabled ? "Not available on this hub (confirm mode)" : s.hint;
+              const reason =
+                unavailable[s.id] ??
+                (s.id === "approval" && noApproval
+                  ? "Not available on this hub (confirm mode)"
+                  : undefined);
+              const disabled = reason !== undefined;
+              const hint = reason ?? s.hint;
               return (
                 <label
                   key={s.id}
