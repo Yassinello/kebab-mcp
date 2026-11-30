@@ -103,6 +103,19 @@ export interface KVStore {
     opts?: { ttlSeconds?: number | undefined }
   ): Promise<{ ok: true } | { ok: false; existing: string }>;
   /**
+   * Atomic compare-and-set: write `value` only while the key still holds
+   * exactly `expected` (a durable write, no TTL). Returns true when written.
+   *
+   * Upstash runs it as one Lua script (EVAL) — genuinely atomic.
+   * FilesystemKV compares and writes under its write queue (atomic within
+   * one process). Optional — callers must feature-check and fall back to a
+   * re-read right before the write.
+   *
+   * Profiles v3: used by the migration to add `profileId` to a client entry
+   * without undoing a revoke or a suspension written meanwhile.
+   */
+  compareAndSet?(key: string, expected: string, value: string): Promise<boolean>;
+  /**
    * Cursor-based key scanning. Safer than `list()` for large key sets
    * because it avoids the O(N) KEYS command on Redis.
    *
@@ -486,6 +499,16 @@ class FilesystemKV implements KVStore {
     }, true);
   }
 
+  /** Compare-and-set under the write queue (atomic within this process). */
+  async compareAndSet(key: string, expected: string, value: string): Promise<boolean> {
+    return this.mutate<boolean>((map, now) => {
+      if (liveValue(map[key], now) !== expected) return { result: false, changed: false };
+      map[key] = withTtl(value, undefined, now);
+      this.dirtyKeys.add(key);
+      return { result: true, changed: true };
+    }, true);
+  }
+
   async delete(key: string): Promise<void> {
     await this.mutate((map) => {
       if (!(key in map)) return { result: undefined, changed: false };
@@ -682,6 +705,14 @@ class UpstashKV implements KVStore {
     return { ok: false, existing: existing ?? "" };
   }
 
+  /** Compare-and-set in one Lua script: GET, compare, SET — atomic on Redis. */
+  async compareAndSet(key: string, expected: string, value: string): Promise<boolean> {
+    const script =
+      "if redis.call('GET', KEYS[1]) == ARGV[1] then redis.call('SET', KEYS[1], ARGV[2]) return 1 else return 0 end";
+    const result = await this.call(["EVAL", script, 1, key, expected, value]);
+    return result === 1 || result === "1";
+  }
+
   async delete(key: string): Promise<void> {
     await this.call(["DEL", key]);
   }
@@ -858,6 +889,14 @@ function wrapWithTracing(kv: KVStore): KVStore {
       withSpan("kv.write", () => kv.setIfNotExists!(key, value, opts), {
         "kv.kind": kv.kind,
         "kv.op": "setIfNotExists",
+        "kv.key_prefix": keyPrefix2(key),
+      });
+  }
+  if (typeof kv.compareAndSet === "function") {
+    wrapped.compareAndSet = (key, expected, value) =>
+      withSpan("kv.write", () => kv.compareAndSet!(key, expected, value), {
+        "kv.kind": kv.kind,
+        "kv.op": "compareAndSet",
         "kv.key_prefix": keyPrefix2(key),
       });
   }
@@ -1052,6 +1091,13 @@ class TenantKVStore implements KVStore {
     return (
       this.inner.setIfNotExists?.(this.pk(key), value, opts) ??
       Promise.reject(new Error("setIfNotExists not supported"))
+    );
+  }
+
+  compareAndSet(key: string, expected: string, value: string) {
+    return (
+      this.inner.compareAndSet?.(this.pk(key), expected, value) ??
+      Promise.reject(new Error("compareAndSet not supported"))
     );
   }
 

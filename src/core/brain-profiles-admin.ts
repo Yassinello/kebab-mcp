@@ -166,6 +166,14 @@ export interface PermissionConnector {
   accounts: { id: string; label: string }[];
   read: ToolRow[];
   write: ToolRow[];
+  /**
+   * The group rule stored for "<id>:read" / "<id>:write" (`groupRules`), or
+   * null. It applies to every tool of the group without a rule of its own,
+   * tools the connector gains later included. Always null for "Your brain"
+   * (its tools follow the group of their own connector).
+   */
+  readRule: ToolRule | null;
+  writeRule: ToolRule | null;
 }
 
 /** The gate context of a client of this profile (rules included). */
@@ -173,6 +181,7 @@ export function profileGateContext(p: BrainProfile): ToolGateContext {
   return {
     ...toolGateContext(callerMetaForProfile(p), { transport: true }),
     rules: p.rules,
+    ...(p.groupRules ? { groupRules: p.groupRules } : {}),
   };
 }
 
@@ -196,6 +205,15 @@ function rowOf({ tool, connectorId }: RegistryTool, ctx: ToolGateContext): ToolR
     // Filled by the gate's describeToolState once merged (prf-gate).
     unavailable: view.unavailable,
   };
+}
+
+/** The rule stored for one group of a connector, or null. */
+function groupRuleOf(
+  p: BrainProfile,
+  connectorId: string,
+  group: "read" | "write"
+): ToolRule | null {
+  return p.groupRules?.[`${connectorId}:${group}`] ?? null;
 }
 
 /** Whether the profile reaches a connector (§6.2 connector switch). */
@@ -227,6 +245,8 @@ export async function permissionGrid(p: BrainProfile): Promise<PermissionConnect
       const t = byName.get(n);
       return t ? [rowOf(t, ctx)] : [];
     }),
+    readRule: null,
+    writeRule: null,
   };
   const inBrain = new Set(brain.write.map((r) => r.name));
   const groups: PermissionConnector[] = [brain];
@@ -244,6 +264,8 @@ export async function permissionGrid(p: BrainProfile): Promise<PermissionConnect
       accounts: ACCOUNT_CONNECTORS.has(id) && configured.has(id) ? await knownAccountsOf(id) : [],
       read: own.filter((t) => !t.tool.destructive).map((t) => rowOf(t, ctx)),
       write: own.filter((t) => t.tool.destructive).map((t) => rowOf(t, ctx)),
+      readRule: groupRuleOf(p, id, "read"),
+      writeRule: groupRuleOf(p, id, "write"),
     });
   }
   return groups;

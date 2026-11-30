@@ -38,7 +38,7 @@ import {
   type DeviceMirrorFields,
 } from "./devices";
 import { getKnownConnectorIds, loadConnectorManifest } from "./registry";
-import { decideToolAccess, type AccessGatedTool } from "./tool-access";
+import { decideToolAccess, toolGroupKey, type AccessGatedTool } from "./tool-access";
 import { TOOL_RULES, isToolRule, ruleViolation, type ToolRule } from "./tool-rules";
 
 export interface BrainProfile {
@@ -47,6 +47,14 @@ export interface BrainProfile {
   role?: string;
   mode: AccessLevel;
   rules: Record<string, ToolRule>;
+  /**
+   * Rules per group of a connector's tools ("<connectorId>:read" — tools
+   * that change nothing — or "<connectorId>:write"), so a tool the connector
+   * gains later gets the group's rule. Applied when the tool has no rule of
+   * its own: tool rule > group rule > mode default (src/core/tool-access.ts).
+   * Absent = none.
+   */
+  groupRules?: Record<string, ToolRule>;
   tools: string[] | null;
   connectors: string[] | null;
   accounts: Record<string, string[]>;
@@ -150,6 +158,23 @@ function isRules(v: unknown): v is Record<string, ToolRule> {
   return Object.entries(v).every(([k, r]) => k.length > 0 && k.length <= 100 && isToolRule(r));
 }
 
+/** "<connectorId>:read" or "<connectorId>:write" (spec §6.2 groups). */
+const GROUP_KEY_RE = /^[a-z0-9][a-z0-9_-]{0,63}:(read|write)$/;
+export const GROUP_RULES_MAX = 400;
+
+export function isGroupRuleKey(k: string): boolean {
+  return GROUP_KEY_RE.test(k);
+}
+
+function isGroupRules(v: unknown): v is Record<string, ToolRule> {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return false;
+  const entries = Object.entries(v);
+  return (
+    entries.length <= GROUP_RULES_MAX &&
+    entries.every(([k, r]) => isGroupRuleKey(k) && isToolRule(r))
+  );
+}
+
 function isAccounts(v: unknown): v is Record<string, string[]> {
   if (!v || typeof v !== "object" || Array.isArray(v)) return false;
   return Object.values(v).every((a) => isStringArray(a) && a.length <= 50);
@@ -177,6 +202,7 @@ export function parseBrainProfile(raw: string | null, id: string): BrainProfile 
     (p.role === undefined || isOneLine(p.role, BRAIN_PROFILE_ROLE_MAX)) &&
     isAccessLevel(p.mode) &&
     isRules(p.rules) &&
+    (p.groupRules === undefined || isGroupRules(p.groupRules)) &&
     nullOr(isToolList)(p.tools) &&
     nullOr(isStringArray)(p.connectors) &&
     isAccounts(p.accounts) &&
@@ -209,6 +235,9 @@ export function parseBrainProfile(raw: string | null, id: string): BrainProfile 
     updatedAt: p.updatedAt as string,
   };
   if (typeof p.role === "string") out.role = p.role;
+  if (p.groupRules !== undefined && Object.keys(p.groupRules as object).length > 0) {
+    out.groupRules = { ...(p.groupRules as Record<string, ToolRule>) };
+  }
   return out;
 }
 
@@ -320,14 +349,15 @@ async function approvalModeNow(): Promise<"link" | "confirm"> {
 
 /** The fields a write may set (spec §6.3: partial, minus id, origin and dates). */
 export type BrainProfilePatch = Partial<
-  Omit<BrainProfile, "id" | "origin" | "createdAt" | "updatedAt" | "role">
-> & { role?: string | null };
+  Omit<BrainProfile, "id" | "origin" | "createdAt" | "updatedAt" | "role" | "groupRules">
+> & { role?: string | null; groupRules?: Record<string, ToolRule> | null };
 
 const PATCH_FIELDS = new Set([
   "name",
   "role",
   "mode",
   "rules",
+  "groupRules",
   "tools",
   "connectors",
   "accounts",
@@ -424,6 +454,35 @@ function normalizeAccounts(v: unknown): Record<string, string[]> {
   return out;
 }
 
+/**
+ * Group rules from untrusted JSON: "<known connector id>:read|write" →
+ * allow / approval / blocked. Not checked against the hard limits here (a
+ * group mixes tools): the gate ignores a group rule for each tool it would
+ * break a limit for, exactly as it ignores such a tool rule (§1.5).
+ */
+function normalizeGroupRules(v: unknown): Record<string, ToolRule> {
+  if (!v || typeof v !== "object" || Array.isArray(v)) {
+    throw invalid(
+      'groupRules must be an object: "<connectorId>:read" or "<connectorId>:write" → rule.',
+      "groupRules"
+    );
+  }
+  const known = new Set(getKnownConnectorIds());
+  const out: Record<string, ToolRule> = {};
+  const entries = Object.entries(v as Record<string, unknown>);
+  if (entries.length > GROUP_RULES_MAX) throw invalid("Too many group rules.", "groupRules");
+  for (const [k, r] of entries) {
+    if (!isGroupRuleKey(k) || !known.has(k.slice(0, k.lastIndexOf(":")))) {
+      throw invalid(`Unknown group ${JSON.stringify(k)}.`, "groupRules");
+    }
+    if (!isToolRule(r)) {
+      throw invalid(`groupRules.${k} must be one of ${TOOL_RULES.join(", ")}.`, "groupRules");
+    }
+    out[k] = r;
+  }
+  return out;
+}
+
 async function normalizeZone(v: unknown, field: "vaultRead" | "vaultWrite"): Promise<string[]> {
   if (!Array.isArray(v)) throw invalid(`${field} must be a list of folders or null.`, field);
   const { normalizeZoneFolder } = await import("./vault-zones");
@@ -493,7 +552,12 @@ async function validateRules(p: BrainProfile, base: BrainProfile): Promise<void>
 
 /** Normalize and validate every field of `patch` onto `base`. */
 async function applyPatch(base: BrainProfile, patch: BrainProfilePatch): Promise<BrainProfile> {
-  const next: BrainProfile = { ...base, rules: { ...base.rules }, accounts: { ...base.accounts } };
+  const next: BrainProfile = {
+    ...base,
+    rules: { ...base.rules },
+    ...(base.groupRules ? { groupRules: { ...base.groupRules } } : {}),
+    accounts: { ...base.accounts },
+  };
   if (patch.name !== undefined) {
     const n = typeof patch.name === "string" ? patch.name.trim() : "";
     if (!isOneLine(n, BRAIN_PROFILE_NAME_MAX)) {
@@ -520,11 +584,17 @@ async function applyPatch(base: BrainProfile, patch: BrainProfilePatch): Promise
     Object.assign(next, await modeDefaults(patch.mode, next.name, next.vaultWrite));
     next.mode = patch.mode;
     next.rules = {};
+    delete next.groupRules;
   }
   if (patch.rules !== undefined) {
     if (!isRules(patch.rules))
       throw invalid(`rules must map tool names to ${TOOL_RULES.join(", ")}.`, "rules");
     next.rules = { ...patch.rules };
+  }
+  if (patch.groupRules !== undefined) {
+    const groups = patch.groupRules === null ? {} : normalizeGroupRules(patch.groupRules);
+    if (Object.keys(groups).length > 0) next.groupRules = groups;
+    else delete next.groupRules;
   }
   if (patch.tools !== undefined) {
     next.tools = patch.tools === null ? null : normalizeToolNames(patch.tools);
@@ -646,15 +716,40 @@ export async function listBoundDevices(
   return out;
 }
 
-/** AGT-05: a key that opens the dashboard never gets an `assist` profile. */
-async function assertNoAdminTokenAssist(mode: AccessLevel, ids: readonly string[]): Promise<void> {
-  if (mode !== "assist" || ids.length === 0) return;
+/**
+ * AGT-05 — whether binding the key `id` to a profile of this mode must be
+ * refused: the mode asks first (Asks first) and the key also opens the
+ * dashboard, so the client holding it could approve its own previews.
+ * Shared by bindDeviceToProfile, updateBrainProfile and the migration.
+ */
+export async function adminTokenAssistBlocked(mode: AccessLevel, id: string): Promise<boolean> {
+  if (mode !== "assist") return false;
   const { isAdminTokenId } = await import("./admin-token-use");
+  return isAdminTokenId(id);
+}
+
+/** AGT-05: a key that opens the dashboard never gets an `assist` profile. */
+async function assertNoAdminTokenAssist(
+  mode: AccessLevel,
+  ids: readonly string[],
+  message: string = new AdminTokenAssistError().message
+): Promise<void> {
+  if (mode !== "assist" || ids.length === 0) return;
   for (const id of ids) {
-    if (await isAdminTokenId(id)) {
-      throw new BrainProfileError(new AdminTokenAssistError().message, "admin_token_assist", 409);
+    if (await adminTokenAssistBlocked(mode, id)) {
+      throw new BrainProfileError(message, "admin_token_assist", 409);
     }
   }
+}
+
+/** The owner's message when a profile used by a dashboard key would ask first. */
+function adminKeyProfileMessage(profileName: string): string {
+  return (
+    `"${profileName}" cannot ask first (Asks first): a client of this profile uses a key that also opens the dashboard ` +
+    "(the main key, or a key equal to the admin token), so it could approve its own requests in the Inbox. " +
+    'Give that client its own connection first (AI clients → "Give it its own connection"), ' +
+    "or set a separate ADMIN_AUTH_TOKEN for the dashboard."
+  );
 }
 
 // ── mirror (spec §4.5) ────────────────────────────────────────────────
@@ -676,13 +771,27 @@ export function contextDocsToLegacy(docs: readonly string[]): {
  * "allow" is folded to the safe side: the tool leaves the `tools` list
  * (computed from the registry when the profile has none: every tool the
  * mode allows without a list, so the list never widens `assist`).
- * Not representable, hence not mirrored: an "allow" that widens the mode,
- * a rule on a tool of a scope-exempt core connector, account limits.
+ * Group rules (`groupRules`) are folded the same way, for every tool of
+ * the group without a rule of its own.
+ * Not representable, hence not mirrored (docs/SECURITY.md, "Profiles",
+ * rollback): an "allow" that widens the mode (the older version gives
+ * less — the safe side), a "blocked" / "approval" on a tool of a
+ * scope-exempt core connector (a legacy tool list never hides those tools,
+ * so the older version applies the mode's default to them), and account
+ * limits.
  */
 export async function mirrorFieldsOf(p: BrainProfile): Promise<DeviceMirrorFields> {
   const withheld = Object.entries(p.rules)
     .filter(([, r]) => r !== "allow")
     .map(([name]) => name);
+  const groups = p.groupRules ?? {};
+  if (Object.values(groups).some((r) => r !== "allow")) {
+    for (const { tool, connectorId } of await registryTools()) {
+      if (p.rules[tool.name] !== undefined) continue;
+      const g = groups[toolGroupKey(tool, connectorId)];
+      if (g !== undefined && g !== "allow") withheld.push(tool.name);
+    }
+  }
   let tools = p.tools;
   if (withheld.length > 0) {
     const out = new Set(withheld);
@@ -808,10 +917,16 @@ export async function updateBrainProfile(
   }
   const next = await applyPatch(state.profile, readPatch(patch));
   if (next.mode === "assist") {
-    await assertNoAdminTokenAssist(
-      "assist",
-      (await listBoundDevices(id)).map((d) => d.id)
-    );
+    // AGT-05: no key that opens the dashboard may end up on an Asks first
+    // profile — the clients bound to it, and for `default` the main key
+    // the migration is still to bind to it (rule 1).
+    const ids = (await listBoundDevices(id)).map((d) => d.id);
+    if (id === DEFAULT_BRAIN_PROFILE_ID) {
+      const { mainKeyPendingForDefault } = await import("./brain-profiles-migration");
+      const pending = await mainKeyPendingForDefault(store());
+      if (pending !== null && !ids.includes(pending)) ids.push(pending);
+    }
+    await assertNoAdminTokenAssist("assist", ids, adminKeyProfileMessage(next.name));
   }
   next.updatedAt = new Date().toISOString();
   await writeProfile(next);

@@ -36,6 +36,7 @@ import { getKVStore, getTenantKVStore } from "./kv-store";
 import type { DeviceBudgets } from "./devices";
 import type { CallerClient } from "./client-seen";
 import { intersectZones } from "./vault-zones";
+import { toMsg } from "./error-utils";
 import { getCurrentTenantId } from "./request-context";
 import { CORE_CONNECTOR_IDS } from "./registry";
 import { contextDocsToLegacy, readBrainProfileState, type BrainProfile } from "./brain-profiles";
@@ -416,6 +417,11 @@ export interface CallerMeta {
   profileId?: string | null;
   /** Profiles v3: the profile's per-tool rules (src/core/tool-rules.ts). */
   rules?: Readonly<Record<string, "allow" | "approval" | "blocked">> | null;
+  /**
+   * Profiles v3: the profile's rules per group ("<connectorId>:read" /
+   * "<connectorId>:write"), for tools without a rule of their own.
+   */
+  groupRules?: Readonly<Record<string, "allow" | "approval" | "blocked">> | null;
   /** Profiles v3: allowed accounts per connector id. Absent connector = all accounts. */
   accounts?: Readonly<Record<string, readonly string[]>> | null;
   /** PRF-03: the profile's name and role (the role line of §3). */
@@ -434,32 +440,58 @@ function mergeBudgets(a: DeviceBudgets | null, b: DeviceBudgets): DeviceBudgets 
 }
 
 /**
+ * Raised by resolveCallerMeta when the caller's entry or its profile cannot
+ * be read (a KV error). The transport and the projections answer 503, like
+ * the auth step (src/core/pipeline/auth-step.ts) for an unreadable entry.
+ */
+export class CallerMetaUnavailableError extends Error {
+  constructor(cause: unknown) {
+    super(`Service unavailable: this token's settings could not be read (${toMsg(cause)})`);
+    this.name = "CallerMetaUnavailableError";
+  }
+}
+
+/** The 503 a route answers for a CallerMetaUnavailableError. */
+export function callerMetaUnavailableResponse(): Response {
+  return new Response("Service unavailable: this token's settings could not be read", {
+    status: 503,
+  });
+}
+
+/**
  * Resolve the caller's device label, bound profile, access level and tool
  * list once per request. For label and profile the tenant namespace wins
  * over the root one (a tenant may bind its own profile); the access level
- * and the tool list keep the most restrictive answer. Never throws.
+ * and the tool list keep the most restrictive answer.
+ *
+ * Fails CLOSED: when the entry or its profile cannot be read (a KV error),
+ * it throws CallerMetaUnavailableError and the request is refused (503).
+ * There is no safe partial answer: a meta without the profile's rules,
+ * folders, tool list or account limits would serve more than the profile.
  */
 export async function resolveCallerMeta(
   callerTokenId: string | null | undefined,
   opts: TokenResolveOptions = {}
 ): Promise<CallerMeta> {
-  const empty: CallerMeta = {
-    tokenId: callerTokenId ?? null,
-    label: null,
-    profile: null,
-    access: "full",
-    writeAllowed: true,
-    tools: null,
-    deviceId: callerTokenId ?? null,
-    managed: false,
-  };
-  if (!callerTokenId) return empty;
-  try {
-    return metaFromStates(callerTokenId, await readTokenStates(callerTokenId, opts));
-  } catch {
-    // Fail closed on writes: a KV error never grants write access.
-    return { ...empty, access: "read", writeAllowed: false };
+  if (!callerTokenId) {
+    return {
+      tokenId: null,
+      label: null,
+      profile: null,
+      access: "full",
+      writeAllowed: true,
+      tools: null,
+      deviceId: null,
+      managed: false,
+    };
   }
+  let states: TokenState[];
+  try {
+    states = await readTokenStates(callerTokenId, opts);
+  } catch (err) {
+    throw new CallerMetaUnavailableError(err);
+  }
+  return metaFromStates(callerTokenId, states);
 }
 
 /**
@@ -551,6 +583,7 @@ function metaFromStates(callerTokenId: string | null, states: TokenState[]): Cal
       : {
           profileId: bound.id,
           rules: bound.rules,
+          ...(bound.groupRules ? { groupRules: bound.groupRules } : {}),
           accounts: bound.accounts,
           profileName: bound.name,
           profileRole: bound.role ?? null,

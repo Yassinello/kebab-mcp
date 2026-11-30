@@ -11,6 +11,9 @@ import {
   resolveCallerMeta,
   runWithCallerMeta,
   isConnectorAllowed,
+  CallerMetaUnavailableError,
+  callerMetaUnavailableResponse,
+  type CallerMeta,
 } from "@/core/token-scope";
 import { deviceRefusalMessage } from "@/core/access-levels";
 import {
@@ -58,7 +61,14 @@ async function handler(ctx: PipelineContext): Promise<Response> {
   if (!isConnectorAllowed(connectorScope, "context")) {
     return new Response("Forbidden", { status: 403 });
   }
-  const meta = await resolveCallerMeta(ctx.tokenId, { managed });
+  let meta: CallerMeta;
+  try {
+    meta = await resolveCallerMeta(ctx.tokenId, { managed });
+  } catch (err) {
+    // Fail closed (503), like the transport and the auth step.
+    if (err instanceof CallerMetaUnavailableError) return callerMetaUnavailableResponse();
+    throw err;
+  }
   // AGT-06b: an `assist` device is rate limited per request, like on the transport.
   if (meta.access === "assist") {
     const { enforceAssistRateLimit } = await import("@/core/pipeline/rate-limit-step");

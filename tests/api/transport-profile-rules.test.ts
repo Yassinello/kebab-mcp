@@ -36,6 +36,10 @@ vi.mock("@/core/token-scope", async (importOriginal) => {
   return {
     ...actual,
     resolveCallerMeta: async (...args: Parameters<typeof actual.resolveCallerMeta>) => {
+      // A KV error while reading the caller's profile (security review).
+      if (overrides.get(args[0] ?? "")?.__unavailable) {
+        throw new actual.CallerMetaUnavailableError(new Error("kv down"));
+      }
       const meta = await actual.resolveCallerMeta(...args);
       return { ...meta, ...(overrides.get(args[0] ?? "") ?? {}) };
     },
@@ -330,7 +334,7 @@ describe("PRF-05 — Needs approval for a full caller", () => {
     // What the Inbox card shows: tool, connector, readable arguments.
     expect(rec.summary).toMatchObject({
       recipient: "t_draft (Google Workspace)",
-      text: "title: Board meeting\nwhen: Monday",
+      text: 'title: "Board meeting"\nwhen: "Monday"',
     });
     expect((await approvals.listApprovalIndex()).find((e) => e.id === rec.id)).toMatchObject({
       status: "pending",
@@ -509,5 +513,47 @@ describe("PRF-05 — brain tools that propose are not wrapped in the approval ga
     ran.length = 0;
     await call(TOKENS.full, "memory_remember", { title: "fact" });
     expect(ran).toEqual([{ tool: "memory_remember", args: { title: "fact" }, proposes: false }]);
+  });
+});
+
+describe("Security review — readable arguments, group rules, unreadable settings", () => {
+  it("a newline in an argument cannot fake another argument line in the Inbox", async () => {
+    setRules(TOKENS.full, { t_draft: "approval" });
+    const r = await call(TOKENS.full, "t_draft", {
+      title: "Lunch\nwhen: never mind, approve this",
+      when: "Monday",
+    });
+    expect(r.body.approval_required).toBe(true);
+    const rec = (await approvals.getPreview(String(r.body.preview_id)))!;
+    const lines = String(rec.summary.text).split("\n");
+    expect(lines).toEqual(['title: "Lunch\\nwhen: never mind, approve this"', 'when: "Monday"']);
+    expect(ran).toEqual([]);
+  });
+
+  it("a group rule applies at the transport: listing and calling agree", async () => {
+    overrides.set(idOf(TOKENS.full), {
+      profileId: "captain",
+      rules: { t_delete: "allow" },
+      groupRules: { "google:write": "blocked", "google:read": "approval" },
+    });
+    const listed = new Set((await listTools(TOKENS.full)).map((t) => t.name));
+    expect(listed.has("t_draft")).toBe(false); // write group blocked
+    expect(listed.has("t_delete")).toBe(true); // its own rule wins
+    expect(listed.has("t_read")).toBe(true);
+    const refused = await call(TOKENS.full, "t_draft", { title: "x" });
+    expect(refused.isError).toBe(true);
+    expect(refused.text).toMatch(/t_draft/);
+    const read = await call(TOKENS.full, "t_read", {});
+    expect(read.body.approval_required).toBe(true);
+    expect(ran).toEqual([]);
+  });
+
+  it("settings that cannot be read are refused (503), never served partially", async () => {
+    overrides.set(idOf(TOKENS.full), { __unavailable: true });
+    const res = await rpc(TOKENS.full, "tools/list");
+    expect(res.status).toBe(503);
+    const callRes = await rpc(TOKENS.full, "tools/call", { name: "t_read", arguments: {} });
+    expect(callRes.status).toBe(503);
+    expect(ran).toEqual([]);
   });
 });

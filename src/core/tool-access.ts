@@ -83,6 +83,40 @@ export interface ToolGateContext {
    * (src/core/tool-rules.ts). Absent = no rule (the mode's defaults).
    */
   rules?: Readonly<Record<string, "allow" | "approval" | "blocked">> | undefined;
+  /**
+   * Profiles v3: the rules per group of the caller's profile
+   * ("<connectorId>:read" | "<connectorId>:write", see `toolGroupKey`),
+   * applied to a tool without a rule of its own. Absent = none.
+   */
+  groupRules?: Readonly<Record<string, "allow" | "approval" | "blocked">> | undefined;
+}
+
+/**
+ * Profiles v3 (spec §6.2 "Read-only tools" / "Write tools") — the group of
+ * a tool: "<connectorId>:write" for a tool that changes something
+ * (`destructive`), "<connectorId>:read" otherwise. The permission grid
+ * groups the tools the same way.
+ */
+export function toolGroupKey(
+  tool: Pick<AccessGatedTool, "destructive">,
+  connectorId: string
+): string {
+  return `${connectorId}:${tool.destructive ? "write" : "read"}`;
+}
+
+/**
+ * The rule that applies to a tool: its own rule, else its group's rule
+ * (only known with `connectorId`), else none (the mode's default).
+ */
+export function effectiveRuleOf(
+  tool: AccessGatedTool,
+  ctx: Pick<ToolGateContext, "rules" | "groupRules">,
+  connectorId?: string
+): "allow" | "approval" | "blocked" | undefined {
+  const own = tool.name !== undefined ? ctx.rules?.[tool.name] : undefined;
+  if (own !== undefined) return own;
+  if (connectorId === undefined || !ctx.groupRules) return undefined;
+  return ctx.groupRules[toolGroupKey(tool, connectorId)];
 }
 
 /**
@@ -333,6 +367,9 @@ function decideByMode(
  *   - a rule that breaks a hard limit is ignored: the mode's default
  *     applies (which refuses every "approval" a limit forbids);
  *   - an "allow" / "approval" rule counts as being on the device tool list.
+ * Without a rule of its own, the rule of the tool's group
+ * (`ctx.groupRules[toolGroupKey(tool, connectorId)]`) applies the same way,
+ * hard limits included: tool rule > group rule > mode default.
  * No rule: the mode's default, with `approval` = `needsTransportApproval`.
  */
 export function decideToolAccess(
@@ -340,7 +377,7 @@ export function decideToolAccess(
   ctx: ToolGateContext,
   connectorId?: string
 ): ToolAccessDecision {
-  const stored = tool.name !== undefined ? ctx.rules?.[tool.name] : undefined;
+  const stored = effectiveRuleOf(tool, ctx, connectorId);
   if (stored === "blocked") return refuse("blocked_by_profile");
   if (stored === "allow" || stored === "approval") {
     const limit = hardLimitOf(tool, ctx.access, stored, {

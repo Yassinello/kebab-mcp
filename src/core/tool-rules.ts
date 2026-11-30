@@ -15,6 +15,7 @@ import {
   HARD_LIMIT_TEXT,
   PROPOSAL_BACKED_TOOLS,
   decideToolAccess,
+  effectiveRuleOf,
   hardLimitOf,
   type AccessGatedTool,
   type ToolGateContext,
@@ -32,7 +33,10 @@ export function isToolRule(v: unknown): v is ToolRule {
 export interface ToolStateView {
   /** What happens when a client of this profile calls the tool. */
   state: ToolRule;
-  /** The rule stored on the profile, or null (the mode's default applies). */
+  /**
+   * The tool's own rule stored on the profile, or null (its group's rule,
+   * else the mode's default, applies).
+   */
   rule: ToolRule | null;
   /** The owner cannot change this row (hard limit, spec §1.5). */
   locked: boolean;
@@ -70,8 +74,23 @@ export function ruleViolation(
  */
 export function shouldPropose(toolName: string, meta: CallerMeta | null | undefined): boolean {
   if (!meta) return false;
-  return meta.access === "assist" || meta.rules?.[toolName] === "approval";
+  if (meta.access === "assist") return true;
+  // The tool's own rule, else its group's (these tools all write).
+  const connectorId = PROPOSAL_TOOL_CONNECTORS[toolName];
+  const rule = effectiveRuleOf(
+    { name: toolName, destructive: true },
+    { rules: meta.rules ?? undefined, groupRules: meta.groupRules ?? undefined },
+    connectorId
+  );
+  return rule === "approval";
 }
+
+/** The connector of each tool that proposes (its group, for `shouldPropose`). */
+const PROPOSAL_TOOL_CONNECTORS: Readonly<Record<string, string>> = {
+  my_context_update: "context",
+  skill_propose: "context",
+  memory_remember: "memory",
+};
 
 /** The state of a tool for a caller context (rules included). */
 export function describeToolState(
@@ -82,12 +101,14 @@ export function describeToolState(
   const decision = decideToolAccess(tool, ctx, connectorId);
   const stored = tool.name !== undefined ? ctx.rules?.[tool.name] : undefined;
   const rule: ToolRule | null = isToolRule(stored) ? stored : null;
+  // The rule that applies (the tool's, else its group's).
+  const applied = effectiveRuleOf(tool, ctx, connectorId);
   const ownApproval = tool.approval === "own";
   const opts = { approvalMode: ctx.approvalMode, vaultWriteZone: ctx.vaultWriteZone === true };
   const proposes =
     tool.name !== undefined &&
     PROPOSAL_BACKED_TOOLS.has(tool.name) &&
-    (ctx.access === "assist" || rule === "approval");
+    (ctx.access === "assist" || applied === "approval");
   const state: ToolRule = !decision.allowed
     ? "blocked"
     : decision.approval || (ownApproval && ctx.approvalMode === "link") || proposes

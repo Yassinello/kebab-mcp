@@ -280,6 +280,52 @@ describe("PRF-09 — /api/admin/profiles", () => {
     expect(vault.read.every((t) => !/\.\s\S/.test(t.description))).toBe(true);
   });
 
+  it("the permission grid shows each group's rule (readRule / writeRule), applied to its tools", async () => {
+    const p = await create({ name: "Groups", mode: "full" });
+    const patch = await call(
+      PATCH,
+      "PATCH",
+      `/api/admin/profiles/${p.id}`,
+      { groupRules: { "vault:write": "blocked", "vault:read": "approval" } },
+      { id: p.id }
+    );
+    expect(patch.status).toBe(200);
+    const bad = await call(
+      PATCH,
+      "PATCH",
+      `/api/admin/profiles/${p.id}`,
+      { groupRules: { "vault:all": "blocked" } },
+      { id: p.id }
+    );
+    expect(bad.status).toBe(400);
+    const res = await call(GRID, "GET", `/api/admin/profiles/${p.id}/permissions`, undefined, {
+      id: p.id,
+    });
+    const body = (await res.json()) as {
+      groups: {
+        id: string;
+        readRule: string | null;
+        writeRule: string | null;
+        read: { name: string; state: string; rule: string | null }[];
+        write: { name: string; state: string; rule: string | null }[];
+      }[];
+    };
+    const brain = body.groups.find((g) => g.id === "brain")!;
+    expect(brain).toMatchObject({ readRule: null, writeRule: null });
+    const vault = body.groups.find((g) => g.id === "vault")!;
+    expect(vault).toMatchObject({ readRule: "approval", writeRule: "blocked" });
+    expect(vault.write.find((t) => t.name === "vault_delete")).toMatchObject({
+      state: "blocked",
+      rule: null,
+    });
+    expect(vault.read.find((t) => t.name === "vault_read")).toMatchObject({
+      state: "approval",
+      rule: null,
+    });
+    const google = body.groups.find((g) => g.id === "google")!;
+    expect(google).toMatchObject({ readRule: null, writeRule: null });
+  });
+
   it("the diff lists, per client, the tools that change state", async () => {
     const p = await create({ name: "Reader", mode: "read" });
     await call(DEVICE_ACTION, "POST", "/api/admin/devices", {
