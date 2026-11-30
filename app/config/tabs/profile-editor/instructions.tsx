@@ -4,7 +4,7 @@ import { useEffect, useId, useState } from "react";
 import Link from "next/link";
 import { BUTTON } from "../../../components/buttons";
 import { ProfileHistory } from "../profile-history";
-import { ABOUT_YOU_DOC } from "./api";
+import { ABOUT_YOU_DOC, api, profileUrl } from "./api";
 
 /** A context doc name for a profile's new instructions (store rules: lowercase, digits, dashes). */
 export function docNameFor(profileId: string, taken: readonly string[]): string {
@@ -212,7 +212,60 @@ export function InstructionsBlock({
           )}
         </div>
       </div>
+      <SendsPreview profileId={profileId} />
     </div>
+  );
+}
+
+/**
+ * "Preview what this profile sends": the role line and the my_context output
+ * of the SAVED profile (GET /api/admin/profiles/[id]/preview), loaded when
+ * the owner opens it.
+ */
+function SendsPreview({ profileId }: { profileId: string }) {
+  const [open, setOpen] = useState(false);
+  const [data, setData] = useState<{ roleLine: string | null; context: string } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    setError(null);
+    api<{ roleLine: string | null; context: string }>(profileUrl(profileId, "/preview"))
+      .then((d) => {
+        if (!cancelled) setData(d);
+      })
+      .catch((e: unknown) => {
+        if (!cancelled) setError(e instanceof Error ? e.message : "Could not load the preview");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, profileId]);
+
+  return (
+    <details
+      className="rounded-lg border border-border bg-bg-card px-4 py-3"
+      onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}
+    >
+      <summary className="cursor-pointer text-sm font-medium">
+        Preview what this profile sends
+      </summary>
+      <p className="mt-2 text-xs text-text-muted">
+        What a client of this profile reads at the start of a conversation, as last saved.
+      </p>
+      {error ? (
+        <p role="alert" className="mt-2 text-sm text-red">
+          {error}
+        </p>
+      ) : !data ? (
+        <p className="mt-2 text-sm text-text-muted">Loading…</p>
+      ) : (
+        <pre className="mt-2 max-h-80 overflow-auto whitespace-pre-wrap break-words rounded-md bg-bg-muted p-3 text-xs">
+          {[data.roleLine, data.context].filter(Boolean).join("\n\n") || "(nothing yet)"}
+        </pre>
+      )}
+    </details>
   );
 }
 

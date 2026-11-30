@@ -45,6 +45,7 @@ import { GET as LIST, POST as CREATE } from "../../app/api/admin/profiles/route"
 import { GET as READ, PATCH, DELETE } from "../../app/api/admin/profiles/[id]/route";
 import { GET as GRID } from "../../app/api/admin/profiles/[id]/permissions/route";
 import { POST as DIFF } from "../../app/api/admin/profiles/[id]/diff/route";
+import { GET as PREVIEW } from "../../app/api/admin/profiles/[id]/preview/route";
 import { GET as DEVICES, POST as DEVICE_ACTION } from "../../app/api/admin/devices/route";
 import { tokenId } from "@/core/auth";
 import { saveProfile } from "@/core/profiles";
@@ -316,6 +317,35 @@ describe("PRF-09 — /api/admin/profiles", () => {
       }
     );
     expect(bad.status).toBe(400);
+  });
+});
+
+describe("§6.2 — preview of what a profile sends", () => {
+  it("returns the role line and the my_context output of the saved profile", async () => {
+    await saveProfile("captain-brief", "Short answers. Ask before booking.");
+    const p = await create({ name: "Captain", mode: "full", role: "chief of staff" });
+    const patched = await call(
+      PATCH,
+      "PATCH",
+      `/api/admin/profiles/${p.id}`,
+      { contextDocs: ["captain-brief"] },
+      { id: p.id }
+    );
+    expect(patched.status).toBe(200);
+    const res = await call(PREVIEW, "GET", `/api/admin/profiles/${p.id}/preview`, undefined, {
+      id: p.id,
+    });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { roleLine: string | null; context: string };
+    expect(body.roleLine).toBe('You work as Ana\'s chief of staff. Ana calls this role "Captain".');
+    expect(body.context).toContain("Short answers. Ask before booking.");
+  });
+
+  it("answers 404 for an unknown profile", async () => {
+    const res = await call(PREVIEW, "GET", "/api/admin/profiles/nope/preview", undefined, {
+      id: "nope",
+    });
+    expect(res.status).toBe(404);
   });
 });
 
