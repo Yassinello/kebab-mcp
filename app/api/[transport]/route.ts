@@ -36,6 +36,7 @@ import { TRANSPORT_APPROVAL_HINT, transportPreviewIdField } from "@/core/approva
 import { deviceRefusalMessage } from "@/core/access-levels";
 import { addsNote, isFailedResult, recordToolCall, skillForUsage } from "@/core/usage";
 import { noteAdminTokenMcpUse } from "@/core/admin-token-use";
+import { profileRoleLine } from "@/core/profile-role";
 import {
   composeRequestPipeline,
   rehydrateStep,
@@ -197,6 +198,8 @@ async function buildHandler(
   // caller — level, tool list, approval mode — resolved once per request.
   // No caller meta (loopback, tests) = full access.
   const gate = toolGateContext(getCallerMeta(), { transport: true });
+  // PRF-13: the role line of the caller's profile (none without a role).
+  const roleLine = await profileRoleLine(getCallerMeta());
 
   return createMcpHandler(
     (server) => {
@@ -495,6 +498,7 @@ async function buildHandler(
             // A broken contributor never blocks the transport.
           }
         }
+        if (roleLine) parts.unshift(roleLine);
         return parts.length ? { instructions: parts.join("\n\n") } : {};
       })(),
     }

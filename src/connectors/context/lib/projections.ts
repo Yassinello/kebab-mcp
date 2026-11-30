@@ -19,6 +19,7 @@
  */
 import { DEFAULT_PROFILE } from "@/core/profiles";
 import type { CallerMeta } from "@/core/token-scope";
+import { profileRoleLine } from "@/core/profile-role";
 import { readBoundProfiles, type ActiveProfile } from "../tools/my-context";
 
 export const PROJECTION_FORMATS = ["claude-md", "agents-md", "soul-md", "user-md"] as const;
@@ -37,7 +38,8 @@ const FILE_NAME: Record<ProjectionFormat, string> = {
 };
 
 /** The slice of the caller's metadata a projection reads. */
-export type ProjectionCaller = Pick<CallerMeta, "label" | "access" | "vaultWrite">;
+export type ProjectionCaller = Pick<CallerMeta, "label" | "access" | "vaultWrite"> &
+  Partial<Pick<CallerMeta, "profileName" | "profileRole">>;
 
 function generatedNote(format: ProjectionFormat): string {
   return (
@@ -136,10 +138,13 @@ function soulIdentity(caller: ProjectionCaller): string {
 export function renderProjection(
   format: ProjectionFormat,
   caller: ProjectionCaller,
-  profiles: ActiveProfile[]
+  profiles: ActiveProfile[],
+  roleLine: string | null = null
 ): string {
   const [owner, ...rules] = profiles;
   const parts: string[] = [generatedNote(format)];
+  // PRF-13: the role line of the caller's profile, in every file but USER.md.
+  if (roleLine && format !== "user-md") parts.push(roleLine);
   switch (format) {
     case "user-md": {
       const section = owner ? profileSection(owner) : null;
@@ -174,5 +179,5 @@ export async function buildProjection(
   format: ProjectionFormat,
   caller: ProjectionCaller
 ): Promise<string> {
-  return renderProjection(format, caller, await readBoundProfiles());
+  return renderProjection(format, caller, await readBoundProfiles(), await profileRoleLine(caller));
 }

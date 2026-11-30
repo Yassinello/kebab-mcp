@@ -78,9 +78,15 @@ export function mostRestrictiveAccess(levels: readonly AccessLevel[]): AccessLev
  *   - `revoked`:       rotated or revoked (SEC-06 tombstone);
  *   - `suspended`:     suspended by the owner, until resumed;
  *   - `expired`:       past its `expiresAt`;
- *   - `missing_entry`: a MANAGED token without a readable entry (AGT-04).
+ *   - `missing_entry`: a MANAGED token without a readable entry (AGT-04);
+ *   - `missing_profile`: the client's profile is gone or unreadable (PRF-03).
  */
-export type DeviceRefusal = "revoked" | "suspended" | "expired" | "missing_entry";
+export type DeviceRefusal =
+  | "revoked"
+  | "suspended"
+  | "expired"
+  | "missing_entry"
+  | "missing_profile";
 
 /** What a refused token is told (never more than its own state). */
 export function deviceRefusalMessage(reason: DeviceRefusal | undefined): string {
@@ -89,6 +95,8 @@ export function deviceRefusalMessage(reason: DeviceRefusal | undefined): string 
       return "Unauthorized: this device is suspended. The owner can resume it in Kebab House → AI clients.";
     case "expired":
       return "Unauthorized: this device key has expired. The owner can extend it in Kebab House → AI clients.";
+    case "missing_profile":
+      return "Unauthorized: the profile of this AI client no longer exists. The owner can choose another profile in Kebab House → AI clients.";
     case "missing_entry":
       return "Unauthorized: this device key has no settings on this instance any more. The owner must create a new one in Kebab House → AI clients.";
     default:

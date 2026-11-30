@@ -45,6 +45,16 @@
  *            `assist` device can never get Memory/ or the profile note.
  *          invite: { label, access? } — the invite carries the level of the
  *            device it will create (default "memory").
+ *          set-profile-id: { id (or tokenId), profileId: string | null } —
+ *            bind a client to a profile, its settings mirrored on the entry
+ *            (PRF-02, spec §4.5). Browser session only (PRF-07: 403 with a
+ *            key in a header). `null` unbinds ("Custom settings").
+ *          On a client bound to a profile, the setting actions (set-access,
+ *          set-write-allowed, set-tools, set-vault-zones, set-profile,
+ *          set-profiles, set-skill-tags, set-connectors) answer 409
+ *          { error: "uses_profile", profileId, message } (PRF-09).
+ *          GET runs the profiles migration first (PRF-08); each row carries
+ *          `profileId` (null = custom settings).
  * DELETE → ?tokenId=XXXXXXXX revoke a device
  *
  * All three verbs compose the standard admin pipeline:
@@ -71,9 +81,12 @@ import {
   composeRequestPipeline,
   rehydrateStep,
   authStep,
+  browserSessionStep,
   rateLimitStep,
   type PipelineContext,
 } from "@/core/pipeline";
+import { BrainProfileError, getBrainProfile } from "@/core/brain-profiles";
+import { runBrainProfilesMigration } from "@/core/brain-profiles-migration";
 import { getCurrentTenantId } from "@/core/request-context";
 import {
   listDevices,
@@ -102,6 +115,8 @@ import {
   getMainKey,
   mainKeyRow,
   rotateBootstrapMainKey,
+  getDeviceProfileId,
+  setDeviceProfileId,
   type DeviceRow,
 } from "@/core/devices";
 import { readSeenClients, unattendedSignal, type SeenClient } from "@/core/client-seen";
@@ -186,6 +201,8 @@ function latest(...dates: (string | null | undefined)[]): string | null {
 async function getHandler(_ctx: PipelineContext): Promise<Response> {
   const guard = rootOnlyGuard();
   if (guard) return guard;
+  // PRF-08: clients are moved to profiles before they are listed.
+  await runBrainProfilesMigration();
   const listed = await listDevices();
   const main = await getMainKey();
   const mainRow = main ? await mainKeyRow(main, listed) : null;
@@ -230,6 +247,9 @@ async function getHandler(_ctx: PipelineContext): Promise<Response> {
 interface PostBody {
   action?: string;
   tokenId?: string;
+  /** set-profile-id: the client id (same as tokenId). */
+  id?: string;
+  profileId?: unknown;
   label?: string;
   connectors?: string[] | null;
   skillTags?: string[] | null;
@@ -743,6 +763,80 @@ async function handleCreateKey(body: PostBody): Promise<Response> {
   }
 }
 
+/** PRF-09: the actions that set what a client may do — on the profile once it has one. */
+const PROFILE_SETTING_ACTIONS = new Set([
+  "set-access",
+  "set-write-allowed",
+  "set-tools",
+  "set-vault-zones",
+  "set-profile",
+  "set-profiles",
+  "set-skill-tags",
+  "set-connectors",
+  "set-budgets",
+  "set-approval-ttl",
+]);
+
+/** PRF-09: 409 when a setting action targets a client bound to a profile. */
+async function usesProfileRefusal(body: PostBody): Promise<Response | null> {
+  if (!body.action || !PROFILE_SETTING_ACTIONS.has(body.action)) return null;
+  if (typeof body.tokenId !== "string" || !body.tokenId) return null;
+  const profileId = await getDeviceProfileId(body.tokenId);
+  if (profileId === null) return null;
+  const name = (await getBrainProfile(profileId).catch(() => null))?.name ?? profileId;
+  return NextResponse.json(
+    {
+      error: "uses_profile",
+      profileId,
+      message: `This client uses the profile "${name}": change the profile.`,
+    },
+    { status: 409 }
+  );
+}
+
+/** PRF-02 / PRF-07: bind a client to a profile (browser session only). */
+async function handleSetProfileId(body: PostBody): Promise<Response> {
+  const targetId = typeof body.id === "string" && body.id ? body.id : body.tokenId;
+  if (!targetId || typeof targetId !== "string") {
+    return NextResponse.json(
+      { error: "missing_id", message: "Say which client to move." },
+      { status: 400 }
+    );
+  }
+  const profileId = body.profileId;
+  if (profileId !== null && typeof profileId !== "string") {
+    return NextResponse.json(
+      { error: "invalid_profile", message: "Choose a profile." },
+      { status: 400 }
+    );
+  }
+  if (!(await isKnownDevice(targetId))) {
+    return NextResponse.json(
+      { error: "not_found", message: "No such AI client." },
+      { status: 404 }
+    );
+  }
+  await runBrainProfilesMigration();
+  try {
+    await setDeviceProfileId(targetId, profileId);
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    if (err instanceof BrainProfileError) {
+      return NextResponse.json({ error: err.code, message: err.message }, { status: err.status });
+    }
+    if (err instanceof AdminTokenAssistError) {
+      return NextResponse.json(
+        { error: "admin_token_assist", message: err.message },
+        { status: 409 }
+      );
+    }
+    return NextResponse.json(
+      { error: "set_profile_id_failed", message: toMsg(err) },
+      { status: 500 }
+    );
+  }
+}
+
 async function postHandler(ctx: PipelineContext): Promise<Response> {
   const guard = rootOnlyGuard();
   if (guard) return guard;
@@ -756,7 +850,12 @@ async function postHandler(ctx: PipelineContext): Promise<Response> {
   if (!body || typeof body !== "object") {
     return NextResponse.json({ error: "invalid_body" }, { status: 400 });
   }
+  const usesProfile = await usesProfileRefusal(body);
+  if (usesProfile) return usesProfile;
   switch (body.action) {
+    case "set-profile-id":
+      // PRF-07 (spec §4.1): only the owner, in the browser — never a key.
+      return browserSessionStep(ctx, () => handleSetProfileId(body));
     case "rotate":
       return handleRotate(body);
     case "rename":

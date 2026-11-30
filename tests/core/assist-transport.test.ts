@@ -198,7 +198,6 @@ describe("AGT-06b — unified budgets", () => {
   });
 
   it("AGT-06b — the external ceiling refuses with an explicit text; the next UTC day starts again", async () => {
-    const NOON = Date.parse("2026-11-29T12:00:00Z");
     const m = meta({ budgets: { external: 2 } });
     const tool = { name: "pb_draft", destructive: true, effect: "external" as const };
     expect(await assistCallRefusal(tool, {}, m)).toBeNull();
@@ -207,7 +206,8 @@ describe("AGT-06b — unified budgets", () => {
     expect(refusal).toMatch(/daily budget of changes to connected apps \(2 per UTC day\)/);
     expect(await getKVStore().get(budgetKey("dev_cos001", "external"))).toBe("3");
     // Another day, another counter.
-    const tomorrow = NOON + 86_400_000;
+    // The calls above count on the real clock: the next UTC day from now.
+    const tomorrow = Date.now() + 86_400_000;
     expect(
       await consumeBudget({ deviceId: "dev_cos001", kind: "external", limit: 2, now: tomorrow })
     ).toMatchObject({ ok: true, used: 1 });

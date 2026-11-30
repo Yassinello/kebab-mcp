@@ -26,7 +26,6 @@ import {
   deviceAccessFromState,
   deviceRefusalMessage,
   deviceRefusalOf,
-  getDeviceSkillTagsFrom,
   mostRestrictiveAccess,
   readDeviceState,
   type AccessLevel,
@@ -39,6 +38,7 @@ import type { CallerClient } from "./client-seen";
 import { intersectZones } from "./vault-zones";
 import { getCurrentTenantId } from "./request-context";
 import { CORE_CONNECTOR_IDS } from "./registry";
+import { contextDocsToLegacy, readBrainProfileState, type BrainProfile } from "./brain-profiles";
 
 /**
  * SEC-03: core connectors that are NOT implicitly granted to a scoped token.
@@ -78,31 +78,103 @@ export interface TokenResolveOptions {
   managed?: boolean | undefined;
 }
 
+/** One device entry of the caller token, as the resolution reads it. */
+interface TokenState {
+  state: DeviceEntryState;
+  managed: boolean;
+  /** PRF-03: the entry's profile is missing or malformed (401, never `default`). */
+  profileRefusal?: true;
+  /** PRF-03: the profile the entry is bound to (its settings are in `state`). */
+  profile?: BrainProfile;
+}
+
+/**
+ * PRF-03 (spec §3) — `resolveCallerSettings`, the single place a client
+ * bound to a profile gets the PROFILE's settings: the entry keeps its
+ * identity and life cycle (label, OAuth marker, managed, deviceId,
+ * suspension, expiry, revocation) and takes access, tools, connectors,
+ * skill tags, documents, zones, budgets and preview lifetime from the
+ * profile. Every resolver below reads entries through it, so the existing
+ * code applies the profile exactly as it applied the device fields. An
+ * entry without `profileId` is returned unchanged.
+ */
+async function resolveCallerSettings(item: TokenState): Promise<TokenState> {
+  const { state } = item;
+  if (state.kind !== "ok" || typeof state.entry.profileId !== "string") return item;
+  const read = await readBrainProfileState(state.entry.profileId, getKVStore());
+  if (read.kind !== "ok") return { ...item, profileRefusal: true };
+  return {
+    ...item,
+    state: { kind: "ok", entry: entryFromProfile(state.entry, read.profile) },
+    profile: read.profile,
+  };
+}
+
+/** The device entry a profile stands for: identity from the entry, settings from the profile. */
+function entryFromProfile(
+  e: Extract<DeviceEntryState, { kind: "ok" }>["entry"],
+  p: BrainProfile
+): Extract<DeviceEntryState, { kind: "ok" }>["entry"] {
+  const out: Extract<DeviceEntryState, { kind: "ok" }>["entry"] = {};
+  for (const k of IDENTITY_FIELDS) {
+    if (e[k] !== undefined) (out as Record<string, unknown>)[k] = e[k];
+  }
+  out.access = p.mode;
+  const docs = contextDocsToLegacy(p.contextDocs);
+  if (docs.profile !== null) out.profile = docs.profile;
+  if (docs.profiles !== null) out.profiles = docs.profiles;
+  if (p.connectors !== null) out.connectors = p.connectors;
+  if (p.skillTags !== null) out.skillTags = p.skillTags;
+  if (p.tools !== null) out.tools = p.tools;
+  if (p.vaultRead !== null) out.vaultRead = p.vaultRead;
+  if (p.vaultWrite !== null) out.vaultWrite = p.vaultWrite;
+  if (p.budgets !== null) out.budgets = p.budgets;
+  if (p.approvalTtlSeconds !== null) out.approvalTtlSeconds = p.approvalTtlSeconds;
+  return out;
+}
+
+/** What a bound client keeps from its own entry (§0.2: identity and life cycle). */
+const IDENTITY_FIELDS = [
+  "label",
+  "createdAt",
+  "oauth",
+  "managed",
+  "deviceId",
+  "suspendedAt",
+  "expiresAt",
+  "revokedAt",
+  "profileId",
+] as const;
+
 /**
  * The caller token's device entries: the ROOT namespace, plus the tenant
  * namespace when the request carries a tenant header (SEC-04). A managed
  * token's entry lives at the root, so only the root one is mandatory.
+ * PRF-03: each entry goes through resolveCallerSettings.
  */
 async function readTokenStates(
   callerTokenId: string,
   opts: TokenResolveOptions
-): Promise<{ state: DeviceEntryState; managed: boolean }[]> {
+): Promise<TokenState[]> {
   const tenantId = getCurrentTenantId();
   const managed = opts.managed === true;
   const reads = [readDeviceState(callerTokenId, getKVStore())];
   if (tenantId) reads.push(readDeviceState(callerTokenId, getTenantKVStore(tenantId)));
   const [root, tenant] = await Promise.all(reads);
-  const out = [{ state: root as DeviceEntryState, managed }];
+  const out: TokenState[] = [{ state: root as DeviceEntryState, managed }];
   if (tenant) out.push({ state: tenant, managed: false });
-  return out;
+  return Promise.all(out.map(resolveCallerSettings));
+}
+
+/** The refusal of one entry: its own state first, then a missing profile. */
+function refusalOf({ state, managed, profileRefusal }: TokenState): DeviceRefusal | null {
+  return deviceRefusalOf(state, { managed }) ?? (profileRefusal ? "missing_profile" : null);
 }
 
 /** The first refusal among a token's entries, or `null`. */
-function refusalAmong(
-  states: { state: DeviceEntryState; managed: boolean }[]
-): DeviceRefusal | null {
-  for (const { state, managed } of states) {
-    const refusal = deviceRefusalOf(state, { managed });
+function refusalAmong(states: TokenState[]): DeviceRefusal | null {
+  for (const s of states) {
+    const refusal = refusalOf(s);
     if (refusal) return refusal;
   }
   return null;
@@ -164,9 +236,11 @@ export async function resolveTokenStanding(
   const refusal = refusalAmong(states);
   if (refusal) return { ok: false, status: 401, message: deviceRefusalMessage(refusal) };
   if (getCurrentTenantId() !== null) {
+    // PRF-03: a client bound to a profile is root-only too (§3).
     const rootOnly = states.some(
-      ({ state, managed }) =>
+      ({ state, managed, profile }) =>
         managed ||
+        profile !== undefined ||
         (state.kind === "ok" &&
           (state.entry.managed === true || accessLevelOf(state.entry) === "assist"))
     );
@@ -245,14 +319,15 @@ export async function resolveTokenSkillScope(
     // SEC-04 (2026-11 audit): like the connector scope, read the root AND
     // the tenant namespace and keep the most restrictive answer, so an
     // arbitrary tenant header cannot shed a tag scope either.
-    const tenantId = getCurrentTenantId();
-    const namespaces = [getKVStore()];
-    if (tenantId) namespaces.push(getTenantKVStore(tenantId));
-    const results = await Promise.all(
-      namespaces.map((kv) => getDeviceSkillTagsFrom(callerTokenId, kv))
-    );
     let tags: string[] | null = null;
-    for (const r of results) {
+    for (const item of await readTokenStates(callerTokenId, {})) {
+      const { state } = item;
+      if (state.kind === "absent") continue;
+      // Corrupt or refused entries fail closed (no skill).
+      const r =
+        state.kind === "corrupt" || refusalOf({ ...item, managed: false }) !== null
+          ? []
+          : (state.entry.skillTags ?? null);
       if (r === null) continue;
       tags = tags === null ? r : intersect(tags, r);
     }
@@ -343,6 +418,9 @@ export interface CallerMeta {
   rules?: Readonly<Record<string, "allow" | "approval" | "blocked">> | null;
   /** Profiles v3: allowed accounts per connector id. Absent connector = all accounts. */
   accounts?: Readonly<Record<string, readonly string[]>> | null;
+  /** PRF-03: the profile's name and role (the role line of §3). */
+  profileName?: string | null;
+  profileRole?: string | null;
 }
 
 function mergeBudgets(a: DeviceBudgets | null, b: DeviceBudgets): DeviceBudgets {
@@ -377,78 +455,107 @@ export async function resolveCallerMeta(
   };
   if (!callerTokenId) return empty;
   try {
-    const states = await readTokenStates(callerTokenId, opts);
-    let label: string | null = null;
-    let profile: string | null = null;
-    let profiles: string[] | null = null;
-    let tools: string[] | null = null;
-    let deviceId: string | null = null;
-    let managed = false;
-    let vaultWrite: string[] | null = null;
-    let vaultRead: string[] | null = null;
-    let budgets: DeviceBudgets | null = null;
-    let approvalTtlSeconds: number | null = null;
-    const levels: AccessLevel[] = [];
-    for (const { state, managed: managedToken } of states) {
-      if (managedToken) managed = true;
-      // No entry → "full" (static token never labelled, KV-only bootstrap
-      // token); corrupt, revoked, suspended, expired, or a managed token
-      // without an entry → "read" (fail closed).
-      if (deviceRefusalOf(state, { managed: managedToken }) !== null || state.kind === "corrupt") {
-        levels.push("read");
-        continue;
-      }
-      if (state.kind === "absent") {
-        levels.push("full");
-        continue;
-      }
-      const e = state.entry;
-      levels.push(accessLevelOf(e));
-      if (typeof e.label === "string" && e.label) label = e.label;
-      if (typeof e.profile === "string" && e.profile) profile = e.profile;
-      if (Array.isArray(e.profiles)) profiles = e.profiles;
-      if (e.managed === true) managed = true;
-      if (e.deviceId) deviceId = deviceId ?? e.deviceId;
-      if (e.tools !== undefined) tools = tools === null ? e.tools : intersect(tools, e.tools);
-      if (e.vaultWrite !== undefined) {
-        vaultWrite = vaultWrite === null ? e.vaultWrite : intersectZones(vaultWrite, e.vaultWrite);
-      }
-      if (e.vaultRead !== undefined) {
-        vaultRead = vaultRead === null ? e.vaultRead : intersectZones(vaultRead, e.vaultRead);
-      }
-      if (e.budgets !== undefined) budgets = mergeBudgets(budgets, e.budgets);
-      if (typeof e.approvalTtlSeconds === "number") {
-        approvalTtlSeconds =
-          approvalTtlSeconds === null
-            ? e.approvalTtlSeconds
-            : Math.min(approvalTtlSeconds, e.approvalTtlSeconds);
-      }
-    }
-    // Most restrictive answer wins (a tenant header can't grant writes).
-    const access = mostRestrictiveAccess(levels);
-    return {
-      tokenId: callerTokenId,
-      label,
-      profile,
-      profiles,
-      access,
-      writeAllowed: access === "full",
-      tools: tools === null ? null : new Set(tools),
-      // Only resolved when a list exists: it is never read otherwise.
-      ...(tools === null ? {} : { toolListExempt: new Set(getScopeExemptConnectorIds()) }),
-      deviceId: deviceId ?? callerTokenId,
-      managed,
-      // AGT-08: only set when a zone exists, so callers without zones keep
-      // the exact metadata they had.
-      ...(vaultWrite === null ? {} : { vaultWrite }),
-      ...(vaultRead === null ? {} : { vaultRead }),
-      ...(budgets === null ? {} : { budgets }),
-      ...(approvalTtlSeconds === null ? {} : { approvalTtlSeconds }),
-    };
+    return metaFromStates(callerTokenId, await readTokenStates(callerTokenId, opts));
   } catch {
     // Fail closed on writes: a KV error never grants write access.
     return { ...empty, access: "read", writeAllowed: false };
   }
+}
+
+/**
+ * PRF-09 — the metadata a client of this profile gets, without a client
+ * (permission grid, diff, migration test). Same code as resolveCallerMeta.
+ */
+export function callerMetaForProfile(p: BrainProfile): CallerMeta {
+  return metaFromStates(null, [
+    { state: { kind: "ok", entry: entryFromProfile({}, p) }, managed: false, profile: p },
+  ]);
+}
+
+/** The caller metadata of a token's entries (most restrictive answer). */
+function metaFromStates(callerTokenId: string | null, states: TokenState[]): CallerMeta {
+  let label: string | null = null;
+  let profile: string | null = null;
+  let profiles: string[] | null = null;
+  let tools: string[] | null = null;
+  let deviceId: string | null = null;
+  let managed = false;
+  let vaultWrite: string[] | null = null;
+  let vaultRead: string[] | null = null;
+  let budgets: DeviceBudgets | null = null;
+  let approvalTtlSeconds: number | null = null;
+  const levels: AccessLevel[] = [];
+  let bound: BrainProfile | null = null;
+  for (const item of states) {
+    const { state, managed: managedToken } = item;
+    if (managedToken) managed = true;
+    // No entry → "full" (static token never labelled, KV-only bootstrap
+    // token); corrupt, revoked, suspended, expired, or a managed token
+    // without an entry → "read" (fail closed). PRF-03: so is a missing
+    // profile.
+    if (refusalOf(item) !== null || state.kind === "corrupt") {
+      levels.push("read");
+      continue;
+    }
+    if (state.kind === "absent") {
+      levels.push("full");
+      continue;
+    }
+    const e = state.entry;
+    if (item.profile) bound = bound ?? item.profile;
+    levels.push(accessLevelOf(e));
+    if (typeof e.label === "string" && e.label) label = e.label;
+    if (typeof e.profile === "string" && e.profile) profile = e.profile;
+    if (Array.isArray(e.profiles)) profiles = e.profiles;
+    if (e.managed === true) managed = true;
+    if (e.deviceId) deviceId = deviceId ?? e.deviceId;
+    if (e.tools !== undefined) tools = tools === null ? e.tools : intersect(tools, e.tools);
+    if (e.vaultWrite !== undefined) {
+      vaultWrite = vaultWrite === null ? e.vaultWrite : intersectZones(vaultWrite, e.vaultWrite);
+    }
+    if (e.vaultRead !== undefined) {
+      vaultRead = vaultRead === null ? e.vaultRead : intersectZones(vaultRead, e.vaultRead);
+    }
+    if (e.budgets !== undefined) budgets = mergeBudgets(budgets, e.budgets);
+    if (typeof e.approvalTtlSeconds === "number") {
+      approvalTtlSeconds =
+        approvalTtlSeconds === null
+          ? e.approvalTtlSeconds
+          : Math.min(approvalTtlSeconds, e.approvalTtlSeconds);
+    }
+  }
+  // Most restrictive answer wins (a tenant header can't grant writes).
+  const access = mostRestrictiveAccess(levels);
+  return {
+    tokenId: callerTokenId,
+    label,
+    profile,
+    profiles,
+    access,
+    writeAllowed: access === "full",
+    tools: tools === null ? null : new Set(tools),
+    // Only resolved when a list exists: it is never read otherwise.
+    ...(tools === null ? {} : { toolListExempt: new Set(getScopeExemptConnectorIds()) }),
+    deviceId: deviceId ?? callerTokenId,
+    managed,
+    // AGT-08: only set when a zone exists, so callers without zones keep
+    // the exact metadata they had.
+    ...(vaultWrite === null ? {} : { vaultWrite }),
+    ...(vaultRead === null ? {} : { vaultRead }),
+    ...(budgets === null ? {} : { budgets }),
+    ...(approvalTtlSeconds === null ? {} : { approvalTtlSeconds }),
+    // PRF-03: only for a client bound to a profile, so other callers keep
+    // the exact metadata they had.
+    ...(bound === null
+      ? {}
+      : {
+          profileId: bound.id,
+          rules: bound.rules,
+          accounts: bound.accounts,
+          profileName: bound.name,
+          profileRole: bound.role ?? null,
+        }),
+  };
 }
 
 const callerMetaStore = new AsyncLocalStorage<CallerMeta>();

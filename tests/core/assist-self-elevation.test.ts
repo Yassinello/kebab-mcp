@@ -212,10 +212,11 @@ describe("AGT-10 — validateConfigChange, each action at the four levels", () =
       (level) => ({ device: { id: SELF, access: level === "full" ? "read" : "full" } }),
       [true, true, false, true],
     ],
+    // PRF-07: a client's profile is never proposable, at any level.
     [
       "its own profile",
       () => ({ device: { id: SELF, profile: "work" } }),
-      [true, true, false, true],
+      [false, false, false, false],
     ],
     ["its own name", () => ({ device: { id: SELF, label: "Chief" } }), [true, true, false, true]],
     [

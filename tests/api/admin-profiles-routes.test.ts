@@ -1,0 +1,386 @@
+/**
+ * PRF-09 / PRF-07 (profiles spec §6.3, §4.1) — the admin profile API and
+ * the device action `set-profile-id`:
+ *   - GET list (with clients), POST create, GET / PATCH / DELETE one,
+ *     the permission grid, the diff of a draft;
+ *   - writes and `set-profile-id` need the browser session: a key in an
+ *     Authorization header is refused (403) and nothing changes;
+ *   - the old setting actions on a bound client answer 409 uses_profile.
+ */
+import { describe, it, expect, beforeEach, vi } from "vitest";
+import { makeMemoryKV } from "../helpers/memory-kv";
+
+const mem = makeMemoryKV();
+let envVars: Record<string, string> = {};
+
+vi.mock("@/core/kv-store", async (orig) => ({
+  ...(await orig<typeof import("@/core/kv-store")>()),
+  getKVStore: () => mem.kv,
+  getTenantKVStore: () => mem.kv,
+}));
+
+vi.mock("@/core/request-context", async (orig) => ({
+  ...(await orig<typeof import("@/core/request-context")>()),
+  getContextKVStore: () => mem.kv,
+  getCurrentTenantId: () => null,
+}));
+
+vi.mock("@/core/config-facade", async (orig) => ({
+  ...(await orig<typeof import("@/core/config-facade")>()),
+  getConfig: (key: string) => envVars[key],
+}));
+
+vi.mock("@/core/first-run", async (orig) => ({
+  ...(await orig<typeof import("@/core/first-run")>()),
+  getBootstrapAuthToken: () => null,
+  isClaimer: async () => false,
+  rehydrateBootstrapAsync: async () => undefined,
+}));
+
+vi.mock("@/core/config", () => ({
+  getInstanceConfigAsync: async () => ({ contextPath: "System/context.md", displayName: "Ana" }),
+}));
+
+import { GET as LIST, POST as CREATE } from "../../app/api/admin/profiles/route";
+import { GET as READ, PATCH, DELETE } from "../../app/api/admin/profiles/[id]/route";
+import { GET as GRID } from "../../app/api/admin/profiles/[id]/permissions/route";
+import { POST as DIFF } from "../../app/api/admin/profiles/[id]/diff/route";
+import { GET as DEVICES, POST as DEVICE_ACTION } from "../../app/api/admin/devices/route";
+import { tokenId } from "@/core/auth";
+import { saveProfile } from "@/core/profiles";
+
+const ADMIN = "admin-token-for-profile-tests";
+const ORIGIN = "https://kebab.test";
+const MAIN = "a".repeat(64);
+const OTHER = "b".repeat(64);
+const MAIN_ID = tokenId(MAIN);
+const OTHER_ID = tokenId(OTHER);
+
+function headers(opts: { bearer?: boolean } = {}): Record<string, string> {
+  return opts.bearer
+    ? { "content-type": "application/json", host: "kebab.test", authorization: `Bearer ${ADMIN}` }
+    : {
+        "content-type": "application/json",
+        host: "kebab.test",
+        cookie: `kebab_admin_token=${ADMIN}`,
+        "sec-fetch-site": "same-origin",
+        origin: ORIGIN,
+      };
+}
+
+type Handler = (req: Request, ctx?: unknown) => Promise<Response>;
+
+function call(
+  handler: Handler,
+  method: string,
+  path: string,
+  body?: unknown,
+  opts: { bearer?: boolean; id?: string } = {}
+): Promise<Response> {
+  const req = new Request(`${ORIGIN}${path}`, {
+    method,
+    headers: headers(opts),
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  return handler(req, { params: Promise.resolve({ id: opts.id ?? "" }) });
+}
+
+function entry(id: string): Record<string, unknown> {
+  return JSON.parse(mem.map.get(`devices:${id}`) ?? "null") as Record<string, unknown>;
+}
+
+beforeEach(() => {
+  mem.reset();
+  envVars = {
+    ADMIN_AUTH_TOKEN: ADMIN,
+    KEBAB_PUBLIC_URL: ORIGIN,
+    MCP_AUTH_TOKEN: `${MAIN},${OTHER}`,
+  };
+  mem.map.set(
+    `devices:${OTHER_ID}`,
+    JSON.stringify({ label: "Bot", createdAt: "2026-11-01T00:00:00.000Z", access: "read" })
+  );
+});
+
+async function create(body: Record<string, unknown>) {
+  const res = await call(CREATE, "POST", "/api/admin/profiles", body);
+  expect(res.status).toBe(201);
+  return ((await res.json()) as { profile: { id: string } }).profile;
+}
+
+describe("PRF-09 — /api/admin/profiles", () => {
+  it("GET lists the profiles with their clients, after the migration", async () => {
+    const res = await call(LIST, "GET", "/api/admin/profiles");
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      profiles: { id: string; mode: string; custom: boolean; clients: { id: string }[] }[];
+      approvalMode: string;
+      defaultProfileId: string;
+    };
+    expect(body.approvalMode).toBe("link");
+    expect(body.defaultProfileId).toBe("default");
+    const def = body.profiles.find((p) => p.id === "default")!;
+    expect(def).toMatchObject({ name: "Assistant", role: null, mode: "full", custom: false });
+    expect(def.clients).toEqual([
+      {
+        id: MAIN_ID,
+        label: "unnamed",
+        clientName: null,
+        kind: "token",
+        lastSeenAt: null,
+        suspended: false,
+        mainKey: true,
+      },
+    ]);
+    const migrated = body.profiles.find((p) => p.id.startsWith("m-"))!;
+    expect(migrated).toMatchObject({ mode: "read", origin: "migration", name: "Read only" });
+    expect(migrated.clients.map((c) => c.id)).toEqual([OTHER_ID]);
+  });
+
+  it("POST creates (201); 400 with the field on a bad value; 403 with a key in a header", async () => {
+    const p = await create({ name: "Captain", mode: "assist", role: "chief of staff" });
+    expect(p).toMatchObject({ id: "captain", mode: "assist", role: "chief of staff" });
+    const bad = await call(CREATE, "POST", "/api/admin/profiles", { name: "", mode: "read" });
+    expect(bad.status).toBe(400);
+    expect(await bad.json()).toMatchObject({ error: "invalid_profile", field: "name" });
+    const bearer = await call(
+      CREATE,
+      "POST",
+      "/api/admin/profiles",
+      { name: "Sneaky", mode: "full" },
+      { bearer: true }
+    );
+    expect(bearer.status).toBe(403);
+    expect(await bearer.json()).toMatchObject({ error: "browser_session_required" });
+    expect(mem.map.has("brainprofile:sneaky")).toBe(false);
+  });
+
+  it("GET one, PATCH (validated, mirrored), DELETE (in use → 409, default → 409, else 204)", async () => {
+    await saveProfile("work", "# Work");
+    const p = await create({ name: "Notes", mode: "memory" });
+    const read = await call(READ, "GET", `/api/admin/profiles/${p.id}`, undefined, { id: p.id });
+    expect(read.status).toBe(200);
+    expect(await read.json()).toMatchObject({
+      profile: { id: p.id },
+      clients: [],
+      contextDocs: [],
+    });
+
+    // Bind a client, then edit the profile: its entry mirrors it.
+    const bind = await call(DEVICE_ACTION, "POST", "/api/admin/devices", {
+      action: "set-profile-id",
+      id: OTHER_ID,
+      profileId: p.id,
+    });
+    expect(bind.status).toBe(200);
+    const patch = await call(
+      PATCH,
+      "PATCH",
+      `/api/admin/profiles/${p.id}`,
+      { connectors: ["vault"], contextDocs: ["work"], id: "ignored" },
+      { id: p.id }
+    );
+    expect(patch.status).toBe(200);
+    expect(entry(OTHER_ID)).toMatchObject({
+      profileId: p.id,
+      access: "memory",
+      connectors: ["vault"],
+      profile: "work",
+    });
+    const got = (await (
+      await call(READ, "GET", `/api/admin/profiles/${p.id}`, undefined, { id: p.id })
+    ).json()) as { clients: { id: string }[]; contextDocs: unknown };
+    expect(got.clients.map((c) => c.id)).toEqual([OTHER_ID]);
+    expect(got.contextDocs).toEqual([{ name: "work", exists: true }]);
+
+    const badPatch = await call(
+      PATCH,
+      "PATCH",
+      `/api/admin/profiles/${p.id}`,
+      { approvalTtlSeconds: 1 },
+      { id: p.id }
+    );
+    expect(badPatch.status).toBe(400);
+    const bearerPatch = await call(
+      PATCH,
+      "PATCH",
+      `/api/admin/profiles/${p.id}`,
+      { mode: "full" },
+      { id: p.id, bearer: true }
+    );
+    expect(bearerPatch.status).toBe(403);
+
+    const inUse = await call(DELETE, "DELETE", `/api/admin/profiles/${p.id}`, undefined, {
+      id: p.id,
+    });
+    expect(inUse.status).toBe(409);
+    expect(await inUse.json()).toMatchObject({
+      error: "profile_in_use",
+      clients: [{ id: OTHER_ID }],
+    });
+    const def = await call(DELETE, "DELETE", "/api/admin/profiles/default", undefined, {
+      id: "default",
+    });
+    expect(def.status).toBe(409);
+    expect(await def.json()).toMatchObject({ error: "default_profile" });
+    const free = await create({ name: "Free", mode: "read" });
+    const bearerDel = await call(DELETE, "DELETE", `/api/admin/profiles/${free.id}`, undefined, {
+      id: free.id,
+      bearer: true,
+    });
+    expect(bearerDel.status).toBe(403);
+    const ok = await call(DELETE, "DELETE", `/api/admin/profiles/${free.id}`, undefined, {
+      id: free.id,
+    });
+    expect(ok.status).toBe(204);
+    const missing = await call(READ, "GET", "/api/admin/profiles/ghost", undefined, {
+      id: "ghost",
+    });
+    expect(missing.status).toBe(404);
+    expect(await missing.json()).toMatchObject({ error: "not_found", message: expect.any(String) });
+  });
+
+  it("the permission grid: 'Your brain' first, then connectors with read and write groups", async () => {
+    const p = await create({ name: "Reader", mode: "read", connectors: ["vault"] });
+    const res = await call(GRID, "GET", `/api/admin/profiles/${p.id}/permissions`, undefined, {
+      id: p.id,
+    });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      approvalMode: string;
+      groups: {
+        id: string;
+        enabled: boolean;
+        accountsSupported: boolean;
+        read: { name: string; state: string; description: string }[];
+        write: { name: string; state: string }[];
+      }[];
+    };
+    expect(body.approvalMode).toBe("link");
+    const [brain, ...connectors] = body.groups;
+    expect(brain).toMatchObject({ id: "brain", label: "Your brain", read: [] });
+    expect(brain!.write.map((t) => t.name)).toEqual(
+      expect.arrayContaining(["my_context_update", "memory_remember", "vault_write"])
+    );
+    expect(brain!.write.every((t) => t.state === "blocked")).toBe(true);
+    const vault = connectors.find((c) => c.id === "vault")!;
+    expect(vault.enabled).toBe(true);
+    expect(vault.read.find((t) => t.name === "vault_read")).toMatchObject({
+      state: "allow",
+      rule: null,
+      locked: false,
+      ownApproval: false,
+    });
+    expect(vault.write.find((t) => t.name === "vault_delete")?.state).toBe("blocked");
+    // Brain tools are not repeated in their connector.
+    expect(vault.write.some((t) => t.name === "vault_write")).toBe(false);
+    const google = connectors.find((c) => c.id === "google")!;
+    expect(google).toMatchObject({ enabled: false, accountsSupported: true });
+    expect(vault.read.every((t) => !/\.\s\S/.test(t.description))).toBe(true);
+  });
+
+  it("the diff lists, per client, the tools that change state", async () => {
+    const p = await create({ name: "Reader", mode: "read" });
+    await call(DEVICE_ACTION, "POST", "/api/admin/devices", {
+      action: "set-profile-id",
+      id: OTHER_ID,
+      profileId: p.id,
+    });
+    const res = await call(
+      DIFF,
+      "POST",
+      `/api/admin/profiles/${p.id}/diff`,
+      { patch: { mode: "full" } },
+      { id: p.id }
+    );
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      clients: { client: { id: string }; changes: { tool: string; from: string; to: string }[] }[];
+    };
+    expect(body.clients).toHaveLength(1);
+    expect(body.clients[0]!.client.id).toBe(OTHER_ID);
+    expect(body.clients[0]!.changes).toContainEqual({
+      tool: "vault_delete",
+      from: "blocked",
+      to: "allow",
+    });
+    // Nothing written.
+    expect(entry(OTHER_ID)).toMatchObject({ access: "read" });
+    const bad = await call(
+      DIFF,
+      "POST",
+      `/api/admin/profiles/${p.id}/diff`,
+      { patch: 3 },
+      {
+        id: p.id,
+      }
+    );
+    expect(bad.status).toBe(400);
+  });
+});
+
+describe("PRF-07 / PRF-09 — device actions", () => {
+  it("set-profile-id needs the browser session (403 with a key in a header)", async () => {
+    const p = await create({ name: "Full", mode: "full" });
+    const before = entry(OTHER_ID).profileId; // set by the migration
+    const res = await call(
+      DEVICE_ACTION,
+      "POST",
+      "/api/admin/devices",
+      { action: "set-profile-id", id: OTHER_ID, profileId: p.id },
+      { bearer: true }
+    );
+    expect(res.status).toBe(403);
+    expect(entry(OTHER_ID).profileId).toBe(before);
+    const unknown = await call(DEVICE_ACTION, "POST", "/api/admin/devices", {
+      action: "set-profile-id",
+      id: OTHER_ID,
+      profileId: "ghost",
+    });
+    expect(unknown.status).toBe(404);
+    expect(await unknown.json()).toMatchObject({ error: "not_found" });
+    const noClient = await call(DEVICE_ACTION, "POST", "/api/admin/devices", {
+      action: "set-profile-id",
+      id: "deadbeef",
+      profileId: p.id,
+    });
+    expect(noClient.status).toBe(404);
+  });
+
+  it("old setting actions on a bound client answer 409 uses_profile", async () => {
+    await call(DEVICES, "GET", "/api/admin/devices"); // migration binds OTHER_ID
+    expect(entry(OTHER_ID).profileId).toMatch(/^m-/);
+    for (const body of [
+      { action: "set-access", tokenId: OTHER_ID, access: "full" },
+      { action: "set-tools", tokenId: OTHER_ID, tools: null },
+      { action: "set-connectors", tokenId: OTHER_ID, connectors: null },
+      { action: "set-skill-tags", tokenId: OTHER_ID, skillTags: null },
+      { action: "set-profile", tokenId: OTHER_ID, profile: null },
+      { action: "set-profiles", tokenId: OTHER_ID, profiles: null },
+      { action: "set-vault-zones", tokenId: OTHER_ID, vaultWrite: null },
+    ]) {
+      const res = await call(DEVICE_ACTION, "POST", "/api/admin/devices", body);
+      expect(res.status).toBe(409);
+      expect(await res.json()).toMatchObject({
+        error: "uses_profile",
+        profileId: entry(OTHER_ID).profileId,
+        message: expect.stringMatching(/uses the profile/),
+      });
+    }
+    expect(entry(OTHER_ID)).toMatchObject({ access: "read" });
+    // Identity and life cycle stay on the client.
+    const rename = await call(DEVICE_ACTION, "POST", "/api/admin/devices", {
+      action: "rename",
+      tokenId: OTHER_ID,
+      label: "Railway bot",
+    });
+    expect(rename.status).toBe(200);
+  });
+
+  it("GET devices rows carry profileId", async () => {
+    const res = await call(DEVICES, "GET", "/api/admin/devices");
+    const body = (await res.json()) as { devices: { tokenId: string; profileId: string | null }[] };
+    expect(body.devices.find((d) => d.tokenId === MAIN_ID)?.profileId).toBe("default");
+    expect(body.devices.find((d) => d.tokenId === OTHER_ID)?.profileId).toMatch(/^m-/);
+  });
+});

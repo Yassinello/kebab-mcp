@@ -14,12 +14,16 @@ import {
   readAuthorizeParams,
   validateAuthorize,
 } from "@/core/oauth";
-import { findOAuthDeviceByClientId, isAccessLevel, type AccessLevel } from "@/core/devices";
+import { findOAuthDeviceByClientId, isBrainProfileId } from "@/core/devices";
+import { getBrainProfile } from "@/core/brain-profiles";
 import { getCurrentTenantId } from "@/core/request-context";
 
 interface DecisionBody {
   query?: unknown;
   decision?: unknown;
+  /** PRF-11: the profile the client will use (required to approve). */
+  profileId?: unknown;
+  /** Legacy consent fields, ignored since profiles v3 (PRF-11). */
   label?: unknown;
   skillTags?: unknown;
   profile?: unknown;
@@ -35,31 +39,6 @@ function withParams(base: string, params: Record<string, string | undefined>): s
   return u.toString();
 }
 
-function normalizeTags(v: unknown): string[] | null {
-  if (!Array.isArray(v)) return null;
-  const out: string[] = [];
-  for (const t of v) {
-    if (typeof t !== "string") continue;
-    const n = t
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "")
-      .slice(0, 32);
-    if (n && !out.includes(n)) out.push(n);
-  }
-  return out.length ? out.slice(0, 20) : null;
-}
-
-/**
- * The chosen access level; a body without a valid choice fails closed to
- * "read". `assist` is not offered on the consent page: applyOAuthConsent only
- * keeps it for a device that already has it (src/core/devices.ts).
- */
-function accessFrom(body: DecisionBody): AccessLevel {
-  if (isAccessLevel(body.access)) return body.access;
-  return body.writeAllowed === true ? "full" : "read";
-}
-
 /**
  * Kebab House phase 1 (OAU-06) — the owner's decision on an authorization
  * request. Returns the URL the browser must navigate to (code or
@@ -69,6 +48,11 @@ function accessFrom(body: DecisionBody): AccessLevel {
  * request is accepted (browserSessionStep) — a client holding the admin key
  * cannot approve itself. The device is created (or the client's existing
  * device reused) when the code is exchanged, not here.
+ *
+ * PRF-11 (profiles v3): approving names the profile the client uses
+ * (`profileId`, required: absent or unknown ⇒ 400); the client is bound to
+ * it on exchange. Label, skill tags, profile and access of older consent
+ * forms are ignored.
  */
 async function postHandler(ctx: PipelineContext): Promise<Response> {
   if (getCurrentTenantId() !== null) {
@@ -106,19 +90,24 @@ async function postHandler(ctx: PipelineContext): Promise<Response> {
     });
   }
 
+  const profile = isBrainProfileId(body.profileId) ? await getBrainProfile(body.profileId) : null;
+  if (!profile) {
+    return NextResponse.json(
+      {
+        error: "invalid_profile",
+        message: "Choose the profile this client will use.",
+      },
+      { status: 400 }
+    );
+  }
   const existing = await findOAuthDeviceByClientId(v.client.client_id);
-  const label =
-    typeof body.label === "string" && body.label.trim() ? body.label : v.client.client_name;
-  const profile =
-    typeof body.profile === "string" && /^[a-z0-9][a-z0-9-]{0,39}$/.test(body.profile)
-      ? body.profile
-      : null;
   const code = await issueCode(v, existing?.id ?? newOAuthDeviceId(), {
-    label,
+    label: v.client.client_name,
     clientName: v.client.client_name,
-    skillTags: normalizeTags(body.skillTags),
-    profile,
-    access: accessFrom(body),
+    skillTags: null,
+    profile: null,
+    access: profile.mode,
+    profileId: profile.id,
   });
   return NextResponse.json({
     redirect: withParams(v.redirect_uri, { code, state: v.state, iss: origin }),
