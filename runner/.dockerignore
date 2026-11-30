@@ -1,0 +1,5 @@
+test
+node_modules
+*.md
+vitest.config.mjs
+docker-compose.example.yml

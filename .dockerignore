@@ -16,3 +16,6 @@ test-results
 # nothing else is needed at runtime.
 *.md
 !README.md
+
+# The Runner prototype has its own image (runner/Dockerfile).
+runner
