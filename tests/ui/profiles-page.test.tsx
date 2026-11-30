@@ -153,7 +153,12 @@ function grid(approvalMode: "link" | "confirm" = "link"): PermissionsGrid {
         accountsSupported: false,
         accounts: [],
         read: [row("my_context", "Read About you", "allow")],
-        write: [row("memory_remember", "Save a fact", "approval")],
+        write: [
+          row("memory_remember", "Save a fact", "approval", {
+            unavailable: { allow: "Asks first proposes facts: you approve each one." },
+          }),
+          row("vault_write", "Write a note", "approval"),
+        ],
       },
       {
         id: "slack",
@@ -507,6 +512,33 @@ describe("Profile editor — Permissions", () => {
       )
     ).toBeInTheDocument();
     expect(screen.getAllByText("Changed")).toHaveLength(2);
+  });
+
+  it("disables the states a tool cannot take and shows why; a group skips those rows", async () => {
+    stubApi();
+    await openEditor();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Permission for Save a fact: Needs approval" })
+    );
+    expect(screen.getByRole("radio", { name: /Always allow/ })).toBeDisabled();
+    expect(
+      screen.getByText("Asks first proposes facts: you approve each one.")
+    ).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /Blocked/ })).toBeEnabled();
+    fireEvent.keyDown(screen.getByRole("radio", { name: /Needs approval/ }), { key: "Escape" });
+    // The brain's write group: Always allow stays possible (Write a note can take it).
+    fireEvent.click(
+      screen.getByRole("button", { name: "All write tools of Your brain: Needs approval" })
+    );
+    const allow = screen.getByRole("radio", { name: /Always allow/ });
+    expect(allow).toBeEnabled();
+    fireEvent.click(allow);
+    expect(
+      screen.getByRole("button", { name: "Permission for Write a note: Always allow" })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Permission for Save a fact: Needs approval" })
+    ).toBeInTheDocument();
   });
 
   it("search filters tools across connectors", async () => {
