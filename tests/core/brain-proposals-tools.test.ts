@@ -16,6 +16,7 @@ const caller: {
     access: Level;
     writeAllowed: boolean;
     deviceId?: string | null;
+    rules?: Record<string, "allow" | "approval" | "blocked">;
   } | null;
 } = { meta: null };
 
@@ -182,6 +183,20 @@ describe("PRP-02 — my_context_update", () => {
       source: "the user said so",
       target: { kind: "profile", profile: "default", storage: "inline" },
     });
+  });
+
+  it("PRF-05 — a Needs approval rule makes my_context_update propose, at any level", async () => {
+    for (const level of ["memory", "full"] as const) {
+      rootKV.reset();
+      contextKV.reset();
+      contextKV.map.set(KV_CONTEXT_MODE, "inline");
+      caller.meta = meta(level, { rules: { my_context_update: "approval" } });
+      const r = await handleMyContextUpdate({ content: "Prefers mornings.", source: "chat" });
+      expect(r.isError, level).toBeFalsy();
+      const p = await onlyProposal();
+      expect(out(r)).toContain(p.id);
+      expect(p).toMatchObject({ type: "profile", target: { kind: "profile", profile: "default" } });
+    }
   });
 
   it("PRP-02 — inline mode: no profile version before acceptance, then the merged text", async () => {

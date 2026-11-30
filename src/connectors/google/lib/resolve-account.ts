@@ -11,7 +11,7 @@
  */
 
 import type { ToolResult } from "@/core/types";
-import { resolveConnectorAccount } from "@/core/connector-accounts";
+import { accountNotAllowedText, resolveConnectorAccount } from "@/core/connector-accounts";
 import type { GoogleAuthContext } from "./google-auth";
 
 /** Discriminated result: an auth context to use, or a ready-to-return error envelope. */
@@ -47,6 +47,14 @@ export async function resolveGoogleTokens(account?: string): Promise<GoogleAccou
       result: errorResult(
         "Google pack is not configured. Add GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, and GOOGLE_REFRESH_TOKEN to your environment variables, or connect an account in /config → Connectors."
       ),
+    };
+  }
+
+  // Profiles v3: the caller's profile does not allow this account.
+  if (resolution.error === "error_account_not_allowed") {
+    return {
+      ok: false,
+      result: errorResult(accountNotAllowedText("Google", resolution.available_accounts)),
     };
   }
 

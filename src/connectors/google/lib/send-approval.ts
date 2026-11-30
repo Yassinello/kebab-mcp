@@ -11,7 +11,7 @@
 import type { ToolResult } from "@/core/types";
 import type { OutgoingGateSpec, OutgoingPreview } from "@/core/approval-gate";
 import { gateRefusal } from "@/core/approval-gate";
-import { resolveConnectorAccount } from "@/core/connector-accounts";
+import { accountNotAllowedText, resolveConnectorAccount } from "@/core/connector-accounts";
 import { toMsg } from "@/core/error-utils";
 import type { GoogleAuthContext } from "./google-auth";
 import { googleFetchJSON } from "./google-fetch";
@@ -46,6 +46,9 @@ async function resolveAccount(args: Args): Promise<ResolvedGoogleAccount | ToolR
     return textResult(
       "Google pack is not configured. Add GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, and GOOGLE_REFRESH_TOKEN to your environment variables, or connect an account in /config → Connectors."
     );
+  }
+  if (r.error === "error_account_not_allowed") {
+    return textResult(accountNotAllowedText("Google", r.available_accounts));
   }
   return textResult(
     `Multiple Google accounts are connected. Re-run with the "account" parameter set to one of: ${r.available_accounts.join(", ")}.`

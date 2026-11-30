@@ -7,7 +7,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { runAssistToolCall } from "@/core/assist-transport";
+import { runGatedToolCall } from "@/core/assist-transport";
 import { flushAuditWrites, listAuditEvents } from "@/core/audit";
 import {
   ASSIST_DEFAULT_BUDGETS,
@@ -74,7 +74,7 @@ describe("AGT-07 — the audit of an assist tool call", () => {
       effect: "outbound" as const,
       approval: "own" as const,
     };
-    const r = await runAssistToolCall({
+    const r = await runGatedToolCall({
       tool,
       connectorId: "google",
       connectorLabel: "Google",
@@ -105,7 +105,7 @@ describe("AGT-07 — the audit of an assist tool call", () => {
   });
 
   it("U5 — a call that only created a brain proposal is recorded as proposed, with its id", async () => {
-    const r = await runAssistToolCall({
+    const r = await runGatedToolCall({
       tool: { name: "memory_remember", destructive: true, effect: "memory" as const },
       connectorId: "memory",
       connectorLabel: "Memory",
@@ -130,7 +130,7 @@ describe("AGT-07 — the audit of an assist tool call", () => {
 
   it("AGT-07 — a failed audit write means the tool is not executed", async () => {
     const execute = vi.fn(async () => ok());
-    const r = await runAssistToolCall({
+    const r = await runGatedToolCall({
       tool: { name: "pb_draft", destructive: true, effect: "external" },
       connectorId: "google",
       connectorLabel: "Google",
@@ -149,7 +149,7 @@ describe("AGT-07 — the audit of an assist tool call", () => {
   });
 
   it("AGT-07 — a plain read runs first and is recorded after (14-day class); a refusal is recorded", async () => {
-    await runAssistToolCall({
+    await runGatedToolCall({
       tool: { name: "pb_read", destructive: false },
       connectorId: "google",
       connectorLabel: "Google",
@@ -161,7 +161,7 @@ describe("AGT-07 — the audit of an assist tool call", () => {
       },
       execute: async () => ok(),
     });
-    const refused = await runAssistToolCall({
+    const refused = await runGatedToolCall({
       tool: { name: "pb_delete", destructive: true, effect: "open" },
       connectorId: "google",
       connectorLabel: "Google",

@@ -10,9 +10,12 @@
  * and the admin API.
  */
 import type { AccessLevel } from "./access-levels";
+import type { CallerMeta } from "./token-scope";
 import {
+  HARD_LIMIT_TEXT,
+  PROPOSAL_BACKED_TOOLS,
   decideToolAccess,
-  needsTransportApproval,
+  hardLimitOf,
   type AccessGatedTool,
   type ToolGateContext,
 } from "./tool-access";
@@ -37,6 +40,11 @@ export interface ToolStateView {
   lockReason: string | null;
   /** The tool has its own approval step (send tools, "Review before sending"). */
   ownApproval: boolean;
+  /**
+   * The rule values the owner cannot pick for this row, each with its
+   * reason (a hard limit). "blocked" is never in it. Empty = all three.
+   */
+  unavailable: Partial<Record<ToolRule, string>>;
 }
 
 /**
@@ -44,12 +52,25 @@ export interface ToolStateView {
  * Server-side validation of every rule written to a profile.
  */
 export function ruleViolation(
-  _tool: AccessGatedTool,
-  _mode: AccessLevel,
-  _rule: ToolRule,
-  _opts: { approvalMode: "link" | "confirm"; vaultWriteZone: boolean }
+  tool: AccessGatedTool,
+  mode: AccessLevel,
+  rule: ToolRule,
+  opts: { approvalMode: "link" | "confirm"; vaultWriteZone: boolean }
 ): string | null {
-  return null;
+  const limit = hardLimitOf(tool, mode, rule, opts);
+  return limit === null ? null : HARD_LIMIT_TEXT[limit];
+}
+
+/**
+ * Whether a brain tool that can propose (`my_context_update`,
+ * `memory_remember`, `skill_propose`) must PROPOSE its change (a proposal
+ * the owner accepts in the Inbox) instead of writing: an `assist` caller, or
+ * a profile whose rule for the tool is "approval" (spec §1.4, §2.3). The
+ * transport never puts these tools under its own approval gate.
+ */
+export function shouldPropose(toolName: string, meta: CallerMeta | null | undefined): boolean {
+  if (!meta) return false;
+  return meta.access === "assist" || meta.rules?.[toolName] === "approval";
 }
 
 /** The state of a tool for a caller context (rules included). */
@@ -59,16 +80,32 @@ export function describeToolState(
   connectorId?: string
 ): ToolStateView {
   const decision = decideToolAccess(tool, ctx, connectorId);
+  const stored = tool.name !== undefined ? ctx.rules?.[tool.name] : undefined;
+  const rule: ToolRule | null = isToolRule(stored) ? stored : null;
+  const ownApproval = tool.approval === "own";
+  const opts = { approvalMode: ctx.approvalMode, vaultWriteZone: ctx.vaultWriteZone === true };
+  const proposes =
+    tool.name !== undefined &&
+    PROPOSAL_BACKED_TOOLS.has(tool.name) &&
+    (ctx.access === "assist" || rule === "approval");
   const state: ToolRule = !decision.allowed
     ? "blocked"
-    : needsTransportApproval(tool, ctx.access) || tool.approval === "own"
+    : decision.approval || (ownApproval && ctx.approvalMode === "link") || proposes
       ? "approval"
       : "allow";
+  const unavailable: Partial<Record<ToolRule, string>> = {};
+  for (const r of ["allow", "approval"] as const) {
+    const why = ruleViolation(tool, ctx.access, r, opts);
+    if (why !== null) unavailable[r] = why;
+  }
+  // Locked: "blocked" is the only value the owner may pick.
+  const locked = unavailable.allow !== undefined && unavailable.approval !== undefined;
   return {
     state,
-    rule: null,
-    locked: false,
-    lockReason: null,
-    ownApproval: tool.approval === "own",
+    rule,
+    locked,
+    lockReason: locked ? (unavailable.approval ?? unavailable.allow ?? null) : null,
+    ownApproval,
+    unavailable,
   };
 }

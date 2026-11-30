@@ -10,7 +10,11 @@
 import type { ToolResult } from "@/core/types";
 import type { OutgoingGateSpec, OutgoingPreview } from "@/core/approval-gate";
 import { gateRefusal } from "@/core/approval-gate";
-import { resolveConnectorAccount, type AccountTokenSet } from "@/core/connector-accounts";
+import {
+  accountNotAllowedText,
+  resolveConnectorAccount,
+  type AccountTokenSet,
+} from "@/core/connector-accounts";
 import { toMsg } from "@/core/error-utils";
 import { resolveUserId } from "./slack-api";
 
@@ -41,6 +45,9 @@ async function resolveAccount(args: Args): Promise<ResolvedSlackAccount | ToolRe
     return textResult(
       "Slack pack is not configured. Add SLACK_BOT_TOKEN to your environment variables."
     );
+  }
+  if (r.error === "error_account_not_allowed") {
+    return textResult(accountNotAllowedText("Slack", r.available_accounts));
   }
   return textResult(
     `Multiple Slack accounts are connected. Re-run with the "account" parameter set to one of: ${r.available_accounts.join(", ")}.`

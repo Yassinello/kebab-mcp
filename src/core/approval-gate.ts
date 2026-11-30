@@ -186,6 +186,16 @@ export async function offerApproval(opts: {
    * decides from the Inbox). Default `true`.
    */
   linkToAgent?: boolean;
+  /**
+   * The preview counts against the caller's daily `outbound` budget (an
+   * `assist` device only). Default `true`; the transport's gate passes
+   * `false` for a tool that does not reach other people.
+   */
+  outboundBudget?: boolean;
+  /** The preview is not created unless its audit trace is written. Default: `assist` callers. */
+  traceRequired?: boolean;
+  /** The `next_step` told to the model when it gets the link (default: the send wording). */
+  nextStep?: (p: { tool: string; id: string; url: string; expires: string }) => string;
 }): Promise<ToolResult> {
   const notSent = opts.notSent ?? DEFAULT_NOT_SENT;
   const linkToAgent = opts.linkToAgent !== false;
@@ -209,7 +219,10 @@ export async function offerApproval(opts: {
   const deviceId = requesterDeviceIdOf(meta);
   const ttl = approvalTtlFor(meta);
   // AGT-06b: an `assist` device spends one `outbound` use per preview.
-  const limit = budgetLimitFor(meta?.access ?? "full", meta?.budgets, "outbound");
+  const limit =
+    opts.outboundBudget === false
+      ? null
+      : budgetLimitFor(meta?.access ?? "full", meta?.budgets, "outbound");
   if (limit !== null && deviceId) {
     const outcome = await consumeBudget({ deviceId, kind: "outbound", limit });
     if (!outcome.ok) {
@@ -232,7 +245,7 @@ export async function offerApproval(opts: {
       requesterDeviceId: deviceId,
       ttlSeconds: ttl,
       // AGT-07: no trace, no preview for an unattended agent.
-      traceRequired: assist,
+      traceRequired: opts.traceRequired ?? assist,
     });
     url = await buildApprovalUrl(rec.id);
   } catch (err) {
@@ -264,10 +277,11 @@ export async function offerApproval(opts: {
     preview_id: rec.id,
     approval_url: url,
     expires_at: new Date(rec.expiresAt).toISOString(),
-    next_step:
-      `Nothing was sent. Give the user this approval link so they can check the exact recipient and text and approve it: ${url} . ` +
-      `Once the user says they approved it, call ${opts.tool} again with preview_id: "${rec.id}" — the approved payload stored on the server is executed as is (other arguments are ignored). ` +
-      `The link works once and expires in ${expires}.`,
+    next_step: opts.nextStep
+      ? opts.nextStep({ tool: opts.tool, id: rec.id, url, expires })
+      : `Nothing was sent. Give the user this approval link so they can check the exact recipient and text and approve it: ${url} . ` +
+        `Once the user says they approved it, call ${opts.tool} again with preview_id: "${rec.id}" — the approved payload stored on the server is executed as is (other arguments are ignored). ` +
+        `The link works once and expires in ${expires}.`,
   });
 }
 
@@ -414,13 +428,13 @@ export async function executeApproved(
   };
 }
 
-// ── AGT-02: the transport's gate, for outbound tools without their own ──
+// ── AGT-02 / Profiles v3 §2: the transport's gate ───────────────────
 
-/** Sentence appended to the description of a transport-gated tool (assist only). */
+/** Sentence appended to the description of a transport-gated tool (for that caller only). */
 export const TRANSPORT_APPROVAL_HINT =
   "APPROVAL: for this client nothing is done on the first call — it returns a preview_id and the owner approves the action in Kebab House → Inbox; then call again with preview_id (the approved arguments are executed exactly once).";
 
-/** `preview_id` of a transport-gated tool, added to its schema for an `assist` device only. */
+/** `preview_id` of a transport-gated tool, added to its schema for that caller only. */
 export const transportPreviewIdField = z
   .string()
   .max(64)
@@ -430,24 +444,54 @@ export const transportPreviewIdField = z
   );
 
 /**
- * AGT-02 (spec §7.3) — the generic gate the TRANSPORT applies to an
- * `outbound` tool without its own gate, for an `assist` caller:
- *   - first call: the arguments are stored as they are, and the agent gets a
- *     preview and its `preview_id` — never the link: the owner decides in
- *     the Inbox (the agent is the one relaying links, §7.8);
- *   - call with `preview_id`: once approved, the STORED arguments run once,
- *     for the device that asked only.
+ * The arguments of a call as the owner reads them in the Inbox: one line
+ * per argument, `name: value` (strings as they are, the rest as JSON).
+ * Never truncated: the owner approves exactly what runs.
  */
-export async function gateTransportOutbound(
-  spec: { tool: string; connector: string },
+export function readableArguments(args: GateArgs): string {
+  const lines = Object.entries(args).map(
+    ([k, v]) => `${k}: ${typeof v === "string" ? v : JSON.stringify(v)}`
+  );
+  return lines.length ? lines.join("\n") : "(no arguments)";
+}
+
+/** What the transport's gate shows and how it answers. */
+export interface TransportGateSpec {
+  tool: string;
+  /** Connector label (shown with the tool). */
+  connector: string;
+  /** The tool reaches other people: the preview counts against the `outbound` budget. Default true. */
+  outbound?: boolean;
+  /**
+   * Give the agent the approval link too. `false` for an `assist` caller
+   * (it is the one relaying links, AGT-02): the owner decides in the Inbox.
+   * Default false.
+   */
+  linkToAgent?: boolean;
+}
+
+/**
+ * AGT-02 (spec §7.3), generalized by Profiles v3 (§2) — the ONE gate the
+ * TRANSPORT applies to every call the access gate marks `approval: true`,
+ * whatever the caller's level and the tool's effect:
+ *   - first call: the arguments are stored as they are, and the agent gets
+ *     a preview (tool, connector, readable arguments) and its `preview_id`;
+ *     the owner decides in the Inbox (the link is given to the agent only
+ *     when `linkToAgent`);
+ *   - call with `preview_id`: once approved, the STORED arguments run once,
+ *     for the device that asked only (arguments passed then are ignored).
+ * The preview's lifetime is the caller's `approvalTtlSeconds`, else 15
+ * minutes; its creation is traced in the audit before it is stored.
+ */
+export async function gateTransportCall(
+  spec: TransportGateSpec,
   args: GateArgs,
   run: GateHandler
 ): Promise<ToolResult> {
+  const linkToAgent = spec.linkToAgent === true;
   const { preview_id: previewId, ...rest } = args;
   if (previewId !== undefined) {
-    return executeApproved(spec.tool, previewId, rest, run, DEFAULT_NOT_SENT, {
-      linkToAgent: false,
-    });
+    return executeApproved(spec.tool, previewId, rest, run, DEFAULT_NOT_SENT, { linkToAgent });
   }
   const shown = actionArgs(rest);
   return offerApproval({
@@ -456,11 +500,17 @@ export async function gateTransportOutbound(
     summary: {
       account: null,
       recipient: `${spec.tool} (${spec.connector})`,
-      text: null,
+      text: readableArguments(shown),
       details: { arguments: shown },
     },
     base: { preview: { tool: spec.tool, connector: spec.connector } },
-    linkToAgent: false,
+    linkToAgent,
+    outboundBudget: spec.outbound !== false,
+    traceRequired: true,
+    nextStep: ({ tool, id, url, expires }) =>
+      `Nothing was done: this client's profile needs the owner's approval for ${tool}. ` +
+      `Ask the owner to approve it in Kebab House → Inbox (or at this link: ${url} ), then call ${tool} again with preview_id: "${id}" — the approved arguments stored on the server are executed as is (other arguments are ignored). ` +
+      `The approval works once and expires in ${expires}.`,
   });
 }
 

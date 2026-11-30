@@ -14,7 +14,11 @@
  */
 
 import type { ToolResult } from "@/core/types";
-import { resolveConnectorAccount, type AccountTokenSet } from "@/core/connector-accounts";
+import {
+  accountNotAllowedText,
+  resolveConnectorAccount,
+  type AccountTokenSet,
+} from "@/core/connector-accounts";
 
 /** Discriminated result: tokens to use, or a ready-to-return error envelope. */
 export type SlackAccountResult =
@@ -46,6 +50,14 @@ export async function resolveSlackTokens(account?: string): Promise<SlackAccount
       result: errorResult(
         "Slack pack is not configured. Add SLACK_BOT_TOKEN to your environment variables."
       ),
+    };
+  }
+
+  // Profiles v3: the caller's profile does not allow this account.
+  if (resolution.error === "error_account_not_allowed") {
+    return {
+      ok: false,
+      result: errorResult(accountNotAllowedText("Slack", resolution.available_accounts)),
     };
   }
 
