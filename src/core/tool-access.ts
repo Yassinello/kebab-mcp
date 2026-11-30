@@ -72,6 +72,11 @@ export interface ToolGateContext {
    * Tools steps) such a tool stays refused.
    */
   transportApproval?: boolean | undefined;
+  /**
+   * Profiles v3: the per-tool rules of the caller's profile
+   * (src/core/tool-rules.ts). Absent = no rule (the mode's defaults).
+   */
+  rules?: Readonly<Record<string, "allow" | "approval" | "blocked">> | undefined;
 }
 
 /**

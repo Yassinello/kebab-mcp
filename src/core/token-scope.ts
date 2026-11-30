@@ -334,6 +334,15 @@ export interface CallerMeta {
    * (clientInfo, User-Agent), set by the transport. Read by the audit.
    */
   client?: CallerClient | null;
+  /**
+   * Profiles v3 (docs/specs/profiles-cdc.md): the profile the client uses.
+   * `null` / absent = legacy device settings (no profile).
+   */
+  profileId?: string | null;
+  /** Profiles v3: the profile's per-tool rules (src/core/tool-rules.ts). */
+  rules?: Readonly<Record<string, "allow" | "approval" | "blocked">> | null;
+  /** Profiles v3: allowed accounts per connector id. Absent connector = all accounts. */
+  accounts?: Readonly<Record<string, readonly string[]>> | null;
 }
 
 function mergeBudgets(a: DeviceBudgets | null, b: DeviceBudgets): DeviceBudgets {
