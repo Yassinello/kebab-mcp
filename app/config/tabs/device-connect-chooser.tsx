@@ -259,7 +259,7 @@ function KeySteps({
             maxLength={40}
             autoFocus
             onChange={(e) => setName(e.target.value)}
-            className="mt-1 w-full rounded-md border border-border bg-bg px-3 py-2 text-sm text-text focus-visible:outline-2 focus-visible:outline-accent"
+            className="mt-1 w-full rounded-md border border-border bg-bg px-3 py-2 text-sm text-text focus-visible:outline-3 focus-visible:outline-accent"
           />
         </div>
         <ProfileChoice
@@ -407,7 +407,7 @@ export function ConnectChooser({
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="rounded-md px-2 text-xl leading-none text-text-muted hover:text-text focus-visible:outline-2 focus-visible:outline-accent"
+            className="rounded-md px-2 text-xl leading-none text-text-muted hover:text-text focus-visible:outline-3 focus-visible:outline-accent"
           >
             ×
           </button>
@@ -420,7 +420,7 @@ export function ConnectChooser({
                 <button
                   type="button"
                   onClick={() => (c.path === "assistant" ? onAssistant() : setPath(c.path))}
-                  className="w-full rounded-lg border border-border bg-bg px-4 py-3 text-left hover:bg-bg-muted focus-visible:outline-2 focus-visible:outline-accent"
+                  className="w-full rounded-lg border border-border bg-bg px-4 py-3 text-left hover:bg-bg-muted focus-visible:outline-3 focus-visible:outline-accent"
                 >
                   <span className="block text-sm font-medium text-text">{c.title}</span>
                   <span className="mt-0.5 block text-sm text-text-dim">{c.text}</span>

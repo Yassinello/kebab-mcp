@@ -45,7 +45,7 @@ export function AssistantsSection({
     <section aria-labelledby="assistants-title" className="space-y-3">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 id="assistants-title" className="text-base font-semibold text-text">
+          <h2 id="assistants-title" className="text-[19px] font-bold tracking-[-0.02em] text-text">
             Your assistants
           </h2>
           <p className="text-sm text-text-dim mt-0.5">
@@ -124,7 +124,7 @@ function AssistantCard({
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <h3 id={titleId} className="text-[15px] font-semibold text-text truncate">
+          <h3 id={titleId} className="text-[17px] font-bold tracking-[-0.015em] text-text truncate">
             {profile ? `${profile.name} · ${a.name}` : a.name}
           </h3>
           <p className="text-xs text-text-muted" data-testid="assistant-last-call">
@@ -136,7 +136,7 @@ function AssistantCard({
               {profile.id ? (
                 <Link
                   href={profileHref(profile.id)}
-                  className="font-medium text-accent underline underline-offset-2 hover:no-underline"
+                  className="font-medium text-accent-ink underline underline-offset-2 hover:no-underline"
                 >
                   {profile.name}
                 </Link>

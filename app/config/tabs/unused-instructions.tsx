@@ -87,7 +87,7 @@ export function UnusedInstructions() {
         No profile uses these documents. To edit or use one, add it to a profile’s instructions.{" "}
         <Link
           href="/config?tab=profiles"
-          className="text-accent underline underline-offset-2 hover:no-underline"
+          className="text-accent-ink underline underline-offset-2 hover:no-underline"
         >
           Open Profiles
         </Link>

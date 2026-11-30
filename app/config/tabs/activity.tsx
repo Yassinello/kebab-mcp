@@ -19,6 +19,7 @@
  * Everything shown is metadata: the audit never holds message text or
  * arguments. Values are rendered as plain text.
  */
+import { Cesar } from "../../components/cesar";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toMsg } from "@/core/error-utils";
 import { deviceDisplayName, hasDeviceName } from "@/core/device-name";
@@ -51,7 +52,7 @@ interface DeviceInfo {
 
 const TONE_CLASS: Record<OutcomeTone, string> = {
   ok: "text-green",
-  wait: "text-accent",
+  wait: "text-accent-ink",
   warn: "text-orange-dark",
   off: "text-text-dim",
 };
@@ -75,7 +76,7 @@ function Target({ row }: { row: ActivityRow }) {
         <a
           href={row.link.href}
           title={row.link.id}
-          className="font-mono text-[12px] text-accent underline underline-offset-2 hover:no-underline"
+          className="font-mono text-[12px] text-accent-ink underline underline-offset-2 hover:no-underline"
         >
           {truncateMiddle(row.link.id)}
         </a>
@@ -189,7 +190,7 @@ export function ActivityTab() {
               {waiting} {waiting === 1 ? "thing waits" : "things wait"} for your decision.{" "}
               <a
                 href="/config?tab=inbox"
-                className="text-accent underline underline-offset-2 hover:no-underline"
+                className="text-accent-ink underline underline-offset-2 hover:no-underline"
               >
                 Open the Inbox
               </a>
@@ -251,11 +252,15 @@ export function ActivityTab() {
           </div>
         )}
         {loading && events.length === 0 ? (
-          <p className="text-sm text-text-muted">Loading…</p>
-        ) : rows.length === 0 ? (
-          <p className="rounded-lg border border-border px-4 py-8 text-center text-sm text-text-dim">
-            Nothing yet: every call an AI client makes to your Doggybrain will show up here.
+          <p className="flex items-center gap-3 text-sm text-text-muted">
+            <Cesar pose="walk" size={56} animated />
+            Loading…
           </p>
+        ) : rows.length === 0 ? (
+          <div className="rounded-lg border border-border bg-bg-card px-4 py-8 text-center text-sm text-text-dim">
+            <Cesar pose="sleep" size={140} className="mx-auto mb-2" />
+            <p>Nothing yet: every call an AI client makes to your Doggybrain will show up here.</p>
+          </div>
         ) : filtered.length === 0 ? (
           <p className="text-sm text-text-dim">Nothing matches these filters.</p>
         ) : (

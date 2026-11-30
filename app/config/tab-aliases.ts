@@ -18,6 +18,9 @@ const TAB_ALIASES: Readonly<Record<string, string>> = {
   clients: "devices",
 };
 
+/** The one "connect a client" entry point: the AI clients page opens its chooser. */
+export const CONNECT_CLIENT_HREF = "/config?tab=devices&connect=1";
+
 /** The sections of the Settings page, in display order. */
 export const SETTINGS_SECTIONS = [
   "general",

@@ -15,6 +15,7 @@
  *   - `useProfiles`: GET /api/admin/profiles, `null` while loading and
  *     `[]` when the server has no profiles yet.
  */
+import { LeashIcon } from "../../components/leash-icon";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { BUTTON } from "../../components/buttons";
@@ -104,11 +105,17 @@ export function ProfileLine({ current }: { current: CurrentProfile | null }) {
       <Link
         href={profileHref(current.id)}
         onClick={(e) => e.stopPropagation()}
-        className="font-medium text-accent underline underline-offset-2 hover:no-underline"
+        className="font-medium text-accent-ink underline underline-offset-2 hover:no-underline"
       >
         {current.name}
       </Link>
-      {current.mode && ` · ${modeSummary(current.mode, current.custom)}`}
+      {current.mode && (
+        <>
+          {" · "}
+          <LeashIcon mode={current.mode} size={22} className="mr-1 inline align-middle" />
+          {modeSummary(current.mode, current.custom)}
+        </>
+      )}
     </p>
   );
 }

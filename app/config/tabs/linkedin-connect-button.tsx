@@ -142,7 +142,7 @@ export function LinkedinConnectButton({
               href={session.url}
               target="_blank"
               rel="noopener noreferrer"
-              className="text-xs text-accent underline underline-offset-2"
+              className="text-xs text-accent-ink underline underline-offset-2"
             >
               Re-open Live View →
             </a>

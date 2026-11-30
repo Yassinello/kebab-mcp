@@ -293,9 +293,11 @@ describe("DevicesTab — COS-01 the Chief of staff preset", () => {
                 body: { token: "kbm_" + "9".repeat(64), tokenId: "deadbeef", profileId: "captain" },
               }
             : { status: 200, body: { ok: true } };
+    // The page header's "Connect an AI client" links to ?connect=1, path (c).
+    window.history.replaceState(null, "", "/config?tab=devices&connect=1");
     render(<DevicesTab />);
-    // AI clients (2026-11): one "Connect a client" button, path (c).
-    fireEvent.click(await screen.findByRole("button", { name: "Connect a client" }));
+    await screen.findByRole("dialog", { name: "Connect a client" });
+    window.history.replaceState(null, "", "/");
     fireEvent.click(screen.getByRole("button", { name: /An assistant that works without you/ }));
     const dialog = screen.getByRole("dialog");
     expect(await within(dialog).findByDisplayValue("Agents/chief-of-staff/")).toBeTruthy();
@@ -323,9 +325,11 @@ describe("DevicesTab — COS-01 the Chief of staff preset", () => {
               message: "This key also opens the dashboard. Set a separate ADMIN_AUTH_TOKEN.",
             },
           };
+    // The page header's "Connect an AI client" links to ?connect=1, path (c).
+    window.history.replaceState(null, "", "/config?tab=devices&connect=1");
     render(<DevicesTab />);
-    // AI clients (2026-11): one "Connect a client" button, path (c).
-    fireEvent.click(await screen.findByRole("button", { name: "Connect a client" }));
+    await screen.findByRole("dialog", { name: "Connect a client" });
+    window.history.replaceState(null, "", "/");
     fireEvent.click(screen.getByRole("button", { name: /An assistant that works without you/ }));
     const dialog = screen.getByRole("dialog");
     await within(dialog).findByDisplayValue("Agents/chief-of-staff/");

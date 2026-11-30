@@ -12,9 +12,12 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { BUTTON } from "../../components/buttons";
 import { OutlineIcon } from "../../components/outline-icon";
+import { LeashIcon, LEASH_NAMES } from "../../components/leash-icon";
 import {
   api,
   clientDisplayName,
+  MODES,
+  modeLabel,
   profileHref,
   profileModeTag,
   profileSummaryLine,
@@ -59,9 +62,10 @@ function ProfilesListView() {
   }, [load]);
 
   return (
-    <div className="max-w-3xl">
+    <div>
       {/* The page subtitle explains what a profile is: no second paragraph here. */}
-      <div className="flex flex-wrap items-start justify-end gap-3 mb-6">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        {data ? <LeashLegend /> : <span />}
         <button type="button" className={BUTTON.primary} onClick={() => setCreating(true)}>
           New profile
         </button>
@@ -80,11 +84,16 @@ function ProfilesListView() {
       {!data && !error && <p className="text-sm text-text-muted">Loading…</p>}
 
       {data && (
-        <ul className="space-y-3" aria-label="Profiles">
-          {data.profiles.map((p) => (
-            <ProfileCard key={p.id} profile={p} isDefault={p.id === data.defaultProfileId} />
-          ))}
-        </ul>
+        <>
+          <ul
+            className="overflow-hidden rounded-lg border border-border bg-bg-card"
+            aria-label="Profiles"
+          >
+            {data.profiles.map((p) => (
+              <ProfileCard key={p.id} profile={p} isDefault={p.id === data.defaultProfileId} />
+            ))}
+          </ul>
+        </>
       )}
 
       {creating && (
@@ -103,53 +112,82 @@ function ProfilesListView() {
 function ProfileCard({ profile: p, isDefault }: { profile: ProfileSummary; isDefault: boolean }) {
   const clients = p.clients;
   const modeTag = profileModeTag(p);
+  const n = clients.length;
   return (
-    <li className="relative rounded-lg border border-border bg-bg-card px-4 py-3 hover:border-accent/50 focus-within:border-accent/50">
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <h2 className="text-[15px] font-semibold text-text break-words min-w-0">
-          {/* The whole card is the link (stretched ::after). */}
-          <Link
-            href={profileHref(p.id)}
-            className="after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none"
-          >
-            {p.name}
-          </Link>
-        </h2>
-        {isDefault && (
-          <span className="rounded-full bg-bg-soft px-2 py-px text-[11px] font-medium text-text-dim">
-            Default
-          </span>
-        )}
-        {modeTag && (
-          <span className="ml-auto text-xs text-text-muted" data-testid="profile-mode">
-            {modeTag}
-          </span>
-        )}
+    <li className="relative grid grid-cols-[52px_minmax(0,1fr)] items-center gap-x-3.5 gap-y-1 border-t border-border px-[18px] py-3.5 first:border-t-0 hover:bg-bg-soft focus-within:bg-bg-soft sm:grid-cols-[56px_minmax(0,1fr)_auto]">
+      <LeashIcon mode={p.mode} className="self-start mt-1" />
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <h2 className="font-display text-base font-bold tracking-[-0.01em] text-text break-words min-w-0">
+            {/* The whole row is the link (stretched ::after). */}
+            <Link
+              href={profileHref(p.id)}
+              className="after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-3 focus-visible:after:-outline-offset-3 focus-visible:after:outline-accent"
+            >
+              {p.name}
+            </Link>
+          </h2>
+          {isDefault && (
+            <span className="rounded-full bg-bg-soft px-2 py-px text-xs font-semibold text-text">
+              Default
+            </span>
+          )}
+        </div>
+        {p.role && <p className="mt-0.5 text-[15px] text-text-muted break-words">{p.role}</p>}
+        <p className="mt-0.5 text-xs text-text-muted break-words" data-testid="profile-summary">
+          {profileSummaryLine(p)}
+        </p>
+        <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[12.5px]">
+          {n === 0 ? (
+            <span className="text-text-muted">No client uses it yet</span>
+          ) : (
+            <>
+              <span className="sr-only">Used by:</span>
+              {clients.map((c) => (
+                <span
+                  key={c.id}
+                  className={`inline-flex max-w-full items-center gap-1 truncate rounded-full border border-border bg-bg px-2 py-px text-text ${c.suspended ? "opacity-70" : ""}`}
+                >
+                  <OutlineIcon name="devices" size={12} />
+                  <span className="truncate">{clientDisplayName(c)}</span>
+                  {c.suspended && <span className="text-text-muted">(paused)</span>}
+                </span>
+              ))}
+            </>
+          )}
+        </div>
       </div>
-      {p.role && <p className="mt-1 text-sm text-text-dim break-words">{p.role}</p>}
-      <p className="mt-1 text-xs text-text-muted break-words" data-testid="profile-summary">
-        {profileSummaryLine(p)}
-      </p>
-      <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
-        {clients.length === 0 ? (
-          <span className="text-text-muted">No client uses it yet</span>
-        ) : (
-          <>
-            <span className="sr-only">Used by:</span>
-            {clients.map((c) => (
-              <span
-                key={c.id}
-                className={`inline-flex max-w-full items-center gap-1 truncate rounded-full border border-border px-2 py-px text-text-dim ${c.suspended ? "opacity-70" : ""}`}
-              >
-                <OutlineIcon name="devices" size={12} />
-                <span className="truncate">{clientDisplayName(c)}</span>
-                {c.suspended && <span className="text-text-muted">(paused)</span>}
-              </span>
-            ))}
-          </>
+      <div className="col-start-2 text-[13px] sm:col-start-auto sm:text-right">
+        {/* A profile named like its mode shows the mode once (its name). */}
+        {modeTag && (
+          <b className="block font-semibold text-text" data-testid="profile-mode">
+            {modeLabel(p.mode)}
+          </b>
         )}
+        <span className="text-text-muted" data-testid="profile-clients">
+          {[p.custom ? "Custom" : null, n === 1 ? "1 client" : `${n} clients`]
+            .filter(Boolean)
+            .join(" · ")}
+        </span>
       </div>
     </li>
+  );
+}
+
+/** The four leashes, longest first (the mode names next to them). */
+function LeashLegend() {
+  return (
+    <ul
+      aria-label="Modes"
+      className="flex flex-wrap gap-x-4 gap-y-1.5 text-[12.5px] text-text-muted"
+    >
+      {MODES.map((m) => (
+        <li key={m.id} className="inline-flex items-center gap-1.5">
+          <LeashIcon mode={m.id} size={34} />
+          {LEASH_NAMES[m.id]} · {m.label}
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -207,7 +245,7 @@ function NewProfileModal({
           maxLength={60}
           onChange={(e) => setName(e.target.value)}
           placeholder="For example Captain, Work, Research"
-          className="mt-1 w-full px-3 py-2 bg-bg border border-border rounded-md text-sm text-text focus-visible:outline-2 focus-visible:outline-accent"
+          className="mt-1 w-full px-3 py-2 bg-bg border border-border rounded-md text-sm text-text focus-visible:outline-3 focus-visible:outline-accent"
         />
       </div>
       <ModeCards value={mode} onChange={setMode} legend="Mode" />

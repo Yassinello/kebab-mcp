@@ -310,7 +310,7 @@ function FileEphemeralWarningCard() {
             href="https://vercel.com/integrations/upstash"
             target="_blank"
             rel="noopener noreferrer"
-            className="text-accent underline underline-offset-2"
+            className="text-accent-ink underline underline-offset-2"
           >
             Vercel → Integrations → Upstash
           </a>{" "}
@@ -350,7 +350,7 @@ function FileUpgradeCard() {
         href="https://upstash.com"
         target="_blank"
         rel="noopener noreferrer"
-        className="text-xs font-medium text-accent hover:text-accent/80 underline underline-offset-2"
+        className="text-xs font-medium text-accent-ink hover:text-accent-ink/80 underline underline-offset-2"
       >
         Open Upstash
       </a>
@@ -374,7 +374,7 @@ function StaticUpgradeCard() {
             href="https://vercel.com/integrations/upstash"
             target="_blank"
             rel="noopener noreferrer"
-            className="text-accent underline underline-offset-2"
+            className="text-accent-ink underline underline-offset-2"
           >
             Vercel → Integrations → Upstash
           </a>{" "}
@@ -383,7 +383,7 @@ function StaticUpgradeCard() {
             href="https://upstash.com"
             target="_blank"
             rel="noopener noreferrer"
-            className="text-accent underline underline-offset-2"
+            className="text-accent-ink underline underline-offset-2"
           >
             upstash.com
           </a>
@@ -423,7 +423,7 @@ function KvDegradedCard({
           href="https://console.upstash.com"
           target="_blank"
           rel="noopener noreferrer"
-          className="text-xs font-medium text-accent hover:text-accent/80 underline underline-offset-2"
+          className="text-xs font-medium text-accent-ink hover:text-accent-ink/80 underline underline-offset-2"
         >
           Open Upstash console
         </a>

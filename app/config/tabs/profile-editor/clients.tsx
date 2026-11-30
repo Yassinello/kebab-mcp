@@ -80,7 +80,7 @@ export function ClientsBlock({
           Choose it when you{" "}
           <Link
             href="/config?tab=devices&connect=1"
-            className="text-accent underline underline-offset-2 hover:no-underline"
+            className="text-accent-ink underline underline-offset-2 hover:no-underline"
           >
             connect an AI client
           </Link>
@@ -178,7 +178,7 @@ function ClientItem({
               id={selectId}
               value={target}
               onChange={(e) => setTarget(e.target.value)}
-              className="max-w-full rounded-md border border-border bg-bg px-2 py-1.5 text-sm text-text focus-visible:outline-2 focus-visible:outline-accent"
+              className="max-w-full rounded-md border border-border bg-bg px-2 py-1.5 text-sm text-text focus-visible:outline-3 focus-visible:outline-accent"
             >
               <option value="">Move to another profile…</option>
               {targets.map((p) => (

@@ -312,7 +312,7 @@ export function PlaygroundTab() {
                     onClick={() => selectTool(t.name)}
                     className={`w-full text-left px-3 py-2 text-xs hover:bg-bg-muted/50 transition-colors ${
                       selectedTool === t.name
-                        ? "bg-accent/10 text-accent border-l-2 border-accent"
+                        ? "bg-accent/10 text-accent-ink border-l-2 border-accent"
                         : "text-text-dim"
                     }`}
                   >
@@ -384,7 +384,7 @@ export function PlaygroundTab() {
                 <span className="font-semibold text-[10px] uppercase tracking-wide">
                   {msg.role === "user" ? "Request" : "Response"}
                 </span>
-                <span className="font-mono text-accent text-[10px]">{msg.tool}</span>
+                <span className="font-mono text-accent-ink text-[10px]">{msg.tool}</span>
                 {msg.durationMs !== undefined && (
                   <span className="text-text-muted text-[10px]">{msg.durationMs}ms</span>
                 )}
@@ -422,7 +422,7 @@ export function PlaygroundTab() {
                     <span
                       key={f.name}
                       className={`text-[10px] px-1.5 py-0.5 rounded ${
-                        f.required ? "bg-accent/10 text-accent" : "bg-bg-muted text-text-muted"
+                        f.required ? "bg-accent/10 text-accent-ink" : "bg-bg-muted text-text-muted"
                       }`}
                       title={f.description || f.name}
                     >

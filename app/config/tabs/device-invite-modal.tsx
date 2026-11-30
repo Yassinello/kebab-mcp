@@ -116,13 +116,13 @@ export function DeviceInviteModal({ baseUrl, onClose }: { baseUrl: string; onClo
                 </option>
               ))}
             </select>
-            {error && <p className="text-xs text-red-400 mt-2">{error}</p>}
+            {error && <p className="text-xs text-red mt-2">{error}</p>}
             <div className="mt-4 flex items-center gap-2">
               <button
                 type="button"
                 onClick={onGenerate}
                 disabled={loading || !label.trim()}
-                className="px-3 py-1.5 text-xs rounded bg-accent text-white hover:bg-accent/90 disabled:opacity-50"
+                className="px-3 py-1.5 text-xs rounded bg-accent text-on-accent hover:bg-accent/90 disabled:opacity-50"
               >
                 {loading ? "Generating…" : "Generate invite URL"}
               </button>
@@ -149,7 +149,7 @@ export function DeviceInviteModal({ baseUrl, onClose }: { baseUrl: string; onClo
               <button
                 type="button"
                 onClick={onCopy}
-                className="px-3 py-1.5 text-xs rounded bg-accent text-white hover:bg-accent/90"
+                className="px-3 py-1.5 text-xs rounded bg-accent text-on-accent hover:bg-accent/90"
               >
                 {copied ? "Copied!" : "Copy URL"}
               </button>

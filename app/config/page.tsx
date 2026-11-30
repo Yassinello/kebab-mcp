@@ -1,5 +1,6 @@
 import { PRODUCT } from "@/core/constants/brand";
 import { AppShell } from "../sidebar";
+import { BUTTON } from "../components/buttons";
 import { getInstanceConfigAsync } from "@/core/config";
 import { resolveRegistryAsync } from "@/core/registry";
 import { getRecentLogs } from "@/core/logging";
@@ -7,7 +8,12 @@ import { isFirstRunMode, rehydrateBootstrapAsync, getBootstrapAuthToken } from "
 import { loadDocs } from "@/core/docs";
 import { getDisabledTools } from "@/core/tool-toggles";
 import { ConfigTabs } from "./tabs";
-import { legacyConfigRedirect, resolveSettingsSection, resolveTab } from "./tab-aliases";
+import {
+  CONNECT_CLIENT_HREF,
+  legacyConfigRedirect,
+  resolveSettingsSection,
+  resolveTab,
+} from "./tab-aliases";
 import { DryRunBanner } from "./dry-run-banner";
 import { DestructiveVarsBanner } from "./banner";
 import { cookies, headers } from "next/headers";
@@ -32,16 +38,15 @@ const PAGE_META: Record<string, { title: string; subtitle: string }> = {
   },
   profiles: {
     title: "Profiles",
-    subtitle:
-      "A profile is the brief an AI gets from your brain: the role it plays for you, what it may use, and what it must ask you first. Every AI client uses one.",
+    subtitle: "The role each AI plays for you, what it may use, and what it asks you first.",
   },
   memory: {
     title: "Memory",
-    subtitle: "The notes your AI clients saved for you. Browse, search, read and clean up.",
+    subtitle: "Your notes, your facts, and how your AI clients find them.",
   },
   inbox: {
     title: "Inbox",
-    subtitle: "What your assistants are waiting for: messages to approve and proposed changes.",
+    subtitle: "What your assistants are waiting for: actions to approve and proposed changes.",
   },
   connectors: {
     title: "Connectors",
@@ -204,6 +209,14 @@ export default async function ConfigPage({
       subtitle={meta.subtitle}
       displayName={config.displayName}
       wide={wide}
+      actions={
+        // Redesign 2026-11: the one primary of the AI clients page.
+        tab === "devices" && !tenantId ? (
+          <a href={CONNECT_CLIENT_HREF} className={BUTTON.primary}>
+            Connect an AI client
+          </a>
+        ) : undefined
+      }
     >
       <DestructiveVarsBanner />
       {dryRunMode && <DryRunBanner />}

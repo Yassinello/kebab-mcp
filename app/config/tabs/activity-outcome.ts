@@ -5,7 +5,7 @@
  *   - U5: the outcome says what really happened. A call that only created
  *     a brain proposal is "Proposed" (nothing was written), one that
  *     prepared an outgoing action is "Waiting for you" while the preview
- *     waits (then Approved / Sent / Rejected / Expired), a refusal is
+ *     waits (then Approved / Sent / Refused / Expired), a refusal is
  *     "Refused". Events stored before the `proposed` outcome existed
  *     (they say `executed`) are recognised by the proposal event the same
  *     device recorded during the call.
@@ -74,14 +74,14 @@ const PREVIEW_LABEL: Record<PreviewStatus, [string, OutcomeTone]> = {
   pending: ["Waiting for you", "wait"],
   approved: ["Approved", "ok"],
   consumed: ["Sent", "ok"],
-  rejected: ["Rejected", "off"],
+  rejected: ["Refused", "off"],
   expired: ["Expired", "off"],
 };
 
 const DECISION_LABEL: Record<string, string> = {
   accepted: "Accepted",
   accepted_edited: "Accepted with edits",
-  rejected: "Rejected",
+  rejected: "Refused",
 };
 
 /** The owner-facing outcome of one event. */

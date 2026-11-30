@@ -51,12 +51,12 @@ export function AlreadyInitializedPanel({
 
   return (
     <section aria-label="Already initialized" className="max-w-xl">
-      <h1 className="text-2xl font-bold text-white mb-2">Already initialized</h1>
-      <p className="text-slate-400 mb-6 leading-relaxed">
+      <h1 className="text-2xl font-bold text-text mb-2">Already initialized</h1>
+      <p className="text-text-dim mb-6 leading-relaxed">
         Setup is done. Paste the admin key you saved to open your dashboard. It is removed from the
         address bar right away, so it does not stay in your browser history.
       </p>
-      <label className="block mb-2 text-[11px] uppercase tracking-wider text-slate-500 font-semibold">
+      <label className="block mb-2 text-[11px] uppercase tracking-wider text-text-muted font-semibold">
         Your admin key
       </label>
       <input
@@ -66,16 +66,16 @@ export function AlreadyInitializedPanel({
         placeholder="64-char hex OR https://…/api/mcp?token=…"
         autoComplete="off"
         spellCheck={false}
-        className="w-full font-mono text-sm bg-slate-950 border border-slate-800 rounded-md px-3 py-2 text-blue-200 focus:outline-none focus:border-blue-600 mb-2"
+        className="w-full font-mono text-sm bg-bg-app border border-border rounded-md px-3 py-2 text-accent-ink focus:outline-none focus:border-accent mb-2"
       />
       {inputLooksLikeUrl && extracted && extracted !== tokenInput.trim() && (
-        <p className="text-[11px] text-emerald-400 mb-4">
+        <p className="text-[11px] text-green mb-4">
           ✓ Detected MCP URL — token extracted from the <code className="font-mono">?token=</code>{" "}
           parameter.
         </p>
       )}
       {inputLooksLikeUrl && extracted === tokenInput.trim() && (
-        <p className="text-[11px] text-amber-400 mb-4">
+        <p className="text-[11px] text-orange mb-4">
           URL detected but no <code className="font-mono">?token=</code> parameter found — paste the
           token directly, or the full URL that contains it.
         </p>
@@ -89,14 +89,14 @@ export function AlreadyInitializedPanel({
         }}
         className={`inline-block px-5 py-2.5 rounded-lg font-semibold text-sm transition-colors ${
           href
-            ? "bg-blue-500 hover:bg-blue-400 text-white"
-            : "bg-slate-800 text-slate-500 cursor-not-allowed"
+            ? "sig-button bg-accent hover:bg-[#ff7d45] text-on-accent font-display font-bold"
+            : "bg-bg-soft text-text-muted cursor-not-allowed"
         }`}
       >
         Open dashboard →
       </a>
-      <details className="mt-8 text-xs text-slate-500">
-        <summary className="cursor-pointer hover:text-slate-300">Lost your admin key?</summary>
+      <details className="mt-8 text-xs text-text-muted">
+        <summary className="cursor-pointer hover:text-text-dim">Lost your admin key?</summary>
         <p className="mt-2 leading-relaxed">
           Check the password manager where you saved it during setup, or look for{" "}
           <code className="font-mono">MCP_AUTH_TOKEN</code> in your hosting&apos;s environment

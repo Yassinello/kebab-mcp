@@ -110,9 +110,12 @@ describe("Inbox", () => {
     expect(card.querySelector("b")).toBeNull();
   });
 
-  it("Approve and Reject on an outgoing action use POST /api/approvals/<id> with the link signature", async () => {
+  it("Approve and Refuse on an outgoing action use POST /api/approvals/<id> with the link signature", async () => {
     render(<InboxTab />);
     const card = await screen.findByRole("listitem", { name: `Outgoing action ${PREVIEW}` });
+    // Redesign 2026-11: a pending approval is a signature card, César sits by it.
+    expect(card.className).toContain("sig-card");
+    expect(card.querySelector('svg[data-cesar="sit"]')).toHaveAttribute("aria-hidden", "true");
     expect(within(card).getByRole("link", { name: "Open the full preview" })).toHaveAttribute(
       "href",
       `/approve/${PREVIEW}?sig=${SIG}`
@@ -123,7 +126,7 @@ describe("Inbox", () => {
       url: `/api/approvals/${PREVIEW}`,
       body: { decision: "approve", sig: SIG, tenant: null },
     });
-    fireEvent.click(within(card).getByRole("button", { name: "Reject" }));
+    fireEvent.click(within(card).getByRole("button", { name: "Refuse" }));
     await waitFor(() => expect(posts()).toHaveLength(2));
     expect(posts()[1]!.body).toEqual({ decision: "reject", sig: SIG, tenant: null });
   });
@@ -145,7 +148,10 @@ describe("Inbox", () => {
     fireEvent.click(decided);
     const items = within(list).getAllByTestId("inbox-item");
     expect(items).toHaveLength(2);
-    expect(items[1]).toHaveTextContent("Rejected");
+    expect(items[1]).toHaveTextContent("Refused");
+    // A decided item is flat, without César.
+    expect(items[1]!.className).not.toContain("sig-card");
+    expect(items[1]!.querySelector("svg[data-cesar]")).toBeNull();
     expect(within(items[1]!).queryByRole("button", { name: "Approve" })).toBeNull();
   });
 
@@ -183,7 +189,7 @@ describe("Inbox", () => {
     window.history.replaceState(null, "", `/config?tab=inbox&item=${"b".repeat(32)}`);
     render(<InboxTab />);
     const card = await screen.findByRole("listitem", { name: `Outgoing action ${"b".repeat(32)}` });
-    expect(card.className).toContain("ring-2");
+    expect(card.className).toContain("outline-accent");
     expect(screen.getByRole("switch", { name: "Show decided" })).toBeChecked();
     window.history.replaceState(null, "", "/");
   });
@@ -243,7 +249,10 @@ describe("Inbox", () => {
     });
     render(<InboxTab />);
     const empty = await screen.findByTestId("inbox-empty");
-    expect(empty).toHaveTextContent(/^Nothing waits for you/);
+    // Redesign 2026-11: César asleep, and a friendly line.
+    expect(within(empty).getByRole("heading", { name: "Nothing waiting. Good boy." })).toBeTruthy();
+    expect(empty).toHaveTextContent(/Nothing waits for you/);
+    expect(empty.querySelector('svg[data-cesar="sleep"]')).toHaveAttribute("aria-hidden", "true");
     expect(within(empty).getAllByRole("link")).toHaveLength(1);
   });
 });

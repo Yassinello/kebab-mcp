@@ -174,7 +174,7 @@ export function ConnectorHealthWidget() {
             {!checking && (
               <button
                 onClick={runDeepCheck}
-                className="text-xs font-medium px-3 py-1.5 rounded-md bg-accent/10 text-accent border border-accent/30 hover:bg-accent/20 transition-colors"
+                className="text-xs font-medium px-3 py-1.5 rounded-md bg-accent/10 text-accent-ink border border-accent/30 hover:bg-accent/20 transition-colors"
               >
                 Check now
               </button>

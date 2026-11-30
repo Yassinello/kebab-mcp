@@ -501,7 +501,7 @@ export function SkillComposer({
                 <p className="text-[10px] font-semibold uppercase tracking-wide text-text-muted">
                   Wraps tool
                 </p>
-                <p className="text-xs font-mono text-accent">{state.selectedTool}</p>
+                <p className="text-xs font-mono text-accent-ink">{state.selectedTool}</p>
               </div>
               <div>
                 <p className="text-[10px] font-semibold uppercase tracking-wide text-text-muted">

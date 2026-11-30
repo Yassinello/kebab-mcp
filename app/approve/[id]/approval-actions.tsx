@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { BUTTON } from "../../components/buttons";
 
 type Status = "pending" | "approved";
 type UiState =
@@ -10,7 +11,7 @@ type UiState =
   | { kind: "error"; message: string };
 
 const ERRORS: Record<string, string> = {
-  not_found: "This approval no longer exists (expired or already rejected).",
+  not_found: "This approval no longer exists (expired or already refused).",
   already_consumed: "This action was already executed.",
   bad_signature: "The approval link is invalid.",
 };
@@ -19,11 +20,11 @@ const ERRORS: Record<string, string> = {
 const COPY = {
   send: {
     approve: "Approve and allow sending",
-    rejected: "Rejected — nothing will be sent.",
+    rejected: "Refused — nothing will be sent.",
   },
   config: {
     approve: "Approve and apply",
-    rejected: "Rejected — nothing changed.",
+    rejected: "Refused — nothing changed.",
   },
 } as const;
 
@@ -118,15 +119,15 @@ export function ApprovalActions({
         type="button"
         disabled={busy}
         onClick={() => send("reject")}
-        className="px-4 py-2 text-sm font-medium rounded-lg border border-border bg-bg hover:bg-bg-muted disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        className={BUTTON.secondary}
       >
-        {busy && state.decision === "reject" ? "Rejecting…" : "Reject"}
+        {busy && state.decision === "reject" ? "Refusing…" : "Refuse"}
       </button>
       <button
         type="button"
         disabled={busy}
         onClick={() => send("approve")}
-        className="px-4 py-2 text-sm rounded-lg bg-green text-white font-medium hover:opacity-90 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        className={BUTTON.primary}
       >
         {busy && state.decision === "approve" ? "Approving…" : copy.approve}
       </button>

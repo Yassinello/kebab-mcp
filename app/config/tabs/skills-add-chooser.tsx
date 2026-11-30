@@ -128,21 +128,24 @@ export function AddSkillChooser({
               type="button"
               onClick={() => setStep("menu")}
               aria-label="Back to the ways to add a skill"
-              className="-ml-1 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-text-dim hover:bg-bg-muted hover:text-text focus-visible:outline-2 focus-visible:outline-accent"
+              className="-ml-1 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-text-dim hover:bg-bg-muted hover:text-text focus-visible:outline-3 focus-visible:outline-accent"
             >
               <span className="inline-flex rotate-180">
                 <OutlineIcon name="chevron" size={16} />
               </span>
             </button>
           )}
-          <h2 id={titleId} className="flex-1 text-base font-semibold text-text pt-1">
+          <h2
+            id={titleId}
+            className="flex-1 text-[19px] font-bold tracking-[-0.02em] text-text pt-1"
+          >
             {step === "templates" ? "Add a skill from a template" : "Add a skill"}
           </h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-text-dim hover:bg-bg-muted hover:text-text focus-visible:outline-2 focus-visible:outline-accent"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-text-dim hover:bg-bg-muted hover:text-text focus-visible:outline-3 focus-visible:outline-accent"
           >
             <OutlineIcon name="x" size={16} />
           </button>
@@ -155,7 +158,7 @@ export function AddSkillChooser({
                 <button
                   type="button"
                   onClick={() => pick(o.id)}
-                  className="w-full flex items-start gap-3 rounded-lg px-3 py-2.5 text-left hover:bg-bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                  className="w-full flex items-start gap-3 rounded-lg px-3 py-2.5 text-left hover:bg-bg-muted focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent"
                 >
                   <span className="mt-0.5 text-text-muted shrink-0">
                     <OutlineIcon name={o.icon} size={18} />

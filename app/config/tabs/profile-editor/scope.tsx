@@ -12,7 +12,7 @@ import {
 } from "./api";
 
 const INPUT =
-  "w-full px-3 py-2 bg-bg border border-border rounded-md text-sm text-text focus-visible:outline-2 focus-visible:outline-accent";
+  "w-full px-3 py-2 bg-bg border border-border rounded-md text-sm text-text focus-visible:outline-3 focus-visible:outline-accent";
 
 /** One block of the "Accounts & data" view. */
 function Block({
@@ -30,7 +30,7 @@ function Block({
       aria-labelledby={id}
       className="border-t border-border pt-5 first:border-t-0 first:pt-0"
     >
-      <h2 id={id} className="text-base font-semibold text-text">
+      <h2 id={id} className="text-[19px] font-bold tracking-[-0.02em] text-text">
         {title}
       </h2>
       <p className="text-sm text-text-dim mt-1 mb-3">{description}</p>

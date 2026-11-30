@@ -120,7 +120,7 @@ export function KebabSkillPanel({
         highlight ? "border-accent ring-2 ring-accent/40 bg-accent/10" : "border-border bg-bg"
       }`}
     >
-      <h2 id="kebab-skill-title" className="text-base font-semibold text-text">
+      <h2 id="kebab-skill-title" className="text-[19px] font-bold tracking-[-0.02em] text-text">
         Add the Doggybrain skill to Claude
       </h2>
       <p className="text-sm text-text-dim mt-1 leading-relaxed max-w-2xl">
@@ -194,7 +194,7 @@ export function SkillsEverywherePanel({
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="w-full flex items-center gap-3 py-2 text-left rounded-md focus-visible:outline-2 focus-visible:outline-accent group"
+        className="w-full flex items-center gap-3 py-2 text-left rounded-md focus-visible:outline-3 focus-visible:outline-accent group"
         aria-expanded={open}
       >
         <div className="flex-1 min-w-0">
@@ -237,7 +237,10 @@ function SkillsChannels({ origin }: { origin: string }) {
         </h3>
         <p>
           Add the Doggybrain skill once (see{" "}
-          <a href={`#${KEBAB_SKILL_PANEL}`} className="text-accent underline underline-offset-2">
+          <a
+            href={`#${KEBAB_SKILL_PANEL}`}
+            className="text-accent-ink underline underline-offset-2"
+          >
             Add the Doggybrain skill to Claude
           </a>
           ): its description lists your skills, so the app reads your profile (
@@ -277,7 +280,7 @@ function SkillsChannels({ origin }: { origin: string }) {
         </h3>
         <p>
           Tag skills (<code>perso</code>, <code>cadens</code>…), then in{" "}
-          <a href="/config?tab=devices" className="text-accent underline underline-offset-2">
+          <a href="/config?tab=devices" className="text-accent-ink underline underline-offset-2">
             AI clients
           </a>{" "}
           give each client token the tags it may see. A token without skill tags sees every skill.

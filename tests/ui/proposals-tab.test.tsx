@@ -167,7 +167,7 @@ describe("PRP-04 — proposals in the Inbox", () => {
   it("PRP-04 — Reject, and Edit then accept with the edited text", async () => {
     const list = await renderTab();
     const card = within(list).getByRole("listitem", { name: "Proposal prp_0000000000000001" });
-    fireEvent.click(within(card).getByRole("button", { name: "Reject" }));
+    fireEvent.click(within(card).getByRole("button", { name: "Refuse" }));
     await waitFor(() => expect(posts()).toHaveLength(1));
     expect(posts()[0]!.body).toMatchObject({ decision: "reject" });
 
@@ -193,7 +193,7 @@ describe("PRP-04 — proposals in the Inbox", () => {
     const card = within(list).getByRole("listitem", { name: "Proposal prp_0000000000000001" });
     expect(within(card).getByRole("alert")).toHaveTextContent(/Conflict/);
     expect(within(card).getByRole("button", { name: "Accept" })).toBeDisabled();
-    expect(within(card).getByRole("button", { name: "Reject" })).toBeEnabled();
+    expect(within(card).getByRole("button", { name: "Refuse" })).toBeEnabled();
     expect(within(card).getByRole("region", { name: "Profile diff" })).toHaveTextContent(
       "# Work changed"
     );

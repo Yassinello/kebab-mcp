@@ -53,7 +53,7 @@ describe("ApprovalActions", () => {
   it("settings change: reject says nothing changed", async () => {
     respond(200, { ok: true, status: "rejected" });
     render(<ApprovalActions {...base} status="pending" kind="config" />);
-    fireEvent.click(screen.getByText("Reject"));
-    await waitFor(() => expect(screen.getByText("Rejected — nothing changed.")).toBeTruthy());
+    fireEvent.click(screen.getByText("Refuse"));
+    await waitFor(() => expect(screen.getByText("Refused — nothing changed.")).toBeTruthy());
   });
 });

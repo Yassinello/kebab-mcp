@@ -277,7 +277,7 @@ function AllToolsView({
             params.set("edit", "__new__");
             router.replace(`/config?${params.toString()}`, { scroll: false });
           }}
-          className="text-xs font-medium text-accent hover:underline px-3 py-2 border border-accent/20 rounded-md shrink-0"
+          className="text-xs font-medium text-accent-ink hover:underline px-3 py-2 border border-accent/20 rounded-md shrink-0"
         >
           + New custom tool
         </button>
@@ -402,7 +402,7 @@ function ConnectorBanner({
               strokeLinejoin="round"
             />
           </svg>
-          <div className="w-9 h-9 rounded-lg bg-accent/10 flex items-center justify-center text-accent font-bold text-sm shrink-0">
+          <div className="w-9 h-9 rounded-lg bg-accent/10 flex items-center justify-center text-accent-ink font-bold text-sm shrink-0">
             {packLabel.charAt(0).toUpperCase()}
           </div>
           <div className="flex-1 min-w-0">
@@ -516,7 +516,7 @@ function ToolRow({
               strokeLinejoin="round"
             />
           </svg>
-          <code className="font-mono text-xs text-accent shrink-0 truncate max-w-[200px]">
+          <code className="font-mono text-xs text-accent-ink shrink-0 truncate max-w-[200px]">
             {tool.name}
           </code>
           <span className="text-xs text-text-dim flex-1 truncate">{tool.description}</span>

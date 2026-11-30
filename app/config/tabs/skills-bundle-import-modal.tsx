@@ -139,7 +139,7 @@ export function BundleImportModal({
               }}
               className={`px-3 py-1.5 rounded-md border ${
                 mode === m
-                  ? "border-accent text-accent bg-accent/10"
+                  ? "border-accent text-accent-ink bg-accent/10"
                   : "border-border text-text-dim"
               }`}
             >

@@ -5,7 +5,7 @@ import { proposalTitle } from "@/core/proposal-text";
 /**
  * PRP-04 / PRP-07 — one brain proposal (profile, skill, fact) as a card of
  * the owner's Inbox (app/config/tabs/inbox.tsx), to accept, edit then
- * accept, or reject. The old `?tab=proposals` URL opens the Inbox.
+ * accept, or refuse. The old `?tab=proposals` URL opens the Inbox.
  *
  * UX audit 2026-11: the change comes FIRST.
  *   - U15 profile: only the changed lines, with 2 lines of context; the
@@ -98,9 +98,10 @@ export interface ProposalStats {
 }
 
 export const BTN =
-  "inline-flex items-center justify-center min-h-9 px-3 py-1.5 text-[13px] font-medium rounded-lg border border-border bg-bg text-text-dim hover:bg-bg-muted hover:text-text disabled:opacity-50";
+  "inline-flex items-center justify-center min-h-9 px-3 py-1.5 text-[13px] font-semibold rounded-md border border-control bg-bg text-text hover:bg-bg-soft disabled:opacity-50";
+/** A flat orange button (not the screen's signature primary: see components/buttons.ts). */
 export const PRIMARY =
-  "inline-flex items-center justify-center min-h-9 px-3 py-1.5 text-[13px] font-medium rounded-lg bg-accent text-white hover:bg-accent/90 disabled:opacity-50";
+  "inline-flex items-center justify-center min-h-9 px-3 py-1.5 text-[13px] font-semibold rounded-md bg-accent text-on-accent hover:bg-[#ff7d45] disabled:opacity-50";
 
 export function when(iso: string | number): string {
   const d = new Date(iso);
@@ -113,7 +114,7 @@ export const PROPOSAL_STATUS_LABEL: Record<ProposalStatus, string> = {
   pending: "Pending",
   accepted: "Accepted",
   accepted_edited: "Accepted with edits",
-  rejected: "Rejected",
+  rejected: "Refused",
 };
 
 /** Agent text, as plain text, with hidden content made visible. */
@@ -128,7 +129,7 @@ export function PlainText({ text }: { text: string }) {
             title={
               seg.mark === "comment" ? "HTML comment (hidden once rendered)" : "Invisible character"
             }
-            className="rounded bg-amber-100 px-0.5 text-amber-900 dark:bg-amber-900/40 dark:text-amber-100"
+            className="rounded bg-orange-bg px-0.5 text-orange dark:bg-orange-bg dark:text-orange"
           >
             {seg.text}
           </mark>
@@ -453,7 +454,7 @@ export function ProposalCard({
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <TypeChip type={p.type} />
-            <h3 className="text-[15px] font-medium text-text break-words">
+            <h3 className="text-base font-bold tracking-[-0.01em] text-text break-words">
               <PlainText text={proposalSummary(p)} />
             </h3>
             {!pending && (
@@ -525,7 +526,7 @@ export function ProposalCard({
             <>
               <button
                 type="button"
-                className={PRIMARY}
+                className={BTN}
                 disabled={busy || hasConflict}
                 onClick={() => void decide("accept", draft)}
               >
@@ -544,7 +545,7 @@ export function ProposalCard({
             <>
               <button
                 type="button"
-                className={PRIMARY}
+                className={BTN}
                 disabled={busy || hasConflict}
                 onClick={() => void decide("accept")}
               >
@@ -566,7 +567,7 @@ export function ProposalCard({
             disabled={busy}
             onClick={() => void decide("reject")}
           >
-            Reject
+            Refuse
           </button>
         </div>
       )}

@@ -170,7 +170,7 @@ export function ProfileTab({
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
                   <div className="flex items-center gap-2">
-                    <h2 id="pf-title" className="text-base font-semibold">
+                    <h2 id="pf-title" className="text-[19px] font-bold tracking-[-0.02em]">
                       About you
                     </h2>
                     <InfoTooltip

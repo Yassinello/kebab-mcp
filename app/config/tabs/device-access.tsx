@@ -7,6 +7,7 @@
  * (lowering). The change itself is the existing `set-access` action of
  * /api/admin/devices.
  */
+import { LeashIcon } from "../../components/leash-icon";
 import { useEffect, useId, useRef, useState } from "react";
 import { ACCESS_LEVEL_LABELS, accessLevelOptions, type AccessLevel } from "@/core/access-levels";
 import { BTN, PRIMARY } from "./proposals";
@@ -51,8 +52,9 @@ export function AccessLevelBadge({ level, name }: { level: AccessLevel; name: st
     <span
       title={`What ${name} can do`}
       data-testid="access-badge"
-      className="inline-flex items-center whitespace-nowrap rounded-full border border-border bg-bg-muted px-2 py-0.5 text-[12px] font-medium text-text-dim"
+      className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-border bg-bg-muted px-2 py-0.5 text-[12px] font-medium text-text-dim"
     >
+      <LeashIcon mode={level} size={22} />
       {ACCESS_LEVEL_LABELS[level]}
     </span>
   );
@@ -92,7 +94,7 @@ function ConfirmAccessDialog({
         aria-labelledby={titleId}
         className="w-full max-w-md rounded-lg border border-border bg-bg p-5 shadow-lg"
       >
-        <h2 id={titleId} className="text-base font-semibold text-text">
+        <h2 id={titleId} className="text-[19px] font-bold tracking-[-0.02em] text-text">
           {fx.raising ? "Raise" : "Lower"} {name} to “{ACCESS_LEVEL_LABELS[to]}”?
         </h2>
         <p className="mt-1 text-sm text-text-dim">

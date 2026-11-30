@@ -97,7 +97,7 @@ export function InstructionsBlock({
               Who you are and how you like answers.{" "}
               <Link
                 href="/config?tab=profile"
-                className="text-accent underline underline-offset-2 hover:no-underline"
+                className="text-accent-ink underline underline-offset-2 hover:no-underline"
               >
                 Edit About you
               </Link>
@@ -157,7 +157,7 @@ export function InstructionsBlock({
                   )}
                   <button
                     type="button"
-                    className="rounded text-sm text-text-dim hover:text-red focus-visible:outline-2 focus-visible:outline-accent"
+                    className="rounded text-sm text-text-dim hover:text-red focus-visible:outline-3 focus-visible:outline-accent"
                     onClick={() => setOwn(own.filter((d) => d !== name))}
                     aria-label={`Remove ${name} from this profile`}
                   >
@@ -187,7 +187,7 @@ export function InstructionsBlock({
                   id={addId}
                   value={adding}
                   onChange={(e) => setAdding(e.target.value)}
-                  className="mt-1 rounded-md border border-border bg-bg px-2 py-2 text-sm text-text focus-visible:outline-2 focus-visible:outline-accent"
+                  className="mt-1 rounded-md border border-border bg-bg px-2 py-2 text-sm text-text focus-visible:outline-3 focus-visible:outline-accent"
                 >
                   <option value="">Choose…</option>
                   {addable.map((n) => (

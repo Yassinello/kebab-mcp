@@ -17,6 +17,7 @@
  * callout. `?item=<id>` (links from the Activity tab, U4) highlights an
  * item and scrolls to it. The legacy `?tab=proposals` URL lands here.
  */
+import { Cesar } from "../../components/cesar";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { deviceDisplayName, hasDeviceName } from "@/core/device-name";
 import {
@@ -336,7 +337,7 @@ export function InboxTab() {
           />
           <span
             aria-hidden="true"
-            className={`relative inline-block h-5 w-9 rounded-full border transition-colors peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent ${
+            className={`relative inline-block h-5 w-9 rounded-full border transition-colors peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent ${
               showDecided ? "border-accent bg-accent" : "border-border bg-bg-muted"
             }`}
           >
@@ -397,17 +398,29 @@ export function InboxTab() {
         <p className="text-sm text-text-muted">Loading…</p>
       ) : shown.length === 0 ? (
         <div
-          className="rounded-lg border border-border px-4 py-8 text-center"
+          className="rounded-lg border border-border bg-bg-card px-5 pb-10 pt-11 text-center"
           data-testid="inbox-empty"
         >
-          <p className="text-sm text-text-dim">
-            {showDecided || type !== "all"
-              ? "Nothing here for this filter."
-              : "Nothing waits for you: when an assistant prepares a message or proposes a change, it appears here."}
-          </p>
+          {showDecided || type !== "all" ? (
+            <>
+              <Cesar pose="puzzled" size={120} className="mx-auto mb-2" />
+              <p className="text-sm text-text-dim">Nothing here for this filter.</p>
+            </>
+          ) : (
+            <>
+              <Cesar pose="sleep" size={200} className="mx-auto mb-2" />
+              <h2 className="text-[26px] font-extrabold leading-tight tracking-[-0.03em]">
+                Nothing waiting. Good boy.
+              </h2>
+              <p className="mt-2 text-text-muted">
+                Nothing waits for you: when an assistant prepares a message or proposes a change, it
+                appears here.
+              </p>
+            </>
+          )}
           <a
             href="/config?tab=activity"
-            className="mt-3 inline-block text-sm text-accent underline underline-offset-2 hover:no-underline"
+            className="mt-3 inline-block text-sm text-accent-ink underline underline-offset-2 hover:no-underline"
           >
             See what your assistants did
           </a>
@@ -452,7 +465,7 @@ export function InboxTab() {
         <p className="text-xs text-text-muted" data-testid="proposal-stats">
           Proposals: {stats.total - stats.pending} of {stats.total} processed (
           {Math.round((stats.processedRate ?? 0) * 100)}%) · {stats.accepted} accepted ·{" "}
-          {stats.acceptedEdited} edited · {stats.rejected} rejected
+          {stats.acceptedEdited} edited · {stats.rejected} refused
         </p>
       )}
     </div>
