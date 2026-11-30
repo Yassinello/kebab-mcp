@@ -14,7 +14,7 @@ The **Connect Claude** card is on the last welcome screen, and at the top of the
 
 1. **Add the connector.** Click **Connect Claude**. Claude opens with your Kebab House URL already filled in: click **Add**, then **Connect**. By hand: in Claude, **Settings → Connectors → Add custom connector**, and paste your Kebab House URL (your address followed by `/api/mcp`).
 2. **Authorise.** Claude sends you to your Kebab House page. If it asks you to sign in, use your admin key.
-3. **Choose the access level.** Pick **Read + my profile and notes** (recommended), then **Approve**. You can change it later in [Devices](/config?tab=devices).
+3. **Choose its profile.** Pick the profile Claude connects with (your main profile is preselected), then **Allow**. You can move it to another profile later in [AI clients](/config?tab=devices).
 
 ## 2. Say the phrase
 
@@ -46,5 +46,5 @@ Cursor, Claude Code and ChatGPT are under **Other AI clients** on the Connect Cl
 ## Troubleshooting
 
 - **Kebab House does not show up in Claude.** In Claude, check **Settings → Connectors**: if it says _Connect_, click it and approve again. In a conversation, make sure the connector is turned on in the tools menu.
-- **I chose "Read only" by mistake.** Claude cannot save your profile or install rituals. In [Devices](/config?tab=devices), change Claude's access level to **Read + my profile and notes**, or remove the connector in Claude and add it again.
+- **I chose "Read only" by mistake.** Claude cannot save your profile or install rituals. In [AI clients](/config?tab=devices), move Claude to a profile in **Notes only** or **Acts directly**, or remove the connector in Claude and add it again.
 - **The link has expired.** Confirmation links work for 15 minutes. Ask Claude to propose the change again.

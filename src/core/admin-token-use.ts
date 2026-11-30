@@ -132,7 +132,7 @@ export async function assistSessionRefusal(request: Request): Promise<Response |
       ok: false,
       error: "assist_session",
       message:
-        "This dashboard session uses a key that belongs to an unattended assistant, so it cannot approve or reject anything. Set a separate ADMIN_AUTH_TOKEN for the dashboard and sign in again.",
+        "This dashboard session uses a key that belongs to a client whose profile is Asks first, so it cannot approve or reject anything. Set a separate ADMIN_AUTH_TOKEN for the dashboard and sign in again.",
     }),
     { status: 403, headers: { "content-type": "application/json" } }
   );

@@ -9,6 +9,6 @@
 
 It writes only what the conversation contains; nothing is guessed. Sensitive details (keys, passwords) are left out of the note.
 
-**Needs:** the vault (built in, or your GitHub repository) and a client allowed to write your notes (access level *read + my profile and notes* or *everything*). A client with read-only access can pick up a handoff, not write one.
+**Needs:** the vault (built in, or your GitHub repository) and a client allowed to write your notes (a profile in *Notes only* or *Acts directly*). A client with read-only access can pick up a handoff, not write one.
 
 **Template:** [`content/skill-templates/handoff/SKILL.md`](../../content/skill-templates/handoff/SKILL.md)

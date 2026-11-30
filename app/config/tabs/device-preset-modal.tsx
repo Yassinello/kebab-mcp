@@ -1,64 +1,51 @@
 "use client";
 
 /**
- * COS-01 — "Chief of staff": create an unattended assistant from the core
- * preset (src/core/device-presets.ts CHIEF_OF_STAFF_PRESET).
+ * COS-01 — "Chief of staff", the bot path of Connect a client: a bot or a
+ * scheduled agent gets its own key and a profile in Asks first (profiles
+ * v3, docs/specs/profiles-cdc.md §6.2).
  *
- * UX audit 2026-11 (U11): a three-step flow.
- *   1. Name and tools: the server materializes the preset for that name
- *      (POST action "preset-settings": tool list, zone Agents/<name>/,
- *      budgets, approvals lifetime, profiles — nothing is created yet). The
- *      tools are grouped by connector with what each one does
- *      (GET /api/admin/connector-status); the owner can untick any.
- *      "Work folder" is prefilled with that zone, or with a top-level vault
- *      folder already named like the assistant (`existingFolder`), and can
- *      be edited; the server validates it at "Create" and its refusal is
- *      shown under the field.
- *   2. Its token, shown once, with a copy button ("Create" = action
- *      "create-preset": a managed `assist` device).
- *   3. Hand it over (AI clients, 2026-11): where the key goes — the variable
- *      KEBAB_TOKEN of the assistant's host (Railway: project → Variables),
- *      then a redeploy — the MCP URL, the kit recipe (docs/CHIEF-OF-STAFF.md)
- *      and its CLAUDE.md projection. When the main key already shows an
- *      unattended-looking client (`replaceClient`), a note says to replace
- *      the key it uses today.
+ * A three-step flow.
+ *   1. Name and profile: the bot's name (default "Captain") and its profile.
+ *      An existing Asks first profile is preselected; else (or on request)
+ *      a new Asks first profile named after the bot, with its work folder:
+ *      prefilled with the preset's zone Agents/<name>/, or with a top-level
+ *      vault folder already named like the bot (`existingFolder` of POST
+ *      action "preset-settings"). The folder is checked by the server
+ *      (preset-settings with `workFolder`) before anything is created, then
+ *      set on the PROFILE (PATCH `vaultWrite`). No tool list and no level to
+ *      choose here: they are the profile's.
+ *   2. Its token, shown once, with a copy button: action "create-preset" (a
+ *      managed `assist` device) bound to the profile — at creation when the
+ *      server takes `profileId`, else with `set-profile-id` right after (the
+ *      key is revoked if that fails; see createBoundKey).
+ *   3. Hand it over: where the key goes — the variable KEBAB_TOKEN of the
+ *      bot's host (Railway: project → Variables), then a redeploy — the MCP
+ *      URL, the kit recipe (docs/CHIEF-OF-STAFF.md) and its CLAUDE.md
+ *      projection. When the main key already shows a bot-looking client
+ *      (`replaceClient`), a note says to replace the key it uses today.
  * The server refuses it when the device keys also open the dashboard
  * (AGT-05); the message is shown as is. A button that cannot be used says
  * why next to it.
  */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { CopyButton } from "./device-copy";
 import { toMsg } from "@/core/error-utils";
 import { isAgentsPath } from "@/core/vault-zones";
-import type { AssistToolClass } from "@/core/connector-status";
+import { ACCESS_LEVEL_LABELS, ACCESS_LEVEL_SUBTITLES } from "@/core/access-levels";
 import { BUTTON } from "../../components/buttons";
 import { LINKS } from "./overview/hub-state";
-import {
-  ACCESS_LEVELS_GLOSSARY,
-  ASSIST_TOOL_GLOSSARY,
-  EFFECTS_GLOSSARY,
-  WORK_FOLDER_GLOSSARY,
-  budgetLabel,
-  type EffectKey,
-} from "../../components/glossary";
+import { WORK_FOLDER_GLOSSARY } from "../../components/glossary";
+import { useProfiles } from "./device-profile";
+import { createBoundKey } from "./device-connect-chooser";
+import { api, modeSummary, profileUrl, type BrainProfile } from "./profile-editor/api";
 
 interface PresetSettings {
-  label: string;
-  access: string;
-  tools: string[];
   vaultWrite: string[];
-  approvalTtlSeconds: number;
-  budgets: Record<string, number>;
-  profiles: string[];
 }
 
-interface ToolInfo {
-  connector: string;
-  effect: EffectKey;
-  assist: AssistToolClass;
-}
-
-const STEPS = ["Name and tools", "Its key", "Hand it over"] as const;
+const STEPS = ["Name and profile", "Its key", "Hand it over"] as const;
+const NEW = "__new__";
 
 async function post(body: Record<string, unknown>): Promise<Record<string, unknown>> {
   const res = await fetch("/api/admin/devices", {
@@ -78,25 +65,7 @@ async function post(body: Record<string, unknown>): Promise<Record<string, unkno
 /** Server refusals that are about the work folder: shown under its field. */
 const FOLDER_ERRORS = ["reserved_vault_zone", "invalid_work_folder"];
 
-/** tool name → connector + effect, from GET /api/admin/connector-status. */
-async function loadCatalog(): Promise<Map<string, ToolInfo>> {
-  const res = await fetch("/api/admin/connector-status", { credentials: "include" });
-  if (!res.ok) return new Map();
-  const d = (await res.json()) as {
-    connectors?: {
-      label: string;
-      tools: { name: string; effect: string; egress: boolean; assist: AssistToolClass }[];
-    }[];
-  };
-  const out = new Map<string, ToolInfo>();
-  for (const c of d.connectors ?? []) {
-    for (const t of c.tools ?? []) {
-      const effect = (t.egress && t.effect === "read" ? "egress" : t.effect) as EffectKey;
-      out.set(t.name, { connector: c.label, effect, assist: t.assist });
-    }
-  }
-  return out;
-}
+class FolderError extends Error {}
 
 /** The hand-off sentence, the same on steps 2 and 3. */
 function HandOff() {
@@ -115,29 +84,42 @@ export function DevicePresetModal({
 }: {
   baseUrl: string;
   onClose: () => void;
-  /** A client on the main key that looks like an assistant: it should move to this key. */
+  /** A client on the main key that looks like a bot: it should move to this key. */
   replaceClient?: string | null | undefined;
 }) {
   const [step, setStep] = useState<0 | 1 | 2>(0);
-  const [name, setName] = useState("Chief of staff");
+  const [name, setName] = useState("Captain");
+  const { profiles } = useProfiles();
+  const assistProfiles = (profiles ?? []).filter((p) => p.mode === "assist");
+  /** The chosen profile id, or NEW; "" until the profiles are in. */
+  const [choice, setChoice] = useState("");
   const [settings, setSettings] = useState<PresetSettings | null>(null);
-  const [catalog, setCatalog] = useState<Map<string, ToolInfo>>(new Map());
-  const [tools, setTools] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [token, setToken] = useState<string | null>(null);
   /** The owner's own work folder; null = follow what the server suggests. */
   const [folder, setFolder] = useState<string | null>(null);
-  /** A top-level vault folder already named like the assistant. */
+  /** A top-level vault folder already named like the bot. */
   const [found, setFound] = useState<string | null>(null);
   const [folderError, setFolderError] = useState<string | null>(null);
-  const firstTools = useRef(true);
+  /** A profile created by an earlier try that failed later: reused. */
+  const [created, setCreated] = useState<BrainProfile | null>(null);
+  const [usedProfile, setUsedProfile] = useState<string | null>(null);
+  const radioName = useId();
 
-  // Step 1: the preset for this name (debounced while typing).
+  // Preselect an existing Asks first profile, else a new one.
+  useEffect(() => {
+    if (choice || profiles === null) return;
+    setChoice(assistProfiles[0]?.id ?? NEW);
+  }, [profiles, choice, assistProfiles]);
+
+  const isNew = choice === NEW;
+
+  // The preset's zone and an existing folder for this name (debounced while typing).
   useEffect(() => {
     const label = name.trim();
-    if (!label) return undefined;
+    if (!label || !isNew) return undefined;
     let cancelled = false;
     const t = setTimeout(
       () => {
@@ -145,14 +127,9 @@ export function DevicePresetModal({
         post({ action: "preset-settings", label })
           .then((data) => {
             if (cancelled) return;
-            const s = data.settings as PresetSettings;
-            setSettings(s);
+            const st = data.settings as PresetSettings;
+            setSettings({ vaultWrite: Array.isArray(st?.vaultWrite) ? st.vaultWrite : [] });
             setFound(typeof data.existingFolder === "string" ? data.existingFolder : null);
-            // Keep the owner's unticks when only the name changed.
-            if (firstTools.current) {
-              firstTools.current = false;
-              setTools(new Set(s.tools));
-            }
             setError(null);
           })
           .catch((err: unknown) => {
@@ -162,20 +139,14 @@ export function DevicePresetModal({
             if (!cancelled) setLoading(false);
           });
       },
-      firstTools.current ? 0 : 400
+      settings ? 400 : 0
     );
     return () => {
       cancelled = true;
       clearTimeout(t);
     };
-  }, [name]);
-
-  useEffect(() => {
-    // fire-and-forget OK: without the catalog the tools are listed ungrouped
-    void loadCatalog()
-      .then(setCatalog)
-      .catch(() => undefined);
-  }, []);
+    // `settings` only picks the debounce delay.
+  }, [name, isNew]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -185,49 +156,56 @@ export function DevicePresetModal({
     return () => window.removeEventListener("keydown", onKey);
   }, [busy, onClose]);
 
-  const groups = useMemo(() => {
-    const by = new Map<string, string[]>();
-    for (const t of settings?.tools ?? []) {
-      const key = catalog.get(t)?.connector ?? "Other tools";
-      by.set(key, [...(by.get(key) ?? []), t]);
-    }
-    return [...by.entries()].sort(([a], [b]) => a.localeCompare(b));
-  }, [settings, catalog]);
-
   // What the field shows: the owner's edit, else the detected folder, else the preset's zone.
   const workFolder = folder ?? found ?? settings?.vaultWrite[0] ?? "";
 
-  const toggle = (t: string) =>
-    setTools((prev) => {
-      const next = new Set(prev);
-      if (next.has(t)) next.delete(t);
-      else next.add(t);
-      return next;
-    });
+  /** The new Asks first profile with its work folder (checked first, then set on it). */
+  const newProfile = async (): Promise<string> => {
+    const label = name.trim();
+    try {
+      await post({ action: "preset-settings", label, workFolder: workFolder.trim() });
+    } catch (err) {
+      if (err instanceof Error && FOLDER_ERRORS.includes(String(err.cause))) {
+        throw new FolderError(err.message);
+      }
+      throw err;
+    }
+    let p = created;
+    if (!p) {
+      p = (
+        await api<{ profile: BrainProfile }>("/api/admin/profiles", {
+          method: "POST",
+          body: { name: label, mode: "assist" },
+        })
+      ).profile;
+      setCreated(p);
+    }
+    try {
+      await api(profileUrl(p.id), { method: "PATCH", body: { vaultWrite: [workFolder.trim()] } });
+    } catch (err) {
+      throw new FolderError(toMsg(err));
+    }
+    setUsedProfile(p.name);
+    return p.id;
+  };
 
   const create = async () => {
-    if (!settings) return;
     setBusy(true);
     setError(null);
     setFolderError(null);
     try {
-      const data = await post({
-        action: "create-preset",
-        label: name.trim(),
-        tools: settings.tools.filter((t) => tools.has(t)),
-        // The preset's own zone is the server's default: nothing to send.
-        ...(workFolder.trim() !== settings.vaultWrite[0] ? { workFolder: workFolder.trim() } : {}),
-      });
-      if (typeof data.token === "string") {
-        setToken(data.token);
-        setStep(1);
-      } else {
-        setError("The server did not return a token. Nothing to copy; try again.");
+      let profileId: string;
+      if (isNew) profileId = await newProfile();
+      else {
+        profileId = choice;
+        setUsedProfile(assistProfiles.find((p) => p.id === choice)?.name ?? choice);
       }
+      const key = await createBoundKey({ action: "create-preset", label: name.trim() }, profileId);
+      setToken(key.token);
+      setStep(1);
     } catch (err) {
-      if (err instanceof Error && FOLDER_ERRORS.includes(String(err.cause))) {
-        setFolderError(err.message);
-      } else setError(toMsg(err));
+      if (err instanceof FolderError) setFolderError(err.message);
+      else setError(toMsg(err));
     } finally {
       setBusy(false);
     }
@@ -236,17 +214,16 @@ export function DevicePresetModal({
   // Why "Create" cannot be used right now — always said next to it.
   const blocker = !name.trim()
     ? "Give it a name first."
-    : loading || !settings
-      ? "Preparing the tool list…"
-      : !workFolder.trim()
-        ? "Choose a work folder."
-        : tools.size === 0
-          ? "Tick at least one tool."
+    : profiles === null || !choice
+      ? "Loading your profiles…"
+      : isNew && (loading || !settings)
+        ? "Preparing its work folder…"
+        : isNew && !workFolder.trim()
+          ? "Choose a work folder."
           : null;
 
   const mcpUrl = `${baseUrl}/api/mcp`;
   const projectionUrl = `${baseUrl}/api/projections/claude-md`;
-  const assist = ACCESS_LEVELS_GLOSSARY.assist;
 
   return (
     <div
@@ -302,8 +279,8 @@ export function DevicePresetModal({
         {step === 0 && (
           <div className="mt-4 space-y-4" data-testid="preset-step-1">
             <p className="text-sm text-text-dim">
-              <strong className="font-medium text-text">{assist.label}.</strong>{" "}
-              {assist.description}
+              A bot or a scheduled agent that runs without you: Claude Code on a small server, a
+              Telegram bot. It gets its own key and a profile that asks you first.
             </p>
             <div>
               <label className="block text-sm font-medium text-text" htmlFor="preset-name">
@@ -319,101 +296,100 @@ export function DevicePresetModal({
               />
             </div>
 
-            {settings && (
-              <>
-                <div>
-                  <label className="block text-sm font-medium text-text" htmlFor="preset-folder">
-                    {WORK_FOLDER_GLOSSARY.label}
-                  </label>
-                  <input
-                    id="preset-folder"
-                    value={workFolder}
-                    maxLength={300}
-                    spellCheck={false}
-                    aria-invalid={folderError ? true : undefined}
-                    aria-describedby="preset-folder-help"
-                    onChange={(e) => {
-                      setFolder(e.target.value);
-                      setFolderError(null);
-                    }}
-                    className="mt-1 w-full px-3 py-2 bg-bg border border-border rounded-md font-mono text-sm text-text focus-visible:outline-2 focus-visible:outline-accent"
-                  />
-                  <div id="preset-folder-help" className="mt-1 space-y-1 text-xs text-text-muted">
-                    <p>
-                      {found !== null && workFolder === found
-                        ? `Found an existing folder ${found} — the assistant will keep writing there.`
-                        : WORK_FOLDER_GLOSSARY.description}
-                    </p>
-                    {!folderError && workFolder.trim() && !isAgentsPath(workFolder.trim()) && (
-                      <p data-testid="folder-visible-hint">{WORK_FOLDER_GLOSSARY.outsideAgents}</p>
-                    )}
-                    {folderError && (
-                      <p role="alert" className="text-red">
-                        {folderError}
-                      </p>
-                    )}
-                  </div>
+            {profiles === null && <p className="text-sm text-text-muted">Loading…</p>}
+            {profiles !== null && assistProfiles.length > 0 && (
+              <fieldset className="min-w-0" data-testid="preset-profile">
+                <legend className="text-sm font-medium text-text mb-2">Which profile</legend>
+                <div className="space-y-1.5">
+                  {[
+                    ...assistProfiles.map((p) => ({
+                      id: p.id,
+                      title: p.name,
+                      hint: modeSummary(p.mode, p.custom),
+                    })),
+                    {
+                      id: NEW,
+                      title: `New profile “${name.trim() || "Captain"}”`,
+                      hint: ACCESS_LEVEL_LABELS.assist,
+                    },
+                  ].map((o) => (
+                    <label
+                      key={o.id}
+                      className={`flex cursor-pointer gap-3 rounded-lg border px-3 py-2 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent ${
+                        choice === o.id
+                          ? "border-accent bg-accent/5"
+                          : "border-border bg-bg hover:bg-bg-muted"
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name={radioName}
+                        value={o.id}
+                        checked={choice === o.id}
+                        onChange={() => setChoice(o.id)}
+                        className="mt-1 accent-[var(--color-accent)]"
+                      />
+                      <span className="min-w-0">
+                        <span className="block text-sm font-medium text-text break-words">
+                          {o.title}
+                        </span>
+                        <span className="block text-xs text-text-dim">{o.hint}</span>
+                      </span>
+                    </label>
+                  ))}
                 </div>
-                <dl className="grid grid-cols-1 sm:grid-cols-[10rem_1fr] gap-x-4 gap-y-1 text-sm">
-                  <dt className="text-text-muted">Approvals valid</dt>
-                  <dd className="text-text">{Math.round(settings.approvalTtlSeconds / 3600)} h</dd>
-                  <dt className="text-text-muted">Profiles</dt>
-                  <dd className="text-text">{settings.profiles.join(" + ") || "default"}</dd>
-                  <dt className="text-text-muted">Daily limits</dt>
-                  <dd className="text-text tabular-nums">
-                    {Object.entries(settings.budgets)
-                      .map(([k, v]) => `${budgetLabel(k)} ${v}`)
-                      .join(" · ")}
-                  </dd>
-                </dl>
-
-                <fieldset>
-                  <legend className="text-sm font-medium text-text mb-2">
-                    Tools it may use ({tools.size} of {settings.tools.length})
-                  </legend>
-                  <div className="max-h-72 overflow-auto rounded-lg border border-border divide-y divide-border">
-                    {groups.map(([connector, list]) => (
-                      <div key={connector} className="px-3 py-2" data-connector={connector}>
-                        <p className="text-xs font-semibold text-text-dim mb-1">{connector}</p>
-                        <ul className="space-y-1">
-                          {list.map((t) => {
-                            const info = catalog.get(t);
-                            const effect = info ? EFFECTS_GLOSSARY[info.effect] : null;
-                            const cls = info ? ASSIST_TOOL_GLOSSARY[info.assist] : null;
-                            return (
-                              <li key={t}>
-                                <label className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px]">
-                                  <input
-                                    type="checkbox"
-                                    checked={tools.has(t)}
-                                    onChange={() => toggle(t)}
-                                  />
-                                  <code className="font-mono text-text">{t}</code>
-                                  {effect && (
-                                    <span className="text-text-muted" title={effect.description}>
-                                      · {effect.label}
-                                    </span>
-                                  )}
-                                  {cls && info?.assist !== "read" && (
-                                    <span
-                                      className="rounded-full bg-bg-muted px-2 py-px text-[11px] text-text-dim"
-                                      title={cls.description}
-                                    >
-                                      {cls.label}
-                                    </span>
-                                  )}
-                                </label>
-                              </li>
-                            );
-                          })}
-                        </ul>
-                      </div>
-                    ))}
-                  </div>
-                </fieldset>
-              </>
+              </fieldset>
             )}
-            {!settings && loading && <p className="text-sm text-text-muted">Loading…</p>}
+            {isNew && (
+              <p className="text-sm text-text-dim" data-testid="preset-new-profile">
+                It gets a new profile,{" "}
+                <strong className="font-medium text-text">{name.trim() || "…"}</strong>, in{" "}
+                <strong className="font-medium text-text">{ACCESS_LEVEL_LABELS.assist}</strong>:{" "}
+                {ACCESS_LEVEL_SUBTITLES.assist}
+              </p>
+            )}
+
+            {isNew && settings && (
+              <div>
+                <label className="block text-sm font-medium text-text" htmlFor="preset-folder">
+                  {WORK_FOLDER_GLOSSARY.label}
+                </label>
+                <input
+                  id="preset-folder"
+                  value={workFolder}
+                  maxLength={300}
+                  spellCheck={false}
+                  aria-invalid={folderError ? true : undefined}
+                  aria-describedby="preset-folder-help"
+                  onChange={(e) => {
+                    setFolder(e.target.value);
+                    setFolderError(null);
+                  }}
+                  className="mt-1 w-full px-3 py-2 bg-bg border border-border rounded-md font-mono text-sm text-text focus-visible:outline-2 focus-visible:outline-accent"
+                />
+                <div id="preset-folder-help" className="mt-1 space-y-1 text-xs text-text-muted">
+                  <p>
+                    {found !== null && workFolder === found
+                      ? `Found an existing folder ${found} — it will keep writing there.`
+                      : WORK_FOLDER_GLOSSARY.description}
+                  </p>
+                  {!folderError && workFolder.trim() && !isAgentsPath(workFolder.trim()) && (
+                    <p data-testid="folder-visible-hint">{WORK_FOLDER_GLOSSARY.outsideAgents}</p>
+                  )}
+                  {folderError && (
+                    <p role="alert" className="text-red">
+                      {folderError}
+                    </p>
+                  )}
+                </div>
+              </div>
+            )}
+            {!isNew && choice && (
+              <p className="text-sm text-text-dim">
+                It writes in that profile&apos;s work folder and follows its permissions. You can
+                change them on the profile&apos;s page.
+              </p>
+            )}
 
             <div className="flex flex-wrap items-center justify-end gap-3 pt-2">
               {blocker && (
@@ -440,8 +416,13 @@ export function DevicePresetModal({
         {step === 1 && token && (
           <div className="mt-4 space-y-4" data-testid="preset-step-2">
             <p className="text-sm text-text">
-              <strong>{name.trim()}</strong> is created. This is its key: the assistant uses it to
-              reach your Kebab House.
+              <strong>{name.trim()}</strong> is created
+              {usedProfile ? (
+                <>
+                  , with the profile <strong>{usedProfile}</strong>
+                </>
+              ) : null}
+              . This is its key: it uses it to reach your Kebab House.
             </p>
             <div>
               <label className="block text-sm font-medium text-text" htmlFor="preset-token">

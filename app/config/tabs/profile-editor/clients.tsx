@@ -53,7 +53,7 @@ export function moveChanges(
   return out;
 }
 
-const RANK: Record<ToolRule, number> = { blocked: 0, approval: 1, allow: 2 };
+export const RANK: Record<ToolRule, number> = { blocked: 0, approval: 1, allow: 2 };
 
 /** Spec §6.2 "Clients": who uses this profile, and "Move to another profile". */
 export function ClientsBlock({
@@ -236,7 +236,7 @@ function ClientItem({
 
 const SHOWN = 8;
 
-function ChangeList({ title, changes }: { title: string; changes: ClientChange[] }) {
+export function ChangeList({ title, changes }: { title: string; changes: ClientChange[] }) {
   if (changes.length === 0) return null;
   return (
     <div>

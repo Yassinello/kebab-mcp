@@ -9,7 +9,7 @@
 import "../components/setup";
 import { describe, it, expect } from "vitest";
 import { render, screen, within } from "@testing-library/react";
-import { ACCESS_LEVEL_LABELS, ACCESS_LEVELS } from "@/core/access-levels";
+import { ACCESS_LEVEL_LABELS, ACCESS_LEVEL_SUBTITLES, ACCESS_LEVELS } from "@/core/access-levels";
 import {
   ACCESS_LEVELS_GLOSSARY,
   ASSISTANT_CAPABILITY_GLOSSARY,
@@ -26,9 +26,13 @@ describe("glossary", () => {
   it("names the levels like the rest of the product, with one line each", () => {
     for (const l of ACCESS_LEVELS) {
       expect(ACCESS_LEVELS_GLOSSARY[l].label).toBe(ACCESS_LEVEL_LABELS[l]);
-      expect(ACCESS_LEVELS_GLOSSARY[l].description.length).toBeGreaterThan(10);
+      // Profiles v3: the one line is the mode's subtitle (spec §1.3).
+      expect(ACCESS_LEVELS_GLOSSARY[l].description).toBe(ACCESS_LEVEL_SUBTITLES[l]);
     }
-    expect(ACCESS_LEVELS_GLOSSARY.assist.label).toBe("Unattended assistant");
+    expect(ACCESS_LEVELS_GLOSSARY.assist.label).toBe("Asks first");
+    expect(ACCESS_LEVELS_GLOSSARY.full.label).toBe("Acts directly");
+    expect(ACCESS_LEVELS_GLOSSARY.memory.label).toBe("Notes only");
+    expect(ACCESS_LEVELS_GLOSSARY.read.label).toBe("Read only");
   });
 
   it("names the effects in the owner's words", () => {
@@ -87,7 +91,7 @@ describe("<DeviceAgentSummary /> reads the glossary", () => {
       />
     );
     const panel = screen.getByTestId("device-agent-summary");
-    expect(within(panel).getByText("Unattended assistant")).toBeTruthy();
+    expect(within(panel).getByText("Asks first")).toBeTruthy();
     expect(within(panel).getByText(ACCESS_LEVELS_GLOSSARY.assist.description)).toBeTruthy();
     expect(within(panel).getByText("Sends or invites")).toBeTruthy();
     expect(within(panel).getByText("Changes in your apps")).toBeTruthy();

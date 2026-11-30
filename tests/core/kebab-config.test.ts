@@ -399,7 +399,7 @@ describe("kebab_config propose", () => {
     const own = await propose({ device: { id: "aaaa1111", access: "full" } });
     const rec = await getPreview(own.preview_id);
     expect(rec?.summary.recipient).toBe('AI client "Claude"');
-    expect(rec?.summary.text).toMatch(/^Access: read only → full/);
+    expect(rec?.summary.text).toMatch(/^Access: Read only → Acts directly/);
     expect(rec?.requestedBy).toBe("Claude");
   });
 

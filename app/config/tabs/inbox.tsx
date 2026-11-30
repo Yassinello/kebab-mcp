@@ -48,6 +48,8 @@ interface DeviceInfo {
   tokenId: string;
   deviceId?: string | null;
   label: string;
+  /** Profiles v3 — the name of the profile it uses (null: custom settings). */
+  profileName?: string | null;
 }
 
 type Item =
@@ -135,10 +137,13 @@ export function InboxTab() {
     if (typeof window !== "undefined") window.dispatchEvent(new Event(INBOX_CHANGED_EVENT));
   }, [load]);
 
+  // Profiles v3: "Captain · Railway bot" — the profile first, when it has one.
   const nameOf = useMemo(() => {
     const m = new Map<string, string>();
     for (const d of devices) {
-      const name = deviceDisplayName(d);
+      const name = d.profileName
+        ? `${d.profileName} · ${deviceDisplayName(d)}`
+        : deviceDisplayName(d);
       m.set(d.tokenId, name);
       if (d.deviceId) m.set(d.deviceId, name);
     }

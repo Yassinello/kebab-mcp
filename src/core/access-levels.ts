@@ -41,12 +41,24 @@ export function isSelectableAccessLevel(v: unknown): v is AccessLevel {
   return v !== "assist" || ASSIST_LEVEL_SELECTABLE;
 }
 
-/** The levels, as the owner reads them in the dashboard (Devices, invites). */
+/**
+ * The levels, as the owner reads them in the dashboard: the four modes of a
+ * profile (profiles v3, docs/specs/profiles-cdc.md §1.3).
+ */
 export const ACCESS_LEVEL_LABELS: Record<AccessLevel, string> = {
+  full: "Acts directly",
+  assist: "Asks first",
+  memory: "Notes only",
   read: "Read only",
-  memory: "Read + profile and notes",
-  assist: "Unattended assistant",
-  full: "Everything",
+};
+
+/** The one-line subtitle of each mode (spec §1.3). */
+export const ACCESS_LEVEL_SUBTITLES: Record<AccessLevel, string> = {
+  full: 'Uses every tool without asking. Emails and messages still follow "Review before sending".',
+  assist:
+    "For a client nobody watches (a bot, a scheduled agent). Reads freely; asks you before changing or sending anything.",
+  memory: "Reads, and saves notes, facts and About you. Cannot act in your apps.",
+  read: "Reads.",
 };
 
 /**

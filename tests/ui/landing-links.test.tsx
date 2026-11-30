@@ -114,7 +114,7 @@ describe("landing (LND-01)", () => {
     for (const channel of ["Gmail", "Slack", "Google Chat", "LinkedIn", "WhatsApp"]) {
       expect(g).toContain(channel);
     }
-    expect(g).toMatch(/read only, read \+ my profile and notes, or everything/);
+    expect(g).toMatch(/Acts directly, Asks first, Notes only or Read only/);
     expect(g).toMatch(/counted per client each week/);
     expect(container.querySelector("#at-home")!.textContent).toMatch(/secrets excluded/);
   });

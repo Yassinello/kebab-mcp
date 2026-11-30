@@ -1,7 +1,7 @@
 /**
  * UX audit 2026-11 (U22, U24) — GET /api/admin/connector-status: one status
  * per connector, shared by the Connectors and Health tabs, and what an
- * unattended assistant (access `assist`) can do with each connector.
+ * Asks first client (access `assist`) can do with each connector.
  *
  * → {
  *     approvalMode: "link" | "confirm",

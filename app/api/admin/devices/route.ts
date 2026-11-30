@@ -139,7 +139,7 @@ function rootOnlyGuard(): Response | null {
 // ── GET ────────────────────────────────────────────────────────────────
 
 /**
- * AGT-11: what an unattended assistant did today — its last call (from the
+ * AGT-11: what an Asks first client did today — its last call (from the
  * audit) and its budget usage against its ceilings. Other levels have no
  * budget and no audit: `activity` is `null`.
  */
@@ -257,7 +257,7 @@ async function handleSetAccess(body: PostBody): Promise<Response> {
     return NextResponse.json(
       {
         error: "assist_not_available",
-        message: "The unattended assistant level cannot be selected yet.",
+        message: "The Asks first mode cannot be selected yet.",
       },
       { status: 400 }
     );

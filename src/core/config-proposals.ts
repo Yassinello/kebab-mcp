@@ -102,15 +102,15 @@ export interface ProposerScope {
 }
 
 const ACCESS_WORDS: Record<AccessLevel, string> = {
-  read: "read only",
-  memory: "read + profile and notes",
-  assist: "unattended assistant (sends only with approval, listed tools only)",
-  full: "full (can also send messages and change things)",
+  read: "Read only",
+  memory: "Notes only (reads, and saves notes, facts and About you)",
+  assist: "Asks first (reads freely; asks the owner before changing or sending anything)",
+  full: "Acts directly (uses every tool without asking)",
 };
 
 /** AGT-10: what an `assist` caller is told when it proposes to change a client or a tool. */
 export const ASSIST_NO_SELF_ELEVATION =
-  "This client is an unattended assistant: it cannot propose changes to AI clients (access, profile, name) or turn tools on or off. The owner makes these changes in the dashboard (Devices, Tools).";
+  "This client's profile is Asks first: it cannot propose changes to AI clients (access, profile, name) or turn tools on or off. The owner makes these changes in the dashboard (Devices, Tools).";
 
 const DISPLAY_NAME_MAX = 60;
 const LABEL_MAX = 40;
@@ -227,7 +227,7 @@ async function validateDevice(
     // AGT-10: `assist` is never proposable from a conversation, whoever asks.
     if (!isAccessLevel(input.access) || input.access === "assist") {
       return fail(
-        'Access must be "read", "memory" or "full". The unattended assistant level is only set in the dashboard (Devices).'
+        'Access must be "read", "memory" or "full". The Asks first mode is only set in the dashboard (Profiles).'
       );
     }
     const from = device.access ?? "full";

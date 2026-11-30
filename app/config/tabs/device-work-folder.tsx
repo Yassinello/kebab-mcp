@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * The work folder of an unattended assistant, in its opened row (AI
+ * The work folder of an Asks first client, in its opened row (AI
  * clients): the "Vault writes" line with an "Edit" control. The change is
  * the existing `set-vault-zones` action of /api/admin/devices, after a
  * confirmation that says where the assistant will no longer be able to
@@ -92,7 +92,7 @@ function ConfirmFolderDialog({
   );
 }
 
-/** The value of "Vault writes" for an unattended assistant: its folders, and Edit. */
+/** The value of "Vault writes" for an Asks first client: its folders, and Edit. */
 export function WorkFolderEditor({
   name,
   folders,

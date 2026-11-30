@@ -14,8 +14,8 @@ const ITEMS = [
     body: "Messages sent through Kebab House — e-mail (Gmail), Slack, Google Chat, LinkedIn, WhatsApp — wait for your approval on a signed page outside the chat.",
   },
   {
-    title: "Each client gets the access you choose",
-    body: "When a new client signs in, you pick its level: read only, read + my profile and notes, or everything. Revoke any client at any time.",
+    title: "Each client gets the profile you choose",
+    body: "When a new client signs in, you pick its profile: Acts directly, Asks first, Notes only or Read only, and Needs approval tool by tool. Revoke any client at any time.",
   },
   {
     title: "You can see what happened",

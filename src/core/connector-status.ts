@@ -1,6 +1,6 @@
 /**
  * UX audit 2026-11 (U22, U24) — one status per connector, and what an
- * unattended assistant can do with it.
+ * Asks first client can do with it.
  *
  * Pure module (no KV, no config, no Node import): the server routes compute
  * it and the dashboard (Connectors, Health, the chief-of-staff flow) reads
@@ -93,7 +93,7 @@ export function connectorHealth(input: {
   };
 }
 
-// ── U24: what an unattended assistant can do ────────────────────────────
+// ── U24: what an Asks first client can do ────────────────────────────
 
 /**
  * One tool, for an `assist` device (src/core/tool-access.ts):

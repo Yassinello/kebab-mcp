@@ -248,7 +248,7 @@ export function NotesBlock({
       <p className="text-sm font-medium text-text mb-1.5">Reads</p>
       <AllOrSome
         legend="Notes this profile reads"
-        allLabel="Everything"
+        allLabel="All notes"
         someLabel="Only these folders"
         some={vaultRead !== null}
         onAll={() => onPatch({ vaultRead: null })}
