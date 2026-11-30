@@ -1,6 +1,6 @@
 import h from "./how-it-works.module.css";
 
-const CLIENTS = ["Claude", "ChatGPT", "Claude Code", "Codex", "Hermes", "OpenClaw"];
+const CLIENTS = ["Claude", "ChatGPT", "Claude Code", "Cursor", "Codex", "Hermes…"];
 const BRAIN = ["About you", "Memory", "Skills", "Connectors"];
 
 /** A card with the site's hard offset shadow. */
@@ -45,27 +45,60 @@ function Arrow({ x, y1, y2 }: { x: number; y1: number; y2: number }) {
   );
 }
 
+/** A box of the bottom grid: a title and up to three lines. */
+function Box({
+  x,
+  y,
+  title,
+  lines,
+  optional = false,
+}: {
+  x: number;
+  y: number;
+  title: string;
+  lines: string[];
+  optional?: boolean;
+}) {
+  return (
+    <g>
+      <Card x={x} y={y} w={290} hgt={168} className={optional ? h.dOptional : undefined} />
+      <text className={h.dTitle2} x={x + 22} y={y + 42}>
+        {title}
+      </text>
+      {lines.map((l, i) => (
+        <text key={l} className={h.dLine} x={x + 22} y={y + 78 + i * 28}>
+          {l}
+        </text>
+      ))}
+    </g>
+  );
+}
+
 /**
- * The architecture at a glance, drawn like the rest of the site: your AI
- * clients → one MCP link each → your Doggybrain → your storage and your
- * connectors. Tall rather than wide, so it stays legible on a phone.
+ * The architecture, drawn like the rest of the site: your AI clients → MCP
+ * over HTTPS → your Doggybrain (profiles, the brain, the Inbox) → its
+ * database, your notes, the search indexes and your apps. Tall rather
+ * than wide, so it stays legible on a phone.
  */
 export function ArchitectureDiagram() {
   return (
     <svg
       className={h.diagram}
-      viewBox="0 0 650 800"
+      viewBox="0 0 650 1094"
       role="img"
       aria-labelledby="arch-title"
       aria-describedby="arch-desc"
     >
       <title id="arch-title">How Doggybrain fits together</title>
       <desc id="arch-desc">
-        Your AI clients (Claude, ChatGPT, Claude Code, Codex, Hermes, OpenClaw) each connect with
-        one MCP link to your Doggybrain, which runs on your own Vercel account. It holds About you,
-        your memory, your skills and your connectors, with a profile per client and an inbox for
-        your approvals. It keeps your notes in your storage (its database, a GitHub repository or
-        Google Drive) and reaches your apps through the connectors you set up.
+        Your AI clients (Claude, ChatGPT, Claude Code, Cursor, Codex, Hermes and others) connect to
+        your Doggybrain with MCP over HTTPS, each with a sign-in (OAuth) or its own key. Your
+        Doggybrain runs on your Vercel account, or on any Docker host. Each client gets a profile,
+        which decides what it may do; it holds About you, your memory, your skills and your
+        connectors, with an Inbox for your approvals and an Activity log. Below it: its database
+        (Upstash Redis), which keeps settings, keys and the keywords index; your notes, in that
+        database, a GitHub repository or Google Drive; search by meaning, optional, through Upstash
+        Vector or Cloudflare; and your apps, reached through the connectors you set up.
       </desc>
 
       <Card x={20} y={20} w={600} hgt={182} />
@@ -78,56 +111,58 @@ export function ArchitectureDiagram() {
 
       <Arrow x={320} y1={212} y2={292} />
       <text className={h.dNote} x="342" y="244">
-        one MCP link per client
+        MCP over HTTPS
       </text>
       <text className={h.dSmall} x="342" y="270">
-        sign-in, or its own key
+        a sign-in (OAuth) or its own key
       </text>
 
-      <Card x={20} y={298} w={600} hgt={262} className={h.dBrain} />
+      <Card x={20} y={298} w={600} hgt={340} className={h.dBrain} />
       <text className={h.dTitle} x="46" y="344">
         Your Doggybrain
       </text>
       <text className={h.dSmall} x="46" y="372">
-        on your Vercel account (Railway: soon)
+        on your Vercel account, or any Docker host
+      </text>
+      <rect className={h.dGate} x="46" y="392" width="548" height="54" rx="14" />
+      <text className={h.dNote} x="320" y="427" textAnchor="middle">
+        Profile of the client: the leash
       </text>
       {BRAIN.map((b, i) => (
-        <Pill key={b} x={46 + (i % 2) * 284} y={392 + Math.floor(i / 2) * 58} w={268} label={b} />
+        <Pill key={b} x={46 + (i % 2) * 284} y={466 + Math.floor(i / 2) * 58} w={268} label={b} />
       ))}
-      <text className={h.dNote} x="46" y="538">
-        A profile per client · your approvals in the Inbox
+      <text className={h.dNote} x="46" y="612">
+        Inbox for your OK · Activity · dashboard
       </text>
 
-      <Arrow x={165} y1={570} y2={630} />
-      <Arrow x={475} y1={570} y2={630} />
+      <Arrow x={165} y1={648} y2={708} />
+      <Arrow x={475} y1={648} y2={708} />
 
-      <Card x={20} y={636} w={290} hgt={146} />
-      <text className={h.dTitle2} x="44" y="676">
-        Your storage
-      </text>
-      <text className={h.dLine} x="44" y="710">
-        Its database (Upstash)
-      </text>
-      <text className={h.dLine} x="44" y="738">
-        A GitHub repo (Obsidian)
-      </text>
-      <text className={h.dLine} x="44" y="766">
-        Google Drive
-      </text>
-
-      <Card x={330} y={636} w={290} hgt={146} />
-      <text className={h.dTitle2} x="354" y="676">
-        Your connectors
-      </text>
-      <text className={h.dLine} x="354" y="710">
-        Gmail · Slack · Notion
-      </text>
-      <text className={h.dLine} x="354" y="738">
-        LinkedIn · WhatsApp
-      </text>
-      <text className={h.dLine} x="354" y="766">
-        Any HTTP API, and more
-      </text>
+      <Box
+        x={20}
+        y={714}
+        title="Its database"
+        lines={["Upstash Redis", "settings, keys, Inbox", "keywords index"]}
+      />
+      <Box
+        x={330}
+        y={714}
+        title="Your notes"
+        lines={["in that database,", "a GitHub repository", "or Google Drive"]}
+      />
+      <Box
+        x={20}
+        y={906}
+        title="Search by meaning"
+        lines={["optional, off by default:", "Upstash Vector", "or Cloudflare"]}
+        optional
+      />
+      <Box
+        x={330}
+        y={906}
+        title="Your apps"
+        lines={["through connectors:", "Gmail, Slack, Notion,", "LinkedIn, any HTTP API"]}
+      />
     </svg>
   );
 }

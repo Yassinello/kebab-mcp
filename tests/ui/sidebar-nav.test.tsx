@@ -187,6 +187,10 @@ describe("tab aliases (old URLs keep working)", () => {
     );
     expect(legacyConfigRedirect({ tab: "health" })).toBe("/config?tab=settings&section=health");
     expect(legacyConfigRedirect({ tab: "storage" })).toBe("/config?tab=settings&section=storage");
+    // "Take your brain to go": the old About you → Your data sub-tab.
+    expect(legacyConfigRedirect({ tab: "profile", sub: "data" })).toBe(
+      "/config?tab=settings&section=data"
+    );
     expect(legacyConfigRedirect({ tab: "documentation" })).toBe(
       "/config?tab=settings&section=documentation"
     );
@@ -396,5 +400,33 @@ describe("<AppShell /> — no top bar on desktop, the owner menu, the phone draw
     expect(
       vi.mocked(globalThis.fetch).mock.calls.filter((c) => c[0] === "/api/admin/inbox/summary")
     ).toHaveLength(1);
+  });
+});
+
+describe("UX 2026-11: one page container on every tab", () => {
+  it("every page sits in the same container with the same title block", () => {
+    const pages = ["Overview", "Memory", "Settings", "AI clients"];
+    const containers = pages.map((title) => {
+      const { unmount } = render(
+        <AppShell title={title} subtitle="One line.">
+          <p>content</p>
+        </AppShell>
+      );
+      const container = screen.getByTestId("page-container");
+      const h1 = screen.getByRole("heading", { level: 1, name: title });
+      expect(container).toContainElement(h1);
+      expect(screen.getByTestId("page-title")).toBe(h1);
+      const out = `${container.className} | ${container.parentElement!.className}`;
+      unmount();
+      return out;
+    });
+    expect(new Set(containers).size).toBe(1);
+    expect(containers[0]).toContain("max-w-6xl");
+  });
+
+  it("the dashboard page passes no width variant", async () => {
+    const { readFileSync } = await import("node:fs");
+    const src = readFileSync("app/config/page.tsx", "utf8");
+    expect(src).not.toMatch(/\bwide=|\bnarrow=/);
   });
 });

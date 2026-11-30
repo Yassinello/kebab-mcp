@@ -27,6 +27,7 @@
  */
 
 import { useState, useEffect, useCallback } from "react";
+import { StatusBadge } from "../../components/list-rows";
 
 interface ProbeAccount {
   id: string;
@@ -168,11 +169,7 @@ export function UnipileAccountSelector({
                     (only one — auto-selected by the resolver)
                   </span>
                 )}
-                {savedKey === ch.envKey && (
-                  <span className="text-[11px] font-medium px-2 py-0.5 rounded-full text-green bg-green-bg">
-                    Saved
-                  </span>
-                )}
+                {savedKey === ch.envKey && <StatusBadge tone="ok">Saved</StatusBadge>}
               </div>
               <select
                 value={selected}

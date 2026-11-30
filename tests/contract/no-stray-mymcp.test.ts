@@ -130,6 +130,10 @@ const ALLOWLIST: readonly string[] = [
   // Tailwind utility class `prose-mymcp` applied throughout the docs
   // render; renaming requires a coordinated Tailwind config change.
   "app/config/tabs/documentation.tsx",
+  // "Take your brain to go": sorts the instance's keys, including the
+  // legacy `mymcp:context:*` KV keys and `MYMCP_*` env aliases (the
+  // instance's own keys must never travel under their legacy names).
+  "src/core/brain-file.ts",
 ];
 
 /**

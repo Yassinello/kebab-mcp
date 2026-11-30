@@ -19,7 +19,7 @@ import { useCallback, useEffect, useState } from "react";
 interface VaultStatus {
   ok: boolean;
   backend?: "github" | "kv" | "drive";
-  reason?: "forced" | "github-credentials" | "setting" | "default";
+  reason?: "forced" | "github-credentials" | "github-connectors" | "setting" | "default";
   githubConfigured?: boolean;
   kv?: { notes: number; totalBytes: number };
 }
@@ -54,9 +54,12 @@ function describeBackend(s: VaultStatus): string {
     return "Notes live in a Google Drive folder (KEBAB_VAULT_BACKEND=drive).";
   }
   if (s.backend === "github") {
+    if (s.reason === "github-connectors") {
+      return "Notes live in your GitHub repository (the token and repository saved here). You can pick another storage in Memory → Storage.";
+    }
     return s.reason === "forced"
       ? "Notes live in your GitHub repository (KEBAB_VAULT_BACKEND=github)."
-      : "Notes live in your GitHub repository (GITHUB_PAT and GITHUB_REPO are set).";
+      : "Notes live in your GitHub repository (GITHUB_PAT and GITHUB_REPO are environment variables of your host).";
   }
   return s.reason === "forced"
     ? "Notes live in this instance's KV store (KEBAB_VAULT_BACKEND=kv)."

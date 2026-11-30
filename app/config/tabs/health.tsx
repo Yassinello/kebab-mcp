@@ -19,6 +19,7 @@
  */
 
 import { useCallback, useEffect, useState } from "react";
+import { BADGE_TONES } from "../../components/list-rows";
 import { MetricsSection } from "./health/MetricsSection";
 import { ServerSection } from "./health/server-section";
 
@@ -55,11 +56,12 @@ function Block({ title, children }: { title: React.ReactNode; children: React.Re
 
 type Tone = "ok" | "warn" | "bad" | "dim";
 
+// UX 2026-11: the dashboard's one set of state colours (ok / wait / stop).
 const BADGE: Record<Tone, string> = {
-  ok: "bg-green-bg text-green border-green/30",
-  warn: "bg-orange-bg text-orange-dark border-orange/30",
-  bad: "bg-red-bg text-red border-red/30",
-  dim: "bg-bg-muted text-text-muted border-border",
+  ok: BADGE_TONES.ok,
+  warn: BADGE_TONES.warn,
+  bad: BADGE_TONES.bad,
+  dim: BADGE_TONES.muted,
 };
 
 function Badge({ tone, children }: { tone: Tone; children: React.ReactNode }) {

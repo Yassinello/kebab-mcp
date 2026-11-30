@@ -36,6 +36,11 @@ const StorageTab = dynamic(() => import("./storage").then((m) => ({ default: m.S
   ssr: false,
   loading: SectionLoading,
 });
+const YourDataPage = dynamic(
+  () => import("./your-data-page").then((m) => ({ default: m.YourDataPage })),
+  // ssr: false — counts and file handling need the browser.
+  { ssr: false, loading: SectionLoading }
+);
 const HealthTab = dynamic(() => import("./health").then((m) => ({ default: m.HealthTab })), {
   // ssr: false — health polls /api/health on an interval.
   ssr: false,
@@ -70,6 +75,11 @@ const SECTION_META: Record<SettingsSection, { label: string; icon: string; text:
     label: "Storage",
     icon: "database",
     text: "Where your credentials, skills and notes are kept.",
+  },
+  data: {
+    label: "Your data",
+    icon: "package",
+    text: "Take your brain to go, bring it into another instance, or keep a readable copy.",
   },
   health: {
     label: "Health",
@@ -327,6 +337,9 @@ export function SettingsTab({
   switch (section) {
     case "storage":
       body = <StorageTab />;
+      break;
+    case "data":
+      body = <YourDataPage highlightImport={searchParams?.get("import") === "1"} />;
       break;
     case "health":
       body = <HealthSection logs={logs} rootScope={rootScope} tenantIds={tenantIds} />;

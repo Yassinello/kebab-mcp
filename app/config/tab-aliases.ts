@@ -25,6 +25,7 @@ export const CONNECT_CLIENT_HREF = "/config?tab=devices&connect=1";
 export const SETTINGS_SECTIONS = [
   "general",
   "storage",
+  "data",
   "health",
   "documentation",
   "tools",
@@ -88,6 +89,9 @@ export function legacyConfigRedirect(
     target = { section: "storage" };
   } else if (tab === "settings" && sub === "devices") {
     return "/config?tab=devices";
+  } else if (tab === "profile" && sub === "data") {
+    // "Take your brain to go": the old About you → Your data sub-tab.
+    return settingsHref("data");
   }
   if (!target) return null;
 

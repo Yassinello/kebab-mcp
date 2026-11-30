@@ -11,6 +11,12 @@
  *        version) are not read again. `restart: true` drops a reindex in
  *        progress and starts over from a fresh list of the notes.
  *
+ * POST `{ mode: "sync" }` → brings a built index up to date with the notes
+ *        (notes changed outside Doggybrain, e.g. in Obsidian → GitHub) —
+ *        or, when it is not built yet, runs one build step — for at most
+ *        ~40 s, and returns the sync report and the status. The Search
+ *        screen sends it when it opens (UX 2026-11).
+ *
  * Admin only; the POST is a browser-session write like the other dashboard
  * decisions (no app key, same origin). Credentials saved from the dashboard
  * are hydrated so a GitHub vault configured in /config can be read.
@@ -43,14 +49,21 @@ async function getHandler(): Promise<Response> {
 
 async function postHandler(ctx: PipelineContext): Promise<Response> {
   let restart = false;
+  let sync = false;
   try {
-    const body = (await ctx.request.json()) as { restart?: unknown };
+    const body = (await ctx.request.json()) as { restart?: unknown; mode?: unknown };
     restart = body.restart === true;
+    sync = body.mode === "sync";
   } catch {
     // An empty body resumes (or starts) the reindex.
   }
   try {
     const engine = getVaultSearchEngine();
+    if (sync) {
+      const report = await engine.sync({ budgetMs: STEP_BUDGET_MS });
+      const status = await engine.status();
+      return Response.json({ ok: true, sync: report, status }, { headers: NO_STORE });
+    }
     const progress = await engine.reindex(undefined, { budgetMs: STEP_BUDGET_MS, restart });
     const status = await engine.status();
     return Response.json({ ok: true, progress, status }, { headers: NO_STORE });

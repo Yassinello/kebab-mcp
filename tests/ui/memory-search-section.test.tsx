@@ -10,7 +10,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor, cleanup, within } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
-import { MemorySearchSection, formatEta } from "@/../app/config/tabs/memory-search";
+import { MemorySearchSection, formatEta, isStale } from "@/../app/config/tabs/memory-search";
 import { MemoryTab } from "@/../app/config/tabs/memory";
 
 const json = (body: unknown, status = 200) =>
@@ -282,5 +282,129 @@ describe("Memory → Search (MSR-07)", () => {
     expect(formatEta(30_000)).toBe("about a minute");
     expect(formatEta(10 * 60_000)).toBe("about 10 minutes");
     expect(formatEta(3 * 86_400_000)).toBe("about 3 days");
+  });
+
+  it("UX 2026-11: an index not built yet is built when the screen opens, with its progress", async () => {
+    const EMPTY = {
+      ...LEXICAL,
+      state: "empty",
+      ready: false,
+      notes: 0,
+      passages: 0,
+      syncedAt: null,
+    };
+    let step = 0;
+    const calls = stub((url) => {
+      if (url.startsWith("/api/admin/vault/semantic")) {
+        return json(semanticState({ lexical: EMPTY }));
+      }
+      if (url === "/api/admin/vault/reindex") {
+        step++;
+        const finished = step === 3;
+        const job = finished
+          ? null
+          : { phase: "read", done: step * 40, total: 120, finished: false, failed: 0 };
+        return json({
+          ok: true,
+          progress: finished
+            ? { phase: "done", done: 120, total: 120, finished: true, failed: 0 }
+            : job,
+          status: finished ? { ...LEXICAL, notes: 120 } : { ...EMPTY, state: "building", job },
+        });
+      }
+      return undefined;
+    });
+    render(<MemorySearchSection />);
+    expect(
+      await screen.findByText("The keywords index is ready: 120 notes indexed.")
+    ).toBeInTheDocument();
+    const posts = calls.filter((c) => c.url === "/api/admin/vault/reindex");
+    expect(posts).toHaveLength(3);
+    expect(posts[0]!.body).toEqual({ restart: false });
+    const box = screen.getByTestId("keywords-index");
+    expect(within(box).getByText("Ready")).toHaveAttribute("data-tone", "ok");
+    expect(within(box).getByText("120")).toBeInTheDocument();
+  });
+
+  it("UX 2026-11: 'Build the index now' is the primary action while it is not built", async () => {
+    const EMPTY = {
+      ...LEXICAL,
+      state: "empty",
+      ready: false,
+      notes: 0,
+      passages: 0,
+      syncedAt: null,
+    };
+    let fail = true;
+    stub((url) => {
+      if (url.startsWith("/api/admin/vault/semantic"))
+        return json(semanticState({ lexical: EMPTY }));
+      if (url === "/api/admin/vault/reindex") {
+        if (fail) return json({ ok: false, message: "GitHub Trees error: 401" }, 502);
+        return json({
+          ok: true,
+          progress: { phase: "done", done: 3, total: 3, finished: true, failed: 0 },
+          status: { ...LEXICAL, notes: 3 },
+        });
+      }
+      return undefined;
+    });
+    render(<MemorySearchSection />);
+    expect(
+      await screen.findByText(/could not be built: GitHub Trees error: 401/)
+    ).toBeInTheDocument();
+    const box = screen.getByTestId("keywords-index");
+    expect(within(box).getByText("Not built yet")).toHaveAttribute("data-tone", "warn");
+    fail = false;
+    fireEvent.click(within(box).getByRole("button", { name: "Build the index now" }));
+    expect(await screen.findByText(/ready: 3 notes indexed/)).toBeInTheDocument();
+  });
+
+  it("UX 2026-11: a stale index is checked for changed notes on open, quietly", async () => {
+    const old = { ...LEXICAL, syncedAt: new Date(Date.now() - 3 * 3_600_000).toISOString() };
+    const calls = stub((url) => {
+      if (url.startsWith("/api/admin/vault/semantic")) return json(semanticState({ lexical: old }));
+      if (url === "/api/admin/vault/reindex") {
+        return json({
+          ok: true,
+          sync: { changed: 2, removed: 0, complete: true },
+          status: { ...LEXICAL, syncedAt: new Date().toISOString() },
+        });
+      }
+      return undefined;
+    });
+    render(<MemorySearchSection />);
+    await waitFor(() =>
+      expect(calls.find((c) => c.url === "/api/admin/vault/reindex")?.body).toEqual({
+        mode: "sync",
+      })
+    );
+    expect(isStale(null)).toBe(true);
+    expect(isStale(new Date().toISOString())).toBe(false);
+  });
+
+  it("UX 2026-11: How search works, and accessible (i) explanations", async () => {
+    stub((url) =>
+      url.startsWith("/api/admin/vault/semantic") ? json(semanticState()) : undefined
+    );
+    render(<MemorySearchSection />);
+    const how = await screen.findByTestId("how-search-works");
+    expect(within(how).getByText("How search works")).toBeInTheDocument();
+    expect(how).toHaveTextContent("two days a week");
+    expect(how).toHaveTextContent(/Keywords:.*not found/);
+    expect(how).toHaveTextContent(/Meaning:.*found/);
+    const tip = screen.getAllByRole("button", { name: "What is “Passages”?" })[0]!;
+    expect(tip).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(tip);
+    expect(tip).toHaveAttribute("aria-expanded", "true");
+    const panel = document.getElementById(tip.getAttribute("aria-describedby")!)!;
+    expect(panel).toBeVisible();
+    expect(panel).toHaveTextContent(/cut into short pieces/);
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(tip).toHaveAttribute("aria-expanded", "false");
+    expect(tip).not.toHaveAttribute("aria-describedby");
+    for (const term of ["Index", "Last update (sync)", "Provider"]) {
+      expect(screen.getByRole("button", { name: `What is “${term}”?` })).toBeInTheDocument();
+    }
   });
 });

@@ -6,7 +6,7 @@ order: 40
 
 ## My saved credentials disappeared after a few minutes
 
-You're in **Filesystem (temporary)** mode — Vercel's `/tmp` got recycled on a cold start and took your saves with it. Open `/config → Storage` and look for the orange `Filesystem (temporary) ⚠` badge to confirm.
+You're in **Filesystem (temporary)** mode — Vercel's `/tmp` got recycled on a cold start and took your saves with it. Open **Settings → Storage** and look for the orange `Filesystem (temporary) ⚠` badge to confirm.
 
 Fix: add the [Upstash integration](https://vercel.com/integrations/upstash) (free tier covers a personal instance), let Vercel auto-redeploy, then re-paste your credentials in `/config → Connectors`. They will persist this time. Full walkthrough in the [Storage doc](#storage).
 
@@ -18,7 +18,7 @@ The runtime sees `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN` but the p
 - Token rotated in Upstash but not pushed to Vercel
 - Outbound network blocked from your Docker host
 
-Fix the connectivity, click **Recheck** on the Storage tab, badge flips back to `Upstash Redis ✓`. No restart needed.
+Fix the connectivity, click **Recheck** in Settings → Storage, badge flips back to `Upstash Redis ✓`. No restart needed.
 
 ## Welcome wizard shows an orange storage warning
 
@@ -47,7 +47,7 @@ Cause: `MCP_AUTH_TOKEN` is unset in your Vercel project. Each redeploy starts in
 
 ## Skills disappear after a Vercel redeploy
 
-Same root cause as the disappearing-credentials entry above: you're in `Filesystem (temporary)` mode and Vercel wiped `/tmp`. Open `/config → Storage` to confirm the badge state, then follow the Upstash setup in that tab (or in the [Storage doc](#storage)). Once the badge shows `Upstash Redis ✓`, skills persist across cold starts and redeploys.
+Same root cause as the disappearing-credentials entry above: you're in `Filesystem (temporary)` mode and Vercel wiped `/tmp`. Open **Settings → Storage** to confirm the badge state, then follow the Upstash setup in that tab (or in the [Storage doc](#storage)). Once the badge shows `Upstash Redis ✓`, skills persist across cold starts and redeploys.
 
 ## Google connector "Test connection" fails
 
@@ -63,7 +63,7 @@ Cause: complex pages exceed the 60s Vercel function timeout. Fix: bump `BROWSER_
 
 ## Tool calls succeed but return empty content
 
-Likely the connector's underlying API hit a transient error and the handler swallowed it. Check `/config → Logs` for the most recent invocation and look at the error message column. If logs aren't useful, increase `MYMCP_LOG_LEVEL=debug` and reproduce.
+Likely the connector's underlying API hit a transient error and the handler swallowed it. Check **Activity** for the most recent call (tick **Errors only**), or **Settings → Health → Technical logs** for the error message. If logs aren't useful, increase `MYMCP_LOG_LEVEL=debug` and reproduce.
 
 ## "Test connection" fails right after I save (Missing X)
 
@@ -87,7 +87,7 @@ Same v0.1.16 release: the post-save reload was a hard `window.location.reload()`
 
 [github.com/Yassinello/doggybrain/issues](https://github.com/Yassinello/doggybrain/issues). Include:
 
-- Doggybrain version (visible in the sidebar footer)
+- Doggybrain version (in the menu under your name, or Settings → Health)
 - Connector affected
 - Steps to reproduce
-- The error from `/config → Logs` if applicable
+- The error from **Activity** or **Settings → Health → Technical logs**, if any

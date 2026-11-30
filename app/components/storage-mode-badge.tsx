@@ -1,5 +1,6 @@
 "use client";
 
+import { BADGE_TONES } from "./list-rows";
 import { useEffect, useState } from "react";
 
 type Mode = "kv" | "file" | "static" | "kv-degraded";
@@ -102,18 +103,14 @@ export function StorageModeBadge() {
   }
 
   const meta = META[effectiveMode];
-  const toneClass =
-    meta.tone === "ok"
-      ? "bg-green-bg text-green"
-      : meta.tone === "warn"
-        ? "bg-orange-bg text-orange"
-        : "bg-red-bg text-red";
+  // UX 2026-11: the dashboard's one set of state colours (ok / wait / stop).
+  const toneClass = BADGE_TONES[meta.tone === "ok" ? "ok" : meta.tone === "warn" ? "warn" : "bad"];
 
   return (
     <a
       href="/config?tab=settings&section=storage"
       title={meta.title}
-      className={`text-[9px] px-1.5 py-0.5 rounded uppercase tracking-wide ${toneClass} hover:opacity-80 transition-opacity`}
+      className={`border text-[9px] px-1.5 py-0.5 rounded uppercase tracking-wide ${toneClass} hover:opacity-80 transition-opacity`}
     >
       {meta.label}
     </a>

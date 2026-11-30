@@ -16,9 +16,10 @@ The recommended path is the **Deploy with Vercel** button on [/deploy](https://d
 
 1. **Deploy with Vercel.** One click creates a copy of the repo in your GitHub account, a Vercel project and a free Upstash Redis database, then deploys. No env vars required.
 2. When the build is done, open the new Vercel URL. You'll land on `/welcome` (Upstash is already attached, so the storage step is skipped).
-3. Click **Initialize this instance.** Doggybrain mints your **admin key** (stored as `MCP_AUTH_TOKEN` in your database). It opens this dashboard — keep it somewhere safe, and do not paste it into AI clients.
-4. Connect your clients. Claude, ChatGPT, Cursor and Claude Code: add the instance URL and sign in, then pick its profile on the consent page (your main profile is preselected). Other clients: **AI clients → Connect a client** gives each one its own key.
-5. In your AI client, say **“Set up my Doggybrain”**: a short interview writes your profile and installs the rituals you pick.
+3. Click **Create my admin key.** Doggybrain mints your **admin key** (stored in your database). It is shown once and opens this dashboard: copy it into your password manager, tick **I saved my admin key**, then **Continue → Connect**. Do not paste it into AI clients.
+4. **Name your assistant**: the name and role of your default profile, what your AI clients call it (you can change both later in **Profiles**).
+5. Connect your clients. Claude, ChatGPT, Cursor and Claude Code: add the instance URL and sign in, then pick its profile on the consent page (your main profile is preselected). Other clients: **AI clients → Connect a client** gives each one its own key.
+6. In your AI client, say **“Set up my Doggybrain”**: a short interview writes your profile and installs the rituals you pick.
 
 > **Keep your repository private.** The copy the button creates is not a fork, so it can be private (GitHub → your repo → *Settings* → *Change visibility*). Your secrets live in Vercel and Upstash either way, never in the repo.
 >
@@ -34,23 +35,23 @@ If you set up storage credentials directly in Vercel env vars instead, they take
 
 If you deployed on Vercel, you can pull upstream Doggybrain (`Yassinello/doggybrain`) releases directly from the dashboard — no terminal required.
 
-Without any setup, the **Overview** tab tells you when a new release is out (it reads the public upstream repository, no token needed). Installing it in one click needs a token:
+Without any setup, **Settings → Health** tells you when a new release is out (it reads the public upstream repository, no token needed). Installing it in one click needs a token:
 
 **One-time setup:**
 
 1. Generate a GitHub Personal Access Token. Fine-grained PATs need *Contents: read/write* on the repo your instance deploys from. Classic PATs: `public_repo` for a public repo, `repo` for a private one.
-2. Open `/config → Advanced → Settings → Advanced → Updates`.
+2. Open **Settings → General → Backup, updates and diagnostics → Updates**.
 3. Paste the PAT, click **Save token**, then **Test connection**.
 
 **How it works after setup:**
 
 - A daily cron at 8h UTC pre-fetches upstream status into your Upstash KV.
-- The Overview tab banner shows the result instantly (no GitHub round-trip on each page load).
+- The Version card in **Settings → Health** shows the result instantly (no GitHub round-trip on each page load).
 - When an update is out, click **Update now** in the banner; Vercel redeploys automatically (~2 min). A fork is synced with GitHub's `merge-upstream` API. A Deploy Button copy (not a fork) uses **release sync**: the files changed by the latest release are copied into your repo as one commit, and the sync stops without writing anything if you edited one of those files (they are listed).
 - Possible breaking changes (commits flagged `feat!:` or `BREAKING CHANGE:`) get a heuristic warning + link to the upstream release notes.
 - If your fork has diverged (you committed locally on `main`), the button is disabled and a manual-resolution link is shown.
 
-**Refresh icon (↻):** force a re-check between cron runs. 30s debounce to avoid API spam.
+**Check for updates:** force a re-check between cron runs. 30s debounce to avoid API spam.
 
 **Disable entirely:** set `KEBAB_DISABLE_UPDATE_API=1` in your Vercel env vars.
 

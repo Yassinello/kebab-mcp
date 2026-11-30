@@ -33,8 +33,8 @@ import { googleAccountToken } from "./drive-backend";
 import {
   forcedVaultBackend,
   getVaultSearchEngine,
+  githubCredentialSource,
   githubStorageTarget,
-  githubVaultConfigured,
   resolveVaultBackendKind,
   storageBackend,
 } from "./select";
@@ -52,8 +52,10 @@ export async function loadStorageSettings(): Promise<VaultStorageSettings> {
 }
 
 /**
- * The environment variable that decides the storage instead of the
- * setting, if any (MST-01: the environment wins, and the screen says so).
+ * The environment variable of the host that decides the storage instead of
+ * the setting, if any (MST-01: the environment wins, and the screen says
+ * so). `GITHUB_PAT` + `GITHUB_REPO` saved in Connectors → Memory Vault are
+ * not a host lock (UX 2026-11): a storage picked on the screen wins.
  */
 export function storageEnvOverride(): {
   variable: "KEBAB_VAULT_BACKEND" | "GITHUB_PAT";
@@ -61,8 +63,41 @@ export function storageEnvOverride(): {
 } | null {
   const forced = forcedVaultBackend();
   if (forced) return { variable: "KEBAB_VAULT_BACKEND", kind: forced };
-  if (githubVaultConfigured()) return { variable: "GITHUB_PAT", kind: "github" };
+  if (githubCredentialSource() === "host") return { variable: "GITHUB_PAT", kind: "github" };
   return null;
+}
+
+/** The GitHub repository the GitHub storage uses, and where it was set — never the token. */
+export function githubStorageInfo(s: VaultStorageSettings): {
+  repo: string;
+  branch: string;
+  root: string;
+  url: string;
+  source: "env" | "connectors" | "setting";
+} | null {
+  const t = githubStorageTarget(s);
+  if (!t) return null;
+  const root = t.root ? `/tree/${encodeURIComponent(t.branch)}/${t.root}` : "";
+  return {
+    repo: t.repo,
+    branch: t.branch,
+    root: t.root,
+    url: `https://github.com/${t.repo}${root}`,
+    source: t.source,
+  };
+}
+
+/** How many notes the storage holds (one listing); null when it cannot be listed. */
+export async function storageNoteCount(
+  kind: VaultBackendKind,
+  s: VaultStorageSettings
+): Promise<number | null> {
+  try {
+    const tree = await storageBackend(kind, s).tree();
+    return tree.filter((f) => f.path.toLowerCase().endsWith(".md")).length;
+  } catch {
+    return null;
+  }
 }
 
 /** Which storages are set up enough to be used. */
@@ -77,7 +112,10 @@ export function configuredStorages(s: VaultStorageSettings): Record<VaultBackend
 /** Make `kind` the storage in use (the copy's switch, or "Use without copying"). */
 export async function switchStorage(kind: VaultBackendKind): Promise<VaultStorageSettings> {
   const current = await loadStorageSettings();
-  return writeVaultStorageSettings({ kind, github: current.github, drive: current.drive });
+  return writeVaultStorageSettings(
+    { kind, github: current.github, drive: current.drive },
+    { chosen: true }
+  );
 }
 
 /** The dependencies of the copy between storages, bound to this request. */
