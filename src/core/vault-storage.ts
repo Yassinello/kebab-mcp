@@ -52,6 +52,12 @@ export interface VaultStorageSettings {
   github: GithubStorageSettings | null;
   drive: DriveStorageSettings | null;
   updatedAt: string | null;
+  /**
+   * When the storage in use was picked on the Storage screen ("Use"). Only
+   * a pick wins over a GitHub repository saved in Connectors → Memory
+   * Vault (`select.ts`); a setting saved while setting a storage up does not.
+   */
+  chosenAt?: string | null;
 }
 
 export const DEFAULT_VAULT_STORAGE: VaultStorageSettings = {
@@ -59,6 +65,7 @@ export const DEFAULT_VAULT_STORAGE: VaultStorageSettings = {
   github: null,
   drive: null,
   updatedAt: null,
+  chosenAt: null,
 };
 
 function str(v: unknown, max = 300): string | null {
@@ -91,7 +98,7 @@ export function parseVaultStorageSettings(
             folderName: str(d.folderName) ?? "",
           }
         : null;
-    return { kind, github, drive, updatedAt: str(v.updatedAt, 40) };
+    return { kind, github, drive, updatedAt: str(v.updatedAt, 40), chosenAt: str(v.chosenAt, 40) };
   } catch {
     return null;
   }
@@ -144,9 +151,15 @@ export async function refreshVaultStorageSettings(rev: string | null = null): Pr
 
 /** Save the setting, update this lambda's snapshot and tell the others. */
 export async function writeVaultStorageSettings(
-  next: Omit<VaultStorageSettings, "updatedAt">
+  next: Omit<VaultStorageSettings, "updatedAt">,
+  opts: { chosen?: boolean } = {}
 ): Promise<VaultStorageSettings> {
-  const value: VaultStorageSettings = { ...next, updatedAt: new Date().toISOString() };
+  const at = new Date().toISOString();
+  const value: VaultStorageSettings = {
+    ...next,
+    updatedAt: at,
+    chosenAt: opts.chosen ? at : (next.chosenAt ?? null),
+  };
   await getContextKVStore().set(VAULT_STORAGE_KEY, JSON.stringify(value));
   snapshots.set(tenantKey(), { rev: null, at: 0, value });
   await bumpConfigRevision();

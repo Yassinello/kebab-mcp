@@ -98,9 +98,12 @@ describe("Memory → Storage", () => {
       )
     );
     render(<MemoryStorageSection />);
-    const now = await screen.findByRole("region", { name: "Where your notes are stored" });
+    const now = await screen.findByRole("region", { name: "Where your notes live" });
     expect(within(now).getByText("GitHub repository")).toBeInTheDocument();
-    expect(within(now).getByText(/GITHUB_PAT and GITHUB_REPO are set/)).toBeInTheDocument();
+    expect(
+      within(now).getByText(/environment variables GITHUB_PAT and GITHUB_REPO decide/)
+    ).toBeInTheDocument();
+    expect(within(now).getByText(/Settings → Environment Variables/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Use without copying" })).not.toBeInTheDocument();
     // MST-04: the Obsidian help, with the warning about writing the same files.
     expect(
@@ -168,7 +171,7 @@ describe("Memory → Storage", () => {
     expect(screen.getByLabelText("GitHub token")).toHaveValue("");
     expect(document.body.textContent).not.toContain("github_pat_SECRET");
     expect(screen.getByText("A token is saved. It is never shown again.")).toBeInTheDocument();
-    expect(within(card).getByText("Ready")).toBeInTheDocument();
+    expect(within(card).getByText("Ready")).toHaveAttribute("data-tone", "neutral");
   });
 
   it("Google Drive: browse, create a folder, use it", async () => {
@@ -288,5 +291,87 @@ describe("Memory → Storage", () => {
     expect(screen.getByRole("tab", { name: "Storage" })).toHaveAttribute("aria-selected", "true");
     await waitFor(() => expect(screen.getByTestId("memory-storage")).toBeInTheDocument());
     window.history.replaceState(null, "", "/");
+  });
+
+  it("UX 2026-11: a repository saved in Connectors → Memory Vault — named, green In use, changeable here", async () => {
+    let state = storageState({
+      active: { kind: "github", reason: "github-connectors", notes: 842 },
+      github: {
+        repo: "me/brain",
+        branch: "main",
+        root: "",
+        url: "https://github.com/me/brain",
+        source: "connectors",
+      },
+      configured: { kv: true, github: true, drive: false },
+    });
+    const calls = stub((body) => {
+      if (!body) return json(state);
+      if (body.action === "github-repos") {
+        return json({
+          ok: true,
+          repos: [{ fullName: "me/other", private: true, defaultBranch: "main", canWrite: true }],
+        });
+      }
+      if (body.action === "github-save") {
+        state = { ...state };
+        return json(state);
+      }
+      if (body.action === "github-test")
+        return json({ ok: true, check: { ok: true, message: "ok" } });
+      return undefined;
+    });
+    render(<MemoryStorageSection />);
+    const now = await screen.findByRole("region", { name: "Where your notes live" });
+    expect(within(now).getByRole("link", { name: "me/brain" })).toHaveAttribute(
+      "href",
+      "https://github.com/me/brain"
+    );
+    expect(within(now).getByText(/branch main/)).toBeInTheDocument();
+    expect(within(now).getByText("842 notes stored there.")).toBeInTheDocument();
+    expect(within(now).getByText(/Set in Connectors → Memory Vault/)).toBeInTheDocument();
+    expect(within(now).queryByText(/Set by your host/)).not.toBeInTheDocument();
+    expect(within(now).getByText("In use")).toHaveAttribute("data-tone", "ok");
+
+    const github = screen.getByTestId("storage-card-github");
+    expect(within(github).getByText("In use")).toHaveAttribute("data-tone", "ok");
+    expect(within(github).queryByText("Not set up")).not.toBeInTheDocument();
+    expect(within(github).getByText(/saved in Connectors → Memory Vault/)).toBeInTheDocument();
+    // Good for / Keep in mind on every card.
+    expect(within(github).getByText("Good for")).toBeInTheDocument();
+    expect(within(github).getByText("Needs a GitHub token")).toBeInTheDocument();
+    const kv = screen.getByTestId("storage-card-kv");
+    expect(within(kv).getByText("Ready")).toHaveAttribute("data-tone", "neutral");
+    expect(within(kv).getByText("Obsidian cannot open these notes")).toBeInTheDocument();
+    expect(
+      within(screen.getByTestId("storage-card-drive")).getByText("Not set up")
+    ).toHaveAttribute("data-tone", "muted");
+    // Not a host lock: another storage can be picked here.
+    expect(within(kv).getByRole("button", { name: "Use without copying" })).toBeEnabled();
+
+    // Another repository, from this screen: saving it makes it the one in use.
+    fireEvent.click(within(github).getByRole("button", { name: "Use another repository" }));
+    expect(
+      screen.getByText(/replaces the repository of Connectors → Memory Vault/)
+    ).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("GitHub token"), { target: { value: "github_pat_X" } });
+    fireEvent.click(screen.getByRole("button", { name: "Show my repositories" }));
+    await screen.findByRole("option", { name: "me/other (private)" });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(calls).toContainEqual(
+        expect.objectContaining({ action: "github-save", repo: "me/other", use: true })
+      )
+    );
+  });
+
+  it("UX 2026-11: Move your notes is disabled, with the reason, while only one storage is set up", async () => {
+    stub(() => json(storageState()));
+    render(<MemoryStorageSection />);
+    const box = await screen.findByTestId("move-unavailable");
+    const button = within(box).getByRole("button", { name: "Check what will be copied" });
+    expect(button).toBeDisabled();
+    const reason = document.getElementById(button.getAttribute("aria-describedby")!)!;
+    expect(reason).toHaveTextContent(/Only one storage is set up \(Doggybrain database\)/);
   });
 });

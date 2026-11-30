@@ -25,7 +25,7 @@ import type { DocEntry } from "./tabs/documentation";
  */
 function TabLoadingSkeleton({ label }: { label: string }) {
   return (
-    <div className="flex items-center gap-3 p-8 text-sm text-text-muted">
+    <div className="flex items-center gap-3 py-8 text-sm text-text-muted">
       <Cesar pose="walk" size={56} animated />
       Loading {label}…
     </div>

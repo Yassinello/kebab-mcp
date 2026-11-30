@@ -26,6 +26,42 @@ export function StatusDot({ tone, label }: { tone: RowTone; label: string }) {
   );
 }
 
+/**
+ * UX 2026-11 — the one state pill of the dashboard. Its colour says the
+ * state, the same everywhere: `ok` (green) in use / on / connected / ready
+ * to answer; `warn` (orange) waiting or needs attention; `bad` (red)
+ * failing or refused; `neutral` set up but not in use; `muted` off or not
+ * set up. The label always says it in words too (never colour alone).
+ */
+export type BadgeTone = "ok" | "warn" | "bad" | "neutral" | "muted";
+
+export const BADGE_TONES: Record<BadgeTone, string> = {
+  ok: "border-green/40 bg-green-bg text-green",
+  warn: "border-orange/40 bg-orange-bg text-orange-dark",
+  bad: "border-red/40 bg-red-bg text-red",
+  neutral: "border-border bg-bg text-text-dim",
+  muted: "border-border bg-bg-muted text-text-muted",
+};
+
+export function StatusBadge({
+  tone,
+  children,
+  className = "",
+}: {
+  tone: BadgeTone;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <span
+      data-tone={tone}
+      className={`inline-flex items-center whitespace-nowrap rounded-full border px-2 py-px text-[11.5px] font-semibold ${BADGE_TONES[tone]} ${className}`}
+    >
+      {children}
+    </span>
+  );
+}
+
 export function ListSection({
   id,
   title,

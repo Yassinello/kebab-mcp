@@ -199,16 +199,11 @@ export default async function ConfigPage({
   const disabledToolsSet = await getDisabledTools();
   const disabledTools = Array.from(disabledToolsSet);
 
-  // Wide content area for tabs that benefit from it: documentation needs
-  // room for the TOC + reading column; tools is dense with banners.
-  const wide = tab === "settings" || tab === "memory";
-
   return (
     <AppShell
       title={meta.title}
       subtitle={meta.subtitle}
       displayName={config.displayName}
-      wide={wide}
       actions={
         // Redesign 2026-11: the one primary of the AI clients page.
         tab === "devices" && !tenantId ? (

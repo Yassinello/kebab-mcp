@@ -3,7 +3,7 @@ import { withAdminAuth } from "@/core/with-admin-auth";
 import type { PipelineContext } from "@/core/pipeline";
 import { toMsg } from "@/core/error-utils";
 import { VaultNotFoundError } from "@/core/connector-errors";
-import { getVaultBackend } from "@/connectors/vault/lib/select";
+import { getVaultBackend, getVaultSearchEngine } from "@/connectors/vault/lib/select";
 import { validateVaultPath, validateVaultWritePath } from "@/connectors/vault/lib/paths";
 import { noteProvenance } from "@/connectors/vault/lib/provenance";
 import type { RecentNote, VaultBackend } from "@/connectors/vault/lib/backend";
@@ -160,6 +160,14 @@ async function searchView(
   if (!q) return noStore({ error: "empty_query" }, 400);
   const page = intParam(params.get("page"), 1, 1, 1000);
   const limit = intParam(params.get("limit"), DEFAULT_LIMIT, 1, MAX_LIMIT);
+  // UX 2026-11: a search from the dashboard keeps the search index going
+  // too (its first build, or the hourly sync) — after the response, like
+  // vault_search does. Never fails the search.
+  try {
+    await getVaultSearchEngine().refreshIfDue();
+  } catch (err) {
+    console.warn(`[Doggybrain] search index refresh skipped: ${toMsg(err)}`);
+  }
   const out = await backend.search(q, { limit, page });
   return noStore({
     backend: backend.kind,

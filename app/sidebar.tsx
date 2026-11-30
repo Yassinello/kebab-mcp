@@ -481,6 +481,42 @@ function MobileTopBar({
   );
 }
 
+/**
+ * UX 2026-11 (page alignment): every dashboard page sits in the same
+ * container — one left offset from the sidebar, one maximum width, one top
+ * padding and one title block — whatever the tab. Tabs never add their own
+ * outer padding or centring: a narrower reading column is a left-aligned
+ * `max-w-*` inside the container, so the left edge never moves.
+ */
+export const PAGE_MAIN = "min-w-0 px-4 pb-12 pt-[22px] md:px-10 md:pb-16 md:pt-10";
+export const PAGE_CONTAINER = "mx-auto w-full max-w-6xl";
+
+/** The title block of a dashboard page: title, one-line subtitle, its primary action. */
+export function PageTitle({
+  title,
+  subtitle,
+  actions,
+}: {
+  title: string;
+  subtitle?: string | undefined;
+  actions?: React.ReactNode;
+}) {
+  return (
+    <div className="mb-6 flex flex-col items-start justify-between gap-3 md:flex-row md:items-end md:gap-5">
+      <div className="min-w-0">
+        <h1
+          data-testid="page-title"
+          className="font-display text-[28px] font-extrabold leading-[1.05] tracking-[-0.035em] text-text md:text-[34px]"
+        >
+          {title}
+        </h1>
+        {subtitle && <p className="mt-1.5 text-[15px] text-text-muted">{subtitle}</p>}
+      </div>
+      {actions && <div className="shrink-0 pb-1 pr-1">{actions}</div>}
+    </div>
+  );
+}
+
 export function AppShell({
   children,
   title,
@@ -488,8 +524,6 @@ export function AppShell({
   actions,
   displayName = "Owner",
   setupMode,
-  narrow,
-  wide,
 }: {
   children: React.ReactNode;
   title: string;
@@ -498,9 +532,6 @@ export function AppShell({
   actions?: React.ReactNode;
   displayName?: string;
   setupMode?: boolean;
-  narrow?: boolean;
-  /** Wide content area (e.g. Settings, Memory). */
-  wide?: boolean;
 }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const inboxCount = useInboxCount(!setupMode);
@@ -512,8 +543,6 @@ export function AppShell({
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [mobileOpen]);
-  // Width tier: narrow < default < wide. Only one applies.
-  const widthClass = wide ? "max-w-6xl" : narrow ? "max-w-3xl" : "max-w-5xl";
   return (
     <div className="min-h-screen bg-bg-app md:grid md:grid-cols-[16rem_minmax(0,1fr)]">
       <a
@@ -542,17 +571,9 @@ export function AppShell({
         onClose={() => setMobileOpen(false)}
         inboxCount={setupMode ? null : inboxCount}
       />
-      <main id="main" className="min-w-0 px-4 pb-12 pt-[22px] md:px-10 md:pb-16 md:pt-10">
-        <div className={`mx-auto ${widthClass}`}>
-          <div className="mb-6 flex flex-col items-start justify-between gap-3 md:flex-row md:items-end md:gap-5">
-            <div className="min-w-0">
-              <h1 className="font-display text-[28px] font-extrabold leading-[1.05] tracking-[-0.035em] text-text md:text-[34px]">
-                {title}
-              </h1>
-              {subtitle && <p className="mt-1.5 text-[15px] text-text-muted">{subtitle}</p>}
-            </div>
-            {actions && <div className="shrink-0 pb-1 pr-1">{actions}</div>}
-          </div>
+      <main id="main" className={PAGE_MAIN}>
+        <div className={PAGE_CONTAINER} data-testid="page-container">
+          <PageTitle title={title} subtitle={subtitle} actions={actions} />
           {children}
         </div>
       </main>
