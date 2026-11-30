@@ -1,6 +1,8 @@
 /**
  * AGT-02 / AGT-06b / AGT-07 — how the MCP transport runs a tool for an
- * `assist` device (personal brain spec §7.3, §7.4, §7.5).
+ * `assist` device (personal brain spec §7.3, §7.4, §7.5), and — Profiles v3
+ * (docs/specs/profiles-cdc.md §2) — every call the access gate puts under
+ * the owner's approval (`approval: true`), whatever the caller's level.
  *
  * In this order:
  *   1. the access gate (src/core/tool-access.ts), with the transport's
@@ -10,10 +12,12 @@
  *   3. for any tool that is not a plain read, ONE audit event is written and
  *      awaited BEFORE anything runs: if it cannot be written, the tool is not
  *      executed (§7.5 rule 1). The event is then updated with the outcome;
- *   4. an `outbound` tool without its own gate goes through the generic
- *      approval gate (src/core/approval-gate.ts `gateTransportOutbound`):
- *      the first call stores the arguments and returns a preview id, the
- *      call with an approved `preview_id` runs the STORED arguments once;
+ *   4. a call the gate marks `approval: true` (an `outbound` tool without
+ *      its own gate for `assist`, or a "Needs approval" rule of the
+ *      profile) goes through the generic approval gate
+ *      (src/core/approval-gate.ts `gateTransportCall`): the first call
+ *      stores the arguments and returns a preview id, the call with an
+ *      approved `preview_id` runs the STORED arguments once;
  *   5. a plain read runs, then its event is recorded (14-day retention).
  *
  * Every event carries the tool, its effect, the outcome and a target
@@ -21,7 +25,8 @@
  * arguments. The best-effort events started during the call (egress
  * hosts, proposals, approval transitions) are awaited before returning.
  *
- * Other levels never come here: the transport keeps its historical path.
+ * Other levels come here only for a call under approval; their other calls
+ * keep the transport's historical path.
  */
 import {
   auditTargetOf,
@@ -32,14 +37,13 @@ import {
   type AuditEffect,
   type AuditEvent,
 } from "./audit";
-import { gateTransportOutbound, readEnvelope } from "./approval-gate";
+import { gateTransportCall, readEnvelope } from "./approval-gate";
 import { assistCallRefusal } from "./assist-guards";
 import type { CallerMeta } from "./token-scope";
 import {
   accessRefusalText,
   assistClassOf,
   decideToolAccess,
-  needsTransportApproval,
   type AccessGatedTool,
   type ToolGateContext,
 } from "./tool-access";
@@ -47,7 +51,7 @@ import type { ToolResult } from "./types";
 import { isFailedResult } from "./usage";
 import { toMsg } from "./error-utils";
 
-export interface AssistToolCall {
+export interface GatedToolCall {
   tool: AccessGatedTool & { name: string };
   connectorId: string;
   /** Connector label, shown in the approval preview. */
@@ -61,7 +65,7 @@ export interface AssistToolCall {
   writeAudit?: typeof writeAuditEvent;
 }
 
-export interface AssistToolCallResult {
+export interface GatedToolCallResult {
   result: ToolResult;
   /** The handler ran (the result is the tool's own). */
   executed: boolean;
@@ -96,7 +100,22 @@ function outcomeOf(result: ToolResult): { outcome: string; reason?: string; prev
   return { outcome: isFailedResult(result) ? "failed" : "executed" };
 }
 
-export async function runAssistToolCall(call: AssistToolCall): Promise<AssistToolCallResult> {
+/**
+ * Whether the transport runs this call through `runGatedToolCall`: every
+ * call of an `assist` caller, and every call the gate puts under approval.
+ */
+export function isGatedCall(
+  meta: CallerMeta | null | undefined,
+  tool: AccessGatedTool,
+  gate: ToolGateContext,
+  connectorId: string
+): boolean {
+  if (meta?.access === "assist") return true;
+  const decision = decideToolAccess(tool, gate, connectorId);
+  return decision.allowed && decision.approval;
+}
+
+export async function runGatedToolCall(call: GatedToolCall): Promise<GatedToolCallResult> {
   const { tool, meta, params } = call;
   const write = call.writeAudit ?? writeAuditEvent;
   const deviceId = meta.deviceId ?? meta.tokenId ?? "unknown";
@@ -120,7 +139,7 @@ export async function runAssistToolCall(call: AssistToolCall): Promise<AssistToo
     // 1-2. Refusals are traced (90 days), best effort: nothing runs anyway.
     const decision = decideToolAccess(tool, call.gate, call.connectorId);
     const refusal = !decision.allowed
-      ? accessRefusalText(tool.name, decision.reason, call.gate.access)
+      ? accessRefusalText(tool.name, decision.reason, call.gate.access, meta.profileId)
       : await assistCallRefusal(tool, params, meta);
     if (refusal !== null) {
       recordAuditEvent({
@@ -132,8 +151,10 @@ export async function runAssistToolCall(call: AssistToolCall): Promise<AssistToo
       return { result: errorResult(refusal), executed: false };
     }
 
+    const approval = decision.allowed && decision.approval;
+
     // 5. A plain read runs first, its event follows.
-    if (effect === "read" && !cls.egress) {
+    if (effect === "read" && !cls.egress && !approval) {
       const result = await call.execute(params);
       const proposed = isFailedResult(result) ? null : proposalIdOf(result);
       recordAuditEvent({
@@ -153,7 +174,7 @@ export async function runAssistToolCall(call: AssistToolCall): Promise<AssistToo
     } catch (err) {
       return {
         result: errorResult(
-          `Tool "${tool.name}" was not run: the audit trail of this unattended assistant cannot be written right now (${toMsg(err)}). Nothing was done. Try again later.`
+          `Tool "${tool.name}" was not run: the audit trail of this client cannot be written right now (${toMsg(err)}). Nothing was done. Try again later.`
         ),
         executed: false,
       };
@@ -161,11 +182,18 @@ export async function runAssistToolCall(call: AssistToolCall): Promise<AssistToo
 
     let result: ToolResult;
     let executed: boolean;
-    if (needsTransportApproval(tool, meta.access)) {
-      // 4. The generic approval gate (AGT-02).
+    if (approval) {
+      // 4. The generic approval gate (AGT-02, Profiles v3 §2).
       let ran = false;
-      result = await gateTransportOutbound(
-        { tool: tool.name, connector: call.connectorLabel },
+      result = await gateTransportCall(
+        {
+          tool: tool.name,
+          connector: call.connectorLabel,
+          outbound: cls.effect === "outbound",
+          // AGT-02: an `assist` agent never gets the link (it is the one
+          // relaying links); the owner decides in the Inbox.
+          linkToAgent: meta.access !== "assist",
+        },
         params,
         async (stored) => {
           ran = true;

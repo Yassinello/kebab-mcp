@@ -149,9 +149,7 @@ export async function handleLinkedinListPending(args: ListPendingArgs): Promise<
       count: 0,
       items: [],
       error: acct.error,
-      ...(acct.error === "error_account_id_required"
-        ? { available_accounts: acct.available_accounts }
-        : {}),
+      ...("available_accounts" in acct ? { available_accounts: acct.available_accounts } : {}),
     });
   }
   const accountId = acct.accountId;

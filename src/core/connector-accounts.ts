@@ -42,6 +42,7 @@
  */
 
 import { getContextKVStore, getCredential } from "./request-context";
+import { getCallerMeta } from "./token-scope";
 
 /** A token SET for one account, keyed by env var name. */
 export type AccountTokenSet = Record<string, string>;
@@ -61,7 +62,31 @@ export interface ConnectorAccount {
 export type AccountResolution =
   | { account: ConnectorAccount }
   | { error: "error_no_account" }
-  | { error: "error_account_required"; available_accounts: string[] };
+  | { error: "error_account_required"; available_accounts: string[] }
+  /**
+   * Profiles v3 (spec §3): the caller's profile does not allow the account
+   * asked for (or allows none of the connected ones). `available_accounts`
+   * = the display names of the accounts it allows.
+   */
+  | { error: "error_account_not_allowed"; available_accounts: string[] };
+
+/**
+ * Profiles v3 (spec §3): the accounts the caller's profile allows for a
+ * connector (account slugs, or Unipile account ids), or `null` = all.
+ */
+export function allowedAccountsFor(connectorId: string): readonly string[] | null {
+  return getCallerMeta()?.accounts?.[connectorId] ?? null;
+}
+
+/**
+ * The sentence a tool answers when the caller's profile does not allow an
+ * account. `available` = the allowed accounts (display names or ids).
+ */
+export function accountNotAllowedText(connectorLabel: string, available: string[]): string {
+  return available.length
+    ? `This client's profile does not allow this ${connectorLabel} account. Re-run with the "account" parameter set to one of: ${available.join(", ")}. The owner can change it in Kebab House → Profiles.`
+    : `This client's profile allows none of the connected ${connectorLabel} accounts. The owner can change it in Kebab House → Profiles.`;
+}
 
 /** Persisted index entry — minimal metadata, tokens live per-account. */
 interface IndexEntry {
@@ -376,7 +401,30 @@ export async function resolveConnectorAccount(
   args: { account?: string }
 ): Promise<AccountResolution> {
   const accounts = await listAccounts(connectorId);
+  const resolved = await resolveAmong(connectorId, args, accounts);
+  const allowed = allowedAccountsFor(connectorId);
+  if (allowed === null) return resolved;
 
+  // Profiles v3 (spec §3): the resolved account must be one the caller's
+  // profile allows, compared on the slug (never the display name). Without
+  // an argument: the first allowed account. An explicit account it does
+  // not allow is refused, naming only the allowed ones.
+  if ("account" in resolved && allowed.includes(resolved.account.slug)) return resolved;
+  if ("error" in resolved && resolved.error === "error_no_account") return resolved;
+  const permitted = allowed
+    .map((slug) => accounts.find((a) => a.slug === slug))
+    .filter((a): a is ConnectorAccount => a !== undefined);
+  const explicit = args.account?.trim();
+  if (!explicit && permitted[0]) return { account: permitted[0] };
+  return { error: "error_account_not_allowed", available_accounts: permitted.map((a) => a.name) };
+}
+
+/** The resolution among `accounts`, before the profile's account limit. */
+async function resolveAmong(
+  connectorId: string,
+  args: { account?: string },
+  accounts: ConnectorAccount[]
+): Promise<AccountResolution> {
   // Step 1: explicit account selector. Match by slug OR display name.
   const explicit = args.account?.trim();
   if (explicit) {

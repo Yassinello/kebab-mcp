@@ -604,7 +604,14 @@ async function runStep(
     if (!decision.allowed) {
       throw new Error(
         `tool "${step.toolName}" needs a higher access level than this client has (${gate.access}): ` +
-          accessRefusalText(step.toolName, decision.reason, gate.access)
+          accessRefusalText(step.toolName, decision.reason, gate.access, callerMeta.profileId)
+      );
+    }
+    // Profiles v3 (spec §1.5 rule 4): a step cannot wait for the owner's
+    // approval. A tool this client may only run once approved is refused.
+    if (decision.approval) {
+      throw new Error(
+        `tool "${step.toolName}" needs the owner's approval for this client (its profile sets it to Needs approval), and a Custom Tool step cannot wait for an approval. Call ${step.toolName} directly: the owner approves it in Kebab House → Inbox.`
       );
     }
   }

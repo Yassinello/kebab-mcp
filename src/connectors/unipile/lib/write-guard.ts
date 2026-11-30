@@ -249,9 +249,7 @@ export async function runGuardedWrite(spec: GuardedWriteSpec): Promise<ToolResul
         executed: false,
         error: acct.error,
         ...(auditId ? { audit_id: auditId } : {}),
-        ...(acct.error === "error_account_id_required"
-          ? { available_accounts: acct.available_accounts }
-          : {}),
+        ...("available_accounts" in acct ? { available_accounts: acct.available_accounts } : {}),
       });
     }
     const accountId = acct.accountId;

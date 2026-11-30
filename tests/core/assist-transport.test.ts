@@ -7,7 +7,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { runAssistToolCall } from "@/core/assist-transport";
+import { runGatedToolCall } from "@/core/assist-transport";
 import { flushAuditWrites, listAuditEvents } from "@/core/audit";
 import {
   ASSIST_DEFAULT_BUDGETS,
@@ -74,7 +74,7 @@ describe("AGT-07 — the audit of an assist tool call", () => {
       effect: "outbound" as const,
       approval: "own" as const,
     };
-    const r = await runAssistToolCall({
+    const r = await runGatedToolCall({
       tool,
       connectorId: "google",
       connectorLabel: "Google",
@@ -105,7 +105,7 @@ describe("AGT-07 — the audit of an assist tool call", () => {
   });
 
   it("U5 — a call that only created a brain proposal is recorded as proposed, with its id", async () => {
-    const r = await runAssistToolCall({
+    const r = await runGatedToolCall({
       tool: { name: "memory_remember", destructive: true, effect: "memory" as const },
       connectorId: "memory",
       connectorLabel: "Memory",
@@ -130,7 +130,7 @@ describe("AGT-07 — the audit of an assist tool call", () => {
 
   it("AGT-07 — a failed audit write means the tool is not executed", async () => {
     const execute = vi.fn(async () => ok());
-    const r = await runAssistToolCall({
+    const r = await runGatedToolCall({
       tool: { name: "pb_draft", destructive: true, effect: "external" },
       connectorId: "google",
       connectorLabel: "Google",
@@ -149,7 +149,7 @@ describe("AGT-07 — the audit of an assist tool call", () => {
   });
 
   it("AGT-07 — a plain read runs first and is recorded after (14-day class); a refusal is recorded", async () => {
-    await runAssistToolCall({
+    await runGatedToolCall({
       tool: { name: "pb_read", destructive: false },
       connectorId: "google",
       connectorLabel: "Google",
@@ -161,7 +161,7 @@ describe("AGT-07 — the audit of an assist tool call", () => {
       },
       execute: async () => ok(),
     });
-    const refused = await runAssistToolCall({
+    const refused = await runGatedToolCall({
       tool: { name: "pb_delete", destructive: true, effect: "open" },
       connectorId: "google",
       connectorLabel: "Google",
@@ -198,7 +198,6 @@ describe("AGT-06b — unified budgets", () => {
   });
 
   it("AGT-06b — the external ceiling refuses with an explicit text; the next UTC day starts again", async () => {
-    const NOON = Date.parse("2026-11-29T12:00:00Z");
     const m = meta({ budgets: { external: 2 } });
     const tool = { name: "pb_draft", destructive: true, effect: "external" as const };
     expect(await assistCallRefusal(tool, {}, m)).toBeNull();
@@ -207,7 +206,8 @@ describe("AGT-06b — unified budgets", () => {
     expect(refusal).toMatch(/daily budget of changes to connected apps \(2 per UTC day\)/);
     expect(await getKVStore().get(budgetKey("dev_cos001", "external"))).toBe("3");
     // Another day, another counter.
-    const tomorrow = NOON + 86_400_000;
+    // (from the real clock: the counters above were spent today)
+    const tomorrow = Date.now() + 86_400_000;
     expect(
       await consumeBudget({ deviceId: "dev_cos001", kind: "external", limit: 2, now: tomorrow })
     ).toMatchObject({ ok: true, used: 1 });

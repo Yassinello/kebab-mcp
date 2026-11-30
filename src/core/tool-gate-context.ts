@@ -36,5 +36,7 @@ export function toolGateContext(
     ...((meta?.vaultWrite?.length ?? 0) > 0 ? { vaultWriteZone: true } : {}),
     // AGT-02: only the transport applies the generic approval gate.
     ...(opts.transport === true ? { transportApproval: true } : {}),
+    // Profiles v3: the per-tool rules of the caller's profile.
+    ...(meta?.rules ? { rules: meta.rules } : {}),
   };
 }

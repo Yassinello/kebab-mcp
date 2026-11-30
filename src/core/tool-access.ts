@@ -30,6 +30,12 @@
  * At every level, a device that carries a tool list only gets the tools on
  * it, plus the tools of the scope-exempt core connectors.
  *
+ * Profiles v3 (docs/specs/profiles-cdc.md §1.4, §1.5): the table above is
+ * the mode's default. A profile rule for a tool ("allow" / "approval" /
+ * "blocked", `ctx.rules`) replaces it within the hard limits
+ * (`hardLimitOf`), and the gate also says whether the owner must approve
+ * each call (`approval`), for any level.
+ *
  * Pure module (no KV, no config): the caller resolves the context once per
  * request and passes it in.
  */
@@ -103,11 +109,23 @@ export type ToolRefusal =
   | "assist_outbound"
   | "assist_confirm_mode"
   | "assist_external"
-  | "assist_open";
+  | "assist_open"
+  /** Profiles v3: the profile's rule for this tool is "blocked". */
+  | "blocked_by_profile"
+  /** Profiles v3: the rule is "approval", and the instance is in confirm mode. */
+  | "approval_needs_link_mode";
 
-export type ToolAccessDecision = { allowed: true } | { allowed: false; reason: ToolRefusal };
+/**
+ * The gate's answer. `approval: true` = the call runs only once the owner
+ * approved it in Kebab (the transport's approval gate, spec §2); it is never
+ * set for a tool with an approval step of its own (`approval: "own"`) or a
+ * tool that proposes (`PROPOSAL_BACKED_TOOLS`).
+ */
+export type ToolAccessDecision =
+  | { allowed: true; approval: boolean }
+  | { allowed: false; reason: ToolRefusal };
 
-const ALLOWED: ToolAccessDecision = { allowed: true };
+const ALLOWED: ToolAccessDecision = { allowed: true, approval: false };
 
 function refuse(reason: ToolRefusal): ToolAccessDecision {
   return { allowed: false, reason };
@@ -173,10 +191,11 @@ function decideForAssist(tool: AccessGatedTool, ctx: ToolGateContext): ToolAcces
 }
 
 /**
- * AGT-02 — whether the transport must put this call under its generic
- * approval gate: an `assist` caller, an `outbound` tool, no gate of its own.
- * For every other level (and every other tool) the call runs directly, as
- * before.
+ * AGT-02 — the mode's default: whether the transport puts this call under
+ * its generic approval gate when the profile has no rule for the tool — an
+ * `assist` caller, an `outbound` tool, no gate of its own. Profiles v3: the
+ * gate's answer (`decideToolAccess(...).approval`) is what the transport
+ * reads; it equals this function when there is no rule.
  */
 export function needsTransportApproval(tool: AccessGatedTool, access: AccessLevel): boolean {
   return (
@@ -185,14 +204,93 @@ export function needsTransportApproval(tool: AccessGatedTool, access: AccessLeve
 }
 
 /**
- * Decide whether a device may use a tool, and why not. `connectorId` is the
- * connector the tool belongs to (for the tool-list exemption of core
- * connectors); omit it when the tool has no connector.
+ * Profiles v3: a tool whose approval is its own — a send tool with its own
+ * gate ("Review before sending", link mode) or a brain tool that proposes.
+ * A "Needs approval" rule adds no second approval to it.
  */
-export function decideToolAccess(
+export function hasOwnApprovalStep(tool: AccessGatedTool): boolean {
+  return (
+    tool.approval === "own" || (tool.name !== undefined && PROPOSAL_BACKED_TOOLS.has(tool.name))
+  );
+}
+
+/** Which hard limit (spec §1.5) a rule breaks. */
+export type HardLimit =
+  | "admin_only"
+  | "assist_open"
+  | "assist_outbound"
+  | "assist_vault_zone"
+  | "assist_brain"
+  | "assist_proposal"
+  | "confirm_mode";
+
+/** The owner-readable reason of each hard limit (permission grid, 400 on save). */
+export const HARD_LIMIT_TEXT: Readonly<Record<HardLimit, string>> = {
+  admin_only:
+    "Owner tool: only a profile that acts directly (Acts directly) can use it or ask for it.",
+  assist_open:
+    "It can delete or act without limits: a profile that asks first (Asks first) never uses it.",
+  assist_outbound:
+    "It reaches other people: a profile that asks first (Asks first) always asks you before.",
+  assist_vault_zone:
+    "It writes notes: a profile that asks first (Asks first) needs a working folder for that, and only writes there.",
+  assist_brain:
+    "It changes your brain and cannot make a proposal: a profile that asks first (Asks first) never uses it.",
+  assist_proposal:
+    "For a profile that asks first (Asks first), a change to your brain is always a proposal you accept in the Inbox.",
+  confirm_mode:
+    'Needs approval needs approval links in Kebab, and this instance uses KEBAB_APPROVAL_MODE=confirm. Switch it to "link" first.',
+};
+
+/**
+ * Profiles v3 (spec §1.5) — the hard limit `rule` breaks for this tool in
+ * this mode, or null. "blocked" never breaks one. A rule that breaks a limit
+ * is refused when saved and ignored when read.
+ */
+export function hardLimitOf(
+  tool: AccessGatedTool,
+  mode: AccessLevel,
+  rule: "allow" | "approval" | "blocked",
+  opts: { approvalMode: "link" | "confirm"; vaultWriteZone: boolean }
+): HardLimit | null {
+  if (rule === "blocked") return null;
+  // 1. Owner tools: never outside Acts directly.
+  if (tool.adminOnly === true && mode !== "full") return "admin_only";
+  // 2. Asks first.
+  if (mode === "assist") {
+    const { effect } = assistClassOf(tool);
+    if (effect === "open") return "assist_open";
+    if (effect === "outbound" && rule === "allow") return "assist_outbound";
+    if (effect === "memory") {
+      const name = tool.name ?? "";
+      if (PROPOSAL_BACKED_TOOLS.has(name)) {
+        if (rule === "allow") return "assist_proposal";
+      } else if (VAULT_ZONED_WRITE_TOOLS.has(name)) {
+        // The scoped vault backend writes nothing without a zone: an
+        // approval would be granted for a write that is then refused.
+        if (!opts.vaultWriteZone) return "assist_vault_zone";
+      } else {
+        return "assist_brain";
+      }
+    }
+  }
+  // 3. Confirm mode: no approval in Kebab. A tool that proposes does not
+  // need approval links (the owner accepts proposals in the Inbox).
+  if (
+    rule === "approval" &&
+    opts.approvalMode !== "link" &&
+    !(tool.name !== undefined && PROPOSAL_BACKED_TOOLS.has(tool.name))
+  ) {
+    return "confirm_mode";
+  }
+  return null;
+}
+
+/** The mode's default (no rule): the historical gate. */
+function decideByMode(
   tool: AccessGatedTool,
   ctx: ToolGateContext,
-  connectorId?: string
+  connectorId: string | undefined
 ): ToolAccessDecision {
   if (tool.adminOnly && ctx.access !== "full") return refuse("admin_only");
   if (ctx.tools !== null) {
@@ -200,16 +298,61 @@ export function decideToolAccess(
     const exempt = connectorId !== undefined && ctx.exemptConnectors?.has(connectorId) === true;
     if (!listed && !exempt) return refuse("not_listed");
   }
+  let decision: ToolAccessDecision;
   switch (ctx.access) {
     case "full":
-      return ALLOWED;
+      decision = ALLOWED;
+      break;
     case "read":
-      return tool.destructive ? refuse("read_only") : ALLOWED;
+      decision = tool.destructive ? refuse("read_only") : ALLOWED;
+      break;
     case "memory":
-      return !tool.destructive || tool.memoryWrite === true ? ALLOWED : refuse("memory_only");
+      decision = !tool.destructive || tool.memoryWrite === true ? ALLOWED : refuse("memory_only");
+      break;
     case "assist":
-      return decideForAssist(tool, ctx);
+      decision = decideForAssist(tool, ctx);
+      break;
   }
+  if (!decision.allowed) return decision;
+  return { allowed: true, approval: needsTransportApproval(tool, ctx.access) };
+}
+
+/**
+ * Decide whether a device may use a tool, whether the owner must approve
+ * each call, and why not. `connectorId` is the connector the tool belongs to
+ * (for the tool-list exemption of core connectors); omit it when the tool
+ * has no connector.
+ *
+ * Profiles v3 (spec §1.4, §1.5) — the profile's rule for the tool, when it
+ * has one (`ctx.rules`):
+ *   - "blocked": refused (`blocked_by_profile`);
+ *   - "allow": allowed, no approval;
+ *   - "approval": allowed under the owner's approval (none added to a tool
+ *     with its own approval step), refused in confirm mode
+ *     (`approval_needs_link_mode`);
+ *   - a rule that breaks a hard limit is ignored: the mode's default
+ *     applies (which refuses every "approval" a limit forbids);
+ *   - an "allow" / "approval" rule counts as being on the device tool list.
+ * No rule: the mode's default, with `approval` = `needsTransportApproval`.
+ */
+export function decideToolAccess(
+  tool: AccessGatedTool,
+  ctx: ToolGateContext,
+  connectorId?: string
+): ToolAccessDecision {
+  const stored = tool.name !== undefined ? ctx.rules?.[tool.name] : undefined;
+  if (stored === "blocked") return refuse("blocked_by_profile");
+  if (stored === "allow" || stored === "approval") {
+    const limit = hardLimitOf(tool, ctx.access, stored, {
+      approvalMode: ctx.approvalMode,
+      vaultWriteZone: ctx.vaultWriteZone === true,
+    });
+    if (limit === "confirm_mode") return refuse("approval_needs_link_mode");
+    if (limit === null) {
+      return stored === "allow" ? ALLOWED : { allowed: true, approval: !hasOwnApprovalStep(tool) };
+    }
+  }
+  return decideByMode(tool, ctx, connectorId);
 }
 
 /**
@@ -230,17 +373,32 @@ export function isToolAllowedForAccess(
 /** Where the owner changes what a device may do. */
 const WHERE = "The owner can change this in Kebab House → AI clients.";
 
+/** Where the owner changes a profile's permissions (Profiles v3). */
+const WHERE_PROFILE = "The owner can change it in Kebab House → Profiles.";
+
+/** How a refusal names the caller's profile ("" without one). */
+function profileName(profile: string | null | undefined): string {
+  return profile ? ` ("${profile}")` : "";
+}
+
 /**
  * The refusal a device gets when it calls a tool the gate does not allow
  * (the same tools are absent from its tools/list): why, and what level or
- * list would allow it.
+ * list would allow it. `profile` is the id of the caller's profile, when it
+ * has one (named in the profile refusals).
  */
 export function accessRefusalText(
   toolName: string,
   reason: ToolRefusal,
-  access: AccessLevel
+  access: AccessLevel,
+  profile?: string | null
 ): string {
+  const asks = "this client's profile asks first (Asks first)";
   switch (reason) {
+    case "blocked_by_profile":
+      return `Tool "${toolName}" is blocked by the profile of this client${profileName(profile)}: it cannot use it. ${WHERE_PROFILE}`;
+    case "approval_needs_link_mode":
+      return `Tool "${toolName}" needs the owner's approval for this client (the profile${profileName(profile)} sets it to Needs approval), and this instance does not ask for approvals in Kebab (KEBAB_APPROVAL_MODE=confirm): it cannot run. The owner can switch the approval mode to "link", or change the tool's permission in Kebab House → Profiles.`;
     case "admin_only":
       return `Tool "${toolName}" is an owner tool and this client does not have full access. ${WHERE}`;
     case "not_listed":
@@ -254,18 +412,18 @@ export function accessRefusalText(
       return `Tool "${toolName}" changes things and this client ${can}. ${WHERE}`;
     }
     case "assist_egress":
-      return `Tool "${toolName}" opens a URL or spends a paid quota, and this client is an unattended assistant: it may only use such a tool when the owner put it on its tool list. ${WHERE}`;
+      return `Tool "${toolName}" opens a URL or spends a paid quota, and ${asks}: it may only use such a tool when the owner put it on its tool list or allowed it in the profile. ${WHERE}`;
     case "assist_memory":
       return VAULT_ZONED_WRITE_TOOLS.has(toolName)
-        ? `Tool "${toolName}" writes vault notes, and this client is an unattended assistant without a vault write folder: it cannot write notes. The owner can give it a folder (for example Agents/<name>/). ${WHERE}`
-        : `Tool "${toolName}" writes to the owner's profile or skills, and this client is an unattended assistant: it cannot write there yet. A client with "Read + profile and notes" or full access can. ${WHERE}`;
+        ? `Tool "${toolName}" writes vault notes, and ${asks} without a vault write folder: it cannot write notes. The owner can give it a folder (for example Agents/<name>/). ${WHERE}`
+        : `Tool "${toolName}" writes to the owner's profile or skills, and ${asks}: it cannot write there yet. A client whose profile is "Notes only" or "Acts directly" can. ${WHERE}`;
     case "assist_outbound":
-      return `Tool "${toolName}" reaches other people and has no approval step here (only the MCP transport puts it under the owner's approval), and this client is an unattended assistant. Call it directly as an MCP tool, or use a client with full access. ${WHERE}`;
+      return `Tool "${toolName}" reaches other people and has no approval step here (only the MCP transport puts it under the owner's approval), and ${asks}. Call it directly as an MCP tool, or use a client with full access. ${WHERE}`;
     case "assist_confirm_mode":
-      return `Tool "${toolName}" sends to other people, and this instance does not ask for the owner's approval in the browser (KEBAB_APPROVAL_MODE=confirm): an unattended assistant cannot send. The owner can switch the approval mode to "link", or use a client with full access.`;
+      return `Tool "${toolName}" sends to other people, and this instance does not ask for the owner's approval in the browser (KEBAB_APPROVAL_MODE=confirm): a client whose profile asks first (Asks first) cannot send. The owner can switch the approval mode to "link", or use a client with full access.`;
     case "assist_external":
-      return `Tool "${toolName}" changes a connected app, and this client is an unattended assistant: it may only use such a tool when the owner put it on its tool list. ${WHERE}`;
+      return `Tool "${toolName}" changes a connected app, and ${asks}: it may only use such a tool when the owner put it on its tool list or allowed it in the profile. ${WHERE}`;
     case "assist_open":
-      return `Tool "${toolName}" can delete or act without limits, and this client is an unattended assistant: it can never use it. Only a client with full access can. ${WHERE}`;
+      return `Tool "${toolName}" can delete or act without limits, and ${asks}: it can never use it. Only a client with full access (Acts directly) can. ${WHERE}`;
   }
 }

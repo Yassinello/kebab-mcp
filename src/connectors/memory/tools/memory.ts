@@ -19,6 +19,7 @@
 import { z } from "zod";
 import type { ToolResult } from "@/core/types";
 import { getCallerMeta } from "@/core/token-scope";
+import { shouldPropose } from "@/core/tool-rules";
 import { getCurrentTenantId } from "@/core/request-context";
 import { toMsg } from "@/core/error-utils";
 import { frameText, untrustedFramingEnabled } from "@/core/untrusted-content";
@@ -146,7 +147,9 @@ export async function handleMemoryRemember(args: {
   const replaces = args.replaces ?? null;
 
   const vault = getCallerVaultBackend();
-  const assist = getCallerMeta()?.access === "assist";
+  // PRP-03 / Profiles v3: propose instead of writing (Asks first, or a
+  // Needs approval rule for this tool).
+  const assist = shouldPropose("memory_remember", getCallerMeta());
 
   let found: { path: string; file: LoadedNote | null };
   try {

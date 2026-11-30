@@ -18,6 +18,7 @@ const caller: {
     deviceId?: string | null;
     vaultWrite?: string[] | null;
     vaultRead?: string[] | null;
+    rules?: Record<string, "allow" | "approval" | "blocked">;
   } | null;
 } = { meta: null };
 
@@ -150,6 +151,26 @@ describe("MEM-02 — memory_remember", () => {
       target: { kind: "fact", subject: "Maria Dupont", path: "Memory/maria-dupont.md" },
     });
     // read is refused by the gate (see above); the handler is never reached.
+  });
+
+  it("PRF-05 — a Needs approval rule makes memory_remember propose, at any level", async () => {
+    for (const level of ["memory", "full"] as const) {
+      contextKV.reset();
+      rootKV.reset();
+      caller.meta = meta(level, { rules: { memory_remember: "approval" } });
+      const r = await remember();
+      expect(r.isError, level).toBeFalsy();
+      expect(r.structuredContent).toMatchObject({ written: false, status: "pending" });
+      await expect(vault().read("Memory/maria-dupont.md")).rejects.toThrow(/not found/i);
+      expect(await listProposalEntries()).toHaveLength(1);
+    }
+    // An "allow" rule (or a rule for another tool) writes as before.
+    contextKV.reset();
+    rootKV.reset();
+    caller.meta = meta("full", {
+      rules: { memory_remember: "allow", my_context_update: "approval" },
+    });
+    expect((await remember()).structuredContent).toMatchObject({ written: true });
   });
 
   it("MEM-02 — creates the note from the subject (slug), in the spec format", async () => {

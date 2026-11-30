@@ -21,15 +21,10 @@ import {
   runWithCallerMeta,
   getCallerMeta,
 } from "@/core/token-scope";
-import {
-  accessRefusalText,
-  decideToolAccess,
-  isToolAllowedForAccess,
-  needsTransportApproval,
-} from "@/core/tool-access";
+import { accessRefusalText, decideToolAccess } from "@/core/tool-access";
 import { toolGateContext } from "@/core/tool-gate-context";
 import { assistCallRefusal } from "@/core/assist-guards";
-import { proposalIdOf, runAssistToolCall } from "@/core/assist-transport";
+import { isGatedCall, proposalIdOf, runGatedToolCall } from "@/core/assist-transport";
 import { recordToolCallAudit } from "@/core/call-audit";
 import { identifyRequestClient, noteClientRequest, toolCallCount } from "@/core/client-seen";
 import { TRANSPORT_APPROVAL_HINT, transportPreviewIdField } from "@/core/approval-gate";
@@ -209,7 +204,9 @@ async function buildHandler(
         for (const tool of pack.manifest.tools) {
           // TRU-05 / audit 2026-11 / AGT-01: a device only sees the tools the
           // gate allows (and is refused below if it calls another one).
-          if (!isToolAllowedForAccess(tool, gate, pack.manifest.id)) continue;
+          // Profiles v3: the profile's rules included.
+          const listing = decideToolAccess(tool, gate, pack.manifest.id);
+          if (!listing.allowed) continue;
           const desc = tool.deprecated
             ? `[DEPRECATED: ${tool.deprecated}] ${tool.description}`
             : tool.description;
@@ -280,9 +277,11 @@ async function buildHandler(
               // AGT-02 / AGT-06b / AGT-07: an `assist` device goes through
               // its own path — gate, budgets, audit written before any
               // non-read tool runs, and the generic approval gate.
+              // Profiles v3 (§2): so does every call the gate puts under the
+              // owner's approval, at any level.
               let assistRaw: Awaited<ReturnType<typeof tool.handler>> | null = null;
-              if (callMeta?.access === "assist") {
-                const r = await runAssistToolCall({
+              if (callMeta && isGatedCall(callMeta, tool, callGate, pack.manifest.id)) {
+                const r = await runGatedToolCall({
                   tool,
                   connectorId: pack.manifest.id,
                   connectorLabel: pack.manifest.label,
@@ -303,7 +302,12 @@ async function buildHandler(
                       {
                         type: "text" as const,
                         text: JSON.stringify({
-                          error: accessRefusalText(tool.name, decision.reason, callGate.access),
+                          error: accessRefusalText(
+                            tool.name,
+                            decision.reason,
+                            callGate.access,
+                            callMeta?.profileId
+                          ),
                         }),
                       },
                     ],
@@ -387,10 +391,10 @@ async function buildHandler(
           // content[] while any JSON object validates. Only tools that
           // declare one (custom API tools) get it.
           const annotations = toolAnnotations(tool, pack.manifest);
-          // AGT-02: for an `assist` device only, a tool the transport puts
-          // under approval takes a `preview_id` (the manifest — and the
-          // contract snapshot — are unchanged).
-          const transportGated = needsTransportApproval(tool, gate.access);
+          // AGT-02 / Profiles v3 (§2.2): for this caller only, a tool the
+          // transport puts under approval takes a `preview_id` (the manifest
+          // — and the contract snapshot — are unchanged).
+          const transportGated = listing.approval;
           server.registerTool(
             tool.name,
             {
