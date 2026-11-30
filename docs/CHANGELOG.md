@@ -2,6 +2,13 @@
 
 All notable changes to Kebab House (formerly Kebab MCP).
 
+## [0.1.28](https://github.com/Yassinello/doggybrain/compare/v0.1.27...v0.1.28) (2026-11-30)
+
+
+### Features
+
+* **ui:** cockpit redesign — cream/ink theme, sidebar-only navigation, César, leash icons ([#112](https://github.com/Yassinello/doggybrain/issues/112)) ([ca8b112](https://github.com/Yassinello/doggybrain/commit/ca8b1129010cd6d024994596babcc28f6b75329b))
+
 ## [0.1.27](https://github.com/Yassinello/doggybrain/compare/v0.1.26...v0.1.27) (2026-11-30)
 
 
