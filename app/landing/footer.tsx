@@ -3,14 +3,12 @@ import { PRODUCT } from "@/core/constants/brand";
 import { REPO_URL } from "./deploy-url";
 import packageJson from "../../package.json";
 
-/** Sections of the landing, linked from the footer's "Product" column. */
+/** Stops of the landing walk, linked from the footer's "Product" column. */
 const LANDING_SECTIONS = [
+  { label: "Why", id: "why" },
   { label: "How it works", id: "how-it-works" },
-  { label: "Ingredients", id: "ingredients" },
-  { label: "Clients", id: "clients" },
-  { label: "Dashboard", id: "product" },
-  { label: "Guardrails", id: "guardrails" },
-  { label: "FAQ", id: "faq" },
+  { label: "A day", id: "day" },
+  { label: "Control", id: "control" },
 ];
 
 const OTHER_COLUMNS = [

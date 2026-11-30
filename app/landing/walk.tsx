@@ -1,0 +1,504 @@
+import type { ReactNode } from "react";
+import s from "./walk.module.css";
+import { Dog, House, Hydrant, Lamp, Mark, Restaurant, Tree } from "./art";
+import { VERCEL_DEPLOY_BUTTON_URL } from "./deploy-url";
+import WalkEngine from "./walk-engine";
+import { LEASHES } from "./leashes";
+
+/** The repository, linked as "Read the code first". */
+export const CODE_URL = "https://github.com/Yassinello/doggybrain";
+/** "Adopt him, free": the one-click deploy (Vercel clone + Upstash KV). */
+export const ADOPT_URL = VERCEL_DEPLOY_BUTTON_URL;
+
+/** The stops on the walk, in order (the HUD under the street). */
+const STOPS = [
+  { id: "meet", name: "César" },
+  { id: "why", name: "Why" },
+  { id: "how-it-works", name: "How it works" },
+  { id: "day", name: "A day" },
+  { id: "control", name: "Control" },
+  { id: "adopt", name: "Adopt" },
+] as const;
+
+function Hang({
+  string,
+  className,
+  children,
+  ...data
+}: {
+  string: number;
+  className?: string;
+  children: ReactNode;
+  "data-say"?: string;
+  "data-live"?: string;
+}) {
+  return (
+    <div className={className ? `${s.hang} ${className}` : s.hang} data-hang="" {...data}>
+      <span className={s.string} style={{ height: string }} />
+      <span className={s.ring} />
+      {children}
+    </div>
+  );
+}
+
+const cx = (...names: (string | false | undefined)[]) => names.filter(Boolean).join(" ");
+
+/**
+ * Before the first paint: switch to the live (horizontal) layout when motion
+ * is allowed. Without JS, or with reduced motion, the page stays vertical.
+ */
+function liveScript(liveClass: string) {
+  return `(function(){try{if(!matchMedia("(prefers-reduced-motion: reduce)").matches)document.currentScript.parentElement.classList.add(${JSON.stringify(liveClass)})}catch(e){}})()`;
+}
+
+const BAG_TABS = [
+  { value: "identity", label: "Identity" },
+  { value: "memory", label: "Memory" },
+  { value: "skills", label: "Skills" },
+  { value: "connectors", label: "Connectors" },
+] as const;
+
+/**
+ * "The Walk": the Doggybrain landing. A server-rendered page that reads top
+ * to bottom on its own; `WalkEngine` (client) turns it into a horizontal,
+ * scroll-driven street where César walks on a leash.
+ */
+export function Walk({
+  className,
+  nonce,
+}: {
+  className?: string | undefined;
+  nonce?: string | undefined;
+}) {
+  return (
+    <div className={cx(s.root, className)} data-walk="" suppressHydrationWarning>
+      <script
+        nonce={nonce}
+        suppressHydrationWarning
+        dangerouslySetInnerHTML={{ __html: liveScript(s.live ?? "") }}
+      />
+      <header className={s.bar}>
+        <span className={s.mark}>
+          <Mark />
+          Doggybrain
+        </span>
+        <a className={s.btn} href={ADOPT_URL} data-w="hand">
+          Adopt him, free
+        </a>
+      </header>
+      <WalkEngine />
+      <main data-w="walk">
+        <div className={s.view} data-w="view">
+          <div className={s.far} data-w="far" aria-hidden="true" />
+          <div className={s.world} data-w="world">
+            <section
+              className={cx(s.st, s.meet)}
+              id="meet"
+              data-name="César"
+              data-say="Hi, I'm César. Walk me."
+              aria-labelledby="meet-title"
+            >
+              <Tree left="80%" />
+              <div className={cx(s.lead, s.big)}>
+                <h1 id="meet-title">Who&apos;s a good brain?</h1>
+                <div className={s.pitch}>
+                  <p className={s.lede}>
+                    Meet{" "}
+                    <span className={s.tipwrap}>
+                      <button
+                        type="button"
+                        className={s.tip}
+                        aria-expanded="false"
+                        aria-controls="cesar-tip"
+                        data-w="tip"
+                      >
+                        César
+                      </button>
+                      <span className={s.tipbox} id="cesar-tip" role="note">
+                        <span>
+                          Named after Caesar, the chimp in Planet of the Apes: raised by humans, he
+                          ends up smarter than all of them.
+                        </span>
+                        <span>Ours is a dog. He got the brains and kept the manners. For now.</span>
+                      </span>
+                    </span>
+                    , your lead dog.
+                  </p>
+                  <p>Doggybrain is your personal AI cockpit.</p>
+                  <p>One identity. One memory. One skills library. One set of connectors.</p>
+                  <p>Plugged into Claude, ChatGPT, Hermes, OpenClaw and the rest.</p>
+                </div>
+                <p className={s.proofs}>
+                  <span>Open source</span>
+                  <span>On your own account</span>
+                  <span>10-minute setup</span>
+                </p>
+              </div>
+            </section>
+
+            <section
+              className={cx(s.st, s.resto)}
+              id="why"
+              data-name="Why"
+              data-say={"Wait here.\nI will get it."}
+              aria-labelledby="why-title"
+            >
+              <div className={s.lead}>
+                <h2 id="why-title">Lovely AI lab restaurant.</h2>
+              </div>
+              <div className={s.scene}>
+                <Hang string={14}>
+                  <div className={cx(s.plate, s.menu)}>
+                    <h3>On the menu</h3>
+                    <p className={s.row}>
+                      <b>Start from zero</b>
+                      <span>in every new app</span>
+                    </p>
+                    <p className={s.row}>
+                      <b>A different you</b>
+                      <span>at every table</span>
+                    </p>
+                    <p className={s.row}>
+                      <b>Your memory</b>
+                      <span>stays in their kitchen</span>
+                    </p>
+                    <p className={s.row}>
+                      <b>Best AI of the month</b>
+                      <span>changes, you start over</span>
+                    </p>
+                  </div>
+                </Hang>
+                <Restaurant />
+              </div>
+              <div className={s.lead}>
+                <h2>Better take your brain to go.</h2>
+              </div>
+              <Hang string={46}>
+                <div className={cx(s.plate, s.hot)}>
+                  <p className={s.when}>
+                    <b>Doggybrain&apos;s mission</b>
+                  </p>
+                  <h3>The Hollywood Caesar freed the apes. This one frees your brain.</h3>
+                  <p>
+                    He packs who you are, what you know and how you work. It leaves with you, to any
+                    AI you like.
+                  </p>
+                </div>
+              </Hang>
+            </section>
+
+            <section
+              className={cx(s.st, s.how)}
+              id="how-it-works"
+              data-name="How it works"
+              data-say="Four things. All in this bag."
+              aria-labelledby="how-title"
+            >
+              <Lamp />
+              <div className={s.lead}>
+                <h2 id="how-title">How it works.</h2>
+                <p className={s.sub}>Two steps. No code, about ten minutes.</p>
+              </div>
+              <Hang string={8}>
+                <div className={cx(s.plate, s.wide, s.xl, s.bag)} data-w="pack">
+                  <h3 className={s.step}>
+                    <b>1</b> Pack your brain
+                  </h3>
+                  <div className={s.app}>
+                    <div className={s.seg} role="radiogroup" aria-label="What is in your brain">
+                      {BAG_TABS.map((t, i) => (
+                        <label key={t.value}>
+                          <input
+                            className={s.sr}
+                            type="radio"
+                            name="bag"
+                            value={t.value}
+                            defaultChecked={i === 0}
+                          />
+                          <span>{t.label}</span>
+                        </label>
+                      ))}
+                    </div>
+                    <div className={cx(s.panel, s.pIdentity)}>
+                      <p>
+                        <b>Who you are.</b> Every AI reads the same page.
+                      </p>
+                      <p className={s.row}>
+                        <b>Name</b>
+                        <span>John Doe</span>
+                      </p>
+                      <p className={s.row}>
+                        <b>Role</b>
+                        <span>Founder, 12-person SaaS</span>
+                      </p>
+                      <p className={s.row}>
+                        <b>Right now</b>
+                        <span>Raising a Series A, hiring a Head of Sales</span>
+                      </p>
+                      <p className={s.row}>
+                        <b>Likes</b>
+                        <span>Short emails. No meetings before 10</span>
+                      </p>
+                      <p className={s.row}>
+                        <b>Tone</b>
+                        <span>Direct, a little dry</span>
+                      </p>
+                    </div>
+                    <div className={cx(s.panel, s.pMemory)}>
+                      <p>
+                        <b>What you know.</b> Notes any AI can read and add to.
+                      </p>
+                      <div className={s.notes}>
+                        <p className={s.noteitem}>
+                          <b>Head of Sales shortlist</b>
+                          <span>Ana, Malik, Chloé. Ana first.</span>
+                        </p>
+                        <p className={s.noteitem}>
+                          <b>Call with Sarah, investor</b>
+                          <span>I promised her a benchmark.</span>
+                        </p>
+                        <p className={s.noteitem}>
+                          <b>Client Atlas</b>
+                          <span>Wants short recaps, on Fridays.</span>
+                        </p>
+                      </div>
+                    </div>
+                    <div className={cx(s.panel, s.pSkills)}>
+                      <p>
+                        <b>How you work.</b> Teach it once, every AI does it your way.
+                      </p>
+                      <p className={s.row}>
+                        <b>Morning brief</b>
+                        <span>Your day, from your calendar, mail and notes.</span>
+                      </p>
+                      <p className={s.row}>
+                        <b>Weekly review</b>
+                        <span>What you did, what you promised, what is next.</span>
+                      </p>
+                      <p className={s.row}>
+                        <b>Summarize article</b>
+                        <span>A tight summary of any link.</span>
+                      </p>
+                    </div>
+                    <div className={cx(s.panel, s.pConnectors)}>
+                      <p>
+                        <b>What he can reach.</b> Your tools, connected once, usable from any AI.
+                      </p>
+                      <p className={s.facts}>
+                        {["Notion", "Slack", "LinkedIn", "Obsidian", "WhatsApp", "The web"].map(
+                          (c) => (
+                            <span key={c} className={s.chip}>
+                              {c}
+                            </span>
+                          )
+                        )}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </Hang>
+              <Hang string={40}>
+                <div className={cx(s.plate, s.wide)} data-w="plug">
+                  <h3 className={s.step}>
+                    <b>2</b> Plug it into every AI client
+                  </h3>
+                  <p>
+                    One link per AI client. It is the standard plug AI apps use, so nothing to
+                    install. Each link gets its own leash.
+                  </p>
+                  <p className={s.facts}>
+                    <span className={s.chip}>Claude</span>
+                    <span className={s.chip}>
+                      ChatGPT <small>web only</small>
+                    </span>
+                    <span className={s.chip}>Claude Code</span>
+                    <span className={s.chip}>Codex</span>
+                    <span className={s.chip}>Hermes</span>
+                    <span className={s.chip}>OpenClaw</span>
+                  </p>
+                </div>
+              </Hang>
+            </section>
+
+            <section
+              className={cx(s.st, s.day)}
+              id="day"
+              data-name="A day"
+              data-say="Watch me work."
+              aria-labelledby="day-title"
+            >
+              <Tree left="2%" />
+              <div className={s.lead}>
+                <h2 id="day-title">Your lead dog, on a typical day.</h2>
+              </div>
+              <Hang string={16} data-say="Shortlist found. Drafting." data-live="1">
+                <div className={s.plate}>
+                  <p className={s.when}>
+                    <b>9:00</b>
+                    <span>Claude</span>
+                  </p>
+                  <h3 className={s.q}>Book the three candidates we shortlisted.</h3>
+                  <ul className={s.todo} aria-live="polite">
+                    <li>Invite drafted: Ana, Thu 10:00</li>
+                    <li>Invite drafted: Malik, Thu 14:00</li>
+                    <li>Invite drafted: Chloé, Fri 9:30</li>
+                  </ul>
+                  <p className={s.oks} data-w="bookOk" hidden>
+                    <button className={s.btn} type="button" data-book="1">
+                      OK, send them
+                    </button>
+                    <button className={cx(s.btn, s.ghost)} type="button" data-book="0">
+                      Not now
+                    </button>
+                  </p>
+                  <p data-w="bookD" aria-live="polite" tabIndex={-1}>
+                    He finds the shortlist in your notes and waits for your OK.
+                  </p>
+                </div>
+              </Hang>
+              <Hang string={70} data-say={"I did not send it.\nI am not an animal."}>
+                <div className={s.plate}>
+                  <p className={s.when}>
+                    <b>10:45</b>
+                    <span>ChatGPT</span>
+                  </p>
+                  <h3 className={s.q}>
+                    Call with Sarah at 11? The benchmark you promised her is ready.
+                  </h3>
+                  <p>
+                    He flagged it in your morning brief, draft attached. Sending it is still your
+                    call.
+                  </p>
+                </div>
+              </Hang>
+              <Hang string={40} data-say={"Five drafts.\nI send nothing."}>
+                <div className={s.plate}>
+                  <p className={s.when}>
+                    <b>15:00</b>
+                    <span>Claude</span>
+                  </p>
+                  <h3 className={s.q}>Reply to the five warm leads on LinkedIn.</h3>
+                  <p>Five drafts in your voice, lined up. Nothing leaves without you.</p>
+                </div>
+              </Hang>
+              <Hang string={90} data-say={"Four promises. Three kept.\nOne for tomorrow."}>
+                <div className={s.plate}>
+                  <p className={s.when}>
+                    <b>18:00</b>
+                    <span>Any of them</span>
+                  </p>
+                  <h3 className={s.q}>What did I promise today?</h3>
+                  <p>Every commitment you made, kept or not.</p>
+                </div>
+              </Hang>
+            </section>
+
+            <section
+              className={cx(s.st, s.leash)}
+              id="control"
+              data-name="Control"
+              data-say={"Your leash.\nYour rules."}
+              aria-labelledby="control-title"
+            >
+              <Hydrant />
+              <div className={s.lead}>
+                <h2 id="control-title">You hold the leash.</h2>
+                <p className={s.sub}>
+                  Some days he asks before every move.
+                  <br />
+                  Some days he runs ahead.
+                  <br />
+                  You set it, for each AI.
+                </p>
+              </div>
+              <Hang string={40}>
+                <div className={cx(s.plate, s.wide, s.caps)}>
+                  <div className={cx(s.seg, s.leashes)} role="radiogroup" aria-label="Leash length">
+                    {LEASHES.map((l) => (
+                      <label key={l.value}>
+                        <input
+                          className={s.sr}
+                          type="radio"
+                          name="leash"
+                          value={l.value}
+                          defaultChecked={l.value === "retriever"}
+                        />
+                        <span>
+                          {l.name}
+                          <small>{l.mode}</small>
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                  <p className={s.cap}>Read your identity, memory and skills</p>
+                  <p className={cx(s.cap, s.ask, s.offWatchdog)}>
+                    Save notes and facts
+                    <span className={s.capNote}>asks you first</span>
+                    <span className={s.capOff}>
+                      <span className={s.sr}> (not on this leash)</span>
+                    </span>
+                  </p>
+                  <p className={cx(s.cap, s.ask, s.offRetriever, s.offWatchdog)}>
+                    Use every tool you connected
+                    <span className={s.capNote}>asks you first</span>
+                    <span className={s.capOff}>
+                      <span className={s.sr}> (not on this leash)</span>
+                    </span>
+                  </p>
+                  {LEASHES.map((l) => (
+                    <p key={l.value} className={cx(s.modeLine, s[l.lineClass])}>
+                      <b>{l.mode}.</b> {l.line}
+                    </p>
+                  ))}
+                  <p className={s.perai}>
+                    One leash per AI: Claude on Lead dog, ChatGPT on Retriever, your Telegram bot on
+                    Short leash.
+                  </p>
+                </div>
+              </Hang>
+            </section>
+
+            <section
+              className={cx(s.st, s.home)}
+              id="adopt"
+              data-name="Adopt"
+              data-say="Take me home."
+              aria-label="Adopt César"
+            >
+              <House />
+              <Hang string={54}>
+                <a className={s.bigTag} href={ADOPT_URL}>
+                  Adopt him, free
+                </a>
+              </Hang>
+              <div className={cx(s.lead, s.big)}>
+                <p className={s.facts}>
+                  <span className={s.chip}>10-minute setup, no code</span>
+                  <span className={s.chip}>On your own account</span>
+                  <span className={s.chip}>Open source, AGPL-3.0</span>
+                </p>
+                <p className={s.sub}>
+                  <a href={CODE_URL}>Read the code first</a>. He will wait.
+                </p>
+              </div>
+            </section>
+          </div>
+          <div className={s.ground} data-w="ground" />
+          <div className={s.dog} data-w="dog" aria-hidden="true">
+            <div className={s.say} data-w="say" />
+            <div className={s.flip} data-w="flip">
+              <Dog />
+            </div>
+          </div>
+          <nav className={s.hud} data-w="hud" aria-label="Stops on the walk">
+            {STOPS.map((stop, i) => (
+              <button key={stop.id} type="button" data-stop={i} aria-current={i === 0}>
+                {stop.name}
+              </button>
+            ))}
+          </nav>
+        </div>
+      </main>
+    </div>
+  );
+}
