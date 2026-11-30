@@ -2,6 +2,13 @@
 
 All notable changes to Kebab House (formerly Kebab MCP).
 
+## [0.1.27](https://github.com/Yassinello/doggybrain/compare/v0.1.26...v0.1.27) (2026-11-30)
+
+
+### Features
+
+* site pages (How it works, Manifesto, top nav) and memory storage choice (GitHub, Google Drive) ([#110](https://github.com/Yassinello/doggybrain/issues/110)) ([c88223f](https://github.com/Yassinello/doggybrain/commit/c88223f13824e58632dd621d4edab63bd5b31d49))
+
 ## [0.1.26](https://github.com/Yassinello/doggybrain/compare/v0.1.25...v0.1.26) (2026-11-30)
 
 
