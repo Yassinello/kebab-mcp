@@ -3,6 +3,7 @@
  * API shows of profiles: their clients, the permission grid, the diff of a
  * draft. Read-only; writes go through src/core/brain-profiles.ts.
  */
+import { withTimeout } from "./timeout";
 import { getApprovalMode } from "./approvals";
 import {
   listBoundDevices,
@@ -113,6 +114,36 @@ const BRAIN_TOOLS = [
 /** Connectors whose accounts a profile can limit (§3). */
 const ACCOUNT_CONNECTORS = new Set(["google", "slack", "notion", "unipile"]);
 
+/** How long the grid waits for a connector's account list before showing none. */
+const ACCOUNT_LIST_TIMEOUT_MS = 3000;
+
+/**
+ * The accounts the owner can allow for a connector (spec §6.2 "Accounts"):
+ * the named accounts (Google, Slack, Notion — by slug, the value the limit
+ * checks) or the Unipile accounts (by id). Empty when they cannot be listed
+ * in time: the grid then shows no account choice for that connector.
+ */
+async function knownAccountsOf(connectorId: string): Promise<{ id: string; label: string }[]> {
+  try {
+    const list = async (): Promise<{ id: string; label: string }[]> => {
+      if (connectorId === "unipile") {
+        const { getMessagingProvider } = await import("@/connectors/unipile/provider");
+        const accounts = await getMessagingProvider().listAccounts();
+        return accounts.map((a) => ({
+          id: a.id,
+          label: [a.type, a.name].filter(Boolean).join(" · ") || a.id,
+        }));
+      }
+      const { listAccounts } = await import("./connector-accounts");
+      return (await listAccounts(connectorId)).map((a) => ({ id: a.slug, label: a.name }));
+    };
+    return await withTimeout(list(), ACCOUNT_LIST_TIMEOUT_MS, "Account listing");
+  } catch {
+    // silent-swallow-ok: the account choice is optional; the limit still applies.
+    return [];
+  }
+}
+
 export interface ToolRow {
   name: string;
   title: string;
@@ -210,7 +241,7 @@ export async function permissionGrid(p: BrainProfile): Promise<PermissionConnect
       enabled: connectorEnabled(p, id),
       configured: configured.has(id),
       accountsSupported: ACCOUNT_CONNECTORS.has(id),
-      accounts: [],
+      accounts: ACCOUNT_CONNECTORS.has(id) && configured.has(id) ? await knownAccountsOf(id) : [],
       read: own.filter((t) => !t.tool.destructive).map((t) => rowOf(t, ctx)),
       write: own.filter((t) => t.tool.destructive).map((t) => rowOf(t, ctx)),
     });
