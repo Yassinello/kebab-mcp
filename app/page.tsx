@@ -2,22 +2,22 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import LandingPage from "./landing/landing-page";
 import { getConfig } from "@/core/config-facade";
-import { PRODUCT } from "@/core/constants/brand";
 import { isFirstRunMode, rehydrateBootstrapAsync } from "@/core/first-run";
 
 export const dynamic = "force-dynamic";
 
-const LANDING_TITLE = `${PRODUCT.name} — ${PRODUCT.tagline}`;
+const LANDING_TITLE = "Doggybrain — Take your brain to go";
 const LANDING_DESCRIPTION =
-  "One skills library, one profile and one memory vault, shared by every AI client you use — Claude, Claude Code, Cursor, Codex, and ChatGPT (partial). A self-hosted hub, not an agent. Your Vercel, your keys, AGPL-3.0.";
+  "Doggybrain is your personal AI cockpit. One identity. One memory. One skills library. One set of connectors. Plugged into Claude, ChatGPT, Hermes, OpenClaw and the rest.";
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://doggybrain.app"),
   title: LANDING_TITLE,
   description: LANDING_DESCRIPTION,
   openGraph: {
     title: LANDING_TITLE,
     description: LANDING_DESCRIPTION,
-    siteName: PRODUCT.name,
+    siteName: "Doggybrain",
   },
 };
 

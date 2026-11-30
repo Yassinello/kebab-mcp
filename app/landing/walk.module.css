@@ -1,0 +1,976 @@
+/*
+ * "The Walk" — the Doggybrain marketing landing.
+ *
+ * Ported from the owner's mockup (doggybrain-walk-v1.html). Everything is
+ * scoped to `.root` (CSS module), so nothing here reaches the dashboard:
+ * the mockup's `:root` / `body` rules live on `.root`, its ids became
+ * classes, and its bare element rules are wrapped in `:where(.root)` so
+ * they keep the mockup's (zero-class) specificity.
+ *
+ * Two layouts:
+ *   - default: a vertical page (no JS, or `prefers-reduced-motion`).
+ *   - `.live`: added before first paint by an inline script when motion is
+ *     allowed; the walk engine turns the page into a horizontal street.
+ */
+
+:global(html):has(.root) {
+  background: #faf9f7;
+}
+
+.root {
+  --bg: #faf9f7;
+  --ink: #17171c;
+  --orange: #ff6b2c;
+  --soft: #f1efea;
+  --grey: #5c5e66;
+  --pen: #17171c;
+  --paper: #fff;
+  --faint: #d9d5cc;
+  --font: var(--font-wix), "Wix Madefor Display", "Helvetica Neue", Arial, sans-serif;
+  --ry: 96px;
+  --gy: calc(100vh - 150px);
+  color-scheme: light;
+  position: relative;
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--pen);
+  font: 400 18px/1.5 var(--font);
+  overflow-x: clip;
+  transition:
+    background 0.6s ease,
+    color 0.6s ease;
+}
+@supports (height: 100svh) {
+  .root {
+    --gy: calc(100svh - 150px);
+  }
+}
+/* The last stop: the walk ends at home, under a warm evening sky. */
+.root.night {
+  --bg: #ffe6d8;
+  --pen: #17171c;
+  --paper: #fff;
+  --grey: #5c5e66;
+  --faint: #f2c3ab;
+}
+
+.root *,
+.root *::before,
+.root *::after {
+  box-sizing: border-box;
+}
+:where(.root) :is(h1, h2, h3, p) {
+  margin: 0;
+}
+:where(.root) a {
+  color: inherit;
+  text-decoration: underline;
+}
+:where(.root) :focus-visible {
+  outline: 3px solid var(--orange);
+  outline-offset: 4px;
+  border-radius: 10px;
+}
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  opacity: 0;
+}
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 50px;
+  padding: 10px 22px;
+  border: 2px solid var(--ink);
+  border-radius: 14px;
+  background: var(--orange);
+  color: var(--ink);
+  font: 700 17px/1.1 var(--font);
+  text-decoration: none;
+  box-shadow: 5px 5px 0 var(--ink);
+  cursor: pointer;
+}
+.bar {
+  position: fixed;
+  z-index: 40;
+  top: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px clamp(14px, 4vw, 48px);
+  pointer-events: none;
+}
+.bar > * {
+  pointer-events: auto;
+}
+.mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 21px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--pen);
+  text-decoration: none;
+}
+.mark svg {
+  display: block;
+  width: 46px;
+  height: 51px;
+}
+.rope {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 30;
+  pointer-events: none;
+  display: none;
+}
+
+/* ---- César ---- */
+.dog {
+  display: none;
+  position: absolute;
+  z-index: 20;
+  left: 0;
+  top: calc(var(--gy) - 125px);
+  width: 150px;
+  height: 135px;
+  pointer-events: none;
+  will-change: transform;
+}
+.togo {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  stroke: var(--pen);
+}
+.tBody {
+  fill: var(--paper);
+}
+.tInk {
+  fill: var(--pen);
+}
+.tail {
+  animation: wag 0.45s ease-in-out infinite alternate;
+  transform-origin: 126px 150px;
+}
+.dog.happy .tail {
+  animation-duration: 0.16s;
+}
+@keyframes wag {
+  from {
+    transform: rotate(-9deg);
+  }
+  to {
+    transform: rotate(14deg);
+  }
+}
+.say {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 4px);
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 230px;
+  padding: 9px 14px;
+  border-radius: 14px;
+  background: var(--pen);
+  color: var(--bg);
+  font: 600 15px/1.25 var(--font);
+  text-align: center;
+  white-space: pre-line;
+}
+.say::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -5px;
+  width: 12px;
+  height: 12px;
+  margin-left: -6px;
+  background: var(--pen);
+  transform: rotate(45deg);
+}
+.flip {
+  position: relative;
+}
+.carry {
+  display: none;
+  position: absolute;
+  left: 77%;
+  top: 41%;
+  width: 27%;
+  stroke: var(--pen);
+  stroke-width: 4;
+  stroke-linejoin: round;
+  overflow: visible;
+}
+.dog.bagged .carry {
+  display: block;
+}
+.walkpose {
+  display: none;
+}
+.dog.walking .walkpose {
+  display: block;
+}
+.dog.walking .sitpose {
+  display: none;
+}
+.lgA {
+  animation: stepA 0.3s ease-in-out infinite alternate;
+}
+.lgB {
+  animation: stepB 0.3s ease-in-out infinite alternate;
+}
+@keyframes stepA {
+  from {
+    transform: rotate(24deg);
+  }
+  to {
+    transform: rotate(-24deg);
+  }
+}
+@keyframes stepB {
+  from {
+    transform: rotate(-24deg);
+  }
+  to {
+    transform: rotate(24deg);
+  }
+}
+
+/* ---- content pieces: everything hangs from the rail ---- */
+.st {
+  position: relative;
+  padding: 48px clamp(20px, 6vw, 80px);
+  border-top: 5px solid var(--pen);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0 clamp(18px, 3vw, 40px);
+}
+.lead {
+  flex: none;
+  width: min(430px, 84vw);
+  padding-top: 28px;
+  position: relative;
+  z-index: 1;
+}
+.lead.big {
+  width: min(980px, 86vw);
+}
+.root h1 {
+  font-size: clamp(2.8rem, 7vw, 6.8rem);
+  font-weight: 800;
+  line-height: 0.9;
+  letter-spacing: -0.055em;
+  margin-bottom: clamp(26px, 3.4vw, 48px);
+}
+.root h2 {
+  font-size: clamp(2.1rem, 4.4vw, 4.2rem);
+  font-weight: 800;
+  line-height: 0.96;
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+}
+.sub {
+  margin-top: 14px;
+  font-size: 1.05rem;
+}
+.hang {
+  --amp: 2.6deg;
+  flex: none;
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transform-origin: 50% 0;
+  color: var(--ink);
+}
+.hang:hover,
+.hang.kick {
+  animation: kick 1.6s ease-out;
+}
+@keyframes kick {
+  0% {
+    transform: rotate(0);
+  }
+  18% {
+    transform: rotate(var(--amp));
+  }
+  42% {
+    transform: rotate(calc(var(--amp) * -0.62));
+  }
+  66% {
+    transform: rotate(calc(var(--amp) * 0.34));
+  }
+  86% {
+    transform: rotate(calc(var(--amp) * -0.14));
+  }
+  100% {
+    transform: rotate(0);
+  }
+}
+.string {
+  flex: none;
+  width: 3px;
+  background: var(--pen);
+}
+.ring {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin-bottom: -11px;
+  border: 4px solid var(--ink);
+  border-radius: 50%;
+  background: var(--bg);
+  position: relative;
+  z-index: 1;
+}
+.plate {
+  display: block;
+  width: min(310px, 76vw);
+  padding: 32px 24px 22px;
+  border: 2px solid var(--ink);
+  border-radius: 28px;
+  background: #fff;
+  box-shadow: 6px 7px 0 var(--ink);
+}
+.plate h3 {
+  display: block;
+  font-size: 1.8rem;
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.035em;
+}
+.plate p {
+  display: block;
+  margin-top: 6px;
+  font-size: 1rem;
+  line-height: 1.45;
+}
+.bigTag {
+  display: block;
+  padding: clamp(26px, 4vw, 48px) clamp(22px, 4vw, 54px) clamp(20px, 3vw, 36px);
+  border: 3px solid var(--ink);
+  border-radius: clamp(26px, 4vw, 48px);
+  background: var(--orange);
+  box-shadow: 8px 9px 0 var(--ink);
+  text-decoration: none;
+  text-align: center;
+  font-size: clamp(2.3rem, 6.4vw, 6rem);
+  font-weight: 800;
+  line-height: 0.92;
+  letter-spacing: -0.055em;
+  white-space: nowrap;
+}
+.prop {
+  display: none;
+  position: absolute;
+  bottom: 0;
+  z-index: 0;
+  fill: none;
+  stroke: var(--pen);
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  overflow: visible;
+}
+.glow {
+  fill: var(--faint);
+  stroke-width: 3;
+}
+.night .glow {
+  fill: var(--orange);
+}
+.ground {
+  display: none;
+}
+@media (max-width: 820px) {
+  .mark {
+    font-size: 18px;
+  }
+  .bar .btn {
+    min-height: 46px;
+    padding: 9px 14px;
+    font-size: 15px;
+  }
+  .dog {
+    width: 116px;
+    height: 104px;
+    top: calc(var(--gy) - 96px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tail,
+  .hang:hover,
+  .hang.kick {
+    animation: none;
+  }
+  .root {
+    transition: none;
+  }
+}
+
+/* ---- live mode (motion allowed, script running) ---- */
+.live .rope,
+.live .dog,
+.live .prop {
+  display: block;
+}
+.live .view {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  height: 100svh;
+  overflow: hidden;
+}
+.live .ground {
+  display: block;
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: var(--gy);
+  height: 5px;
+  background: var(--pen);
+  z-index: 3;
+}
+.live .st {
+  flex: none;
+  flex-wrap: nowrap;
+  min-width: 100vw;
+  height: calc(var(--gy) - var(--ry));
+  padding-block: 0;
+}
+.live .far,
+.live .world {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 100%;
+  will-change: transform;
+}
+.live .far svg {
+  display: block;
+  stroke: var(--faint);
+  fill: none;
+  stroke-width: 3;
+}
+.live .far .w {
+  fill: var(--faint);
+  stroke: none;
+}
+.night .far .w {
+  fill: var(--orange);
+}
+.live .world {
+  display: flex;
+  width: max-content;
+  padding-top: var(--ry);
+}
+.live .st.home {
+  flex-direction: column;
+}
+.live .st.home .lead {
+  padding-top: 18px;
+}
+.hud {
+  display: none;
+}
+.live .hud {
+  display: flex;
+  position: absolute;
+  z-index: 25;
+  left: 0;
+  right: 0;
+  top: calc(var(--gy) + 22px);
+  justify-content: center;
+  gap: clamp(2px, 1.4vw, 18px);
+  padding-inline: 8px;
+}
+.hud button {
+  min-height: 44px;
+  padding: 6px clamp(6px, 1.2vw, 14px);
+  border: 0;
+  border-bottom: 4px solid transparent;
+  background: none;
+  color: var(--grey);
+  font: 700 clamp(12px, 1.3vw, 15px) / 1 var(--font);
+  cursor: pointer;
+}
+.hud button[aria-current="true"] {
+  color: var(--pen);
+  border-bottom-color: var(--orange);
+}
+.live .dog {
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+/* ---- Meet ---- */
+.pitch p,
+.lede {
+  position: relative;
+  margin: 0 0 8px;
+  font-size: clamp(1.1rem, 1.7vw, 1.5rem);
+  font-weight: 400;
+  line-height: 1.35;
+}
+.tip {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: help;
+  text-decoration: underline dotted;
+  text-decoration-color: var(--grey);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+}
+.tipbox {
+  display: none;
+  position: absolute;
+  z-index: 5;
+  left: 0;
+  top: calc(100% + 8px);
+  width: min(340px, 78vw);
+  padding: 12px 14px;
+  border: 2px solid var(--ink);
+  border-radius: 14px;
+  background: #fff;
+  color: var(--ink);
+  box-shadow: 4px 5px 0 var(--ink);
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+.tipbox span {
+  display: block;
+}
+.tipbox span + span {
+  margin-top: 8px;
+}
+.tipwrap:hover .tipbox,
+.tip[aria-expanded="true"] + .tipbox {
+  display: block;
+}
+.proofs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 22px;
+  margin-top: 18px;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--grey);
+}
+.proofs span {
+  position: relative;
+  padding-left: 20px;
+}
+.proofs span::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 7px;
+  width: 10px;
+  height: 5px;
+  border-left: 2.5px solid var(--orange);
+  border-bottom: 2.5px solid var(--orange);
+  transform: rotate(-45deg);
+}
+
+/* ---- Why: the restaurant ---- */
+.scene {
+  display: flex;
+  align-items: flex-start;
+  flex: none;
+  position: relative;
+  justify-content: center;
+  width: min(330px, 78vw);
+}
+.live .scene {
+  align-self: stretch;
+}
+.scene .plate {
+  width: 100%;
+  padding: 22px 20px 14px;
+}
+.scene .hang {
+  width: 92%;
+}
+.menu h3 {
+  font-size: 1.45rem;
+}
+.plate p.row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 16px;
+  padding: 7px 0;
+  border-top: 2px solid #e4e1da;
+  margin-top: 0;
+}
+.plate p + .row,
+.plate h3 + .row {
+  margin-top: 10px;
+}
+.row b {
+  flex: none;
+  font-weight: 800;
+}
+.row span {
+  text-align: right;
+  font-size: 0.92rem;
+}
+.menu .row {
+  padding: 5px 0;
+}
+.menu .row span {
+  font-size: 0.9rem;
+}
+.plate p.when {
+  display: flex;
+  justify-content: space-between;
+  margin: 0 0 8px;
+  font-size: 0.9rem;
+}
+.when b {
+  color: #b8410f;
+}
+.when span {
+  font-weight: 700;
+}
+.plate.hot {
+  background: var(--orange);
+}
+.hot .when b {
+  color: var(--ink);
+}
+.plate.hot h3 {
+  font-size: 1.45rem;
+  line-height: 1.12;
+}
+
+/* ---- How it works ---- */
+.plate.wide {
+  width: min(480px, 82vw);
+}
+.plate.xl {
+  width: min(660px, 84vw);
+}
+.plate .step {
+  margin: 0 0 10px;
+  line-height: 1.45;
+  font-size: 1.5rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+.step b {
+  color: var(--orange);
+  -webkit-text-stroke: 1.5px var(--ink);
+  font-size: 1.3em;
+  margin-right: 4px;
+}
+.app {
+  display: block;
+  padding: 12px;
+  margin: 0;
+  border: 2px solid var(--ink);
+  border-radius: 14px;
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 1.3;
+}
+.seg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  border: 2px solid var(--ink);
+  border-radius: 22px;
+  width: fit-content;
+  margin: 0;
+  min-width: 0;
+}
+.seg label {
+  cursor: pointer;
+}
+.seg label > span {
+  display: block;
+  padding: 9px 14px;
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: 0.95rem;
+  line-height: 1.1;
+}
+.seg input:checked + span {
+  background: var(--orange);
+}
+.seg input:focus-visible + span {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+.panel {
+  display: none;
+  margin-top: 12px;
+}
+.xl .panel {
+  margin-top: 14px;
+  min-height: 216px;
+}
+.xl .panel p,
+.xl .row span {
+  font-size: 1rem;
+}
+.xl .row {
+  padding: 7px 0;
+}
+.bag:has(input[value="identity"]:checked) .pIdentity,
+.bag:has(input[value="memory"]:checked) .pMemory,
+.bag:has(input[value="skills"]:checked) .pSkills,
+.bag:has(input[value="connectors"]:checked) .pConnectors {
+  display: block;
+}
+.notes {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+}
+.plate p.noteitem {
+  margin: 0;
+  padding: 5px 12px;
+  border: 2px solid #e4e1da;
+  border-radius: 12px;
+}
+.noteitem b,
+.noteitem span {
+  display: block;
+}
+.noteitem span {
+  color: #5c5e66;
+  font-size: 0.92rem;
+}
+.root p.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+.chip {
+  padding: 6px 13px;
+  border: 2px solid currentColor;
+  border-radius: 999px;
+  font-size: 15px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.chip small {
+  font-weight: 600;
+  font-size: 0.8em;
+}
+
+/* ---- A day ---- */
+.plate h3.q {
+  font-size: 1.3rem;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+.todo {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+.todo li {
+  display: none;
+  padding: 5px 0 5px 24px;
+  border-top: 2px solid #e4e1da;
+  position: relative;
+}
+.todo li.shown {
+  display: block;
+}
+.todo li::before {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 10px;
+  width: 11px;
+  height: 6px;
+  border-left: 3px solid #b8410f;
+  border-bottom: 3px solid #b8410f;
+  transform: rotate(-45deg);
+}
+.plate p.oks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.plate p.oks[hidden] {
+  display: none;
+}
+.oks .btn {
+  min-height: 44px;
+  padding: 8px 14px;
+  font-size: 15px;
+  box-shadow: 3px 3px 0 var(--ink);
+}
+.btn.ghost {
+  background: #fff;
+}
+
+/* ---- Control: the leash, one length per product mode ---- */
+.plate.caps {
+  width: min(600px, 84vw);
+}
+.seg.leashes {
+  display: grid;
+  grid-template-columns: repeat(4, auto);
+}
+.seg.leashes label > span {
+  padding: 8px 14px 7px;
+  text-align: center;
+}
+.seg.leashes small {
+  display: block;
+  margin-top: 3px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.1;
+}
+.plate p.cap {
+  margin-top: 0;
+  padding: 9px 0 9px 30px;
+  border-top: 2px solid #e4e1da;
+  position: relative;
+  font-weight: 600;
+}
+.plate .seg + p.cap {
+  margin-top: 12px;
+}
+.cap::before {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 14px;
+  width: 14px;
+  height: 8px;
+  border-left: 3px solid var(--ink);
+  border-bottom: 3px solid var(--ink);
+  transform: rotate(-45deg);
+}
+.capNote,
+.capOff {
+  display: none;
+}
+.capNote {
+  margin-left: 6px;
+  font-weight: 700;
+  color: #b8410f;
+}
+/* Short leash: what changes or sends something asks first. */
+.caps:has(input[value="short"]:checked) .cap.ask .capNote {
+  display: inline;
+}
+/* What this leash length rules out is struck through. */
+.caps:has(input[value="retriever"]:checked) .cap.offRetriever,
+.caps:has(input[value="watchdog"]:checked) .cap.offWatchdog {
+  color: #66686f;
+  text-decoration: line-through;
+}
+.caps:has(input[value="retriever"]:checked) .cap.offRetriever::before,
+.caps:has(input[value="watchdog"]:checked) .cap.offWatchdog::before {
+  opacity: 0;
+}
+.caps:has(input[value="retriever"]:checked) .cap.offRetriever .capOff,
+.caps:has(input[value="watchdog"]:checked) .cap.offWatchdog .capOff {
+  display: inline;
+}
+.plate p.modeLine {
+  display: none;
+  margin-top: 0;
+  padding: 10px 0 12px;
+  border-top: 2px solid #e4e1da;
+}
+.caps:has(input[value="lead"]:checked) .mLead,
+.caps:has(input[value="short"]:checked) .mShort,
+.caps:has(input[value="retriever"]:checked) .mRetriever,
+.caps:has(input[value="watchdog"]:checked) .mWatchdog {
+  display: block;
+}
+.plate p.perai {
+  margin-top: 0;
+  padding-top: 10px;
+  border-top: 2px solid #e4e1da;
+  font-size: 0.9rem;
+  color: #5c5e66;
+}
+
+@media (max-width: 820px) {
+  .hang:has(.plate.wide) .string {
+    height: 10px !important;
+  }
+  .plate.wide {
+    padding: 22px 16px 16px;
+  }
+  .app {
+    border: 0;
+    padding: 0;
+  }
+  .seg {
+    gap: 2px;
+    padding: 3px;
+  }
+  .seg label > span {
+    padding: 8px 8px;
+    font-size: 0.8rem;
+  }
+  .seg.leashes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+    border-radius: 18px;
+  }
+  .seg.leashes label > span {
+    padding: 7px 8px 6px;
+    border-radius: 14px;
+  }
+  .seg.leashes small {
+    font-size: 0.66rem;
+  }
+  .panel {
+    margin-top: 8px;
+  }
+  .xl .panel {
+    min-height: 0;
+  }
+  .xl .panel p,
+  .xl .row span {
+    font-size: 0.88rem;
+  }
+  .xl .row {
+    padding: 6px 0;
+  }
+  .plate p,
+  .plate p.cap {
+    font-size: 0.92rem;
+  }
+  .plate .step {
+    font-size: 1.25rem;
+    margin-bottom: 6px;
+  }
+}

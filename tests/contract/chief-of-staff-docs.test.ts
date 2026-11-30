@@ -86,12 +86,4 @@ describe("COS-07 — two steps: the brain alone, then the chief of staff", () =>
       expect(text).toMatch(/CHIEF-OF-STAFF\.md|examples\/chief-of-staff/);
     }
   );
-
-  it("COS-07 — the landing shows the second step and stays honest about it", () => {
-    const landing = read("app/landing/how-it-works.tsx");
-    expect(landing).toMatch(/a chief of staff \(one to two hours\)/);
-    expect(landing).toMatch(/waits for your approval/);
-    expect(landing).toMatch(/Claude subscription or an API/);
-    expect(landing).toContain("docs/CHIEF-OF-STAFF.md");
-  });
 });
