@@ -79,7 +79,7 @@ describe("DeployPage", () => {
 describe("Deploy URL constants", () => {
   it("GITHUB_FORK_URL points at the upstream /fork dialog", () => {
     expect(GITHUB_FORK_URL).toBe(`${REPO_URL}/fork`);
-    expect(GITHUB_FORK_URL).toBe("https://github.com/Yassinello/kebab-mcp/fork");
+    expect(GITHUB_FORK_URL).toBe("https://github.com/Yassinello/doggybrain/fork");
   });
 
   it("VERCEL_IMPORT_URL points at the manual New Project flow", () => {

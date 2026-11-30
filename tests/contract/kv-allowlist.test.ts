@@ -258,3 +258,46 @@ describe("kv-allowlist contract", () => {
     expect(violations).toEqual([]);
   });
 });
+
+/**
+ * Memory spec v2 §6 (MSR-01): the vault search index is derived data in the
+ * tenant KV (`getContextKVStore()`, no allowlist entry). Its prefix must stay
+ * out of backups and of the full export, and a restore must not write it.
+ */
+describe("kv-allowlist contract — derived search index", () => {
+  it("vsearch: keys are tenant-scoped, never exported nor restored", async () => {
+    const { SEARCH_KEY_PREFIX } = await import("@/connectors/vault/lib/search/lexical");
+    const { DERIVED_KEY_PREFIXES, isEphemeralKey, exportBackup, importBackup } =
+      await import("@/core/backup");
+    const { isExcludedFromExport } = await import("@/core/full-export");
+    const { makeMemoryKV } = await import("../helpers/memory-kv");
+    expect(DERIVED_KEY_PREFIXES).toContain(SEARCH_KEY_PREFIX);
+    for (const k of [`${SEARCH_KEY_PREFIX}meta`, `tenant:acme:${SEARCH_KEY_PREFIX}d:abc`]) {
+      expect(isEphemeralKey(k), k).toBe(true);
+      expect(isExcludedFromExport(k), k).toBe(true);
+    }
+
+    const mem = makeMemoryKV();
+    await mem.kv.set("vault:note:a.md", "{}");
+    await mem.kv.set(`${SEARCH_KEY_PREFIX}meta`, "{}");
+    const backup = await exportBackup({ kv: mem.kv as never });
+    expect(Object.keys(backup.entries)).toEqual(["vault:note:a.md"]);
+
+    const target = makeMemoryKV();
+    await target.kv.set(`${SEARCH_KEY_PREFIX}meta`, "kept");
+    await importBackup(
+      { ...backup, entries: { ...backup.entries, [`${SEARCH_KEY_PREFIX}delta`]: "x" } },
+      { kv: target.kv as never, mode: "replace" }
+    );
+    expect(target.map.get(`${SEARCH_KEY_PREFIX}meta`)).toBe("kept");
+    expect(target.map.has(`${SEARCH_KEY_PREFIX}delta`)).toBe(false);
+  });
+
+  it("the search index modules never call getKVStore()", () => {
+    const dir = join(__dirname, "..", "..", "src", "connectors", "vault", "lib", "search");
+    for (const f of readdirSync(dir)) {
+      if (!f.endsWith(".ts")) continue;
+      expect(readFileSync(join(dir, f), "utf-8"), f).not.toMatch(/(?<![.\w])getKVStore\s*\(/);
+    }
+  });
+});

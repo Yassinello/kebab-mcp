@@ -57,6 +57,8 @@ const EXCLUDED_PREFIXES = [
   "usage:",
   "vault:note:",
   "vault:index",
+  // Memory spec v2 (MSR-01): the search index is derived data.
+  "vsearch:",
   "skill:",
   "approvals:",
   "approval:",

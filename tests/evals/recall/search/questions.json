@@ -1,0 +1,620 @@
+[
+  {
+    "question": "Quel est le nouveau prix de l'abonnement Pro décidé en comité produit ?",
+    "expected": "Meetings/2026-10-06-comite-produit.md",
+    "lang": "fr",
+    "kind": "same"
+  },
+  {
+    "question": "export PDF reporté",
+    "expected": "Meetings/2026-10-06-comite-produit.md",
+    "lang": "fr",
+    "kind": "same"
+  },
+  {
+    "question": "Combien de mois de runway avons-nous selon le board ?",
+    "expected": "Meetings/2026-10-14-board-meeting.md",
+    "lang": "fr",
+    "kind": "cross"
+  },
+  {
+    "question": "When should we raise the Series A according to Seán?",
+    "expected": "Meetings/2026-10-14-board-meeting.md",
+    "lang": "en",
+    "kind": "same"
+  },
+  {
+    "question": "hiring freeze for sales",
+    "expected": "Meetings/2026-10-14-board-meeting.md",
+    "lang": "en",
+    "kind": "same"
+  },
+  {
+    "question": "Peut-on déployer en production le vendredi ?",
+    "expected": "Meetings/2026-10-21-retro-sprint-42.md",
+    "lang": "fr",
+    "kind": "same"
+  },
+  {
+    "question": "prime d'astreinte par semaine",
+    "expected": "Meetings/2026-10-21-retro-sprint-42.md",
+    "lang": "fr",
+    "kind": "same"
+  },
+  {
+    "question": "What does Belacom want for single sign-on?",
+    "expected": "Meetings/2026-11-04-customer-call-belacom.md",
+    "lang": "en",
+    "kind": "same"
+  },
+  {
+    "question": "When does the Belacom contract renew?",
+    "expected": "Meetings/2026-11-04-customer-call-belacom.md",
+    "lang": "en",
+    "kind": "same"
+  },
+  {
+    "question": "Belacom se plaint de la lenteur des tableaux de bord à Munich",
+    "expected": "Meetings/2026-11-04-customer-call-belacom.md",
+    "lang": "fr",
+    "kind": "cross"
+  },
+  {
+    "question": "Quels sont les trois paliers de prix retenus ?",
+    "expected": "Meetings/2026-11-12-atelier-pricing.md",
+    "lang": "fr",
+    "kind": "same"
+  },
+  {
+    "question": "durée de l'essai gratuit",
+    "expected": "Meetings/2026-11-12-atelier-pricing.md",
+    "lang": "fr",
+    "kind": "same"
+  },
+  {
+    "question": "How long will the free trial last with the new pricing?",
+    "expected": "Meetings/2026-11-12-atelier-pricing.md",
+    "lang": "en",
+    "kind": "cross"
+  },
+  {
+    "question": "Léa veut passer à quatre jours par semaine",
+    "expected": "Meetings/2026-11-18-one-on-one-lea.md",
+    "lang": "fr",
+    "kind": "same"
+  },
+  {
+    "question": "Which training does Léa want to follow?",
+    "expected": "Meetings/2026-11-18-one-on-one-lea.md",
+    "lang": "en",
+    "kind": "cross"
+  },
+  {
+    "question": "revenue share with Orano Labs",
+    "expected": "Meetings/2026-11-20-partnership-orano.md",
+    "lang": "en",
+    "kind": "same"
+  },
+  {
+    "question": "date du webinaire avec Orano",
+    "expected": "Meetings/2026-11-20-partnership-orano.md",
+    "lang": "fr",
+    "kind": "cross"
+  },
+  {
+    "question": "Tempo version 1 scope offline photos",
+    "expected": "Meetings/2026-09-30-kickoff-tempo.md",
+    "lang": "en",
+    "kind": "same"
+  },
+  {
+    "question": "budget de l'application mobile Tempo",
+    "expected": "Meetings/2026-09-30-kickoff-tempo.md",
+    "lang": "fr",
+    "kind": "cross"
+  },
+  {
+    "question": "Which database are we migrating Atlas to?",
+    "expected": "Projects/atlas-migration.md",
+    "lang": "en",
+    "kind": "same"
+  },
+  {
+    "question": "date cible de la migration Atlas",
+    "expected": "Projects/atlas-migration.md",
+    "lang": "fr",
+    "kind": "cross"
+  },
+  {
+    "question": "Quelle agence refait le site Cadran ?",
+    "expected": "Projects/refonte-site-cadran.md",
+    "lang": "fr",
+    "kind": "same"
+  },
+  {
+    "question": "Who is redesigning the Cadran website and for how much?",
+    "expected": "Projects/refonte-site-cadran.md",
+    "lang": "en",
+    "kind": "cross"
+  },
+  {
+    "question": "Avec quel outil est envoyée la newsletter ?",
+    "expected": "Projects/newsletter-signal.md",
+    "lang": "fr",
+    "kind": "same"
+  },
+  {
+    "question": "how many subscribers does the newsletter have",
+    "expected": "Projects/newsletter-signal.md",
+    "lang": "en",
+    "kind": "cross"
+  },
+  {
+    "question": "Où enregistre-t-on le podcast ?",
+    "expected": "Projects/podcast-ondes.md",
+    "lang": "fr",
+    "kind": "same"
+  },
+  {
+    "question": "Tempo crash on Android 14",
+    "expected": "Projects/mobile-app-tempo.md",
+    "lang": "en",
+    "kind": "same"
+  },
+  {
+    "question": "When is my talk at DataLyon?",
+    "expected": "Projects/conference-datalyon.md",
+    "lang": "en",
+    "kind": "same"
+  },
+  {
+    "question": "titre de ma conférence à DataLyon",
+    "expected": "Projects/conference-datalyon.md",
+    "lang": "fr",
+    "kind": "cross"
+  },
+  {
+    "question": "Combien de pages fait le livre blanc sur l'IA ?",
+    "expected": "Projects/livre-blanc-ia.md",
+    "lang": "fr",
+    "kind": "same"
+  },
+  {
+    "question": "designer candidates final round Figma exercise",
+    "expected": "Projects/hiring-designer.md",
+    "lang": "en",
+    "kind": "same"
+  },
+  {
+    "question": "délai de première réponse au support",
+    "expected": "Projects/support-process.md",
+    "lang": "fr",
+    "kind": "same"
+  },
+  {
+    "question": "What is the ARR target for Q1 2027?",
+    "expected": "Projects/okr-q1-2027.md",
+    "lang": "en",
+    "kind": "same"
+  },
+  {
+    "question": "Où habite Léa ?",
+    "expected": "People/lea-martin.md",
+    "lang": "fr",
+    "kind": "same"
+  },
+  {
+    "question": "What timezone does Kenji work in?",
+    "expected": "People/kenji-watanabe.md",
+    "lang": "en",
+    "kind": "same"
+  },
+  {
+    "question": "What ticket size does Lumen Ventures invest?",
+    "expected": "People/sean-obrien.md",
+    "lang": "en",
+    "kind": "same"
+  },
+  {
+    "question": "Quand Maria Dupont prend-elle des rendez-vous ?",
+    "expected": "People/maria-dupont.md",
+    "lang": "fr",
+    "kind": "same"
+  },
+  {
+    "question": "Tom Becker régime alimentaire allergie",
+    "expected": "People/tom-becker.md",
+    "lang": "fr",
+    "kind": "cross"
+  },
+  {
+    "question": "When can I call Paul Moreau?",
+    "expected": "People/paul-moreau.md",
+    "lang": "en",
+    "kind": "cross"
+  },
+  {
+    "question": "post LinkedIn sur le télétravail deux jours au bureau",
+    "expected": "LinkedIn/post-remote-work.md",
+    "lang": "fr",
+    "kind": "same"
+  },
+  {
+    "question": "three lessons about AI agents in the back office",
+    "expected": "LinkedIn/post-ai-agents.md",
+    "lang": "en",
+    "kind": "same"
+  },
+  {
+    "question": "erreurs de mon premier recrutement",
+    "expected": "LinkedIn/post-recrutement-premier-salarie.md",
+    "lang": "fr",
+    "kind": "same"
+  },
+  {
+    "question": "post about raising prices by 20%",
+    "expected": "LinkedIn/post-pricing-lessons.md",
+    "lang": "en",
+    "kind": "same"
+  },
+  {
+    "question": "post sur l'épuisement et le manque de sommeil",
+    "expected": "LinkedIn/post-burnout.md",
+    "lang": "fr",
+    "kind": "same"
+  },
+  {
+    "question": "solid-state battery energy density",
+    "expected": "Raw/clip-quantum-batteries.md",
+    "lang": "en",
+    "kind": "same"
+  },
+  {
+    "question": "obligations du règlement européen sur l'IA pour les PME",
+    "expected": "Raw/clip-loi-ia-europe.md",
+    "lang": "fr",
+    "kind": "same"
+  },
+  {
+    "question": "sourdough hydration",
+    "expected": "Raw/clip-sourdough.md",
+    "lang": "en",
+    "kind": "same"
+  },
+  {
+    "question": "randonnée sur les falaises d'Étretat",
+    "expected": "Journal/2026-11-02.md",
+    "lang": "fr",
+    "kind": "same"
+  },
+  {
+    "question": "my 10k race time",
+    "expected": "Journal/2026-11-09.md",
+    "lang": "en",
+    "kind": "same"
+  },
+  {
+    "question": "Quand est mon prochain rendez-vous chez le dentiste ?",
+    "expected": "Areas/sante/dentiste.md",
+    "lang": "fr",
+    "kind": "same"
+  },
+  {
+    "question": "À quelle heure est le cours de yoga ?",
+    "expected": "Areas/sante/yoga.md",
+    "lang": "fr",
+    "kind": "same"
+  },
+  {
+    "question": "Combien coûte le loyer de l'appartement ?",
+    "expected": "Areas/maison/appartement.md",
+    "lang": "fr",
+    "kind": "same"
+  },
+  {
+    "question": "When is the next VAT return due?",
+    "expected": "Areas/money/taxes-2026.md",
+    "lang": "en",
+    "kind": "same"
+  },
+  {
+    "question": "itinéraire du voyage au Japon",
+    "expected": "Areas/voyage/japon-2027.md",
+    "lang": "fr",
+    "kind": "same"
+  },
+  {
+    "question": "Quand Pixel doit-il faire son vaccin ?",
+    "expected": "Areas/pets/pixel.md",
+    "lang": "fr",
+    "kind": "same"
+  },
+  {
+    "question": "Rust ownership borrowing",
+    "expected": "Areas/learning/rust.md",
+    "lang": "en",
+    "kind": "same"
+  },
+  {
+    "question": "idée de cadeau pour maman",
+    "expected": "Areas/famille/anniversaire-maman.md",
+    "lang": "fr",
+    "kind": "same"
+  },
+  {
+    "question": "monthly savings target",
+    "expected": "Areas/money/budget-perso.md",
+    "lang": "en",
+    "kind": "same"
+  },
+  {
+    "question": "Qui est notre plus gros client et quelle part du chiffre d'affaires représente-t-il ?",
+    "expected": "Meetings/2026-10-14-board-meeting.md",
+    "lang": "fr",
+    "kind": "cross"
+  },
+  {
+    "question": "Who takes care of the support tickets first thing in the morning?",
+    "expected": ["Projects/support-process.md", "People/tom-becker.md"],
+    "lang": "en",
+    "kind": "cross"
+  },
+  {
+    "question": "What did we agree about how often the team can ship on Fridays?",
+    "expected": "Meetings/2026-10-21-retro-sprint-42.md",
+    "lang": "en",
+    "kind": "cross"
+  },
+  {
+    "question": "how long do people need to sleep",
+    "expected": "Raw/clip-sleep-science.md",
+    "lang": "en",
+    "kind": "paraphrase"
+  },
+  {
+    "question": "what will it cost to rebuild the marketing site",
+    "expected": "Projects/refonte-site-cadran.md",
+    "lang": "en",
+    "kind": "cross"
+  },
+  {
+    "question": "how much do we burn every month",
+    "expected": "Meetings/2026-10-14-board-meeting.md",
+    "lang": "en",
+    "kind": "paraphrase"
+  },
+  {
+    "question": "procurement wants a discount for more users",
+    "expected": "Meetings/2026-11-04-customer-call-belacom.md",
+    "lang": "en",
+    "kind": "paraphrase"
+  },
+  {
+    "question": "on a eu trop d'échecs aléatoires dans l'intégration continue",
+    "expected": "Meetings/2026-10-21-retro-sprint-42.md",
+    "lang": "fr",
+    "kind": "paraphrase"
+  },
+  {
+    "question": "combien gagne-t-on de temps grâce aux agents",
+    "expected": "LinkedIn/post-ai-agents.md",
+    "lang": "fr",
+    "kind": "cross"
+  },
+  {
+    "question": "physiotherapy knee exercises",
+    "expected": "Areas/sante/kine.md",
+    "lang": "en",
+    "kind": "cross"
+  },
+  {
+    "question": "What is the name of our cat's vet?",
+    "expected": "Areas/pets/pixel.md",
+    "lang": "en",
+    "kind": "cross"
+  },
+  {
+    "question": "What did we decide about the Kubernetes migration?",
+    "expected": null,
+    "lang": "en",
+    "kind": "negative"
+  },
+  {
+    "question": "Quel est le numéro de téléphone du plombier ?",
+    "expected": null,
+    "lang": "fr",
+    "kind": "negative"
+  },
+  {
+    "question": "When is my flight to New York?",
+    "expected": null,
+    "lang": "en",
+    "kind": "negative"
+  },
+  {
+    "question": "Combien coûte l'assurance de la voiture ?",
+    "expected": null,
+    "lang": "fr",
+    "kind": "negative"
+  },
+  {
+    "question": "What is the wifi password at the office?",
+    "expected": null,
+    "lang": "en",
+    "kind": "negative"
+  },
+  {
+    "question": "recette du gâteau au chocolat de mamie",
+    "expected": null,
+    "lang": "fr",
+    "kind": "negative"
+  },
+  {
+    "question": "What did we decide about the pricing tiers in the November workshop?",
+    "expected": "Meetings/2026-11-12-atelier-pricing.md",
+    "lang": "en",
+    "kind": "cross"
+  },
+  {
+    "question": "Qu'a-t-on décidé sur le prix de l'offre Entreprise et l'authentification unique ?",
+    "expected": "Meetings/2026-11-12-atelier-pricing.md",
+    "lang": "fr",
+    "kind": "same"
+  },
+  {
+    "question": "De combien de temps l'onboarding a-t-il été réduit ?",
+    "expected": ["Meetings/2026-11-25-comite-produit.md", "LinkedIn/post-onboarding.md"],
+    "lang": "fr",
+    "kind": "same"
+  },
+  {
+    "question": "what did the board say about the risk of depending on Belacom",
+    "expected": "Meetings/2026-10-14-board-meeting.md",
+    "lang": "en",
+    "kind": "same"
+  },
+  {
+    "question": "Quelle décision a été prise sur l'intégration Notion ?",
+    "expected": "Meetings/2026-11-25-comite-produit.md",
+    "lang": "fr",
+    "kind": "same"
+  },
+  {
+    "question": "Which competitor approached Belacom?",
+    "expected": "Meetings/2026-11-04-customer-call-belacom.md",
+    "lang": "en",
+    "kind": "same"
+  },
+  {
+    "question": "How much does Julie charge to edit a podcast episode?",
+    "expected": "Projects/podcast-ondes.md",
+    "lang": "en",
+    "kind": "cross"
+  },
+  {
+    "question": "Quel est le taux d'ouverture de la newsletter ?",
+    "expected": "Projects/newsletter-signal.md",
+    "lang": "fr",
+    "kind": "same"
+  },
+  {
+    "question": "When is the next board meeting?",
+    "expected": "Meetings/2026-10-14-board-meeting.md",
+    "lang": "en",
+    "kind": "same"
+  },
+  {
+    "question": "Combien de testeurs ont la bêta de Tempo ?",
+    "expected": "Projects/mobile-app-tempo.md",
+    "lang": "fr",
+    "kind": "cross"
+  },
+  {
+    "question": "How do we resolve offline sync conflicts in Tempo?",
+    "expected": "Projects/mobile-app-tempo.md",
+    "lang": "en",
+    "kind": "same"
+  },
+  {
+    "question": "Quelle est la règle pour les tests instables en CI ?",
+    "expected": "Meetings/2026-10-21-retro-sprint-42.md",
+    "lang": "fr",
+    "kind": "same"
+  },
+  {
+    "question": "who is the IT director at Belacom",
+    "expected": ["People/hannah-schulz.md", "Meetings/2026-11-04-customer-call-belacom.md"],
+    "lang": "en",
+    "kind": "same"
+  },
+  {
+    "question": "Quelles fonctionnalités sont exclues de la version 1 de Tempo ?",
+    "expected": "Meetings/2026-09-30-kickoff-tempo.md",
+    "lang": "fr",
+    "kind": "cross"
+  },
+  {
+    "question": "rollback plan for the Atlas cut-over",
+    "expected": "Projects/atlas-migration.md",
+    "lang": "en",
+    "kind": "same"
+  },
+  {
+    "question": "Qui relit la partie juridique du livre blanc ?",
+    "expected": "Projects/livre-blanc-ia.md",
+    "lang": "fr",
+    "kind": "same"
+  },
+  {
+    "question": "What did I change after burning out?",
+    "expected": "LinkedIn/post-burnout.md",
+    "lang": "en",
+    "kind": "cross"
+  },
+  {
+    "question": "Is there a disaster recovery plan for the infrastructure?",
+    "expected": ["Meetings/2026-10-14-board-meeting.md", "Projects/okr-q1-2027.md"],
+    "lang": "en",
+    "kind": "same"
+  },
+  {
+    "question": "What is the Kubernetes cluster size?",
+    "expected": null,
+    "lang": "en",
+    "kind": "negative"
+  },
+  {
+    "question": "Quand part-on en vacances en Grèce ?",
+    "expected": null,
+    "lang": "fr",
+    "kind": "negative"
+  },
+  {
+    "question": "Quels sont les trois paris retenus pour 2027 ?",
+    "expected": "Meetings/2026-11-27-journee-strategie.md",
+    "lang": "fr",
+    "kind": "same"
+  },
+  {
+    "question": "Combien de clients allemands vise-t-on fin 2027 ?",
+    "expected": "Meetings/2026-11-27-journee-strategie.md",
+    "lang": "fr",
+    "kind": "same"
+  },
+  {
+    "question": "What bets did we choose for next year at the strategy day?",
+    "expected": "Meetings/2026-11-27-journee-strategie.md",
+    "lang": "en",
+    "kind": "cross"
+  },
+  {
+    "question": "When is the end-of-year party?",
+    "expected": "Meetings/2026-11-06-all-hands.md",
+    "lang": "en",
+    "kind": "same"
+  },
+  {
+    "question": "laptop renewal budget per person",
+    "expected": "Meetings/2026-11-06-all-hands.md",
+    "lang": "en",
+    "kind": "same"
+  },
+  {
+    "question": "Est-ce qu'on ouvre un bureau en Allemagne ?",
+    "expected": ["Meetings/2026-11-06-all-hands.md", "Meetings/2026-11-27-journee-strategie.md"],
+    "lang": "fr",
+    "kind": "cross"
+  },
+  {
+    "question": "Quand faut-il rendre les notes de frais de novembre ?",
+    "expected": "Meetings/2026-11-06-all-hands.md",
+    "lang": "fr",
+    "kind": "cross"
+  },
+  {
+    "question": "ordre des recrutements prévus",
+    "expected": "Meetings/2026-11-27-journee-strategie.md",
+    "lang": "fr",
+    "kind": "same"
+  }
+]

@@ -147,9 +147,24 @@ export const EPHEMERAL_KEY_PREFIXES: readonly string[] = [
   "approvals:index:",
 ];
 
+/**
+ * Memory spec v2 §6 (MSR-01): derived data — the vault search index
+ * (`vsearch:*`, see src/connectors/vault/lib/search/lexical.ts). Erasable and
+ * rebuilt from the notes, so never exported, never restored, and never
+ * deleted by a "replace" import (the index notices the restored notes by
+ * comparing their versions at its next sync).
+ */
+export const DERIVED_KEY_PREFIXES: readonly string[] = ["vsearch:"];
+
+export function isDerivedKey(key: string): boolean {
+  const k = stripTenantPrefix(key);
+  return DERIVED_KEY_PREFIXES.some((p) => k.startsWith(p));
+}
+
+/** Agent state or derived data: neither exported, restored nor deleted by an import. */
 export function isEphemeralKey(key: string): boolean {
   const k = stripTenantPrefix(key);
-  return EPHEMERAL_KEY_PREFIXES.some((p) => k.startsWith(p));
+  return EPHEMERAL_KEY_PREFIXES.some((p) => k.startsWith(p)) || isDerivedKey(key);
 }
 
 function stripTenantPrefix(key: string): string {
@@ -162,7 +177,7 @@ export function isSecretKey(key: string): boolean {
   return SECRET_KEY_PREFIXES.some((p) => k.startsWith(p));
 }
 
-/** Lot B name for the agent-state check (same list as isEphemeralKey). */
+/** Lot B name for the agent-state check (same lists as isEphemeralKey). */
 function isAgentStateKey(key: string): boolean {
   return isEphemeralKey(key);
 }

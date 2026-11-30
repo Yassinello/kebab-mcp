@@ -95,3 +95,17 @@ Voir le benchmark. Critères, dans l'ordre : qualité FR↔EN sur tes questions 
 5. Lot 2.
 
 Une PR par étape 1–3, chacune publiable seule.
+
+## 8. Réalisation — étape 1 (MSR-00, MSR-01, MSR-02)
+
+- **Contrat des moteurs** : `src/connectors/vault/lib/search/types.ts` (`SearchEngine` : `index`, `remove`, `search(query, {k, folder, readZones})`, `status`, `reindex`; `Passage` : chemin, titre de section, texte, position). Les passages viennent tous du même découpage (`chunk.ts`), pour que le futur moteur vectoriel (MSR-03) indexe les mêmes morceaux ; la fusion RRF est prête (`fusion.ts`).
+- **Index lexical** (`lexical.ts`) dans la base KV du locataire, préfixe `vsearch:` (donnée dérivée : hors exports et sauvegardes) :
+  - `vsearch:meta` — génération en service, nombre de notes, passages, longueur totale ;
+  - `vsearch:g:<gen>:t:<s>` — postings BM25 répartis par hachage du terme (8 à 2 048 clés, ~32 Ko en moyenne ; écarts en base 36, ~3 octets par posting), immuables ;
+  - `vsearch:g:<gen>:n:<c>` — lignes des notes (chemin, SHA, titre, longueurs des passages, provenance, agent), 500 par clé ; `vsearch:g:<gen>:v:<c>` — vocabulaire trié (préfixes) ;
+  - `vsearch:d:<sha>` — passages d'une version de note, adressés par SHA de blob (un renommage ne relit rien) ;
+  - `vsearch:delta` — écritures depuis la génération, repliées dans une nouvelle génération au-delà de 200 notes ou 400 Ko ;
+  - `vsearch:job*` — réindexation reprenable (curseur, liste des notes) ; verrous `SET NX` avec TTL.
+- **Recherche** : 2 à 4 allers-retours KV, aucun appel GitHub. Mesure (corpus synthétique de 5 000 notes / 20 000 passages, 5 ms par aller-retour) : p95 ≈ 70–80 ms à froid comme à chaud ; index ≈ 17,7 Mo dont 12,5 Mo de passages, plus grande valeur 95 Ko.
+- **Synchronisation** : chaque écriture, ajout, déplacement ou suppression passe par `getVaultBackend()`, qui met l'index à jour ; les notes modifiées hors de Doggybrain sont retrouvées en comparant les SHA de l'arbre (GitHub) ou de l'index du coffre (KV) au plus une fois par heure, en tâche de fond après une recherche. Réindexation complète : `POST /api/admin/vault/reindex` (session navigateur), reprenable et idempotente ; la lecture initiale d'un dépôt GitHub se fait par blobs, 6 en parallèle, et s'arrête quand le quota descend sous 200 requêtes.
+- **Mesure** : voir `tests/evals/recall/README.md` (jeu bilingue de 62 notes et 103 questions).

@@ -127,6 +127,71 @@ async function defaultContextPath(): Promise<string> {
   return cfg.contextPath || DEFAULT_CONTEXT_PATH;
 }
 
+/**
+ * MSR-06: what one caller may see of the vault — the read rules of the
+ * wrapper below, shared with the search index (`vault_search` applies them
+ * to the index before ranking and counting).
+ *
+ *   - `visible(path)`: listed by tree/search/recent (readable, and not
+ *     another agent's note under `Agents/`);
+ *   - `canRead(path)`: a normalised path inside the read folders (or no
+ *     read restriction);
+ *   - `folder(f)`: the folder argument to use for a listing, and whether it
+ *     is allowed at all (throws `VaultZonePathError` on a malformed folder).
+ *
+ * `scope === null` (server code, the owner on loopback) sees everything.
+ */
+export interface VaultReadFilter {
+  visible(path: string): boolean;
+  canRead(path: string): boolean;
+  folder(folder: string | undefined): { arg: string | undefined; ok: boolean };
+}
+
+export function vaultReadFilter(scope: VaultCallerScope | null): VaultReadFilter {
+  if (scope === null) {
+    return { visible: () => true, canRead: () => true, folder: (f) => ({ arg: f, ok: true }) };
+  }
+  const s = scope;
+  const zonedWrites = s.access === "assist" || s.write !== null;
+  const zonedReads = s.read !== null;
+  const zoned = zonedWrites || zonedReads;
+
+  /** In one of the caller's own folders (read or write). */
+  function own(p: string): boolean {
+    return (s.read !== null && isInZone(p, s.read)) || (s.write !== null && isInZone(p, s.write));
+  }
+
+  function canRead(p: string): boolean {
+    return s.read === null || own(p);
+  }
+
+  return {
+    canRead,
+    visible(path: string): boolean {
+      // Legacy caller (no folder, not assist): only other agents' notes leave
+      // the listings; stored paths are compared as they are.
+      if (!zoned) return !isAgentsPath(path);
+      let p: string;
+      try {
+        p = normalizeZonePath(path);
+      } catch {
+        // silent-swallow-ok: a stored path that cannot be normalised is not
+        // listed to a scoped caller.
+        return false;
+      }
+      if (!canRead(p)) return false;
+      return !isAgentsPath(p) || own(p);
+    },
+    folder(folder: string | undefined) {
+      if (!zonedReads) return { arg: folder, ok: true };
+      const f = normalizeZonePath(folder ?? "");
+      const zone = [...(s.read ?? []), ...(s.write ?? [])];
+      const ok = isFolderInZone(f, zone) || isFolderAboveZone(f, zone);
+      return { arg: f === "" ? undefined : f, ok };
+    },
+  };
+}
+
 /** Wrap `inner` for one caller. `scope === null` returns `inner` itself. */
 export function scopedVaultBackend(
   inner: VaultBackend,
@@ -154,45 +219,24 @@ export function scopedVaultBackend(
     }
   }
 
-  /** In one of the caller's own folders (read or write). */
-  function own(p: string): boolean {
-    return (s.read !== null && isInZone(p, s.read)) || (s.write !== null && isInZone(p, s.write));
-  }
-
-  function canRead(p: string): boolean {
-    return s.read === null || own(p);
-  }
-
-  /** Shown by the listings: readable, and not another agent's note. */
-  function visible(path: string): boolean {
-    // Legacy caller (no folder, not assist): only other agents' notes leave
-    // the listings; stored paths are compared as they are.
-    if (!zoned) return !isAgentsPath(path);
-    let p: string;
-    try {
-      p = normalizeZonePath(path);
-    } catch {
-      // silent-swallow-ok: a stored path that cannot be normalised is not
-      // listed to a scoped caller.
-      return false;
-    }
-    if (!canRead(p)) return false;
-    return !isAgentsPath(p) || own(p);
-  }
-
-  const readable = (): string[] => [...(s.read ?? []), ...(s.write ?? [])];
+  const filter = vaultReadFilter(s);
+  const visible = filter.visible;
+  const canRead = filter.canRead;
 
   /**
    * The folder a listing is asked for, or `null` when it lies outside the
    * read folders. `undefined` folder = the root.
    */
   function listedFolder(folder: string | undefined): { arg: string | undefined; ok: boolean } {
-    if (!zonedReads) return { arg: folder, ok: true };
-    const f = norm(folder ?? "");
-    const zone = readable();
-    const ok = isFolderInZone(f, zone) || isFolderAboveZone(f, zone);
-    return { arg: f === "" ? undefined : f, ok };
+    try {
+      return filter.folder(folder);
+    } catch (err) {
+      if (err instanceof VaultZonePathError) throw new VaultZoneError(err.message);
+      throw err;
+    }
   }
+
+  const readable = (): string[] => [...(s.read ?? []), ...(s.write ?? [])];
 
   function outside(what: string): VaultZoneError {
     return new VaultZoneError(
