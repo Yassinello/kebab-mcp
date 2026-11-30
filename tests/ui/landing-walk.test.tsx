@@ -20,9 +20,12 @@ describe("landing: The Walk", () => {
     }
     const text = container.textContent ?? "";
     expect(container.querySelector("h1")?.textContent).toBe("Who's a good brain?");
-    expect(text).toContain("One identity. One memory. One skills library. One set of connectors.");
-    expect(text).toContain("Lovely AI lab restaurant.");
+    expect(text).toContain("One identity, one memory, one skills library, one set of connectors.");
+    expect(text).toContain("Let's try the newest AI lab restaurant.");
+    expect(text).toContain("Good food. Dangerous kitchen.");
     expect(text).toContain("Better take your brain to go.");
+    expect(text).toContain("Your brain deserves to stay close to you.");
+    expect(text).toContain("A chief of staff you can reach from whichever AI is open.");
     expect(text).toContain("Planet of the Apes");
     expect(text).toContain("Your lead dog, on a typical day.");
     expect(text).toContain("You hold the leash.");
@@ -73,7 +76,8 @@ describe("landing: The Walk", () => {
     const adopt = [...container.querySelectorAll("a")].filter(
       (a) => a.textContent === "Adopt him, free"
     );
-    expect(adopt).toHaveLength(2);
+    // header, the big tag, and the game's end card
+    expect(adopt).toHaveLength(3);
     for (const a of adopt) expect(a.getAttribute("href")).toBe("/how-it-works#set-up");
     // The header's CTA holds César's leash.
     expect(adopt[0]?.getAttribute("data-w")).toBe("hand");
@@ -96,21 +100,36 @@ describe("landing: The Walk", () => {
     // The engine stayed off (no matchMedia here): no forced page height, no live class.
     expect((container.querySelector('[data-w="walk"]') as HTMLElement).style.height).toBe("");
     expect(root.className.split(" ").some((c) => /live/.test(c))).toBe(false);
-    // Every plate's content is server-rendered, the restaurant menu included.
-    expect(container.textContent).toContain("On the menu");
+    // Every plate's content is server-rendered, the restaurant's house rules included.
+    expect(container.textContent).toContain("House rules");
+    expect(container.textContent).toContain("No sharing with the restaurant next door.");
     expect(container.textContent).toContain("He finds the shortlist in your notes");
     // César and his speech bubble are decoration.
     expect(container.querySelector('[data-w="dog"]')?.getAttribute("aria-hidden")).toBe("true");
   });
 
-  it("the César tooltip is a button that toggles its note", () => {
+  it("the tooltips (César, Every AI client) are buttons that toggle their note", () => {
     const { container } = render(<Walk />);
-    const tip = container.querySelector<HTMLButtonElement>('[data-w="tip"]')!;
-    expect(tip.tagName).toBe("BUTTON");
-    expect(tip.getAttribute("aria-controls")).toBe("cesar-tip");
-    fireEvent.click(tip);
-    expect(tip.getAttribute("aria-expanded")).toBe("true");
-    fireEvent.keyDown(tip, { key: "Escape" });
-    expect(tip.getAttribute("aria-expanded")).toBe("false");
+    const tips = [...container.querySelectorAll<HTMLButtonElement>("[data-tip]")];
+    expect(tips.map((t) => t.getAttribute("aria-controls"))).toEqual(["cesar-tip", "clients-tip"]);
+    expect(container.querySelector("#clients-tip")?.textContent).toContain(
+      "Claude, ChatGPT, Claude Code, Codex, Hermes, OpenClaw."
+    );
+    for (const tip of tips) {
+      expect(tip.tagName).toBe("BUTTON");
+      fireEvent.click(tip);
+      expect(tip.getAttribute("aria-expanded")).toBe("true");
+      fireEvent.keyDown(tip, { key: "Escape" });
+      expect(tip.getAttribute("aria-expanded")).toBe("false");
+    }
+  });
+
+  it("ships the game hidden, started from the stops bar", () => {
+    const { container } = render(<Walk />);
+    const hud = container.querySelector('nav[aria-label="Stops on the walk"]')!;
+    expect(hud.querySelector('[data-w="play"]')?.textContent).toContain("Play with César");
+    const game = container.querySelector<HTMLElement>('[data-w="game"]')!;
+    expect(game.hidden).toBe(true);
+    expect(container.querySelector<HTMLElement>('[data-w="gend"]')?.hidden).toBe(true);
   });
 });

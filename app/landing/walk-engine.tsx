@@ -7,21 +7,32 @@ import { LEASHES, type LeashValue } from "./leashes";
 /**
  * The walk engine: progressive enhancement over the server-rendered page.
  *
- * Always: the César tooltip button toggles its note.
+ * Always: the tooltip buttons (César, Every AI client) toggle their note.
  * When motion is allowed: the page becomes one long street. Scrolling walks
  * César down it on a physics leash (a verlet rope drawn on a canvas held by
  * the header's "Adopt him, free" button), the leash length sets how far
  * ahead he goes, plates swing when he passes under them, he comments on
- * each stop, turns the "Pack your brain" tabs, drafts the 9:00 invites and
- * jumps when poked. The walk ends at home, at night.
+ * each stop, clears the Eiffel tower, walks into ClaudiPT and comes out
+ * with his brain in a doggy bag, turns the "Pack your brain" tabs, drafts
+ * the 9:00 invites, begs when a call to action is hovered and jumps when
+ * poked. The walk ends at home, at night. "Play with César" (in the stops
+ * bar) starts a 45-second runner game over the street.
  */
 
 const BAG_SAYS: Record<string, string> = {
-  identity: "John likes short emails. Noted.",
-  memory: "I remember everything. Even the Q3 thing.",
-  skills: "Sit. Fetch. Weekly review.",
-  connectors: "I have the keys to the whole house.",
+  identity: "John hates meetings before 10.\nJohn and I agree.",
+  memory: "I remember everything.\nYes. Even that.",
+  skills: "Sit. Fetch. Weekly review.\nOnly one of these is fun.",
+  connectors: "Keys to Slack, Notion, LinkedIn.\nI have not posted anything. Yet.",
 };
+
+/** What he says in front of ClaudiPT, inside, back out with the bag, under the mission. */
+const RESTO_SAYS = [
+  "Claude steak. Gemini pasta.\nI am starving.",
+  "Table for one brain, please.",
+  "Nearly left my brain in there.\nI would have come out dumb as a dog.",
+  "My job: fetch your brain.\nI do not even chew it.",
+];
 
 const JOKES = [
   "Again.",
@@ -79,6 +90,54 @@ const JUMPS: [Keyframe[], number][] = [
   ],
 ];
 
+/* The game's obstacles and brains: [width, height, svg]. Static markup. */
+const SV = {
+  hyd: [
+    44,
+    62,
+    '<svg viewBox="0 0 60 84" fill="none" stroke="#17171C" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"><path d="M18 84V32q12-22 24 0v52z" fill="#FF6B2C"/><path d="M12 32h36M8 54h10M42 54h10M24 16h12"/></svg>',
+  ],
+  cone: [
+    36,
+    46,
+    '<svg viewBox="0 0 40 50" fill="none" stroke="#17171C" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"><path d="M14 44L20 6l6 38z" fill="#FF6B2C"/><path d="M6 46h28M16.5 28h7"/></svg>',
+  ],
+  tow: [
+    62,
+    116,
+    '<svg viewBox="0 0 120 224" fill="none" stroke="#17171C" stroke-width="7" stroke-linecap="round"><path d="M8 222Q48 150 55 12M112 222Q72 150 65 12M53 12h14M60 12V2M36 150h48M45 100h30M24 196Q60 160 96 196"/></svg>',
+  ],
+  kiosk: [
+    86,
+    66,
+    '<svg viewBox="0 0 90 70" fill="none" stroke="#17171C" stroke-width="4" stroke-linejoin="round"><path d="M8 68V26h74v42z" fill="#fff"/><path d="M2 8h86l-6 18H8z" fill="#FF6B2C"/><path d="M36 68V44h18v24"/></svg>',
+  ],
+  cat: [
+    58,
+    48,
+    '<svg viewBox="0 0 60 50"><path d="M52 48V28q0-10-10-10H27l-2-9-6 7-6-7-2 11q-6 4-6 12v6h8v-4h6v12h8V36h14v12z" fill="#17171C"/><circle cx="13" cy="25" r="2.4" fill="#FF6B2C"/><circle cx="21" cy="25" r="2.4" fill="#FF6B2C"/><path d="M52 30q8-4 5-16" fill="none" stroke="#17171C" stroke-width="4" stroke-linecap="round"/></svg>',
+  ],
+  bird: [
+    54,
+    32,
+    '<svg viewBox="0 0 60 36" fill="none" stroke="#17171C" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 18q12-16 26 0 14-16 26 0"/><circle cx="30" cy="21" r="6" fill="#17171C" stroke="none"/></svg>',
+  ],
+  brain: [
+    46,
+    38,
+    '<svg viewBox="0 0 50 40"><path d="M8 34a9 9 0 0 1 3-17 10 10 0 0 1 17-7 9 9 0 0 1 15 8 8 8 0 0 1-2 16z" fill="#FF6B2C" stroke="#17171C" stroke-width="4" stroke-linejoin="round"/><path d="M25 12v20M17 22h6M28 26h7" stroke="#17171C" stroke-width="3" stroke-linecap="round" fill="none"/></svg>',
+  ],
+} as const satisfies Record<string, readonly [number, number, string]>;
+type Kind = keyof typeof SV;
+/** The game lasts 45 s; every 9 s the street speeds up (five speeds). */
+const DUR = 45;
+const MULT = [1, 1.3, 1.65, 2.05, 2.5];
+const POOL: Kind[][] = [
+  ["hyd", "cone"],
+  ["hyd", "cone", "tow", "bird"],
+  ["hyd", "cone", "tow", "bird", "cat", "kiosk"],
+];
+
 const PEN = "#17171C";
 const ORANGE = "#FF6B2C";
 /** Hashed class names this engine toggles. */
@@ -90,6 +149,13 @@ const C = {
   shown: s.shown ?? "",
   walking: s.walking ?? "",
   bagged: s.bagged ?? "",
+  inside: s.inside ?? "",
+  happy: s.happy ?? "",
+  run: s.run ?? "",
+  gaming: s.gaming ?? "",
+  boost: s.boost ?? "",
+  item: s.item ?? "",
+  lost: s.lost ?? "",
 };
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
@@ -110,9 +176,8 @@ function start(root: HTMLElement, cv: HTMLCanvasElement): () => void {
     ...r.querySelectorAll<E>(sel),
   ];
 
-  // The César tooltip: a button that toggles the note (hover shows it too).
-  const tip = $<HTMLButtonElement>("tip");
-  if (tip) {
+  // The tooltips: buttons that toggle their note (hover shows it too).
+  for (const tip of $$<HTMLButtonElement>("[data-tip]")) {
     const set = (open: boolean) => tip.setAttribute("aria-expanded", String(open));
     on(tip, "click", () => set(tip.getAttribute("aria-expanded") !== "true"));
     on(tip, "blur", () => set(false));
@@ -339,6 +404,13 @@ function start(root: HTMLElement, cv: HTMLCanvasElement): () => void {
   const bd = $("bookD")!;
   let last: HTMLElement | null = null;
   let played = false;
+  let gaming = false;
+  // Meet: the Eiffel tower he jumps; Why: the restaurant door and the mission plate.
+  const tower = $("tower");
+  const door = $("door");
+  const mission = $("mission");
+  let tz = false;
+  let rz = -1;
   const timers: number[] = [];
   cleanups.push(() => timers.forEach(clearTimeout));
   function play() {
@@ -351,7 +423,7 @@ function start(root: HTMLElement, cv: HTMLCanvasElement): () => void {
             if (i === items.length - 1) {
               ok.hidden = false;
               bd.textContent = "Three invites, ready. Nothing is sent yet.";
-              if (last === cards[0]) say.textContent = "Three invites drafted. Your call.";
+              if (last === cards[0]) say.textContent = "Three invites drafted.\nYour call, boss.";
             }
           },
           500 + i * 600
@@ -371,6 +443,7 @@ function start(root: HTMLElement, cv: HTMLCanvasElement): () => void {
   );
 
   function chatter() {
+    if (gaming) return;
     const id = sts[stop]?.id;
     if (id === "day") {
       const t = dog.getBoundingClientRect();
@@ -415,7 +488,285 @@ function start(root: HTMLElement, cv: HTMLCanvasElement): () => void {
       manual = false;
       tabIdx = -1;
     }
+    if (id === "why" && door && mission) {
+      // he walks into the restaurant hungry and comes out with his brain in a bag
+      const t = dog.getBoundingClientRect();
+      const cx = t.left + t.width / 2;
+      const d = door.getBoundingClientRect();
+      const dx = cx - (d.left + d.width / 2);
+      const z = dx < -70 ? 0 : dx < 60 ? 1 : cx < mission.getBoundingClientRect().left ? 2 : 3;
+      dog.classList.toggle(C.bagged, z >= 2);
+      dog.classList.toggle(C.inside, z === 1);
+      if (z !== rz) {
+        rz = z;
+        say.textContent = RESTO_SAYS[z] ?? "";
+      }
+    } else if (rz !== -1) {
+      rz = -1;
+      dog.classList.remove(C.inside);
+    }
+    if (id === "meet" && tower) {
+      // he clears the Eiffel tower in one jump; the height follows the scroll
+      const t = dog.getBoundingClientRect();
+      const r = tower.getBoundingClientRect();
+      const dx = t.left + t.width / 2 - (r.left + r.width / 2);
+      const R = r.width / 2 + 80;
+      const k = Math.abs(dx) < R ? 1 - (dx / R) * (dx / R) : 0;
+      lift(-k * (r.height + 40));
+      if (k > 0 !== tz) {
+        tz = k > 0;
+        say.textContent = tz ? "Oui, I am French.\nWatch this." : (sts[0]?.dataset.say ?? "");
+      }
+    } else if (tz || flip.style.translate) {
+      lift(0);
+      tz = false;
+    }
   }
+
+  /** Lifts César (and his speech bubble) off the ground; 0 puts him back. */
+  function lift(y: number) {
+    const v = y ? `0 ${y.toFixed(1)}px` : "";
+    flip.style.translate = v;
+    say.style.translate = v;
+  }
+
+  // Hovering a call to action: he begs.
+  let beg: Animation | null = null;
+  for (const a of [hand, ...$$<HTMLElement>("[data-beg]")]) {
+    on(a, "pointerenter", () => {
+      dog.classList.add(C.happy);
+      say.textContent = "Yes. Yes. YES.";
+      beg?.cancel();
+      beg = flip.animate([{ translate: "0 0" }, { translate: "0 -34px" }, { translate: "0 0" }], {
+        duration: 300,
+        iterations: Infinity,
+        easing: "ease-out",
+      });
+    });
+    on(a, "pointerleave", () => {
+      dog.classList.remove(C.happy);
+      beg?.cancel();
+      beg = null;
+    });
+  }
+
+  // ---- Play with César: 45 seconds, three paws, five speeds.
+  // Jump the obstacles, catch the brains.
+  const game = $("game")!;
+  const playBtn = $<HTMLButtonElement>("play")!;
+  const gscoreEl = $("gscore")!;
+  const gpaws = $("gpaws")!;
+  const pawEls = $$<HTMLElement>(":scope > span", gpaws);
+  const gtime = $("gtime")!;
+  const gend = $("gend")!;
+  const gh = $("gh")!;
+  const gp = $("gp")!;
+  type Thing = {
+    el: HTMLElement;
+    kind: Kind;
+    w: number;
+    h: number;
+    alt: number;
+    x: number;
+    fast: number;
+    done?: boolean;
+  };
+  let things: Thing[] = [];
+  let gy = 0;
+  let gvy = 0;
+  let gt = 0;
+  let gscore = 0;
+  let gnext = 0;
+  let glast = 0;
+  let ghurt = 0;
+  let best = 0;
+  let over = false;
+  let paws = 3;
+  let level = 0;
+  let graf = 0;
+  const saved = (n: number) => `${n}${n === 1 ? " brain saved." : " brains saved."}`;
+
+  function paint() {
+    gscoreEl.textContent = String(gscore);
+    pawEls.forEach((p, i) => p.classList.toggle(C.lost, i >= paws));
+    gpaws.setAttribute("aria-label", `Paws left: ${paws}`);
+    gtime.textContent = `${Math.max(0, Math.ceil(DUR - gt))} s`;
+  }
+  function spawn(kind: Kind, alt = 0) {
+    const [w, h, svg] = SV[kind];
+    const el = document.createElement("div");
+    el.className = C.item;
+    el.style.width = `${w}px`;
+    el.style.height = `${h}px`;
+    el.innerHTML = svg;
+    game.appendChild(el);
+    things.push({ el, kind, w, h, alt, x: innerWidth + 20, fast: kind === "cat" ? 1.45 : 1 });
+  }
+  function clearThings() {
+    things.forEach((t) => t.el.remove());
+    things = [];
+  }
+  function startGame() {
+    gaming = true;
+    over = false;
+    clearThings();
+    gy = gvy = gt = gscore = ghurt = level = 0;
+    paws = 3;
+    gnext = 0.8;
+    glast = performance.now();
+    game.hidden = false;
+    gend.hidden = true;
+    root.classList.add(C.gaming);
+    document.documentElement.style.overflow = "hidden";
+    dog.classList.add(C.run, C.bagged);
+    dog.classList.remove(C.inside);
+    say.textContent = "Space or tap to jump.";
+    paint();
+    // keys go to the game, not to the button that started it
+    game.focus({ preventScroll: true });
+    cancelAnimationFrame(graf);
+    graf = requestAnimationFrame(step);
+  }
+  function stopGame() {
+    gaming = false;
+    cancelAnimationFrame(graf);
+    clearThings();
+    game.hidden = true;
+    root.classList.remove(C.gaming);
+    document.documentElement.style.overflow = "";
+    dog.classList.remove(C.run);
+    lift(0);
+    rz = -1;
+    tz = false;
+    last = null;
+  }
+  function finish(out: boolean) {
+    over = true;
+    best = Math.max(best, gscore);
+    gh.textContent = `${out ? "Out of paws. " : "Time. "}${saved(gscore)}`;
+    gp.textContent = `Now save yours. Best this visit: ${best}.`;
+    gend.hidden = false;
+    // a late tap meant as a jump does not press a button
+    gend.style.pointerEvents = "none";
+    timers.push(window.setTimeout(() => (gend.style.pointerEvents = ""), 900));
+    gh.focus({ preventScroll: true });
+    dog.classList.remove(C.run);
+    lift(0);
+    say.textContent = out
+      ? "I blame the leash."
+      : gscore > 15
+        ? "Good boy? Say it."
+        : "Again. I was warming up.";
+  }
+  function jump() {
+    if (gaming && !over && gy <= 0.5) gvy = 980;
+  }
+  function step(now: number) {
+    if (!gaming || over) return;
+    const real = (now - glast) / 1000;
+    const dt = Math.min(0.04, real);
+    glast = now;
+    gt += Math.min(0.25, real);
+    const lv = Math.min(4, Math.floor(gt / 9));
+    if (lv !== level) {
+      level = lv;
+      say.textContent = lv === 4 ? "Full speed. Hold on." : "Faster.";
+      game.classList.remove(C.boost);
+      void game.offsetWidth;
+      game.classList.add(C.boost);
+    }
+    const v = Math.max(300, Math.min(540, innerWidth * 0.38)) * MULT[level]!;
+    gvy -= 2600 * dt;
+    gy = Math.max(0, gy + gvy * dt);
+    if (gy === 0) gvy = 0;
+    lift(-gy);
+    gnext -= dt;
+    if (gnext <= 0) {
+      if (Math.random() < 0.42 + level * 0.05) {
+        const pool = POOL[Math.min(2, level)]!;
+        const kind = pool[Math.floor(Math.random() * pool.length)]!;
+        spawn(kind, kind === "bird" ? 128 : 0);
+        if (kind !== "bird" && kind !== "tow" && Math.random() < 0.45) spawn("brain", 150);
+      } else spawn("brain", Math.random() < 0.5 ? 18 : 140);
+      gnext = (0.7 + Math.random() * 0.6) / (1 + 0.32 * level);
+    }
+    const G = ground.getBoundingClientRect().top;
+    const d = dog.getBoundingClientRect();
+    const dl = d.left + d.width * 0.36;
+    const dr = d.left + d.width * 0.72;
+    const db = G - gy;
+    const dtop = db - d.height * 0.7;
+    for (const it of things) {
+      it.x -= v * it.fast * dt;
+      const top = G - it.alt - it.h + (it.kind === "brain" || it.kind === "bird" ? 0 : 3);
+      it.el.style.transform = `translate3d(${it.x.toFixed(1)}px,${top.toFixed(1)}px,0)`;
+      if (!it.done && it.x < dr && it.x + it.w > dl && top < db && top + it.h > dtop) {
+        if (it.kind === "brain") {
+          it.done = true;
+          it.el.remove();
+          gscore++;
+          say.textContent = saved(gscore);
+        } else if (now > ghurt) {
+          it.done = true;
+          ghurt = now + 900;
+          paws--;
+          say.textContent =
+            it.kind === "cat"
+              ? "A cat. Of course."
+              : it.kind === "bird"
+                ? "Low bridge."
+                : "Ouch. My paw.";
+          flip.animate(
+            [{ opacity: 1 }, { opacity: 0.2 }, { opacity: 1 }, { opacity: 0.2 }, { opacity: 1 }],
+            {
+              duration: 700,
+            }
+          );
+          if (paws <= 0) {
+            paint();
+            finish(true);
+            return;
+          }
+        }
+      }
+    }
+    things = things.filter((it) => {
+      if (it.x < -160) {
+        it.el.remove();
+        return false;
+      }
+      return true;
+    });
+    paint();
+    if (gt >= DUR) {
+      finish(false);
+      return;
+    }
+    graf = requestAnimationFrame(step);
+  }
+  const quit = () => {
+    stopGame();
+    playBtn.focus({ preventScroll: true });
+  };
+  on(playBtn, "click", () => (gaming ? quit() : startGame()));
+  on($("again")!, "click", startGame);
+  on($("quit")!, "click", quit);
+  on($("gquit")!, "click", quit);
+  on($("gquit")!, "pointerdown", (e) => e.stopPropagation());
+  on(window, "keydown", (e) => {
+    if (!gaming) return;
+    const k = e as KeyboardEvent;
+    if (k.code === "Escape") quit();
+    // once it is over, Space presses the focused button again
+    else if (!over && (k.code === "Space" || k.code === "ArrowUp")) {
+      k.preventDefault();
+      jump();
+    }
+  });
+  on(game, "pointerdown", jump);
+  cleanups.push(() => {
+    if (gaming) stopGame();
+  });
 
   let raf = 0;
   function tick(now: number) {
@@ -423,6 +774,7 @@ function start(root: HTMLElement, cv: HTMLCanvasElement): () => void {
     sx += (target - sx) * 0.14;
     const v = sx - prev;
     if (Math.abs(v) > 0.08) facing = v > 0 ? 1 : -1;
+    else if (amp < 0.03) facing = 1;
     amp += (Math.min(1, Math.abs(v) / 2.5) - amp) * 0.16;
     tx += (LEASH[leash].lead * W - dog.offsetWidth / 2 - tx) * 0.07;
     world.style.transform = `translate3d(${(-sx).toFixed(1)}px,0,0)`;
@@ -441,7 +793,7 @@ function start(root: HTMLElement, cv: HTMLCanvasElement): () => void {
       dots.forEach((d, i) => d.setAttribute("aria-current", String(i === stop)));
       root.classList.toggle(C.night, st.id === "adopt");
       // he walks into the restaurant empty-handed and carries the bag from then on
-      dog.classList.toggle(C.bagged, stop >= 2);
+      if (stop !== 1) dog.classList.toggle(C.bagged, stop >= 2);
     }
     if (amp > 0.2)
       for (const h of hangs)
