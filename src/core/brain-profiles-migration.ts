@@ -9,16 +9,21 @@
  * A pass handles every ROOT client entry without `profileId`:
  *   1. The main key (bootstrap token or first MCP_AUTH_TOKEN key) without
  *      any setting is bound to `default` — its entry is created when it has
- *      none. With settings, it follows rule 2.
+ *      none. With settings, it follows rule 2. AGT-05: never while `default`
+ *      asks first (Asks first) and the key also opens the dashboard.
  *   2. Every other readable, non-revoked entry without a tenant twin gets
  *      a fingerprint of its settings. Equal to `default`'s ⇒ `default`;
  *      otherwise the profile `m-<8 hex of sha256(fingerprint)>`, created
  *      with exactly these values and no rule.
- *   3. The write only adds `profileId`, after re-reading the entry; if the
- *      entry changed meanwhile, it is handled again.
+ *   3. The write only adds `profileId` onto the entry as it is right before
+ *      the write: a compare-and-set when the store offers one (Upstash,
+ *      filesystem), else a re-read immediately before the write. If the
+ *      entry changed meanwhile (a revoke, a suspension, any field), the
+ *      write is dropped and the entry is handled again.
  *   4. Unreadable entries, tenant twins, entries whose documents cannot be
- *      represented, and entries beyond the profile cap are left untouched
- *      ("Custom settings" in AI clients).
+ *      represented, entries beyond the profile cap, and a key that opens
+ *      the dashboard whose profile would ask first (AGT-05) are left
+ *      untouched ("Custom settings" in AI clients).
  *
  * No right is widened: a bound client resolves to the profile's values,
  * which are its own values (equality test in
@@ -29,6 +34,7 @@ import { accessLevelOf, getMainKey, isProfileList, parseDeviceEntry } from "./de
 import {
   DEFAULT_BRAIN_PROFILE_ID,
   MODE_LABELS,
+  adminTokenAssistBlocked,
   getBrainProfile,
   migratedProfileId,
   storeMigratedProfile,
@@ -99,6 +105,7 @@ function fingerprintOf(e: Entry): Fingerprint {
 /** The fingerprint `default` has while it carries no rule, account limit or document. */
 function fingerprintOfProfile(p: BrainProfile): Fingerprint | null {
   if (Object.keys(p.rules).length > 0 || Object.keys(p.accounts).length > 0) return null;
+  if (Object.keys(p.groupRules ?? {}).length > 0) return null;
   if (p.contextDocs.length > 0) return null;
   return {
     access: p.mode,
@@ -157,6 +164,7 @@ function settingsOf(p: BrainProfile): string {
   return JSON.stringify([
     p.mode,
     p.rules,
+    p.groupRules ?? {},
     p.tools,
     p.connectors,
     p.accounts,
@@ -185,6 +193,51 @@ const SETTING_FIELDS = [
 
 function hasSettings(e: Entry): boolean {
   return SETTING_FIELDS.some((k) => e[k] !== undefined);
+}
+
+/**
+ * Whether the main key is still to be bound to `default` by rule 1: no
+ * entry, or an unbound, non-revoked entry without any setting. Read by the
+ * profile store (AGT-05: `default` cannot become Asks first while the key
+ * that would be bound to it opens the dashboard). An unreadable entry counts
+ * as "would be bound" (the safe answer for that check).
+ */
+export async function mainKeyPendingForDefault(kv: KVStore = getKVStore()): Promise<string | null> {
+  const main = await getMainKey().catch(() => null);
+  if (!main) return null;
+  const raw = await kv.get(`devices:${main.tokenId}`);
+  if (raw === null) return main.tokenId;
+  const state = parseDeviceEntry(raw);
+  if (state.kind !== "ok") return main.tokenId;
+  const e = JSON.parse(raw) as Entry;
+  if (typeof e.revokedAt === "string" && e.revokedAt) return null;
+  if (e.profileId !== undefined) return null;
+  return hasSettings(e) ? null : main.tokenId;
+}
+
+/** Rule 1: create the main key's entry only while it has none (a setter may race). */
+async function createIfAbsent(kv: KVStore, key: string, value: string): Promise<boolean> {
+  if (typeof kv.setIfNotExists === "function") return (await kv.setIfNotExists(key, value)).ok;
+  if ((await kv.get(key)) !== null) return false;
+  await kv.set(key, value);
+  return true;
+}
+
+/**
+ * Rule 3: write `next` only while the entry is still exactly `raw`.
+ * Compare-and-set when the store offers it; otherwise a re-read right
+ * before the write (the window left is one round-trip).
+ */
+async function writeIfUnchanged(
+  kv: KVStore,
+  key: string,
+  raw: string,
+  next: string
+): Promise<boolean> {
+  if (typeof kv.compareAndSet === "function") return kv.compareAndSet(key, raw, next);
+  if ((await kv.get(key)) !== raw) return false;
+  await kv.set(key, next);
+  return true;
 }
 
 async function acquireLock(kv: KVStore): Promise<boolean> {
@@ -238,16 +291,20 @@ async function migratePass(kv: KVStore, report: MigrationReport): Promise<void> 
     if (m) ids.push(m[1]!);
   }
   const main = await getMainKey().catch(() => null);
-  if (main && !ids.includes(main.tokenId)) {
-    // Rule 1: a main key without an entry is bound to `default` through one.
-    if (!twins.has(main.tokenId) && (await kv.get(`devices:${main.tokenId}`)) === null) {
-      const entry = { label: "unnamed", createdAt: new Date().toISOString(), profileId: "default" };
-      await kv.set(`devices:${main.tokenId}`, JSON.stringify(entry));
-      report.bound.push(main.tokenId);
-    }
-  }
   const defaultProfile = await getBrainProfile(DEFAULT_BRAIN_PROFILE_ID);
   const defaultFp = defaultProfile ? fingerprintOfProfile(defaultProfile) : null;
+  if (main && !ids.includes(main.tokenId) && !twins.has(main.tokenId)) {
+    // Rule 1: a main key without an entry is bound to `default` through one.
+    // AGT-05: not while `default` asks first and the key opens the dashboard
+    // (the client holding it could approve its own actions).
+    if (await adminTokenAssistBlocked(defaultProfile?.mode ?? "full", main.tokenId)) {
+      report.skipped.push({ id: main.tokenId, reason: "not_representable" });
+    } else {
+      const key = `devices:${main.tokenId}`;
+      const entry = { label: "unnamed", createdAt: new Date().toISOString(), profileId: "default" };
+      if (await createIfAbsent(kv, key, JSON.stringify(entry))) report.bound.push(main.tokenId);
+    }
+  }
   for (const id of ids) {
     if (twins.has(id)) {
       const raw = await kv.get(`devices:${id}`);
@@ -257,7 +314,14 @@ async function migratePass(kv: KVStore, report: MigrationReport): Promise<void> 
       }
       continue;
     }
-    await migrateEntry(kv, id, main?.tokenId === id, defaultFp, report);
+    await migrateEntry(
+      kv,
+      id,
+      main?.tokenId === id,
+      defaultFp,
+      defaultProfile?.mode ?? "full",
+      report
+    );
   }
 }
 
@@ -266,6 +330,7 @@ async function migrateEntry(
   id: string,
   isMain: boolean,
   defaultFp: Fingerprint | null,
+  defaultMode: BrainProfile["mode"],
   report: MigrationReport
 ): Promise<void> {
   const key = `devices:${id}`;
@@ -288,6 +353,13 @@ async function migrateEntry(
       (defaultFp !== null && fpText === JSON.stringify(defaultFp))
     ) {
       profileId = DEFAULT_BRAIN_PROFILE_ID;
+      // AGT-05: the main key without settings is bound to `default` whatever
+      // its mode; never to an Asks first `default` while it opens the
+      // dashboard (the check bindDeviceToProfile runs).
+      if (await adminTokenAssistBlocked(defaultMode, id)) {
+        report.skipped.push({ id, reason: "not_representable" });
+        return;
+      }
     } else {
       const docs = contextDocsOf(fp);
       if (docs === null) {
@@ -304,6 +376,11 @@ async function migrateEntry(
         report.skipped.push({ id, reason: "not_representable" });
         return;
       }
+      // AGT-05: a key that opens the dashboard is never bound to Asks first.
+      if (await adminTokenAssistBlocked(wanted.mode, id)) {
+        report.skipped.push({ id, reason: "not_representable" });
+        return;
+      }
       const existed = existing !== null;
       if (!existed && !(await storeMigratedProfile(wanted))) {
         report.skipped.push({ id, reason: "over_cap" });
@@ -311,9 +388,11 @@ async function migrateEntry(
       }
       if (!existed) report.created.push(profileId);
     }
-    // Rule 3: only add profileId, and only to the entry that was read.
-    if ((await kv.get(key)) !== raw) continue;
-    await kv.set(key, JSON.stringify({ ...e, profileId }));
+    // Rule 3: only add profileId, and only to the entry as it is now: the
+    // entry read above (`e` is `raw`, parsed) must still be the stored one,
+    // else a revoke, suspension or edit landed meanwhile and the entry is
+    // handled again from its fresh value. Nothing else is rewritten.
+    if (!(await writeIfUnchanged(kv, key, raw!, JSON.stringify({ ...e, profileId })))) continue;
     report.bound.push(id);
     return;
   }

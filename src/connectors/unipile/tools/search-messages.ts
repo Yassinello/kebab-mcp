@@ -12,7 +12,7 @@
 
 import { z } from "zod";
 import type { ToolResult } from "@/core/types";
-import { resolveAccountIdForType } from "../lib/account";
+import { chatAccountRefusal, resolveAccountIdForType } from "../lib/account";
 import { runRead } from "../lib/read-helpers";
 import { accountArg, accountIdField, jsonResult } from "../lib/common-schema";
 import { matchesAllTerms, queryTerms, snippet } from "../lib/text-match";
@@ -68,6 +68,19 @@ async function searchMessages(channel: Channel, tool: string, args: Args): Promi
         error: acct.error,
         ...("available_accounts" in acct ? { available_accounts: acct.available_accounts } : {}),
       });
+    }
+
+    // Profiles v3: a chat_id must name a chat of an account the profile allows.
+    if (args.chat_id) {
+      const refused = await chatAccountRefusal(args.chat_id);
+      if (refused) {
+        return jsonResult({
+          matches: [],
+          scanned: 0,
+          error: refused.error,
+          ...(refused.available_accounts ? { available_accounts: refused.available_accounts } : {}),
+        });
+      }
     }
 
     const terms = queryTerms(args.query);

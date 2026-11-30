@@ -443,15 +443,27 @@ export const transportPreviewIdField = z
     "Approval id returned by the first call. Call again with it once the owner approved the action in Kebab House → Inbox: the approved arguments stored on the server are executed, other arguments are ignored."
   );
 
+/** A value as one line of JSON (U+2028 / U+2029 escaped: some renderers break lines there). */
+function oneLineJson(v: unknown): string {
+  return (JSON.stringify(v) ?? "undefined")
+    .replace(/\u2028/g, "\\u2028")
+    .replace(/\u2029/g, "\\u2029");
+}
+
+/** An argument name as one line: as it is when plain, else JSON-encoded. */
+function readableName(name: string): string {
+  return /^[A-Za-z0-9_.-]+$/.test(name) ? name : oneLineJson(name);
+}
+
 /**
- * The arguments of a call as the owner reads them in the Inbox: one line
- * per argument, `name: value` (strings as they are, the rest as JSON).
+ * The arguments of a call as the owner reads them in the Inbox: exactly one
+ * line per argument, `name: <JSON value>`. Strings are JSON-encoded too
+ * (`title: "Board meeting"`), so a newline or a control character inside a
+ * value is shown escaped (`\n`) and can never fake another argument line.
  * Never truncated: the owner approves exactly what runs.
  */
 export function readableArguments(args: GateArgs): string {
-  const lines = Object.entries(args).map(
-    ([k, v]) => `${k}: ${typeof v === "string" ? v : JSON.stringify(v)}`
-  );
+  const lines = Object.entries(args).map(([k, v]) => `${readableName(k)}: ${oneLineJson(v)}`);
   return lines.length ? lines.join("\n") : "(no arguments)";
 }
 

@@ -511,3 +511,118 @@ describe("PRF-07 / §4.2 — backups never write nor delete profiles", () => {
     expect(mem.map.get(`brainprofile:${p.id}`)).toBe(stored);
   });
 });
+
+describe("AGT-05 — default cannot ask first while a dashboard key is or would be its client", () => {
+  it("the unbound main key counts for `default`: Asks first is refused with an owner message", async () => {
+    delete envVars.ADMIN_AUTH_TOKEN; // the MCP key also opens the dashboard
+    // No entry for the main key yet: the migration would bind it to default.
+    const err = await updateBrainProfile("default", { mode: "assist" }).catch((e) => e);
+    expect(err).toBeInstanceOf(BrainProfileError);
+    expect(err).toMatchObject({ code: "admin_token_assist", status: 409 });
+    expect((err as Error).message).toMatch(/Give that client its own connection/);
+    expect((await getBrainProfile("default"))!.mode).toBe("full");
+    // An unbound entry without settings counts too.
+    putDevice({});
+    await expect(updateBrainProfile("default", { mode: "assist" })).rejects.toMatchObject({
+      code: "admin_token_assist",
+    });
+    // Bound to default: refused as before.
+    putDevice({ profileId: "default", access: "full" });
+    await expect(updateBrainProfile("default", { mode: "assist" })).rejects.toMatchObject({
+      code: "admin_token_assist",
+    });
+  });
+
+  it("allowed when the main key does not open the dashboard, or goes to another profile", async () => {
+    await expect(updateBrainProfile("default", { mode: "assist" })).resolves.toMatchObject({
+      mode: "assist",
+    });
+    delete envVars.ADMIN_AUTH_TOKEN;
+    await updateBrainProfile("default", { mode: "full" });
+    // The main key has its own settings: rule 2 gives it its own profile.
+    putDevice({ access: "read" });
+    await expect(updateBrainProfile("default", { mode: "assist" })).resolves.toMatchObject({
+      mode: "assist",
+    });
+  });
+});
+
+describe("Profiles v3 — group rules (tools added later)", () => {
+  it("PATCH stores valid group rules; refuses an unknown group, connector or value", async () => {
+    const p = await createBrainProfile({ name: "G", mode: "full" });
+    const next = await updateBrainProfile(p.id, {
+      groupRules: { "vault:write": "approval", "github:read": "blocked" },
+    });
+    expect(next.groupRules).toEqual({ "vault:write": "approval", "github:read": "blocked" });
+    expect((await getBrainProfile(p.id))!.groupRules).toEqual(next.groupRules);
+    const bad = async (groupRules: unknown) =>
+      expect(updateBrainProfile(p.id, { groupRules } as never)).rejects.toMatchObject({
+        code: "invalid_profile",
+        field: "groupRules",
+      });
+    await bad({ "vault:delete": "blocked" });
+    await bad({ "nope:read": "blocked" });
+    await bad({ vault: "blocked" });
+    await bad({ "vault:read": "maybe" });
+    await bad(["vault:read"]);
+    // null or {} clears them.
+    expect((await updateBrainProfile(p.id, { groupRules: null })).groupRules).toBeUndefined();
+    // Choosing a mode resets them with the rules.
+    await updateBrainProfile(p.id, { groupRules: { "vault:read": "approval" } });
+    expect((await updateBrainProfile(p.id, { mode: "read" })).groupRules).toBeUndefined();
+  });
+
+  it("a stored profile with malformed group rules is unreadable (fail closed)", () => {
+    const base = { ...createdShape(), id: "g" };
+    expect(parseBrainProfile(JSON.stringify(base), "g")).not.toBeNull();
+    expect(
+      parseBrainProfile(JSON.stringify({ ...base, groupRules: { "vault:read": "allow" } }), "g")
+        ?.groupRules
+    ).toEqual({ "vault:read": "allow" });
+    expect(
+      parseBrainProfile(JSON.stringify({ ...base, groupRules: { "vault:read": "maybe" } }), "g")
+    ).toBeNull();
+    expect(
+      parseBrainProfile(JSON.stringify({ ...base, groupRules: { "x y": "blocked" } }), "g")
+    ).toBeNull();
+  });
+
+  it("§4.5 — the mirror folds a non-allow group rule to the safe side; a tool rule wins", async () => {
+    const p = await createBrainProfile({
+      name: "Folded groups",
+      mode: "full",
+      groupRules: { "vault:write": "blocked", "vault:read": "allow" },
+      rules: { vault_move: "allow" },
+    });
+    const m = await mirrorFieldsOf(p);
+    expect(m.tools).not.toBeNull();
+    expect(m.tools).not.toContain("vault_delete");
+    expect(m.tools).not.toContain("vault_write");
+    expect(m.tools).toContain("vault_move"); // its own rule wins
+    expect(m.tools).toContain("vault_read");
+    // "allow" groups alone change nothing in the mirror.
+    const allowOnly = { ...p, rules: {}, groupRules: { "vault:read": "allow" } } as BrainProfile;
+    expect((await mirrorFieldsOf(allowOnly)).tools).toBeNull();
+  });
+});
+
+/** A valid stored profile shape (parseBrainProfile tests). */
+function createdShape(): Record<string, unknown> {
+  return {
+    name: "G",
+    mode: "full",
+    rules: {},
+    tools: null,
+    connectors: null,
+    accounts: {},
+    skillTags: null,
+    contextDocs: [],
+    vaultRead: null,
+    vaultWrite: null,
+    budgets: null,
+    approvalTtlSeconds: null,
+    origin: "owner",
+    createdAt: "2026-11-01T00:00:00.000Z",
+    updatedAt: "2026-11-01T00:00:00.000Z",
+  };
+}

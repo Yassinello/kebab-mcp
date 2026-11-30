@@ -60,7 +60,9 @@ import {
   BRAIN_PROFILES_MAX,
   listBrainProfiles,
   registryTools,
+  synthesizedDefaultProfile,
   updateBrainProfile,
+  type BrainProfile,
   type RegistryTool,
 } from "@/core/brain-profiles";
 import {
@@ -368,5 +370,134 @@ describe("PRF-08 — the migration widens nothing", () => {
     expect(back.level).toBe("read");
     expect(back.decisions).toEqual(now.decisions);
     expect((before as { level: string }).level).toBe("read");
+  });
+});
+
+describe("PRF-08 — AGT-05 and concurrent writers (security review)", () => {
+  /** Store `default` as the owner left it (written as is, past the store's own checks). */
+  function storeDefault(over: Partial<BrainProfile>): void {
+    mem.map.set(
+      "brainprofile:default",
+      JSON.stringify({ ...synthesizedDefaultProfile(), origin: "owner", ...over })
+    );
+  }
+
+  /** The MCP keys also open the dashboard: no ADMIN_AUTH_TOKEN (dev / fallback). */
+  function mcpKeysOpenDashboard(): void {
+    delete envVars.ADMIN_AUTH_TOKEN;
+  }
+
+  it("AGT-05 — the main key without an entry is not bound to an Asks first default", async () => {
+    mcpKeysOpenDashboard();
+    storeDefault({ mode: "assist" });
+    const report = await runBrainProfilesMigration();
+    expect(mem.map.has(`devices:${MAIN_ID}`)).toBe(false);
+    expect(report.bound).not.toContain(MAIN_ID);
+    expect(report.skipped).toContainEqual({ id: MAIN_ID, reason: "not_representable" });
+    // Still served as today: no entry = full, never Asks first.
+    expect((await resolveCallerMeta(MAIN_ID)).access).toBe("full");
+  });
+
+  it("AGT-05 — the main key with an empty entry is not bound to an Asks first default", async () => {
+    mcpKeysOpenDashboard();
+    storeDefault({ mode: "assist" });
+    put(MAIN_ID, {});
+    const report = await runBrainProfilesMigration();
+    expect(JSON.parse(mem.map.get(`devices:${MAIN_ID}`)!)).not.toHaveProperty("profileId");
+    expect(report.skipped).toContainEqual({ id: MAIN_ID, reason: "not_representable" });
+    expect((await resolveCallerMeta(MAIN_ID)).access).toBe("full");
+  });
+
+  it("AGT-05 — a dashboard key is never bound to an Asks first profile by fingerprint", async () => {
+    mcpKeysOpenDashboard();
+    const second = tokenId("1".repeat(64)); // the second MCP_AUTH_TOKEN key
+    put(second, { access: "assist", tools: ["vault_read"] });
+    const report = await runBrainProfilesMigration();
+    expect(JSON.parse(mem.map.get(`devices:${second}`)!)).not.toHaveProperty("profileId");
+    expect(report.skipped).toContainEqual({ id: second, reason: "not_representable" });
+  });
+
+  it("AGT-05 — with a separate dashboard token, the main key is bound to default as before", async () => {
+    storeDefault({ mode: "assist" });
+    const report = await runBrainProfilesMigration();
+    expect(report.bound).toContain(MAIN_ID);
+  });
+
+  /**
+   * A writer (revoke, suspend) that lands right before the migration's own
+   * write — after its last read. `field` is added to the stored entry then.
+   */
+  async function withWriteLanding(
+    id: string,
+    field: Record<string, unknown>,
+    fn: () => Promise<unknown>
+  ): Promise<void> {
+    const key = `devices:${id}`;
+    const { set, compareAndSet } = mem.kv;
+    let landed = false;
+    const land = (k: string) => {
+      if (landed || k !== key) return;
+      landed = true;
+      const cur = JSON.parse(mem.map.get(key)!) as Record<string, unknown>;
+      mem.map.set(key, JSON.stringify({ ...cur, ...field }));
+    };
+    mem.kv.set = async (k, v, ttl) => {
+      land(k);
+      return set(k, v, ttl);
+    };
+    mem.kv.compareAndSet = async (k, e, v) => {
+      land(k);
+      return compareAndSet(k, e, v);
+    };
+    try {
+      await fn();
+    } finally {
+      mem.kv.set = set;
+      mem.kv.compareAndSet = compareAndSet;
+    }
+    expect(landed).toBe(true);
+  }
+
+  it("rule 3 — a revoke landing right before the write is never undone", async () => {
+    put(hex(2), { access: "read" });
+    await withWriteLanding(hex(2), { revokedAt: AT }, () => runBrainProfilesMigration());
+    const e = JSON.parse(mem.map.get(`devices:${hex(2)}`)!) as Record<string, unknown>;
+    expect(e.revokedAt).toBe(AT);
+    expect(e).not.toHaveProperty("profileId");
+  });
+
+  it("rule 3 — a suspension landing right before the write is kept; the entry is bound from its fresh value", async () => {
+    put(hex(2), { access: "read" });
+    await withWriteLanding(hex(2), { suspendedAt: AT }, () => runBrainProfilesMigration());
+    const e = JSON.parse(mem.map.get(`devices:${hex(2)}`)!) as Record<string, unknown>;
+    expect(e.suspendedAt).toBe(AT);
+    expect(e.profileId).toMatch(/^m-/);
+    expect(e).toMatchObject({ access: "read", label: `Client ${hex(2)}`, createdAt: AT });
+  });
+
+  it("rule 3 — without compare-and-set, a change made meanwhile is re-read, never overwritten", async () => {
+    put(hex(2), { access: "read", skillTags: ["perso"] });
+    const store = mem.kv as Partial<typeof mem.kv>;
+    const cas = mem.kv.compareAndSet;
+    delete store.compareAndSet;
+    // The owner renames the client while the pass creates its profile.
+    const { get } = mem.kv;
+    let reads = 0;
+    mem.kv.get = async (k) => {
+      const v = await get(k);
+      if (k === `devices:${hex(2)}` && ++reads === 1) {
+        mem.map.set(k, JSON.stringify({ ...JSON.parse(v!), label: "Renamed" }));
+      }
+      return v;
+    };
+    try {
+      await runBrainProfilesMigration();
+    } finally {
+      mem.kv.get = get;
+      mem.kv.compareAndSet = cas;
+    }
+    const e = JSON.parse(mem.map.get(`devices:${hex(2)}`)!) as Record<string, unknown>;
+    expect(e).toMatchObject({ label: "Renamed", access: "read", skillTags: ["perso"] });
+    expect(e.profileId).toMatch(/^m-/);
   });
 });

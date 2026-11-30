@@ -10,10 +10,15 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 const rootKV = new Map<string, string>();
 const tenantKV = new Map<string, string>();
 let currentTenant: string | null = null;
+/** Keys whose read fails (a KV error). */
+const failing = new Set<string>();
 
 function mapStore(m: Map<string, string>) {
   return {
-    get: async (k: string) => m.get(k) ?? null,
+    get: async (k: string) => {
+      if (failing.has(k)) throw new Error("kv down");
+      return m.get(k) ?? null;
+    },
     set: async (k: string, v: string) => {
       m.set(k, v);
     },
@@ -42,6 +47,7 @@ vi.mock("@/core/config", () => ({
 }));
 
 import {
+  CallerMetaUnavailableError,
   callerMetaForProfile,
   resolveCallerMeta,
   resolveTokenAccess,
@@ -74,6 +80,7 @@ function putDevice(entry: Record<string, unknown>, kv = rootKV): void {
 }
 
 beforeEach(() => {
+  failing.clear();
   rootKV.clear();
   tenantKV.clear();
   currentTenant = null;
@@ -199,6 +206,23 @@ describe("PRF-03 — a bound client gets the profile's settings", () => {
     expect(meta).not.toHaveProperty("rules");
     expect(meta).not.toHaveProperty("profileName");
     expect(await resolveTokenSkillScope(ID)).toEqual(["a"]);
+  });
+
+  it("a KV error on the bound profile fails closed: no meta without its rules, folders or accounts", async () => {
+    putProfile(
+      profile({
+        mode: "read",
+        rules: { vault_read: "blocked" },
+        vaultRead: ["Notes/"],
+        accounts: { google: ["work"] },
+      })
+    );
+    putDevice({ profileId: "notes" });
+    expect((await resolveCallerMeta(ID)).rules).toEqual({ vault_read: "blocked" });
+    failing.add("brainprofile:notes");
+    await expect(resolveCallerMeta(ID)).rejects.toBeInstanceOf(CallerMetaUnavailableError);
+    // The auth step's own check fails closed on the same error (503 there).
+    await expect(resolveTokenStanding(ID)).rejects.toThrow(/kv down/);
   });
 
   it("callerMetaForProfile gives what a client of the profile gets", async () => {

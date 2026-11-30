@@ -20,6 +20,9 @@ import {
   resolveCallerMeta,
   runWithCallerMeta,
   getCallerMeta,
+  CallerMetaUnavailableError,
+  callerMetaUnavailableResponse,
+  type CallerMeta,
 } from "@/core/token-scope";
 import { accessRefusalText, decideToolAccess } from "@/core/tool-access";
 import { toolGateContext } from "@/core/tool-gate-context";
@@ -617,12 +620,25 @@ async function serveTransport(ctx: PipelineContext, body: unknown): Promise<Resp
   // Skills v2 §6: resolve the token's skill tag scope once, and keep it
   // ambient for the whole request (tools getter, tool handlers, prompts,
   // resources and the instructions block all read it).
-  const [skillScope, callerMeta] = await Promise.all([
-    resolveTokenSkillScope(ctx.tokenId),
-    // Kebab House phase 0: the caller's bound profile (my_context) and
-    // device label (usage counters), resolved once per request.
-    resolveCallerMeta(ctx.tokenId, { managed }),
-  ]);
+  let skillScope: string[] | null;
+  let callerMeta: CallerMeta;
+  try {
+    [skillScope, callerMeta] = await Promise.all([
+      resolveTokenSkillScope(ctx.tokenId),
+      // Kebab House phase 0: the caller's bound profile (my_context) and
+      // device label (usage counters), resolved once per request.
+      resolveCallerMeta(ctx.tokenId, { managed }),
+    ]);
+  } catch (err) {
+    // Fail closed: settings that cannot be read are never replaced by
+    // partial ones (no profile rules, folders or account limits) — 503,
+    // like the auth step for an unreadable entry.
+    if (!(err instanceof CallerMetaUnavailableError)) throw err;
+    console.error(`[Kebab MCP] caller settings unreadable for ${ctx.tokenId}: ${err.message}`);
+    const res = callerMetaUnavailableResponse();
+    res.headers.set("x-request-id", ctx.requestId);
+    return res;
+  }
   // AGT-06b: once the level is known, an `assist` device is rate limited
   // per request even when the instance's limiter is off.
   if (callerMeta.access === "assist") {

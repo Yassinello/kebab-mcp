@@ -182,3 +182,39 @@ export async function resolveAccountIdForType(
 ): Promise<ProviderAccountResolution> {
   return resolveForType(type, args, "error_no_account");
 }
+
+/**
+ * Profiles v3 (spec §3) — the Unipile accounts the caller's profile allows,
+ * or null when it sets no limit.
+ */
+export function allowedUnipileAccounts(): readonly string[] | null {
+  return getCallerMeta()?.accounts?.[CONNECTOR_ID] ?? null;
+}
+
+/** Why a chat cannot be used under the caller's account limit. */
+export interface ChatAccountRefusal {
+  error: "error_chat_not_found" | "error_account_not_allowed";
+  detail: string;
+  available_accounts?: string[];
+}
+
+/**
+ * Profiles v3 (spec §3) — a tool that reads or acts by `chat_id` must not
+ * reach a chat of an account the caller's profile does not allow: the chat
+ * id alone names a conversation of ANY connected account. With a limit,
+ * the chat is fetched and refused unless its owning account is allowed (a
+ * chat whose account the vendor does not report is refused too — fail
+ * closed). Without a limit: null, and no extra call.
+ */
+export async function chatAccountRefusal(chatId: string): Promise<ChatAccountRefusal | null> {
+  const allowed = allowedUnipileAccounts();
+  if (allowed === null) return null;
+  const chat = await getMessagingProvider().getChat(chatId);
+  if (!chat) return { error: "error_chat_not_found", detail: `No chat ${chatId}.` };
+  if (chat.accountId !== null && allowed.includes(chat.accountId)) return null;
+  return {
+    error: "error_account_not_allowed",
+    detail: `Chat ${chatId} belongs to an account this client's profile does not allow.`,
+    available_accounts: [...allowed],
+  };
+}
