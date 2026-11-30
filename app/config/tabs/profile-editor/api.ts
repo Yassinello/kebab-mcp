@@ -5,7 +5,11 @@
  * Pure module (no React, no Node import): shared by the Profiles list, the
  * profile editor and their tests.
  */
-import type { AccessLevel } from "@/core/access-levels";
+import {
+  ACCESS_LEVEL_LABELS,
+  ACCESS_LEVEL_SUBTITLES,
+  type AccessLevel,
+} from "@/core/access-levels";
 import type { ToolRule } from "@/core/tool-rules";
 
 export type ProfileMode = AccessLevel;
@@ -137,27 +141,10 @@ export type ProfilePatch = Partial<
 /** The doc name of About you in `contextDocs`. */
 export const ABOUT_YOU_DOC = "default";
 
-/** Spec §1.3, in display order. */
-export const MODES: readonly { id: ProfileMode; label: string; subtitle: string }[] = [
-  {
-    id: "full",
-    label: "Acts directly",
-    subtitle:
-      'Uses every tool without asking. Emails and messages still follow "Review before sending".',
-  },
-  {
-    id: "assist",
-    label: "Asks first",
-    subtitle:
-      "For a client nobody watches (a bot, a scheduled agent). Reads freely; asks you before changing or sending anything.",
-  },
-  {
-    id: "memory",
-    label: "Notes only",
-    subtitle: "Reads, and saves notes, facts and About you. Cannot act in your apps.",
-  },
-  { id: "read", label: "Read only", subtitle: "Reads." },
-];
+/** Spec §1.3, in display order (words from src/core/access-levels.ts). */
+export const MODES: readonly { id: ProfileMode; label: string; subtitle: string }[] = (
+  ["full", "assist", "memory", "read"] as const
+).map((id) => ({ id, label: ACCESS_LEVEL_LABELS[id], subtitle: ACCESS_LEVEL_SUBTITLES[id] }));
 
 export function modeLabel(mode: ProfileMode): string {
   return MODES.find((m) => m.id === mode)?.label ?? mode;

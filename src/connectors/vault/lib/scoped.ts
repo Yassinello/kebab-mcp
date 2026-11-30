@@ -218,7 +218,7 @@ export function scopedVaultBackend(
     if (!isInZone(p, s.write)) throw outside(`"${p}"`);
     if (isAssist && isReservedForAssist(p, await contextPath())) {
       throw new VaultZoneError(
-        `"${p}" is reserved (Memory/ and the profile note): an unattended assistant can never write it.`
+        `"${p}" is reserved (Memory/ and the profile note): a client whose profile is Asks first can never write it.`
       );
     }
     return p;

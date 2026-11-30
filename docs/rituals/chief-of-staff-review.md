@@ -1,6 +1,6 @@
 # Chief of staff review
 
-**For:** an unattended assistant (`assist` level), such as the [chief-of-staff kit](../CHIEF-OF-STAFF.md). Its own scheduler runs it (the kit: Monday at 09:30). You can also ask it to "review the week".
+**For:** a client whose profile is Asks first (`assist`), such as the [chief-of-staff kit](../CHIEF-OF-STAFF.md). Its own scheduler runs it (the kit: Monday at 09:30). You can also ask it to "review the week".
 
 **What it does:** reads the last seven days of its journal (`Agents/<name>/journal/YYYY-MM-DD.md`) and its state, compares them with your profile, its rules and what it already proposed (`brain_proposals`), and turns what should last into proposals:
 

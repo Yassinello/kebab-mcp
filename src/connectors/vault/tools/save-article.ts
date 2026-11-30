@@ -58,7 +58,7 @@ export async function handleSaveArticle(params: {
     throw new Error("URL rejected: Access to this Kebab House instance is not allowed");
   }
   // AGT-14: the hostname (never the path or the query) of what an
-  // unattended assistant makes the reader load.
+  // Asks first client makes the reader load.
   noteEgressUrl(params.url);
 
   const jinaUrl = `https://r.jina.ai/${params.url}`;

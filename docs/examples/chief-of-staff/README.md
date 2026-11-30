@@ -1,6 +1,6 @@
 # Chief of staff kit
 
-A personal assistant that runs around the clock, that you talk to on Telegram, and whose brain is your Kebab House: Claude Code with the Telegram channel, in a small container, connected to your instance with an **unattended assistant** device (`assist` level). It reads your mail, calendar and notes, prepares messages you approve in the dashboard, proposes what it learns, and sends you a brief every morning.
+A personal assistant that runs around the clock, that you talk to on Telegram, and whose brain is your Kebab House: Claude Code with the Telegram channel, in a small container, connected to your instance with its own device key and a profile in **Asks first** (`assist`). It reads your mail, calendar and notes, prepares messages you approve in the dashboard, proposes what it learns, and sends you a brief every morning.
 
 Allow one to two hours, in one sitting. Your Kebab House must already be deployed and set up (the brain alone: about 10 minutes, see the [README](../../../README.md#quick-start)). The test recipe and the Hermes variant are in [docs/CHIEF-OF-STAFF.md](../../CHIEF-OF-STAFF.md).
 
@@ -50,7 +50,7 @@ Set them in your host's secret store. None has a value in this folder, and none 
 ## Step 0. Prerequisites (15 min)
 
 - Your Kebab House, updated to a release with the chief-of-staff preset, with the **Google Workspace connector** set up (the claude.ai account connectors are not available to a server-side Claude Code, so mail and calendar go through Kebab House).
-- Check the approval mode in _Settings_: the default (`link`) is what you want. In `KEBAB_APPROVAL_MODE=confirm` an unattended assistant gets no sending tool at all.
+- Check the approval mode in _Settings_: the default (`link`) is what you want. In `KEBAB_APPROVAL_MODE=confirm` a client whose profile is Asks first gets no sending tool at all.
 - A Telegram account, and a **new bot** for this server (BotFather → `/newbot`). One bot is read by one process: if you test on your laptop, use another bot there.
 - Your Telegram id (send a message to `@userinfobot`).
 - A host account (Railway: the CLI, `railway login`) and a GitHub repository to deploy from: copy this folder to the root of a new private repository.

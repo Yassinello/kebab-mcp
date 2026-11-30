@@ -3,10 +3,12 @@
 /**
  * AI clients page — the main key: the key this Kebab House was set up with
  * (the bootstrap token from /welcome, or the first MCP_AUTH_TOKEN entry).
- * Its name, the clients detected on it, its full access, and Rotate behind
- * a clear warning: every client that holds it must be updated.
+ * Its name, the clients detected on it, its profile (profiles v3: given by
+ * the page, with "Change profile" and the note that the main key also opens
+ * the dashboard), and Rotate behind a clear warning: every client that holds
+ * it must be updated.
  */
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { OutlineIcon } from "../../components/outline-icon";
 import { BUTTON } from "../../components/buttons";
 import { hasDeviceName } from "@/core/device-name";
@@ -23,6 +25,7 @@ export interface MainKeyView {
   lastActivityAt?: string | null | undefined;
   lastSeenAt: string | null;
   source?: "env" | "bootstrap" | undefined;
+  profileId?: string | null | undefined;
 }
 
 const SMALL_BTN =
@@ -33,8 +36,11 @@ export function MainKeyCard({
   busy,
   onRename,
   onRotate,
+  profile,
 }: {
   row: MainKeyView;
+  /** Its profile line, "Change profile" and the main-key note (from the page). */
+  profile?: ReactNode;
   busy: boolean;
   onRename: (label: string) => Promise<void>;
   /** Rotates and returns the new key (null on failure: the page shows why). */
@@ -99,11 +105,11 @@ export function MainKeyCard({
               {usedByLine(clients, lastCall)}
             </p>
             <p className="mt-1 text-xs text-text-muted">
-              The key this Kebab House was set up with. Whoever holds it can do everything.
+              The key this Kebab House was set up with. It also opens your dashboard.
             </p>
           </div>
           <div className="ml-auto flex shrink-0 items-center gap-3">
-            <AccessLevelBadge level={row.access ?? "full"} name={name} />
+            {!row.profileId && <AccessLevelBadge level={row.access ?? "full"} name={name} />}
             <button
               type="button"
               className={SMALL_BTN}
@@ -117,6 +123,8 @@ export function MainKeyCard({
             </button>
           </div>
         </div>
+
+        {profile && <div className="mt-3 space-y-3 sm:pl-9">{profile}</div>}
 
         {confirming && (
           <div

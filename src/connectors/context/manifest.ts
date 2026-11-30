@@ -65,7 +65,7 @@ export const contextConnector: ConnectorManifest = {
       description:
         "Update the user's personal profile (the one returned by my_context). Only call it when the user asks you to " +
         "remember something about themselves, or after they validated a proposed profile. mode=append adds a section; " +
-        "mode=replace rewrites the whole profile. For an unattended assistant the change becomes a proposal the user " +
+        "mode=replace rewrites the whole profile. For a client whose profile is Asks first the change becomes a proposal the user " +
         "accepts in their dashboard (pass a source).",
       schema: myContextUpdateSchema,
       handler: async (args) => handleMyContextUpdate(args),

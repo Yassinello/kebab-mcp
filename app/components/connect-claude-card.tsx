@@ -118,9 +118,9 @@ export function ConnectClaudeCard({
         <Step
           n={3}
           tone={t}
-          title="Choose the access level"
+          title="Choose its profile"
           art={<AccessArt accent={t.accent} />}
-          text="Pick “Read + my profile and notes” (recommended), then Approve."
+          text="Pick the profile it connects with, then Allow."
         />
       </ol>
 

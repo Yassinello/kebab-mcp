@@ -39,7 +39,7 @@ Create `src/connectors/<name>/manifest.ts` exporting a `ConnectorManifest`, regi
 
 ## How do I revoke access for a single AI client?
 
-Open **AI clients**. Every client has its own entry: the ones that signed in (OAuth) and the ones you gave a key (**Connect a client**). Clients that share the main key are listed on it: give one its own key first, then revoke or rotate. **Revoke** cuts that client off at once; the others keep working. You can also change a client's access level there: *read only*, *read + my profile and notes*, or *everything*.
+Open **AI clients**. Every client has its own entry: the ones that signed in (OAuth) and the ones you gave a key (**Connect a client**). Clients that share the main key are listed on it: give one its own key first, then revoke or rotate. **Revoke** cuts that client off at once; the others keep working. You can also move a client to another profile there; what a profile may do is set on the **Profiles** page.
 
 Never give an AI client your admin key: it opens the dashboard. If one uses it, Overview shows a warning.
 

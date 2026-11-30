@@ -1,5 +1,5 @@
 /**
- * COS-04: the rituals of an unattended assistant (run by its own scheduler,
+ * COS-04: the rituals of an Asks first client (run by its own scheduler,
  * not by the user). Listed in the dashboard catalogue and by
  * skill_templates_list; not offered as starter skills on the welcome page
  * nor suggested by the guided setup, which are about the brain alone.

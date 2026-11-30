@@ -15,7 +15,7 @@ import { formatRelativeTime } from "@/core/relative-time";
  *
  * U19 (UX audit 2026-11): a subject chip shows its facts in place, each
  * with its source and date (plain text), and opens the note on demand.
- * Notes under `Agents/` (an unattended assistant's own folders) carry a
+ * Notes under `Agents/` (an Asks first client's own folders) carry a
  * small "assistant" tag.
  */
 
@@ -59,7 +59,7 @@ interface SubjectRow {
   items?: SubjectFact[];
 }
 
-/** An unattended assistant's own folder (src/core/vault-zones.ts AGENTS_FOLDER). */
+/** An Asks first client's own folder (src/core/vault-zones.ts AGENTS_FOLDER). */
 function isAgentNote(path: string): boolean {
   return path.startsWith("Agents/");
 }
@@ -67,7 +67,7 @@ function isAgentNote(path: string): boolean {
 function AssistantTag() {
   return (
     <span
-      title="Written by an unattended assistant, in its own folder"
+      title="Written by a client whose profile is Asks first, in its own folder"
       className="inline-block rounded-full border border-border bg-bg-muted px-1.5 py-px text-[10px] font-medium text-text-dim align-middle"
     >
       assistant

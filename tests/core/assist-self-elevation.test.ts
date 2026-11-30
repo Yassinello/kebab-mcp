@@ -323,7 +323,7 @@ describe("AGT-10 — kebab_setup, skill_template_install and my_context_update a
     const r = await handleKebabSetup({ action: "status" });
     if (level === "assist") {
       expect(r.isError).toBe(true);
-      expect(r.content[0]!.text).toMatch(/unattended assistant/);
+      expect(r.content[0]!.text).toMatch(/its profile is Asks first/);
       // Nothing was written: no onboarding state.
       expect([...kvStore.keys()]).toEqual([]);
     } else {

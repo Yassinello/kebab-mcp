@@ -4,6 +4,7 @@ import { PRODUCT } from "@/core/constants/brand";
 import { useCallback, useEffect, useState, type JSX } from "react";
 import { ConnectClaudeCard } from "../../components/connect-claude-card";
 import { useWelcomeDispatch, useWelcomeState } from "../WelcomeStateContext";
+import { PENDING_ASSISTANT_KEY, type PendingAssistant } from "../../components/pending-assistant";
 
 /**
  * TestStep — step 3 of the welcome wizard: connect Claude, then say one
@@ -14,6 +15,10 @@ import { useWelcomeDispatch, useWelcomeState } from "../WelcomeStateContext";
  * setup phrase. Other clients (Cursor, Claude Code, ChatGPT, token
  * clients) sit in a closed section of the card. The admin key minted on
  * step 2 is never shown here: AI clients do not use it.
+ *
+ * "Name your assistant" (profiles v3, PRF-13) comes first: the name and
+ * role of the default profile, saved on it by the dashboard's first
+ * Overview (this page has no dashboard session yet).
  *
  * The MCP self-test is an optional check; "Open my dashboard" is always
  * available. Dashboard links pass the admin key as `?token=` so the proxy
@@ -82,6 +87,8 @@ export function TestStep({ durableBackend, onBack }: TestStepProps): JSX.Element
         </p>
       </header>
 
+      <NameAssistantPanel />
+
       <div className="mb-6">
         <ConnectClaudeCard mcpUrl={mcpUrl} tone="dark" skillHref={skillHref} />
       </div>
@@ -119,6 +126,109 @@ export function TestStep({ durableBackend, onBack }: TestStepProps): JSX.Element
 }
 
 // ── Panels ────────────────────────────────────────────────────────────
+
+function readPending(): PendingAssistant | null {
+  try {
+    const raw = localStorage.getItem(PENDING_ASSISTANT_KEY);
+    const v = raw ? (JSON.parse(raw) as Partial<PendingAssistant>) : null;
+    return v && typeof v.name === "string"
+      ? { name: v.name, role: typeof v.role === "string" ? v.role : "" }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/** "Name your assistant": the default profile's name and role. */
+export function NameAssistantPanel() {
+  const [name, setName] = useState("Assistant");
+  const [role, setRole] = useState("");
+  const [saved, setSaved] = useState(false);
+  useEffect(() => {
+    const p = readPending();
+    if (p) {
+      setName(p.name);
+      setRole(p.role);
+      setSaved(true);
+    }
+  }, []);
+  const save = () => {
+    try {
+      localStorage.setItem(
+        PENDING_ASSISTANT_KEY,
+        JSON.stringify({ name: name.trim(), role: role.trim() })
+      );
+      setSaved(true);
+    } catch {
+      setSaved(false);
+    }
+  };
+  const field =
+    "mt-1 w-full rounded-md border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100 focus-visible:outline-2 focus-visible:outline-blue-400";
+  return (
+    <section
+      aria-labelledby="name-assistant-title"
+      data-testid="name-assistant"
+      className="mb-6 rounded-lg border border-slate-800 bg-slate-900/20 px-5 py-4"
+    >
+      <h2 id="name-assistant-title" className="text-sm font-semibold text-slate-200">
+        Name your assistant
+      </h2>
+      <p className="mt-0.5 text-xs text-slate-400 leading-relaxed">
+        Your AI clients start on one profile. Its name and role are what they call it; you can
+        change them later in Profiles.
+      </p>
+      <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div>
+          <label htmlFor="assistant-name" className="block text-xs font-medium text-slate-300">
+            Name
+          </label>
+          <input
+            id="assistant-name"
+            value={name}
+            maxLength={60}
+            onChange={(e) => {
+              setName(e.target.value);
+              setSaved(false);
+            }}
+            className={field}
+          />
+        </div>
+        <div>
+          <label htmlFor="assistant-role" className="block text-xs font-medium text-slate-300">
+            Role (optional)
+          </label>
+          <input
+            id="assistant-role"
+            value={role}
+            maxLength={80}
+            placeholder="For example chief of staff"
+            onChange={(e) => {
+              setRole(e.target.value);
+              setSaved(false);
+            }}
+            className={field}
+          />
+        </div>
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-3">
+        <button
+          type="button"
+          onClick={save}
+          disabled={!name.trim()}
+          className="bg-slate-800 hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed text-slate-200 px-3 py-1.5 rounded-md text-xs font-semibold border border-slate-700"
+        >
+          Save the name
+        </button>
+        {saved && (
+          <p role="status" className="text-xs text-emerald-300">
+            Saved. Your dashboard applies it when you open it.
+          </p>
+        )}
+      </div>
+    </section>
+  );
+}
 
 function TestMcpPanel({
   persistenceReady,

@@ -1,7 +1,7 @@
 ---
 name: chief-of-staff-review
 description: >-
-  Use when an unattended assistant (a chief of staff started by a schedule, with no one
+  Use when a client whose profile is Asks first (a chief of staff started by a schedule, no one
   watching) runs the weekly review, or when the owner asks it to "review the week" or
   "consolidate what you learned". Reads the past seven days of the agent's own journal and
   state, and turns what should last into proposals the owner accepts or rejects: facts,

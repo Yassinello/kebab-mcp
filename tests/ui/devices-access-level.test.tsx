@@ -5,7 +5,8 @@
  * Audit 2026-11 (A1) — Devices tab: each device shows its access level.
  * UX audit 2026-11 (U7): the row shows it as a read-only badge; the level
  * is changed in the opened row, after a confirmation that says what the
- * device gains or loses.
+ * device gains or loses. Profiles v3: only for a client with custom
+ * settings (no profileId) — the others take their level from their profile.
  */
 import "../components/setup";
 import { describe, it, expect, vi, beforeEach } from "vitest";
@@ -38,7 +39,7 @@ describe("DevicesTab access level", () => {
 
   it("U7 — the row shows the level read-only; a change needs the opened row and a confirmation", async () => {
     render(<DevicesTab />);
-    expect(await screen.findByTestId("access-badge")).toHaveTextContent("Read + profile and notes");
+    expect(await screen.findByTestId("access-badge")).toHaveTextContent("Notes only");
     // No select in the row any more.
     expect(screen.queryByLabelText("What Claude can do")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Show details for Claude" }));
@@ -47,12 +48,12 @@ describe("DevicesTab access level", () => {
     expect([...select.options].map((o) => o.textContent)).toEqual([
       "Choose a level…",
       "Read only",
-      "Unattended assistant",
-      "Everything",
+      "Asks first",
+      "Acts directly",
     ]);
     fireEvent.change(select, { target: { value: "full" } });
     fireEvent.click(screen.getByRole("button", { name: "Review the change" }));
-    const dialog = screen.getByRole("dialog", { name: /Raise Claude to “Everything”/ });
+    const dialog = screen.getByRole("dialog", { name: /Raise Claude to “Acts directly”/ });
     expect(within(dialog).getByTestId("access-gains")).toHaveTextContent(
       "Use every tool of its connectors"
     );
@@ -103,7 +104,9 @@ describe("DevicesTab access level", () => {
     // AI clients (2026-11): oauth kind, never used — "Signed in · Not used yet"
     // at first glance; the scope ("All connectors") is in the opened row.
     expect(screen.getByTestId("device-line")).toHaveTextContent("Signed in · Not used yet");
-    expect(screen.getByText("Signed in with your Kebab URL")).toBeInTheDocument();
+    // Profiles v3: a client without a profile sits under "Custom settings".
+    expect(screen.getByText("Custom settings", { selector: "h3" })).toBeInTheDocument();
+    expect(screen.getByTestId("device-profile")).toHaveTextContent("Custom settings");
     expect(screen.queryByText("All connectors")).toBeNull();
     expect(screen.queryByRole("button", { name: "Revoke" })).toBeNull();
     const chevron = screen.getByRole("button", { name: "Show details for Claude" });

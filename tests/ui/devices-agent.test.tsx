@@ -83,7 +83,7 @@ describe("DevicesTab — AGT-11 what each device may do and did today", () => {
     render(<DevicesTab />);
     fireEvent.click(await screen.findByText("Cos"));
     const panel = await screen.findByTestId("device-agent-summary");
-    expect(within(panel).getByText("Unattended assistant")).toBeTruthy();
+    expect(within(panel).getByText("Asks first")).toBeTruthy();
     expect(within(panel).getByText("3 listed")).toBeTruthy();
     expect(within(panel).getByText("Agents/cos/")).toBeTruthy();
     expect(within(panel).getByText("everything")).toBeTruthy();
@@ -281,26 +281,32 @@ describe("DevicesTab — COS-01 the Chief of staff preset", () => {
     profiles: ["default", "cos-rules"],
   };
 
-  it("COS-01 — review, edit the tool list, create; the key is shown once", async () => {
+  it("COS-01 — the bot path: a new Asks first profile, then its key, shown once", async () => {
     postHandler = (b) =>
       b.action === "preset-settings"
         ? { status: 200, body: { preset: "chief-of-staff", settings } }
-        : { status: 200, body: { token: "kbm_" + "9".repeat(64), tokenId: "deadbeef" } };
+        : b.name === "Captain"
+          ? { status: 201, body: { profile: { id: "captain", name: "Captain", mode: "assist" } } }
+          : b.action === "create-preset"
+            ? {
+                status: 200,
+                body: { token: "kbm_" + "9".repeat(64), tokenId: "deadbeef", profileId: "captain" },
+              }
+            : { status: 200, body: { ok: true } };
     render(<DevicesTab />);
     // AI clients (2026-11): one "Connect a client" button, path (c).
     fireEvent.click(await screen.findByRole("button", { name: "Connect a client" }));
     fireEvent.click(screen.getByRole("button", { name: /An assistant that works without you/ }));
     const dialog = screen.getByRole("dialog");
     expect(await within(dialog).findByDisplayValue("Agents/chief-of-staff/")).toBeTruthy();
-    expect(within(dialog).getByText(/default \+ cos-rules/)).toBeTruthy();
-    expect(within(dialog).getByText("Tools it may use (4 of 4)")).toBeTruthy();
-    fireEvent.click(within(dialog).getByLabelText("gmail_draft"));
+    // Profiles v3: no tool list to edit at creation.
+    expect(within(dialog).queryByText(/Tools it may use/)).toBeNull();
     fireEvent.click(within(dialog).getByRole("button", { name: "Create" }));
     await waitFor(() =>
       expect(posts()).toContainEqual({
         action: "create-preset",
-        label: "Chief of staff",
-        tools: ["calendar_create", "gmail_inbox", "gmail_send"],
+        label: "Captain",
+        profileId: "captain",
       })
     );
     expect(await screen.findByDisplayValue(new RegExp("kbm_9{8}"))).toBeTruthy();

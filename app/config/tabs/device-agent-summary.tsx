@@ -3,10 +3,11 @@
 /**
  * AGT-11 — what the owner sees about one device in the Devices tab: its
  * level, how many tools it may use, its vault zones, its last call, today's
- * budget usage (for an unattended assistant) and its expiry. Suspend and
- * Resume sit next to it in the row. An unattended assistant's "Vault writes"
+ * budget usage (for an Asks first client) and its expiry. Suspend and
+ * Resume sit next to it in the row. An Asks first client's "Vault writes"
  * line carries an "Edit" control (device-work-folder.tsx) when the row can
- * save it.
+ * save it. A client on a profile (profiles v3) only shows its last call,
+ * expiry and today's budget: its level, tools and folders are the profile's.
  */
 import type { ReactNode } from "react";
 import type { AccessLevel } from "@/core/access-levels";
@@ -46,16 +47,19 @@ export function DeviceAgentSummary({
   name = "",
   busy = false,
   onSaveWorkFolder,
+  settingsOnProfile = false,
 }: {
   row: DeviceAgentFields;
+  /** The client uses a profile: what it may do is shown on the profile's page. */
+  settingsOnProfile?: boolean | undefined;
   name?: string | undefined;
   busy?: boolean | undefined;
-  /** Change an unattended assistant's work folder (after its confirmation). */
+  /** Change the work folder of an Asks first client (after its confirmation). */
   onSaveWorkFolder?: ((folder: string) => Promise<void> | void) | undefined;
 }) {
   const access = row.access ?? "full";
   const assist = access === "assist";
-  const items: [string, ReactNode][] = [
+  const settings: [string, ReactNode][] = [
     ["Level", ACCESS_LEVELS_GLOSSARY[access].label],
     [
       "Allowed tools",
@@ -79,6 +83,9 @@ export function DeviceAgentSummary({
       ),
     ],
     ["Vault reads", zones(row.vaultRead, "everything")],
+  ];
+  const items: [string, ReactNode][] = [
+    ...(settingsOnProfile ? [] : settings),
     ["Last call", fmt(row.activity?.lastCallAt ?? row.lastSeenAt)],
     ["Expires", row.expiresAt ? fmt(row.expiresAt) : "never"],
   ];
@@ -92,7 +99,9 @@ export function DeviceAgentSummary({
           </div>
         ))}
       </dl>
-      <p className="mt-2 text-xs text-text-muted">{ACCESS_LEVELS_GLOSSARY[access].description}</p>
+      {!settingsOnProfile && (
+        <p className="mt-2 text-xs text-text-muted">{ACCESS_LEVELS_GLOSSARY[access].description}</p>
+      )}
       {row.activity && row.activity.budget.length > 0 && (
         <div className="mt-3">
           <p className="text-xs font-medium mb-1">Today&apos;s budget (UTC)</p>

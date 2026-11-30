@@ -29,7 +29,7 @@ This works for Claude on the web, the desktop app and the mobile app (add it onc
 1. **Add the connector.** Click **Connect Claude** on the welcome page or the dashboard. Claude opens with your URL already filled in: click **Add**, then **Connect**.
    By hand: in Claude, open **Settings → Connectors → Add custom connector**, give it a name (for example _Kebab House_), paste your Kebab House URL, then **Add** and **Connect**.
 2. **Authorise.** Claude sends you to your Kebab House page. If it asks you to sign in, use your admin key.
-3. **Choose the access level.** Pick **Read + my profile and notes** (recommended), then **Approve**. You can change it later in your dashboard, under **Devices**.
+3. **Choose its profile.** Pick the profile Claude connects with (your main profile is preselected), then **Allow**. You can move it to another profile later in your dashboard, under **AI clients**.
 
 You are back in Claude and Kebab House shows as connected.
 
@@ -97,7 +97,7 @@ More details per client: [CLIENTS.md](CLIENTS.md).
 Check **Settings → Connectors** in Claude: the connector must be there and connected. If it says _Connect_, click it and approve again. In a conversation, make sure the connector is turned on in the tools menu. Connectors added on the web can take a minute to appear in the desktop and mobile apps.
 
 **I chose "Read only" by mistake.**
-Claude can read your profile and skills but cannot save anything, so it cannot write your profile or install rituals. Open your dashboard, go to **Devices**, find Claude and change its access level to **Read + my profile and notes**. Or remove the connector in Claude, add it again and choose the right level on the approval page.
+Claude can read your profile and skills but cannot save anything, so it cannot write your profile or install rituals. Open your dashboard, go to **AI clients**, find Claude and move it to a profile in **Notes only** or **Acts directly**. Or remove the connector in Claude, add it again and choose the right profile on the approval page.
 
 **The link has expired.**
 Confirmation links work for 15 minutes. Ask Claude to propose the change again: you get a new link.

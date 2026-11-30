@@ -56,7 +56,7 @@ export const kebabConfigSchema = {
   device: z
     .object({
       id: z.string().max(64).describe('Client id from action "get".'),
-      // AGT-10: "assist" (unattended assistant) is deliberately absent — it
+      // AGT-10: "assist" (Asks first client) is deliberately absent — it
       // is never proposable from a conversation, only set in the dashboard.
       access: z.enum(["read", "memory", "full"]).optional(),
       // PRF-07: kept so the refusal names the dashboard; never applied.

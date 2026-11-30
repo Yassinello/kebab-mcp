@@ -1,51 +1,28 @@
 "use client";
 
-import { useState } from "react";
-import { ASSIST_LEVEL_SELECTABLE, type AccessLevel } from "@/core/access-levels";
+import { useId, useState } from "react";
+import {
+  ACCESS_LEVEL_LABELS,
+  ACCESS_LEVEL_SUBTITLES,
+  type AccessLevel,
+} from "@/core/access-levels";
 
-type Access = AccessLevel;
-
-/**
- * Audit 2026-11 — the three access levels offered on the consent page, in
- * plain words. Default: "memory" (read + save to your own profile, notes
- * and skills), so onboarding works without letting the client send anything.
- */
-const ACCESS_CHOICES: { value: Access; title: string; detail: string }[] = [
-  {
-    value: "read",
-    title: "Read only",
-    detail: "Load skills, read your profile and notes.",
-  },
-  {
-    value: "memory",
-    title: "Read + my profile and notes (recommended)",
-    detail: "Also save to your profile, notes and skills.",
-  },
-  {
-    value: "full",
-    title: "Everything",
-    detail:
-      "Also send messages and change things in your connected apps. Each message still needs your approval.",
-  },
-];
-
-/**
- * AGT-01 — the `assist` level (an agent running without supervision). Not
- * offered while ASSIST_LEVEL_SELECTABLE is off; a client that already has it
- * keeps seeing it, so approving again does not change its level.
- */
-const ASSIST_CHOICE: { value: Access; title: string; detail: string } = {
-  value: "assist",
-  title: "Unattended assistant",
-  detail:
-    "Reads, and sends only what you approve in the browser. Changes in your connected apps are limited to the tools you list for it. Never deletes.",
-};
+export interface ConsentProfileOption {
+  id: string;
+  name: string;
+  mode: AccessLevel;
+}
 
 /**
  * Kebab House phase 1 (OAU-06, TRU-05) — consent form. The decision is
  * POSTed with fetch and the browser then navigates to the returned URL:
  * this keeps the CSP `form-action 'self'` intact (a form POST answered by
  * a cross-site 302 would be blocked).
+ *
+ * Profiles v3 (docs/specs/profiles-cdc.md §6.2): one choice, the profile —
+ * "Claude will connect to your brain with the profile [Captain ▾] — Acts
+ * directly". No name, tags or level here any more: the name is the one the
+ * client gives, the rest is the profile's. The POST carries `profileId`.
  */
 export function AuthorizeForm(props: {
   query: string;
@@ -55,26 +32,22 @@ export function AuthorizeForm(props: {
   /** Host for web callbacks; the whole URI for an app's own scheme. */
   redirectTarget: string;
   redirectIsApp: boolean;
-  profiles: string[];
-  /** Settings of this client's existing device (re-authorization), if any. */
-  existing?: {
-    label: string;
-    profile: string | null;
-    skillTags: string[] | null;
-    access: Access;
-  } | null;
+  /** `default` first; never empty (the page falls back to `default`). */
+  profiles: ConsentProfileOption[];
+  /** This client's existing device (re-authorization), if any. */
+  existing?: { label: string; profileId: string | null } | null;
 }) {
   const existing = props.existing ?? null;
-  const [label, setLabel] = useState((existing?.label ?? props.clientName).slice(0, 40));
-  const [skillTags, setSkillTags] = useState((existing?.skillTags ?? []).join(", "));
-  const [profile, setProfile] = useState(existing?.profile ?? "");
-  const [access, setAccess] = useState<Access>(existing?.access ?? "memory");
+  const known = (id: string | null | undefined) =>
+    id && props.profiles.some((p) => p.id === id) ? id : null;
+  const [profileId, setProfileId] = useState(
+    known(existing?.profileId) ?? known("default") ?? props.profiles[0]?.id ?? "default"
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const choices =
-    ASSIST_LEVEL_SELECTABLE || existing?.access === "assist"
-      ? [...ACCESS_CHOICES.slice(0, 2), ASSIST_CHOICE, ...ACCESS_CHOICES.slice(2)]
-      : ACCESS_CHOICES;
+  const selectId = useId();
+  const subtitleId = useId();
+  const profile = props.profiles.find((p) => p.id === profileId) ?? null;
 
   const decide = async (decision: "approve" | "deny") => {
     setBusy(true);
@@ -84,17 +57,7 @@ export function AuthorizeForm(props: {
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          query: props.query,
-          decision,
-          label,
-          skillTags: skillTags
-            .split(/[,\s]+/)
-            .map((t) => t.replace(/^#/, "").trim())
-            .filter(Boolean),
-          profile: profile || null,
-          access,
-        }),
+        body: JSON.stringify({ query: props.query, decision, profileId }),
       });
       const data = (await res.json().catch(() => ({}))) as { redirect?: string; message?: string };
       if (!res.ok || !data.redirect) {
@@ -113,10 +76,6 @@ export function AuthorizeForm(props: {
     <div className="space-y-4">
       <div>
         <h1 className="text-lg font-semibold">Connect {props.clientName}?</h1>
-        <p className="text-sm text-text-dim mt-1">
-          It will be able to use your Kebab House: your skills, your profile and what you allow
-          below.
-        </p>
         {props.redirectIsApp ? (
           <p className="text-sm text-text-dim mt-2">
             You will then be sent to this app on your computer:{" "}
@@ -130,8 +89,7 @@ export function AuthorizeForm(props: {
         )}
         {existing && (
           <p className="text-[11px] text-text-muted mt-1">
-            This client is already in your Devices list as “{existing.label}”. Its settings are kept
-            unless you change them here.
+            This client is already in your AI clients as “{existing.label}”.
           </p>
         )}
         {props.clientKind === "cimd" && (
@@ -141,72 +99,50 @@ export function AuthorizeForm(props: {
         )}
       </div>
 
-      <fieldset className="space-y-2">
-        <legend className="text-xs font-medium mb-1">What can it do?</legend>
-        {choices.map((c) => (
-          <label key={c.value} className="flex items-start gap-2 text-xs cursor-pointer">
-            <input
-              type="radio"
-              name="access"
-              value={c.value}
-              checked={access === c.value}
-              onChange={() => setAccess(c.value)}
-              className="mt-0.5"
-            />
-            <span>
-              <span className="font-medium">{c.title}</span>
-              <span className="block text-text-dim">{c.detail}</span>
-            </span>
+      <div className="rounded-lg border border-border px-3 py-3" data-testid="consent-profile">
+        <p className="text-sm text-text leading-relaxed">
+          <strong className="font-semibold">{props.clientName}</strong> will connect to your brain
+          with the profile{" "}
+          <label htmlFor={selectId} className="sr-only">
+            Profile
           </label>
-        ))}
-      </fieldset>
-
-      <label className="block text-xs font-medium">
-        Name in your Devices list
-        <input
-          value={label}
-          onChange={(e) => setLabel(e.target.value)}
-          maxLength={40}
-          className="mt-1 w-full bg-bg-muted border border-border rounded-md px-3 py-1.5 text-sm"
-        />
-      </label>
-
-      <label className="block text-xs font-medium">
-        Profile this client uses
-        <select
-          value={profile}
-          onChange={(e) => setProfile(e.target.value)}
-          className="mt-1 w-full bg-bg-muted border border-border rounded-md px-3 py-1.5 text-sm"
-        >
-          <option value="">default</option>
-          {props.profiles
-            .filter((p) => p !== "default")
-            .map((p) => (
-              <option key={p} value={p}>
-                {p}
+          <select
+            id={selectId}
+            value={profileId}
+            aria-describedby={subtitleId}
+            onChange={(e) => setProfileId(e.target.value)}
+            className="max-w-full bg-bg-muted border border-border rounded-md px-2 py-1 text-sm font-semibold"
+          >
+            {props.profiles.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
               </option>
             ))}
-        </select>
-      </label>
+          </select>
+          {profile && (
+            <>
+              {" "}
+              — <span data-testid="consent-mode">{ACCESS_LEVEL_LABELS[profile.mode]}</span>
+            </>
+          )}
+        </p>
+        <p id={subtitleId} className="mt-1 text-xs text-text-dim">
+          {profile ? ACCESS_LEVEL_SUBTITLES[profile.mode] : ""}
+        </p>
+      </div>
 
-      <label className="block text-xs font-medium">
-        Skills this client sees (tags, empty = all)
-        <input
-          value={skillTags}
-          onChange={(e) => setSkillTags(e.target.value)}
-          placeholder="e.g. perso, rituals"
-          className="mt-1 w-full bg-bg-muted border border-border rounded-md px-3 py-1.5 text-sm"
-        />
-      </label>
-
-      {error && <p className="text-xs text-red-500">{error}</p>}
+      {error && (
+        <p role="alert" className="text-xs text-red">
+          {error}
+        </p>
+      )}
 
       <div className="flex gap-2 pt-1">
         <button
           type="button"
           disabled={busy}
           onClick={() => void decide("approve")}
-          className="flex-1 bg-accent text-white text-sm font-medium px-4 py-2 rounded-md hover:bg-accent/90 disabled:opacity-60"
+          className="flex-1 bg-accent text-on-accent text-sm font-medium px-4 py-2 rounded-md hover:bg-accent/90 disabled:opacity-60"
         >
           {busy ? "Connecting…" : "Allow"}
         </button>
@@ -219,7 +155,9 @@ export function AuthorizeForm(props: {
           Deny
         </button>
       </div>
-      <p className="text-[11px] text-text-muted">You can change all of this later in AI clients.</p>
+      <p className="text-[11px] text-text-muted">
+        You can change its profile, or what a profile may do, later in your dashboard.
+      </p>
     </div>
   );
 }

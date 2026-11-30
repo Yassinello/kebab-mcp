@@ -101,7 +101,7 @@ export function contractBlock(caller: ProjectionCaller): string {
     "- A lasting fact (a person, a project, a preference, a decision, a date): `memory_remember`, with its source. Check `memory_recall` first.",
     "- A change to the owner's profile or to your rules: `my_context_update`, with a source (pass `profile` to change one of your rules profiles).",
     "- A new skill, or a better version of one: `skill_propose`, with the whole SKILL.md.",
-    "- For an unattended assistant these become proposals the owner accepts in Kebab House → Inbox; nothing is served to anyone before. Follow them with `brain_proposals`.",
+    "- For a client whose profile is Asks first these become proposals the owner accepts in Kebab House → Inbox; nothing is served to anyone before. Follow them with `brain_proposals`.",
     "",
     "## Outgoing actions: the owner approves, always",
     "",

@@ -193,7 +193,7 @@ export const myContextUpdateSchema = {
   source: sourceField
     .optional()
     .describe(
-      "Where this comes from (e.g. 'the user said so in this conversation'). Required when this client is an unattended assistant: its change becomes a proposal the owner reviews."
+      "Where this comes from (e.g. 'the user said so in this conversation'). Required when this client's profile is Asks first: its change becomes a proposal the owner reviews."
     ),
 };
 

@@ -1,6 +1,6 @@
 # Chief of staff brief
 
-**For:** an unattended assistant (`assist` level), such as the [chief-of-staff kit](../CHIEF-OF-STAFF.md). Its own scheduler runs it (the kit: every day at 09:00, `scripts/brief.sh`). You can also ask the assistant for "the brief" in the chat.
+**For:** a client whose profile is Asks first (`assist`), such as the [chief-of-staff kit](../CHIEF-OF-STAFF.md). Its own scheduler runs it (the kit: every day at 09:00, `scripts/brief.sh`). You can also ask the assistant for "the brief" in the chat.
 
 **What it does:** one short message for your phone, built from:
 

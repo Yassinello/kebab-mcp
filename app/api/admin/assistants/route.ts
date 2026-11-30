@@ -1,6 +1,6 @@
 /**
  * UX audit 2026-11 (U20, Chantier 3) — GET /api/admin/assistants: one entry
- * per unattended assistant (device at access `assist`), for the cards at the
+ * per Asks first client (device at access `assist`), for the cards at the
  * top of the Overview.
  *
  * → {

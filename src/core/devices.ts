@@ -961,12 +961,12 @@ async function consentBinding(
 
 /**
  * AGT-05 — raised when a token that also opens the dashboard would become
- * an unattended assistant: it could then approve its own actions.
+ * an Asks first client: it could then approve its own actions.
  */
 export class AdminTokenAssistError extends Error {
   constructor() {
     super(
-      "This key also opens the dashboard, so a client that holds it could approve its own actions: it cannot be an unattended assistant. Set a separate ADMIN_AUTH_TOKEN for the dashboard, or create a new device key for the assistant."
+      "This key also opens the dashboard, so a client that holds it could approve its own actions: it cannot use an Asks first profile. Set a separate ADMIN_AUTH_TOKEN for the dashboard, or create a new device key for the assistant."
     );
     this.name = "AdminTokenAssistError";
   }
@@ -990,7 +990,7 @@ export async function setDeviceAccessLevel(id: string, access: AccessLevel): Pro
   if (access === "assist") {
     await assertNotAdminToken(id);
     // AGT-08: a write zone that holds Memory/ or the profile note never
-    // becomes an unattended assistant's.
+    // becomes an Asks first client's.
     const current = parseDeviceEntry(await getContextKVStore().get(`${DEVICE_KEY_PREFIX}${id}`));
     if (current.kind === "ok") await assertAssistWriteZone(current.entry.vaultWrite);
   }
@@ -1034,7 +1034,7 @@ export async function setDeviceTools(id: string, tools: string[] | null): Promis
 export class ReservedVaultZoneError extends Error {
   constructor(folder: string) {
     super(
-      `Invalid vault write folder "${folder}": an unattended assistant can never write Memory/ or the profile note. Use a folder under Agents/ (for example Agents/<name>/).`
+      `Invalid vault write folder "${folder}": a client whose profile is Asks first can never write Memory/ or the profile note. Use a folder under Agents/ (for example Agents/<name>/).`
     );
     this.name = "ReservedVaultZoneError";
   }

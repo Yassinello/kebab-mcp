@@ -2,7 +2,7 @@
 
 /**
  * /config → Activity — one journal of what every AI client did with your
- * Kebab House (AI clients, 2026-11; before, only unattended assistants).
+ * Kebab House (AI clients, 2026-11; before, only Asks first clients).
  * What waits for a decision lives in the Inbox (app/config/tabs/inbox.tsx);
  * the old `?tab=approvals` URL opens this tab.
  *
@@ -10,7 +10,8 @@
  *     ("Claude Desktop read your profile", "Captain proposed a fact") with
  *     its outcome (U5, app/config/tabs/activity-outcome.ts);
  *   - who: a dedicated key or a sign-in is named after its entry; on the
- *     main key, after the client detected on the call;
+ *     main key, after the client detected on the call; with its profile
+ *     first when it has one ("Captain · Railway bot", profiles v3);
  *   - filter by client, and "Errors only";
  *   - U4: a proposal or preview id links to its Inbox item;
  *   - a list at every width (no table, no horizontal scroll at 390 px).
@@ -44,6 +45,8 @@ interface DeviceInfo {
   deviceId?: string | null;
   label: string;
   main?: boolean;
+  /** Profiles v3 — the name of the profile it uses (null: custom settings). */
+  profileName?: string | null;
 }
 
 const TONE_CLASS: Record<OutcomeTone, string> = {
@@ -158,8 +161,9 @@ export function ActivityTab() {
       // A dedicated key or a sign-in speaks under its own name; the main
       // key (shared by several clients) under the client of the call.
       const named = d !== undefined && !d.main && hasDeviceName(d.label);
-      const actor = named ? keyName : (ev.client ?? keyName);
-      const via = actor !== keyName ? keyName : null;
+      const who = named ? keyName : (ev.client ?? keyName);
+      const via = who !== keyName ? keyName : null;
+      const actor = d?.profileName ? `${d.profileName} · ${who}` : who;
       return { ...row, actor, via };
     });
   }, [events, approvals, devices]);

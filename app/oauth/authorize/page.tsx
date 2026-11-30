@@ -5,10 +5,10 @@ import {
   readAuthorizeParams,
   validateAuthorize,
 } from "@/core/oauth";
-import { listProfiles } from "@/core/profiles";
 import { findOAuthDeviceByClientId, type OAuthDeviceSettings } from "@/core/devices";
 import { getConfig } from "@/core/config-facade";
 import { AuthorizeForm } from "./authorize-form";
+import { consentProfileOf, loadConsentProfiles, type ConsentProfile } from "./consent-profiles";
 
 export const dynamic = "force-dynamic";
 
@@ -16,6 +16,9 @@ export const dynamic = "force-dynamic";
  * Kebab House phase 1 (OAU-06) — OAuth consent page. Owner-only: the edge
  * proxy gates it like /config. Client and redirect errors are shown here
  * and never redirected (the redirect target is not trusted yet).
+ *
+ * Profiles v3 (spec §6.2): the owner picks the profile the client connects
+ * with — the client's current one on a re-consent, else `default`.
  */
 export default async function AuthorizePage({
   searchParams,
@@ -56,8 +59,8 @@ export default async function AuthorizePage({
     error = err instanceof OAuthError ? err.message : "Invalid authorization request.";
   }
 
-  const profiles = client ? (await listProfiles()).map((p) => p.name) : [];
-  // Re-authorization: start from the settings of the client's existing device.
+  const profiles: ConsentProfile[] = client ? await loadConsentProfiles() : [];
+  // Re-authorization: preselect the profile of the client's existing device.
   let existing: OAuthDeviceSettings | null = null;
   if (client) {
     try {
@@ -66,6 +69,7 @@ export default async function AuthorizePage({
       existing = null;
     }
   }
+  const existingProfileId = existing ? await consentProfileOf(existing.id) : null;
 
   return (
     <main className="min-h-screen bg-bg text-text flex items-center justify-center px-4 py-10">
@@ -88,16 +92,7 @@ export default async function AuthorizePage({
             redirectTarget={client.redirectTarget}
             redirectIsApp={client.redirectIsApp}
             profiles={profiles}
-            existing={
-              existing
-                ? {
-                    label: existing.label,
-                    profile: existing.profile,
-                    skillTags: existing.skillTags,
-                    access: existing.access,
-                  }
-                : null
-            }
+            existing={existing ? { label: existing.label, profileId: existingProfileId } : null}
           />
         )}
       </div>

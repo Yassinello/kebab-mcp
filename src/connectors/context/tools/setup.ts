@@ -128,7 +128,7 @@ function readOnlyNote(what: string): string {
   return [
     `IMPORTANT: this client cannot ${what}: my_context_update and skill_template_install are not in its tools (it was connected with read-only access).`,
     "Do NOT say anything was saved or installed. Tell the user plainly, and how to allow it:",
-    `- reconnect this client to Kebab House and choose "Read + my profile and notes" on the approval page, or`,
+    `- reconnect this client to Kebab House and choose a profile that is Notes only or Acts directly on the approval page, or`,
     `- open Devices in their dashboard (${dashboardLink("devices")}) and change this client's access level.`,
   ].join("\n");
 }
@@ -185,7 +185,7 @@ async function guidance(step: SetupStep, connectors: ConnectorStatus[] | null): 
     case "profile":
       return profileGuidance(profileName);
     case "rituals": {
-      // COS-04: the chief-of-staff rituals are for an unattended assistant.
+      // COS-04: the chief-of-staff rituals are for an Asks first client.
       const catalog = (await templateCatalog()).filter((t) => !isUnattendedTemplate(t.id));
       const lines = catalog.map(
         (t) => `- ${t.name} (${t.status}): ${t.summary} The user says: "${t.example}".`
@@ -308,7 +308,7 @@ export async function handleKebabSetup(args: {
       content: [
         {
           type: "text",
-          text: 'kebab_setup is not available to this client: it is an unattended assistant, and setting up Kebab House (profile, rituals) is done by the owner, from a client with at least "Read + profile and notes" access or in the dashboard. Nothing was changed.',
+          text: "kebab_setup is not available to this client: its profile is Asks first, and setting up Kebab House (profile, rituals) is done by the owner, from a client whose profile is at least Notes only, or in the dashboard. Nothing was changed.",
         },
       ],
       isError: true,
