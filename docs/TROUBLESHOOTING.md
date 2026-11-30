@@ -208,7 +208,7 @@ is the authoritative source.
 
 ### BUG-17 — Showcase mode locked behind first-run gate
 
-- **Symptom**: Public showcase deploy (`doggybrain.vercel.app`) had
+- **Symptom**: Public showcase deploy (`doggybrain.ai`) had
   `INSTANCE_MODE=showcase` set but no `MCP_AUTH_TOKEN`. Middleware
   treated it as a fresh install and force-redirected `/` →
   `/welcome`. Landing page was unreachable.

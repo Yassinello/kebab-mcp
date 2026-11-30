@@ -12,7 +12,7 @@ You need a GitHub account and a free Vercel account; about 10 minutes, no code.
 
 ## Deploy
 
-The recommended path is the **Deploy with Vercel** button on [/deploy](https://doggybrain.vercel.app/deploy).
+The recommended path is the **Deploy with Vercel** button on [/deploy](https://doggybrain.ai/deploy).
 
 1. **Deploy with Vercel.** One click creates a copy of the repo in your GitHub account, a Vercel project and a free Upstash Redis database, then deploys. No env vars required.
 2. When the build is done, open the new Vercel URL. You'll land on `/welcome` (Upstash is already attached, so the storage step is skipped).

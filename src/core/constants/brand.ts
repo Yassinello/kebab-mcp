@@ -77,7 +77,7 @@ export const PRODUCT = {
   /** Public source repository. */
   repoUrl: REPO_URL,
   /** Public site (marketing landing). */
-  siteUrl: "https://doggybrain.vercel.app",
+  siteUrl: "https://doggybrain.ai",
 } as const;
 
 /** Upstream repository (`owner/slug`), derived from `PRODUCT.repoUrl`. */

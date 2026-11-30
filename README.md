@@ -7,9 +7,9 @@
 > **Kebab House is now Doggybrain.** Same project, same code and same data: only the name changed. Environment variables (`KEBAB_*`), storage keys and MCP tool ids (`kebab_*`) keep their names, so existing deployments and clients keep working.
 
 <p align="center">
-  <a href="https://doggybrain.vercel.app/deploy"><strong>🚀 Deploy Doggybrain</strong></a>
+  <a href="https://doggybrain.ai/deploy"><strong>🚀 Deploy Doggybrain</strong></a>
   &middot;
-  <a href="https://doggybrain.vercel.app"><strong>Website →</strong></a>
+  <a href="https://doggybrain.ai"><strong>Website →</strong></a>
 </p>
 
 <p align="center">
@@ -207,7 +207,7 @@ Two paths cover ~95% of users — the Vercel Deploy Button for the recommended p
 
 ### Option A — Deploy on Vercel (recommended)
 
-**[Deploy with Vercel](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2FYassinello%2Fdoggybrain&project-name=doggybrain&repository-name=doggybrain&stores=%5B%7B%22type%22%3A%22integration%22%2C%22integrationSlug%22%3A%22upstash%22%2C%22productSlug%22%3A%22upstash-kv%22%7D%5D)** — one click creates a copy of the repo in your GitHub account, a Vercel project and a free Upstash Redis database, then deploys. Open the deployed URL → `/welcome` mints your `MCP_AUTH_TOKEN` and connects your AI client. The deploy hub at **[/deploy](https://doggybrain.vercel.app/deploy)** shows what gets created.
+**[Deploy with Vercel](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2FYassinello%2Fdoggybrain&project-name=doggybrain&repository-name=doggybrain&stores=%5B%7B%22type%22%3A%22integration%22%2C%22integrationSlug%22%3A%22upstash%22%2C%22productSlug%22%3A%22upstash-kv%22%7D%5D)** — one click creates a copy of the repo in your GitHub account, a Vercel project and a free Upstash Redis database, then deploys. Open the deployed URL → `/welcome` mints your `MCP_AUTH_TOKEN` and connects your AI client. The deploy hub at **[/deploy](https://doggybrain.ai/deploy)** shows what gets created.
 
 The copy is not a GitHub fork, so it **can stay private** (your secrets live in Vercel and Upstash either way, never in the repo).
 

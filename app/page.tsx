@@ -11,7 +11,7 @@ const LANDING_DESCRIPTION =
   "Doggybrain is your personal AI cockpit. One identity. One memory. One skills library. One set of connectors. Plugged into Claude, ChatGPT, Hermes, OpenClaw and the rest.";
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://doggybrain.vercel.app"),
+  metadataBase: new URL("https://doggybrain.ai"),
   title: LANDING_TITLE,
   description: LANDING_DESCRIPTION,
   openGraph: {
@@ -25,7 +25,7 @@ export default async function HomePage() {
   // Routing rules for `/`:
   //   - Token present → user has finished setup → /config dashboard.
   //   - Explicit `INSTANCE_MODE=showcase` → marketing landing (e.g. the
-  //     public showcase at doggybrain.vercel.app).
+  //     public showcase at doggybrain.ai).
   //   - Anything else (real deployments, including fresh forks) → /welcome
   //     to mint the token. The previous logic gated this on
   //     `INSTANCE_MODE=personal` being explicitly set, but Vercel's
