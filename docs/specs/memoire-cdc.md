@@ -4,6 +4,15 @@
 > Décisions : ADR 0007 point 7 (stockage avant recherche) est **inversé** à la demande du propriétaire, le 30/11 : on livre d'abord la recherche (lot 1), puis le stockage au choix avec Drive (lot 2).
 > Benchmark des fournisseurs : [`docs/research/2026-11-embeddings-benchmark.md`](../research/2026-11-embeddings-benchmark.md).
 
+## Décisions du propriétaire (30/11/2026)
+
+1. **Fournisseur par défaut** : les embeddings hébergés par Upstash (aucun compte en plus) ; bge-m3 ou Qwen3 sur Cloudflare seulement s'ils gagnent le bake-off d'au moins 2 questions en langue croisée, sans plus de faux positifs. Le moteur reste branchable : une instance sans Upstash Vector (image Railway, base sur fichier) utilise l'index par mots seul, ou un fournisseur avec clé.
+2. **Sens sur demande** : l'index par mots est toujours actif (local) ; la recherche par le sens s'active d'un clic, après un écran qui dit qui reçoit le texte.
+3. **Tout le vault est indexé**, `Raw/` compris ; contenu externe et notes d'agent restent marqués.
+4. **« Nothing relevant found »** plus au plus 3 faibles pistes marquées comme telles.
+5. **Synchro Obsidian** : au plus une fois par heure, plus le bouton Réindexer.
+6. **Mem0** : plus tard, seulement si un utilisateur le demande.
+
 ## 0. En bref
 
 1. **La recherche actuelle rate 4 questions sur 10** sur le vault réel du propriétaire. La cause principale est un défaut, pas une limite du « sans IA » : sur un vault GitHub, seuls les **20 premiers fichiers** du dépôt sont lus ; les autres ne sont cherchés que par leur nom.
