@@ -60,7 +60,7 @@ function lifetimeText(seconds: number): string {
 
 /** Where the owner decides, for an agent that never relays a link (AGT-02). */
 export const APPROVALS_TAB_HINT =
-  "Ask the owner to open Kebab House → Inbox in their browser (from their own bookmark) to check and approve it.";
+  "Ask the owner to open Doggybrain → Inbox in their browser (from their own bookmark) to check and approve it.";
 
 export type GateArgs = Record<string, unknown>;
 export type GateHandler = (args: GateArgs) => Promise<ToolResult>;
@@ -434,7 +434,7 @@ export async function executeApproved(
 
 /** Sentence appended to the description of a transport-gated tool (for that caller only). */
 export const TRANSPORT_APPROVAL_HINT =
-  "APPROVAL: for this client nothing is done on the first call — it returns a preview_id and the owner approves the action in Kebab House → Inbox; then call again with preview_id (the approved arguments are executed exactly once).";
+  "APPROVAL: for this client nothing is done on the first call — it returns a preview_id and the owner approves the action in Doggybrain → Inbox; then call again with preview_id (the approved arguments are executed exactly once).";
 
 /** `preview_id` of a transport-gated tool, added to its schema for that caller only. */
 export const transportPreviewIdField = z
@@ -442,7 +442,7 @@ export const transportPreviewIdField = z
   .max(64)
   .optional()
   .describe(
-    "Approval id returned by the first call. Call again with it once the owner approved the action in Kebab House → Inbox: the approved arguments stored on the server are executed, other arguments are ignored."
+    "Approval id returned by the first call. Call again with it once the owner approved the action in Doggybrain → Inbox: the approved arguments stored on the server are executed, other arguments are ignored."
   );
 
 /** A value as one line of JSON (U+2028 / U+2029 escaped: some renderers break lines there). */
@@ -523,7 +523,7 @@ export async function gateTransportCall(
     traceRequired: true,
     nextStep: ({ tool, id, url, expires }) =>
       `Nothing was done: this client's profile needs the owner's approval for ${tool}. ` +
-      `Ask the owner to approve it in Kebab House → Inbox (or at this link: ${url} ), then call ${tool} again with preview_id: "${id}" — the approved arguments stored on the server are executed as is (other arguments are ignored). ` +
+      `Ask the owner to approve it in Doggybrain → Inbox (or at this link: ${url} ), then call ${tool} again with preview_id: "${id}" — the approved arguments stored on the server are executed as is (other arguments are ignored). ` +
       `The approval works once and expires in ${expires}.`,
   });
 }

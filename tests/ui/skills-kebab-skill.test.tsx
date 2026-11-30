@@ -1,7 +1,7 @@
 /**
  * @vitest-environment jsdom
  *
- * Contract 3 — "the Kebab House skill" (formerly "Master relay"): a panel
+ * Contract 3 — "the Doggybrain skill" (formerly "Master relay"): a panel
  * in the Skills tab that explains what it does and how to add it, opened
  * in view by /config?tab=skills&panel=kebab-skill. Downloading it ticks
  * the Overview checklist item.
@@ -48,18 +48,18 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe("Kebab House skill panel", () => {
+describe("Doggybrain skill panel", () => {
   it("names it, says what it does and how to add it", () => {
     render(<KebabSkillPanel />);
-    const panel = screen.getByRole("region", { name: "Add the Kebab House skill to Claude" });
+    const panel = screen.getByRole("region", { name: "Add the Doggybrain skill to Claude" });
     expect(panel.id).toBe("kebab-skill");
     const text = panel.textContent ?? "";
-    expect(text).toMatch(/makes Claude use your profile, your skills and the Kebab House rules/);
+    expect(text).toMatch(/makes Claude use your profile, your skills and the Doggybrain rules/);
     expect(text).toContain("Settings → Capabilities → Skills → Upload skill");
     expect(text).toContain("~/.claude/skills/");
     expect(text).not.toMatch(/master relay/i);
     expect(
-      within(panel).getByRole("button", { name: "Download the Kebab House skill (.zip)" })
+      within(panel).getByRole("button", { name: "Download the Doggybrain skill (.zip)" })
     ).toBeInTheDocument();
   });
 
@@ -72,10 +72,10 @@ describe("Kebab House skill panel", () => {
     });
     vi.stubGlobal("location", location);
     render(<KebabSkillPanel tags={["perso"]} />);
-    fireEvent.change(screen.getByLabelText("Limit the Kebab House skill to one tag"), {
+    fireEvent.change(screen.getByLabelText("Limit the Doggybrain skill to one tag"), {
       target: { value: "perso" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Download the Kebab House skill (.zip)" }));
+    fireEvent.click(screen.getByRole("button", { name: "Download the Doggybrain skill (.zip)" }));
     await waitFor(() => expect(assigned).toEqual(["/api/config/skills/relay-master?tag=perso"]));
     const post = vi
       .mocked(globalThis.fetch)
@@ -87,7 +87,7 @@ describe("Kebab House skill panel", () => {
     render(<SkillsEverywherePanel />);
     fireEvent.click(screen.getByRole("button", { name: /Use your skills in every AI client/ }));
     expect(
-      screen.getByRole("link", { name: "Add the Kebab House skill to Claude" })
+      screen.getByRole("link", { name: "Add the Doggybrain skill to Claude" })
     ).toHaveAttribute("href", "#kebab-skill");
     expect(screen.queryByRole("button", { name: /\.zip/ })).toBeNull();
   });
@@ -99,7 +99,7 @@ describe("/config?tab=skills&panel=kebab-skill", () => {
     nav.params = new URLSearchParams("tab=skills&panel=kebab-skill");
     render(<SkillsTab />);
     const panel = await screen.findByRole("region", {
-      name: "Add the Kebab House skill to Claude",
+      name: "Add the Doggybrain skill to Claude",
     });
     await waitFor(() => expect(scrolled).toEqual(["kebab-skill"]));
     expect(panel).toHaveAttribute("data-highlighted", "true");
@@ -120,7 +120,7 @@ describe("/config?tab=skills&panel=kebab-skill", () => {
     nav.params = new URLSearchParams("tab=skills&sub=clients");
     render(<SkillsTab />);
     const panel = await screen.findByRole("region", {
-      name: "Add the Kebab House skill to Claude",
+      name: "Add the Doggybrain skill to Claude",
     });
     expect(panel).not.toHaveAttribute("data-highlighted");
     expect(scrolled).toEqual([]);

@@ -14,7 +14,9 @@ export const vaultWriteSchema = {
   message: z
     .string()
     .optional()
-    .describe('Change message: the Git commit message on GitHub (default: "Update via Kebab MCP")'),
+    .describe(
+      'Change message: the Git commit message on GitHub (default: "Update via Doggybrain")'
+    ),
   frontmatter: z
     .record(z.string(), z.any())
     .optional()

@@ -16,7 +16,7 @@ metadata:
 
 # Remember
 
-Save something the user wants kept, so every AI client connected to Kebab House can use it later.
+Save something the user wants kept, so every AI client connected to Doggybrain can use it later.
 
 ## Steps
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Kebab House chief of staff — one unattended ritual, sent to Telegram (COS-03, COS-04).
+# Doggybrain chief of staff — one unattended ritual, sent to Telegram (COS-03, COS-04).
 #
 #   scripts/brief.sh           # the daily brief (cron: every day at 09:00)
 #   scripts/brief.sh review    # the weekly review (cron: Monday at 09:30)
@@ -9,7 +9,7 @@
 # refused, nobody is asked), then sends its answer to
 # TELEGRAM_ALLOWED_USER_ID through the Telegram Bot API.
 #
-# The ritual itself is a Kebab House skill (chief-of-staff-brief /
+# The ritual itself is a Doggybrain skill (chief-of-staff-brief /
 # chief-of-staff-review, from the ritual templates): `claude -p` does not
 # load MCP skills natively, so the prompt asks for skill_load.
 set -euo pipefail
@@ -32,9 +32,9 @@ case "${1:-brief}" in
     ;;
 esac
 
-prompt="Run the Kebab House skill \"$skill\": load it with the skill_load tool of the kebab MCP server and follow it exactly. \
+prompt="Run the Doggybrain skill \"$skill\": load it with the skill_load tool of the kebab MCP server and follow it exactly. \
 Answer with the final message only, in plain text. \
-If skill_load cannot find it, answer exactly: The $skill skill is not installed. Install it in Kebab House → Skills → Templates."
+If skill_load cannot find it, answer exactly: The $skill skill is not installed. Install it in Doggybrain → Skills → Templates."
 
 cd "$WORK"
 if ! out="$(timeout 900 claude -p "$prompt" --permission-mode dontAsk --model "$MODEL" --output-format text 2>>"$WORK/logs/claude-p.log")"; then

@@ -72,12 +72,12 @@ type GlobalWithFlag = typeof globalThis & { [TRANSPORT_SUBSCRIBED]?: boolean };
     // intentional — startup log ordering is not a hot-path constraint.
     // fire-and-forget OK: startup log; failure is logged below and does not affect transport correctness
     void logRegistryState().catch((err) =>
-      console.info(`[Kebab MCP] initial logRegistryState failed: ${toMsg(err)}`)
+      console.info(`[Doggybrain] initial logRegistryState failed: ${toMsg(err)}`)
     );
     on("env.changed", () => {
       // fire-and-forget OK: re-log after env change; observational only
       void logRegistryState().catch((err) =>
-        console.info(`[Kebab MCP] logRegistryState on env.changed failed: ${toMsg(err)}`)
+        console.info(`[Doggybrain] logRegistryState on env.changed failed: ${toMsg(err)}`)
       );
       // PERF-A-03: env edit may have changed the connector list and any
       // tool-store contents; force the next transport request to re-prime.
@@ -456,12 +456,12 @@ async function buildHandler(
             if (maybePromise && typeof (maybePromise as Promise<void>).then === "function") {
               (maybePromise as Promise<void>).catch((err) =>
                 console.info(
-                  `[Kebab MCP] ${pack.manifest.id}.registerPrompts rejected: ${toMsg(err)}`
+                  `[Doggybrain] ${pack.manifest.id}.registerPrompts rejected: ${toMsg(err)}`
                 )
               );
             }
           } catch (err) {
-            console.info(`[Kebab MCP] ${pack.manifest.id}.registerPrompts threw: ${toMsg(err)}`);
+            console.info(`[Doggybrain] ${pack.manifest.id}.registerPrompts threw: ${toMsg(err)}`);
           }
         }
       }
@@ -487,7 +487,7 @@ async function buildHandler(
         try {
           registerResources(server, resourceProviders);
         } catch (err) {
-          console.info(`[Kebab MCP] registerResources failed: ${toMsg(err)}`);
+          console.info(`[Doggybrain] registerResources failed: ${toMsg(err)}`);
         }
       }
 
@@ -500,7 +500,9 @@ async function buildHandler(
           try {
             pack.manifest.registerExtensions?.(server);
           } catch (err) {
-            console.info(`[Kebab MCP] ${pack.manifest.id}.registerExtensions threw: ${toMsg(err)}`);
+            console.info(
+              `[Doggybrain] ${pack.manifest.id}.registerExtensions threw: ${toMsg(err)}`
+            );
           }
         }
       }
@@ -599,7 +601,7 @@ async function logRpcCall(request: Request, requestId: string): Promise<unknown>
           : null
       )
       .filter(Boolean);
-    if (parts.length) console.info(`[Kebab MCP] rpc ${parts.join(", ")} (${requestId})`);
+    if (parts.length) console.info(`[Doggybrain] rpc ${parts.join(", ")} (${requestId})`);
     return body;
   } catch {
     // not JSON — mcp-handler answers the parse error itself
@@ -666,7 +668,7 @@ async function serveTransport(ctx: PipelineContext, body: unknown): Promise<Resp
     // partial ones (no profile rules, folders or account limits) — 503,
     // like the auth step for an unreadable entry.
     if (!(err instanceof CallerMetaUnavailableError)) throw err;
-    console.error(`[Kebab MCP] caller settings unreadable for ${ctx.tokenId}: ${err.message}`);
+    console.error(`[Doggybrain] caller settings unreadable for ${ctx.tokenId}: ${err.message}`);
     const res = callerMetaUnavailableResponse();
     res.headers.set("x-request-id", ctx.requestId);
     return res;

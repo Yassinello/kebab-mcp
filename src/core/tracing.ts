@@ -1,5 +1,5 @@
 /**
- * OpenTelemetry tracing facade for Kebab MCP.
+ * OpenTelemetry tracing facade for Doggybrain.
  *
  * Uses `@opentelemetry/api` as a facade only — if no SDK is registered
  * (the default), all operations are no-ops with zero overhead. When a
@@ -148,7 +148,7 @@ function autoBootstrap(): void {
     // SDK packages not installed or failed to load — warn so the operator
     // knows OTel was requested but could not be started.
     console.warn(
-      "[Kebab MCP] OTel bootstrap failed: " +
+      "[Doggybrain] OTel bootstrap failed: " +
         toMsg(error) +
         ". Install @opentelemetry/sdk-node and @opentelemetry/exporter-trace-otlp-http to enable tracing."
     );

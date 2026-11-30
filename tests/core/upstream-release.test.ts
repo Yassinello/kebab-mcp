@@ -10,8 +10,8 @@ import {
   versionFromTag,
 } from "@/core/upstream-release";
 
-const API_URL = "https://api.github.com/repos/Yassinello/kebab-mcp/releases/latest";
-const WEB_URL = "https://github.com/Yassinello/kebab-mcp/releases/latest";
+const API_URL = "https://api.github.com/repos/Yassinello/doggybrain/releases/latest";
+const WEB_URL = "https://github.com/Yassinello/doggybrain/releases/latest";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -44,7 +44,7 @@ describe("fetchLatestUpstreamRelease", () => {
     expect(rel).toMatchObject({
       version: "0.1.19",
       tag: "v0.1.19",
-      url: "https://github.com/Yassinello/kebab-mcp/releases/tag/v0.1.19",
+      url: "https://github.com/Yassinello/doggybrain/releases/tag/v0.1.19",
       source: "api",
     });
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -59,7 +59,7 @@ describe("fetchLatestUpstreamRelease", () => {
       .mockResolvedValueOnce(
         new Response(null, {
           status: 302,
-          headers: { location: "https://github.com/Yassinello/kebab-mcp/releases/tag/v0.1.20" },
+          headers: { location: "https://github.com/Yassinello/doggybrain/releases/tag/v0.1.20" },
         })
       );
     const rel = await fetchLatestUpstreamRelease();
@@ -73,7 +73,7 @@ describe("fetchLatestUpstreamRelease", () => {
     fetchMock.mockRejectedValueOnce(new Error("ETIMEDOUT")).mockResolvedValueOnce(
       new Response(null, {
         status: 302,
-        headers: { location: "https://github.com/Yassinello/kebab-mcp/releases/tag/v0.1.21" },
+        headers: { location: "https://github.com/Yassinello/doggybrain/releases/tag/v0.1.21" },
       })
     );
     expect((await fetchLatestUpstreamRelease())?.version).toBe("0.1.21");
@@ -105,7 +105,7 @@ describe("tokenlessUpdateFields", () => {
   const latest = {
     version: "0.1.19",
     tag: "v0.1.19",
-    url: "https://github.com/Yassinello/kebab-mcp/releases/tag/v0.1.19",
+    url: "https://github.com/Yassinello/doggybrain/releases/tag/v0.1.19",
     source: "api" as const,
     checkedAt: "2026-11-21T08:00:00.000Z",
   };

@@ -36,7 +36,7 @@ const ORDER = [
 export interface SkillTemplate {
   /** Agent Skills name (`morning-brief`). */
   name: string;
-  /** Kebab id it installs as (`morning_brief`). */
+  /** Doggybrain id it installs as (`morning_brief`). */
   id: string;
   title: string;
   description: string;
@@ -91,7 +91,7 @@ export function listSkillTemplates(): SkillTemplate[] {
   return cache;
 }
 
-/** Accepts the Agent Skills name (`morning-brief`) or the Kebab id (`morning_brief`). */
+/** Accepts the Agent Skills name (`morning-brief`) or the Doggybrain id (`morning_brief`). */
 function findSkillTemplate(nameOrId: string): SkillTemplate | null {
   const id = toKebabId(nameOrId);
   return listSkillTemplates().find((t) => t.id === id) ?? null;

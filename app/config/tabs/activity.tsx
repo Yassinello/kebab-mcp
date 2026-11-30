@@ -2,7 +2,7 @@
 
 /**
  * /config → Activity — one journal of what every AI client did with your
- * Kebab House (AI clients, 2026-11; before, only Asks first clients).
+ * Doggybrain (AI clients, 2026-11; before, only Asks first clients).
  * What waits for a decision lives in the Inbox (app/config/tabs/inbox.tsx);
  * the old `?tab=approvals` URL opens this tab.
  *
@@ -195,7 +195,7 @@ export function ActivityTab() {
               </a>
             </>
           ) : (
-            "What every AI client did with your Kebab House, newest first."
+            "What every AI client did with your Doggybrain, newest first."
           )}
         </p>
         <button
@@ -254,7 +254,7 @@ export function ActivityTab() {
           <p className="text-sm text-text-muted">Loading…</p>
         ) : rows.length === 0 ? (
           <p className="rounded-lg border border-border px-4 py-8 text-center text-sm text-text-dim">
-            Nothing yet: every call an AI client makes to your Kebab House will show up here.
+            Nothing yet: every call an AI client makes to your Doggybrain will show up here.
           </p>
         ) : filtered.length === 0 ? (
           <p className="text-sm text-text-dim">Nothing matches these filters.</p>

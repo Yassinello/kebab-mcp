@@ -128,7 +128,7 @@ export function StorageTab() {
 }
 
 /**
- * First-time orientation: what "storage" means in Kebab House terms, why the
+ * First-time orientation: what "storage" means in Doggybrain terms, why the
  * user should care, and which backends are viable. Kept collapsible so it
  * doesn't clutter the page for users who already know the layout — but
  * open by default the first time the tab loads, since the subsequent

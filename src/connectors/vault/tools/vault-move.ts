@@ -19,7 +19,7 @@ export async function handleVaultMove(params: {
   message?: string | undefined;
   overwrite?: boolean | undefined;
 }) {
-  const commitMsg = params.message || `Move ${params.from} → ${params.to} via Kebab MCP`;
+  const commitMsg = params.message || `Move ${params.from} → ${params.to} via Doggybrain`;
 
   const result = await getCallerVaultBackend().move(params.from, params.to, {
     message: commitMsg,

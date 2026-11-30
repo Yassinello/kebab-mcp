@@ -139,7 +139,7 @@ export async function checkRateLimit(
   if (!warnedNonSharedStore && getConfig("VERCEL") === "1" && kv.kind !== "upstash") {
     warnedNonSharedStore = true;
     console.warn(
-      "[Kebab MCP] Rate limiting is enabled but KV is not Upstash: counters are per-instance " +
+      "[Doggybrain] Rate limiting is enabled but KV is not Upstash: counters are per-instance " +
         "on Vercel and do not enforce a global limit. Configure Upstash for effective rate limits."
     );
   }
@@ -190,11 +190,11 @@ export async function checkRateLimit(
     return { allowed: true, remaining: limit - count - 1, resetAt };
   } catch (err) {
     if (options.failClosed) {
-      console.warn("[Kebab MCP] Rate limit KV error (failing closed):", toMsg(err));
+      console.warn("[Doggybrain] Rate limit KV error (failing closed):", toMsg(err));
       return { allowed: false, remaining: 0, resetAt };
     }
     // Fail open: KV errors must not block legitimate requests
-    console.warn("[Kebab MCP] Rate limit KV error (failing open):", toMsg(err));
+    console.warn("[Doggybrain] Rate limit KV error (failing open):", toMsg(err));
     return { allowed: true, remaining: -1, resetAt };
   }
 }

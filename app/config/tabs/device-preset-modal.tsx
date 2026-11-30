@@ -422,7 +422,7 @@ export function DevicePresetModal({
                   , with the profile <strong>{usedProfile}</strong>
                 </>
               ) : null}
-              . This is its key: it uses it to reach your Kebab House.
+              . This is its key: it uses it to reach your Doggybrain.
             </p>
             <div>
               <label className="block text-sm font-medium text-text" htmlFor="preset-token">

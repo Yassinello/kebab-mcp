@@ -212,7 +212,7 @@ describe("AI clients page — first glance", () => {
       ])
     );
     expect(screen.getByText("Dedicated keys")).toBeTruthy();
-    expect(screen.getByText("Signed in with your Kebab URL")).toBeTruthy();
+    expect(screen.getByText("Signed in with your Doggybrain URL")).toBeTruthy();
     // Lifecycle only once the row is open.
     expect(screen.queryByRole("button", { name: "Revoke" })).toBeNull();
     fireEvent.click(screen.getByText("Laptop Cursor"));
@@ -282,7 +282,7 @@ describe("AI clients page — Connect a client", () => {
     const dialog = await openChooser();
     const choices = within(within(dialog).getByTestId("connect-choices")).getAllByRole("button");
     expect(choices.map((c) => c.querySelector("span")?.textContent)).toEqual([
-      "Claude or ChatGPT (signs in with your Kebab URL)",
+      "Claude or ChatGPT (signs in with your Doggybrain URL)",
       "A tool that needs a key (Claude Code, Cursor, scripts)",
       "An assistant that works without you (chief of staff)",
     ]);
@@ -330,7 +330,7 @@ describe("AI clients page — Connect a client", () => {
     );
     expect(await within(dialog).findByDisplayValue(NEW_KEY)).toBeTruthy();
     expect(within(dialog).getByText(/You won.t see it again/)).toBeTruthy();
-    expect(within(dialog).getByText(/claude mcp add --transport http kebab/)).toBeTruthy();
+    expect(within(dialog).getByText(/claude mcp add --transport http doggybrain/)).toBeTruthy();
     expect(within(dialog).getByText(/It uses the profile/)).toHaveTextContent(
       "It uses the profile Assistant (Acts directly)."
     );

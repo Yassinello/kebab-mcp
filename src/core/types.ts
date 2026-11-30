@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 /**
- * Core types for Kebab MCP framework.
+ * Core types for Doggybrain framework.
  * These are framework-level types — no instance-specific values.
  */
 

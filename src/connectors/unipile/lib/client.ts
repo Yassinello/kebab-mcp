@@ -41,7 +41,7 @@ let client: UnipileClient | null = null;
  *
  * **DSN format tolerance:** Unipile's dashboard ships the DSN with
  * `https://` already included (e.g. `https://api41.unipile.com:17153`),
- * but the Kebab convention in the test suite is to set
+ * but the Doggybrain convention in the test suite is to set
  * `UNIPILE_DSN=api41.unipile.com:17153` (host:port only) and let the
  * client prepend the protocol. We accept BOTH shapes — a DSN that
  * already starts with `https://` or `http://` is passed through; a

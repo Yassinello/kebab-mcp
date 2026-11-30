@@ -5,7 +5,7 @@
  *
  * Accent/case-insensitive, all query terms must match. A query with ≥5 digits
  * is also matched against phone numbers (provider ids `<digits>@s.whatsapp.net`).
- * Kebab-side filtering over the most recent `scan_limit` chats / contacts —
+ * Doggybrain-side filtering over the most recent `scan_limit` chats / contacts —
  * Unipile has no server-side name search.
  */
 

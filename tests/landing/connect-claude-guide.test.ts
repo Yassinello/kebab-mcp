@@ -22,7 +22,7 @@ describe("docs/CONNECT-CLAUDE.md", () => {
       "## 3. Say the phrase",
       "## 4. What Claude will ask",
       "## 5. Connectors",
-      "## 6. The Kebab House skill",
+      "## 6. The Doggybrain skill",
       "## 7. Confirming changes",
       "## 8. Other AI clients",
       "## 9. Troubleshooting",

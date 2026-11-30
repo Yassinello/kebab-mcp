@@ -1,4 +1,4 @@
-# Kebab House chief of staff — runtime image (COS-03).
+# Doggybrain chief of staff — runtime image (COS-03).
 #
 # Claude Code (pinned) + Bun (for the Telegram channel plugin) + tmux + cron.
 # Nothing host-specific: it runs on Railway, Fly, Render, a VPS or your own
@@ -6,7 +6,7 @@
 # every credential comes from the environment at run time (see README.md).
 FROM node:22-bookworm-slim
 
-# MCP skills (the skills extension Kebab House serves) need Claude Code
+# MCP skills (the skills extension Doggybrain serves) need Claude Code
 # 2.1.331 or later. Bump deliberately, then rerun the recipe in
 # docs/CHIEF-OF-STAFF.md.
 ARG CLAUDE_CODE_VERSION=2.1.332

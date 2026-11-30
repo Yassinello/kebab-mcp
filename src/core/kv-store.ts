@@ -343,7 +343,7 @@ class FilesystemKV implements KVStore {
       this.flushTimer = null;
       this.flush().catch((err: unknown) => {
         console.warn(
-          `[Kebab MCP] KVStore: deferred write to ${this.filePath} failed: ${toMsg(err)}`
+          `[Doggybrain] KVStore: deferred write to ${this.filePath} failed: ${toMsg(err)}`
         );
       });
     }, DEFERRED_FLUSH_MS);
@@ -919,7 +919,7 @@ function buildKVStore(): KVStore {
   if (creds) return new UpstashKV(creds.url, creds.token);
   if (process.env.VERCEL === "1") {
     console.warn(
-      "[Kebab MCP] KVStore: running on Vercel without UPSTASH_REDIS_REST_URL/TOKEN " +
+      "[Doggybrain] KVStore: running on Vercel without UPSTASH_REDIS_REST_URL/TOKEN " +
         "(or KV_REST_API_URL/TOKEN for Vercel Marketplace setups) — " +
         "using /tmp filesystem (ephemeral, data lost on cold start). " +
         "Set Upstash env vars for persistence."

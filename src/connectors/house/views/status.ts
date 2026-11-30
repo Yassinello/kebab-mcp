@@ -2,8 +2,8 @@ import { renderView } from "./bridge";
 
 /** APP-10 — state of the hub: profile, skills, recent notes, connectors, this week. */
 export const STATUS_VIEW = renderView(
-  "Kebab House",
-  `<h1>Kebab House</h1>
+  "Doggybrain",
+  `<h1>Doggybrain</h1>
 <div id="root" class="muted">Loading…</div>`,
   `
 const root = document.getElementById("root");
@@ -19,7 +19,7 @@ kh.onResult((res) => {
   top.append(stat(d.skills.count, "skills"), stat(d.connectors.length, "connectors"));
   root.append(top);
   root.append(kh.el("h2", "Profile · " + d.profile.name));
-  root.append(kh.el("pre", d.profile.preview || "No profile yet — say “Set up my Kebab House”."));
+  root.append(kh.el("pre", d.profile.preview || "No profile yet — say “Set up my Doggybrain”."));
   if (d.week.skills.length) {
     root.append(kh.el("h2", "Most used skills this week"));
     d.week.skills.slice(0, 5).forEach((s) => { const r = kh.el("div", undefined, "row"); r.append(kh.el("span", s.name), kh.el("span", s.count, "muted")); root.append(r); });

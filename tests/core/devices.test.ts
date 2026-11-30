@@ -518,7 +518,7 @@ describe("skills v2 — setDeviceSkillTags / field preservation", () => {
   });
 });
 
-describe("device profile (Kebab House CTX-04)", () => {
+describe("device profile (Doggybrain CTX-04)", () => {
   it("binds a profile, shows it in listDevices and keeps it across rename, scope edits and rotation", async () => {
     envVars.MCP_AUTH_TOKEN = TOKEN_A;
     const id = tokenId(TOKEN_A);
@@ -556,7 +556,7 @@ describe("device profile (Kebab House CTX-04)", () => {
   });
 });
 
-describe("OAuth devices (Kebab House OAU-08, TRU-05)", () => {
+describe("OAuth devices (Doggybrain OAU-08, TRU-05)", () => {
   const kv = { get: async (k: string) => store.get(k) ?? null };
 
   it("are listed next to static tokens, read-only by default, and revocable", async () => {

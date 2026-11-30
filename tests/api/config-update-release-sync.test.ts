@@ -1,5 +1,5 @@
 /**
- * /api/config/update — release-sync mode at the route level (Kebab House
+ * /api/config/update — release-sync mode at the route level (Doggybrain
  * phase 2, UPD-01/04). The sync algorithm itself is covered in
  * tests/core/release-sync.test.ts; here we check mode selection and the
  * HTTP shapes the Overview banner consumes.
@@ -31,7 +31,7 @@ vi.mock("@/core/kv-store", () => ({
 import { getConfig } from "@/core/config-facade";
 import { getCredential } from "@/core/request-context";
 
-const UP = "Yassinello/kebab-mcp";
+const UP = "Yassinello/doggybrain";
 const ME = "me/kebab-house";
 const pkg = (v: string) => JSON.stringify({ version: v });
 
@@ -112,7 +112,7 @@ describe("POST /api/config/update — release-sync", () => {
     gh.repos.get(ME)!.meta.parent = { full_name: UP };
     seedUser({ "package.json": pkg("1.0.0") });
     gh.onRequest = (call) => {
-      if (call.path.includes("/compare/Yassinello:kebab-mcp:main...main")) {
+      if (call.path.includes("/compare/Yassinello:doggybrain:main...main")) {
         return new Response(JSON.stringify({ ahead_by: 0, behind_by: 3, html_url: "u" }));
       }
       if (call.path.endsWith("/merge-upstream")) {

@@ -75,7 +75,7 @@ describe("<ProfileTab />", () => {
     stubApi({ inline: "" });
     render(<ProfileTab vaultEnabled={true} initialPath="System/context.md" />);
     expect(await screen.findByText("About you is empty.")).toBeInTheDocument();
-    expect(screen.getByText(/Set up my Kebab House/)).toBeInTheDocument();
+    expect(screen.getByText(/Set up my Doggybrain/)).toBeInTheDocument();
     // One Save button for the profile, disabled until something changes.
     const save = screen.getByRole("button", { name: "Save" });
     expect(save).toBeDisabled();
@@ -259,7 +259,7 @@ describe("Your data (C1.4)", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(() =>
-        Promise.resolve(json({ error: "import_failed", message: "Not a Kebab House export" }, 400))
+        Promise.resolve(json({ error: "import_failed", message: "Not a Doggybrain export" }, 400))
       )
     );
     render(<YourDataSection />);
@@ -267,7 +267,7 @@ describe("Your data (C1.4)", () => {
       target: { files: [new File(["x"], "x.zip")] },
     });
     fireEvent.click(screen.getByRole("button", { name: "Import" }));
-    expect(await screen.findByText("Not a Kebab House export")).toBeInTheDocument();
+    expect(await screen.findByText("Not a Doggybrain export")).toBeInTheDocument();
   });
 
   it("ImportReportView renders an empty warnings list as 'none'", () => {

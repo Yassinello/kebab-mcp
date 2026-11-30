@@ -338,6 +338,6 @@ export function registerSkillsExtension(serverUnknown: unknown): void {
       extensions: { [SKILLS_EXTENSION_ID]: { directoryRead: true } },
     });
   } catch (err) {
-    console.info(`[Kebab MCP] skills extension not registered: ${toMsg(err)}`);
+    console.info(`[Doggybrain] skills extension not registered: ${toMsg(err)}`);
   }
 }

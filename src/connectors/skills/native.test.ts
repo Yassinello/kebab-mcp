@@ -267,7 +267,7 @@ describe("SKX-02 / SKX-03 — entries, scope and lookups", () => {
     for (const uri of [
       "skill://no-such/SKILL.md",
       "skill://bad--name/SKILL.md", // SKX-04: invalid name, tools only
-      "skill://meeting_prep/SKILL.md", // the Kebab id is not the skill's name
+      "skill://meeting_prep/SKILL.md", // the Doggybrain id is not the skill's name
       "skill://meeting-prep/references/checklist.md",
       "skill://meeting-prep",
       "vault://meeting-prep/SKILL.md",

@@ -1,7 +1,7 @@
 /**
  * Kebab House phase 2 (EXP-01) — one zip with everything that is yours:
  * profiles, skills (Agent Skills folders), memory vault (Markdown), and a
- * filtered copy of the KV store. Readable without Kebab House: open the
+ * filtered copy of the KV store. Readable without Doggybrain: open the
  * vault folder in Obsidian, drop the skills in ~/.claude/skills.
  *
  * Never included: connector credentials and other secrets (SEC-02 list),
@@ -113,7 +113,7 @@ export interface FullExportReport {
   warnings: string[];
 }
 
-const README = `Kebab House export
+const README = `Doggybrain export
 ===================
 
 - profiles/   your profiles (Markdown), one file per hat; default.md is the default one
@@ -123,7 +123,7 @@ const README = `Kebab House export
 - kebab-house.json  other settings stored in the KV (secrets, tokens and devices are excluded;
               API connections are listed without their keys)
 
-Re-import into another Kebab House (or the same one): send this zip to the
+Re-import into another Doggybrain (or the same one): send this zip to the
 instance's import (POST /api/config/export with the admin key). It adds
 profiles, skills, notes and settings (custom tools, API connections, tool
 on/off switches, display name, timezone, locale). Nothing that already exists
@@ -344,7 +344,7 @@ export class ImportRejectedError extends Error {
 function tooLargeError(maxBytes: number): ImportRejectedError {
   return new ImportRejectedError(
     `This zip expands to more than ${Math.round(maxBytes / 1024 / 1024)} MB. ` +
-      `Import refused: it is not a Kebab House export, or it is too large to import at once.`,
+      `Import refused: it is not a Doggybrain export, or it is too large to import at once.`,
     "too_large"
   );
 }
@@ -468,7 +468,7 @@ export interface FullImportOptions {
 
 /**
  * Import profiles, skills, vault notes and a safe allow-list of settings
- * from a Kebab House export zip. Additive: nothing is deleted, and nothing
+ * from a Doggybrain export zip. Additive: nothing is deleted, and nothing
  * that already exists is replaced unless the matching `overwrite*` option is
  * set — except skills, which get a new version (their history keeps the old
  * one).
@@ -528,7 +528,7 @@ export async function importFullExport(
           continue;
         }
         await vault.write(vaultPath, content, {
-          message: "Import Kebab House export (profile)",
+          message: "Import Doggybrain export (profile)",
           ...(current ? { expectedVersion: current.sha } : {}),
         });
         (current?.content.trim() ? report.profiles.overwritten : report.profiles.imported).push(
@@ -586,7 +586,7 @@ export async function importFullExport(
         report.notes.skipped++;
         continue;
       }
-      await vault.write(notePath, strFromU8(body), { message: "Import Kebab House export" });
+      await vault.write(notePath, strFromU8(body), { message: "Import Doggybrain export" });
       existingNotes.add(notePath);
       if (exists) report.notes.overwritten++;
       else report.notes.written++;

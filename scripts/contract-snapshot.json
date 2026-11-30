@@ -844,7 +844,7 @@
     ],
     "destructive": false,
     "annotations": {
-      "title": "Kebab House settings",
+      "title": "Doggybrain settings",
       "readOnlyHint": true,
       "destructiveHint": false,
       "openWorldHint": false
@@ -859,7 +859,7 @@
     ],
     "destructive": false,
     "annotations": {
-      "title": "Set up Kebab House",
+      "title": "Set up Doggybrain",
       "readOnlyHint": true,
       "destructiveHint": false,
       "openWorldHint": false
@@ -871,7 +871,7 @@
     "schemaKeys": [],
     "destructive": false,
     "annotations": {
-      "title": "Kebab House status",
+      "title": "Doggybrain status",
       "readOnlyHint": true,
       "destructiveHint": false,
       "openWorldHint": false

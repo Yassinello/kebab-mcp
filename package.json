@@ -1,11 +1,11 @@
 {
-  "name": "kebab-mcp",
+  "name": "doggybrain",
   "version": "0.1.24",
-  "description": "Kebab House — your skills, profile and memory in every AI client. A self-hosted personal AI hub (MCP server) for people who use more than one AI client.",
+  "description": "Doggybrain — take your brain to go. Your profile, memory, skills and connectors in every AI client: a self-hosted personal AI hub (MCP server).",
   "keywords": [
     "mcp",
     "model-context-protocol",
-    "kebab-mcp",
+    "doggybrain",
     "claude",
     "ai",
     "personal",
@@ -17,7 +17,11 @@
   "license": "AGPL-3.0-only",
   "repository": {
     "type": "git",
-    "url": "https://github.com/Yassinello/kebab-mcp"
+    "url": "https://github.com/Yassinello/doggybrain"
+  },
+  "homepage": "https://doggybrain.app",
+  "bugs": {
+    "url": "https://github.com/Yassinello/doggybrain/issues"
   },
   "private": true,
   "engines": {

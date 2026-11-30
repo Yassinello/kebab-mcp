@@ -26,7 +26,7 @@ import { SETUP_PHRASE } from "@/core/client-links";
  * (Claude Code reads up to 4096 characters). Only real tool names.
  */
 export const CONTEXT_INSTRUCTIONS = [
-  "Kebab House is the user's personal hub, shared by all their AI clients: one About you, one skills library, one notes vault.",
+  "Doggybrain is the user's personal hub, shared by all their AI clients: one About you, one skills library, one notes vault.",
   `- At the start of any personal or work task, call my_context to know who the user is, their projects and preferences. If it reports no About you, or the user says "${SETUP_PHRASE}", call kebab_setup and follow its steps.`,
   "- To remember something, use the user's \"remember\" skill if they have it. A lasting fact (about a person, a project, the user) goes to memory_remember with its source; anything else to today's note Inbox/YYYY-MM-DD.md with vault_append (vault_write if new).",
   "- To recall something, call memory_recall, then vault_search, before saying you do not know.",
@@ -81,7 +81,7 @@ export const contextConnector: ConnectorManifest = {
       title: "Propose a skill",
       description:
         "Propose a new skill, or a new version of an existing one, for the user's skills library. It is never saved directly: " +
-        "the user reviews the proposal (full SKILL.md and every file) in their Kebab House dashboard, Inbox, and accepts, edits or rejects it. " +
+        "the user reviews the proposal (full SKILL.md and every file) in their Doggybrain dashboard, Inbox, and accepts, edits or rejects it. " +
         "Pass the whole SKILL.md (frontmatter: name, description, optional tags and arguments; then the instructions) and a source. " +
         "Returns the proposal id; follow it with brain_proposals.",
       schema: skillProposeSchema,
@@ -105,9 +105,9 @@ export const contextConnector: ConnectorManifest = {
     // Kebab House phase 1 (ONB-02..05) — guided setup from the AI client.
     defineTool({
       name: "kebab_setup",
-      title: "Set up Kebab House",
+      title: "Set up Doggybrain",
       description:
-        "Set up or personalise Kebab House (the user's personal AI hub): interview, profile, ritual skills, connectors, the Kebab House skill. " +
+        "Set up or personalise Doggybrain (the user's personal AI hub): interview, profile, ritual skills, connectors, the Doggybrain skill. " +
         `Call it when the user says "${SETUP_PHRASE}", asks to configure or personalise their assistant/hub, or when my_context reports no About you. ` +
         "It returns the current step and exactly what to do; call it again with action=complete to move on.",
       schema: kebabSetupSchema,
@@ -119,7 +119,7 @@ export const contextConnector: ConnectorManifest = {
       name: "skill_templates_list",
       title: "List ritual templates",
       description:
-        "List the ritual skill templates that ship with Kebab House (remember, morning brief, meeting prep, weekly review, read later, hand off) and whether each is installed.",
+        "List the ritual skill templates that ship with Doggybrain (remember, morning brief, meeting prep, weekly review, read later, hand off) and whether each is installed.",
       schema: skillTemplatesListSchema,
       handler: async () => handleSkillTemplatesList(),
       destructive: false,
@@ -156,9 +156,8 @@ export const contextConnector: ConnectorManifest = {
     server.registerPrompt(
       "setup",
       {
-        title: "Set up Kebab House",
-        description:
-          "Guided setup: interview, profile, rituals, connectors, the Kebab House skill.",
+        title: "Set up Doggybrain",
+        description: "Guided setup: interview, profile, rituals, connectors, the Doggybrain skill.",
       },
       async () => ({
         messages: [

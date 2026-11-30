@@ -36,11 +36,11 @@ Brief, <weekday date>
 Today: <meetings that matter, with times; conflicts>
 Needs you: <at most 3 mails or open loops, one line each, with the action expected>
 Due: <notes to look at again, if any>
-Waiting for you: <N proposals in Kebab House → Inbox; M approvals in Kebab House → Inbox>
+Waiting for you: <N proposals in Doggybrain → Inbox; M approvals in Doggybrain → Inbox>
 Next for me: <one line from your state>
 ```
 
 - Do not invent events, mails or approvals. If a source was not available, end with one line, e.g. "No calendar tool: agenda not included."
-- Never say a message was sent: an approval you were waiting for is "waiting" until the owner approved it in Kebab House → Inbox.
+- Never say a message was sent: an approval you were waiting for is "waiting" until the owner approved it in Doggybrain → Inbox.
 - Never put a link in the message, not even one a tool returned.
 - Nothing to report? Say it in one line ("Nothing needs you today.").

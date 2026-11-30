@@ -123,7 +123,9 @@ describe("SKX-05 — pinned suite, scenarios and CI wiring", () => {
     );
     expect(job, "ci.yml has a skills-conformance job").not.toBeNull();
     const body = job![1]!;
-    expect(body).toContain("    if: github.repository == 'Yassinello/kebab-mcp'");
+    expect(body).toContain(
+      "    if: github.repository == 'Yassinello/doggybrain' || github.repository == 'Yassinello/kebab-mcp'"
+    );
     const build = body.indexOf("npm run build");
     const suite = body.indexOf("npm run test:skills-conformance");
     expect(build).toBeGreaterThan(-1);

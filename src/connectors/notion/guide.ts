@@ -12,12 +12,12 @@ A Notion workspace where you can install integrations. Notion integrations only 
 
 ### How to get credentials
 1. Go to [notion.so/my-integrations](https://www.notion.so/my-integrations) and click **New integration** (or **New connection**)
-2. For **Authentication method**, choose **Access token** — _not_ OAuth. Access token is the workspace-scoped static token Kebab uses; OAuth needs a redirect/sign-in flow Kebab doesn't run.
-3. Give it a name (e.g. _Kebab MCP_), pick the workspace, and create it
+2. For **Authentication method**, choose **Access token** — _not_ OAuth. Access token is the workspace-scoped static token Doggybrain uses; OAuth needs a redirect/sign-in flow Doggybrain doesn't run.
+3. Give it a name (e.g. _Doggybrain_), pick the workspace, and create it
 4. Copy the **Internal Integration Token** (starts with \`ntn_\` or \`secret_\`) and paste it here
-5. Open every page or database you want Kebab MCP to access, click **…** → **Connections** → add your integration. Granting a parent page shares all its children.
+5. Open every page or database you want Doggybrain to access, click **…** → **Connections** → add your integration. Granting a parent page shares all its children.
 
-> **Access token, not OAuth.** "Limited to 1 workspace" is fine — to use several workspaces, create one Access-token connection per workspace and add each as a separate account in Kebab.
+> **Access token, not OAuth.** "Limited to 1 workspace" is fine — to use several workspaces, create one Access-token connection per workspace and add each as a separate account in Doggybrain.
 
 ### Multiple accounts
 Once enabled, you can connect more than one Notion workspace/integration from the connector card and pin which one tools act as by default. Override per call with the \`account\` parameter.
@@ -25,4 +25,4 @@ Once enabled, you can connect more than one Notion workspace/integration from th
 ### Troubleshooting
 - _"object_not_found" or empty search_: the page/database was never shared with the integration — add it via **Connections**.
 - _Cannot update properties_: property names are case-sensitive and must match the database schema exactly.
-- _API version errors_: Kebab MCP sends \`Notion-Version: 2022-06-28\` — that's still supported.`;
+- _API version errors_: Doggybrain sends \`Notion-Version: 2022-06-28\` — that's still supported.`;

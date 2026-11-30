@@ -174,7 +174,7 @@ const FRIENDLY_MESSAGES: { match: string; friendly: string }[] = [
   {
     match: "tool name must be a lowercase slug",
     friendly:
-      "step.toolName must be the exact name of an existing Kebab tool — try the 'Available tool names' list above.",
+      "step.toolName must be the exact name of an existing Doggybrain tool — try the 'Available tool names' list above.",
   },
   {
     match: "saveAs must be a valid identifier",
@@ -704,7 +704,7 @@ export function CustomToolEditPage({ toolId }: { toolId: string }) {
             </h1>
             <p className="text-xs text-text-dim mt-0.5">
               {isNew
-                ? "Define a declarative composition of existing Kebab tools — exposed as a first-class MCP tool."
+                ? "Define a declarative composition of existing Doggybrain tools — exposed as a first-class MCP tool."
                 : initial?.description || "No description"}
             </p>
           </div>

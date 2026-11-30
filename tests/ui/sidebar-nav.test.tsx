@@ -222,7 +222,7 @@ describe("U1 — the Inbox count", () => {
     );
 
   beforeEach(() => {
-    document.title = "Kebab House";
+    document.title = "Doggybrain";
   });
 
   it("U1 — shows the pending count on the Inbox item and in the document title", async () => {
@@ -234,7 +234,7 @@ describe("U1 — the Inbox count", () => {
       "/api/admin/inbox/summary",
       expect.objectContaining({ credentials: "include" })
     );
-    await waitFor(() => expect(document.title).toBe("(3) Kebab House"));
+    await waitFor(() => expect(document.title).toBe("(3) Doggybrain"));
   });
 
   it("U1 — refreshes on window focus and every 60 s; no badge and a plain title at 0", async () => {
@@ -248,13 +248,13 @@ describe("U1 — the Inbox count", () => {
         window.dispatchEvent(new Event("focus"));
       });
       await waitFor(() => expect(screen.getByTestId("nav-badge-inbox")).toHaveTextContent("1"));
-      expect(document.title).toBe("(1) Kebab House");
+      expect(document.title).toBe("(1) Doggybrain");
       summary(0);
       await act(async () => {
         vi.advanceTimersByTime(60_000);
       });
       await waitFor(() => expect(screen.queryByTestId("nav-badge-inbox")).toBeNull());
-      expect(document.title).toBe("Kebab House");
+      expect(document.title).toBe("Doggybrain");
     } finally {
       vi.useRealTimers();
     }

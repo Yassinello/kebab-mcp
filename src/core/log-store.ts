@@ -475,7 +475,7 @@ export function getLogStore(): LogStore {
     store = new UpstashLogStore({ kv: getContextKVStore() });
   } else if (getConfig("VERCEL") === "1") {
     console.warn(
-      "[Kebab MCP] LogStore: running on Vercel without UPSTASH_REDIS_REST_URL/TOKEN " +
+      "[Doggybrain] LogStore: running on Vercel without UPSTASH_REDIS_REST_URL/TOKEN " +
         "(or KV_REST_API_URL/TOKEN for Vercel Marketplace setups) — " +
         "using MemoryLogStore (ephemeral, lost on cold start)."
     );

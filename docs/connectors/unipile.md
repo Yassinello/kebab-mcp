@@ -234,7 +234,7 @@ Unipile API returned a 5xx error. Check [Unipile status page](https://status.uni
 You tried `linkedin_send_message` on a 2nd/3rd-degree profile. LinkedIn DMs require 1st-degree. Send a connection request first via `linkedin_send_connection`, or use `linkedin_engage` which routes automatically based on degree.
 
 ### `error_rate_limit_kebab`
-You hit the Kebab-side rate limit (configured via `KEBAB_UNIPILE_*_CAP` env vars). Wait until `retry_after` (ISO timestamp). To increase the cap, set the appropriate env var and redeploy.
+You hit the Doggybrain-side rate limit (configured via `KEBAB_UNIPILE_*_CAP` env vars). Wait until `retry_after` (ISO timestamp). To increase the cap, set the appropriate env var and redeploy.
 
 ### `error_account_halted`
 The Unipile webhook reported your LinkedIn account is in error state. Check your account in the Unipile dashboard. Once you reconnect, the next `account.status: OK` webhook will clear the halt flag automatically. To manually verify: `GET /api/admin/audit/unipile?result=error_account_halted&limit=5`.
@@ -272,7 +272,7 @@ The dedup hash is `SHA-256({tool, profile_url, note})`. Change 1 character in th
 This procedure validates that 2 distinct tenants share the same Unipile account-key but maintain isolated counters, audit logs, and dedup state.
 
 ### Setup
-- 2 admin sessions (`tenant_a`, `tenant_b`) authenticated against the same Kebab deployment
+- 2 admin sessions (`tenant_a`, `tenant_b`) authenticated against the same Doggybrain deployment
 - 1 Unipile tenant key (`UNIPILE_DSN` + `UNIPILE_TOKEN`) shared
 - 1 test target LinkedIn profile (someone you can spam-test, e.g. yourself or a sandbox account)
 

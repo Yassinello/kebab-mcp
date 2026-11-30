@@ -6,7 +6,7 @@ import { computeSkillContentHash } from "../store";
 import { getConfig } from "@/core/config-facade";
 
 /**
- * Skills sync — unidirectional push from Kebab (source of truth) to a
+ * Skills sync — unidirectional push from Doggybrain (source of truth) to a
  * configured local path. Typically used to mirror skills into a Claude
  * Code installation's skills directory so Claude picks them up natively.
  *

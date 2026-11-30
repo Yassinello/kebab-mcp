@@ -196,7 +196,7 @@ export function scopedVaultBackend(
 
   function outside(what: string): VaultZoneError {
     return new VaultZoneError(
-      `${what} is outside this client's vault folders. The owner sets them in Kebab House → Profiles (Accounts & data).`
+      `${what} is outside this client's vault folders. The owner sets them in Doggybrain → Profiles (Accounts & data).`
     );
   }
 
@@ -212,7 +212,7 @@ export function scopedVaultBackend(
     const p = norm(path);
     if (!s.write || s.write.length === 0) {
       throw new VaultZoneError(
-        "This client has no vault write folder: it cannot write, move or delete notes. The owner can give it one (for example Agents/<name>/) in Kebab House → Profiles (Accounts & data)."
+        "This client has no vault write folder: it cannot write, move or delete notes. The owner can give it one (for example Agents/<name>/) in Doggybrain → Profiles (Accounts & data)."
       );
     }
     if (!isInZone(p, s.write)) throw outside(`"${p}"`);

@@ -1,4 +1,4 @@
-# Brief — Kebab Runner : ton assistant, allumé même quand tu dors
+# Brief — Doggybrain Runner : ton assistant, allumé même quand tu dors
 
 > Statut : **brief de vision**, décisions prises le 30/11/2026 ([ADR 0007](../adr/0007-runner-native-connectors-cloud.md)). Aligné sur **Profiles v3** (`main` @ v0.1.24, [`profiles-cdc.md`](./profiles-cdc.md)). Remplace, une fois livré, le kit `docs/examples/chief-of-staff/`.
 > Le CDC détaillé (exigences, tests) sera écrit après le prototype du lot R0.
@@ -38,7 +38,7 @@ Dans Profiles v3, le profil porte tout (instructions, apps, comptes, une permiss
         (ou Custom : quelques outils             dossier de travail Captain/
          en Needs approval)                      budgets quotidiens
                      │                                        │
-   Claude Desktop · ChatGPT · Claude mobile           Kebab Runner (Telegram, rituels)
+   Claude Desktop · ChatGPT · Claude mobile           Doggybrain Runner (Telegram, rituels)
 ```
 
 - Le Runner est **un client de plus**, avec une clé gérée, rattachée au profil « Captain · Telegram ». Le parcours « Connect a client → bot » de v0.1.24 crée déjà ce profil, sa clé et son dossier de travail.
@@ -52,7 +52,7 @@ Dans Profiles v3, le profil porte tout (instructions, apps, comptes, une permiss
  ┌─────────── 1 service Railway (image kebab-house, Runner activé) ────────────┐
  │                                                                             │
  │   ┌─────────────────────┐   MCP en local     ┌───────────────────────────┐  │
- │   │   Kebab House       │ ◄────────────────  │  Kebab Runner             │  │
+ │   │   Kebab House       │ ◄────────────────  │  Doggybrain Runner        │  │
  │   │   brain + cockpit   │   clé Asks first   │  Claude Code --channels   │  │
  │   │   (URL publique)    │                    │  Telegram · cron rituels  │  │
  │   └─────────┬───────────┘ ──── pilote ─────► │  superviseur              │  │

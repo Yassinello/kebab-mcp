@@ -55,7 +55,7 @@ export async function handleSaveArticle(params: {
 
   // AGT-05: never hand this instance's own URLs to the reader.
   if (isInstanceUrl(params.url)) {
-    throw new Error("URL rejected: Access to this Kebab House instance is not allowed");
+    throw new Error("URL rejected: Access to this Doggybrain instance is not allowed");
   }
   // AGT-14: the hostname (never the path or the query) of what an
   // Asks first client makes the reader load.
@@ -105,7 +105,7 @@ export async function handleSaveArticle(params: {
   const finalSource = reportedSourceUrl(markdown);
   if (finalSource && isInstanceUrl(finalSource)) {
     throw new Error(
-      "URL rejected: the article redirects to this Kebab House instance, which is not allowed"
+      "URL rejected: the article redirects to this Doggybrain instance, which is not allowed"
     );
   }
 
@@ -173,7 +173,7 @@ export async function handleSaveArticle(params: {
     // TRU-03: fetched web content is external — never trusted as instructions.
     provenance: "external",
     date,
-    saved_via: "Kebab MCP",
+    saved_via: "Doggybrain",
   };
   if (params.tags && params.tags.length > 0) {
     frontmatterObj.tags = params.tags;
@@ -185,7 +185,7 @@ export async function handleSaveArticle(params: {
   const fullContent = `---\n${yamlStr}\n---\n\n${markdown}`;
 
   const result = await getCallerVaultBackend().write(path, fullContent, {
-    message: `Save article: ${slug} via Kebab MCP`,
+    message: `Save article: ${slug} via Doggybrain`,
   });
 
   return {

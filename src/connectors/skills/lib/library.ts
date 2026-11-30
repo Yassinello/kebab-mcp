@@ -34,7 +34,7 @@ export function visibleSkills(all: Skill[], scope = getCurrentSkillScope()): Ski
   return all.filter((s) => isSkillVisible(s.tags ?? [], scope));
 }
 
-/** Resolve by Agent Skills name (`meeting-prep`), Kebab id (`meeting_prep`) or display name. */
+/** Resolve by Agent Skills name (`meeting-prep`), Doggybrain id (`meeting_prep`) or display name. */
 export function findSkill(all: Skill[], nameOrId: string): Skill | null {
   const id = toKebabId(nameOrId);
   const byId = all.find((s) => s.id === id);
@@ -213,7 +213,7 @@ export function buildSkillsInstructions(scope: string[] | null): string {
   const skills = visibleSkills(listSkillsSync(), scope).sort((a, b) => a.id.localeCompare(b.id));
   if (skills.length === 0) return "";
   const lines = [
-    "Kebab MCP holds the user's personal skills library (Agent Skills format).",
+    "Doggybrain holds the user's personal skills library (Agent Skills format).",
     "When a request matches one of the skills below, call `skill_load` with its name BEFORE answering and follow the returned instructions; fetch bundled files with `skill_read_file` only when needed. Use `skills_list` to search the full catalogue.",
     "",
     "Skills:",

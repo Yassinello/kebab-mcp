@@ -6,6 +6,7 @@
  */
 
 import { useState } from "react";
+import { PRODUCT } from "@/core/constants/brand";
 
 function slugify(label: string): string {
   return (
@@ -13,7 +14,7 @@ function slugify(label: string): string {
       .toLowerCase()
       .trim()
       .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-|-$/g, "") || "kebab"
+      .replace(/^-|-$/g, "") || PRODUCT.slug
   );
 }
 

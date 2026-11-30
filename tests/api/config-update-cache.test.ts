@@ -111,7 +111,7 @@ describe("CRON-02: cache-first GET", () => {
     kvGet.mockResolvedValueOnce(null);
     kvSet.mockResolvedValueOnce(undefined);
     fetchMock.mockResolvedValueOnce(
-      mockJson({ private: false, fork: true, parent: { full_name: "Yassinello/kebab-mcp" } })
+      mockJson({ private: false, fork: true, parent: { full_name: "Yassinello/doggybrain" } })
     );
     fetchMock.mockResolvedValueOnce(
       mockJson({
@@ -133,7 +133,7 @@ describe("CRON-02: cache-first GET", () => {
   it("bypasses cache when ?force=1 is set", async () => {
     kvSet.mockResolvedValueOnce(undefined);
     fetchMock.mockResolvedValueOnce(
-      mockJson({ private: false, fork: true, parent: { full_name: "Yassinello/kebab-mcp" } })
+      mockJson({ private: false, fork: true, parent: { full_name: "Yassinello/doggybrain" } })
     );
     fetchMock.mockResolvedValueOnce(
       mockJson({
@@ -159,7 +159,7 @@ describe("CRON-02: cache-first GET", () => {
     kvGet.mockRejectedValueOnce(new Error("KV unreachable"));
     kvSet.mockResolvedValueOnce(undefined);
     fetchMock.mockResolvedValueOnce(
-      mockJson({ private: false, fork: true, parent: { full_name: "Yassinello/kebab-mcp" } })
+      mockJson({ private: false, fork: true, parent: { full_name: "Yassinello/doggybrain" } })
     );
     fetchMock.mockResolvedValueOnce(
       mockJson({
@@ -197,7 +197,7 @@ describe("CRON-02: cache-first GET", () => {
     kvGet.mockResolvedValueOnce(JSON.stringify(stale));
     kvSet.mockResolvedValueOnce(undefined);
     fetchMock.mockResolvedValueOnce(
-      mockJson({ private: false, fork: true, parent: { full_name: "Yassinello/kebab-mcp" } })
+      mockJson({ private: false, fork: true, parent: { full_name: "Yassinello/doggybrain" } })
     );
     fetchMock.mockResolvedValueOnce(
       mockJson({

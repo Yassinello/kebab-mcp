@@ -68,7 +68,7 @@ export function McpClientSnippets({
   const desktopConfigSnippet = JSON.stringify(
     {
       mcpServers: {
-        "kebab-mcp": {
+        [PRODUCT.slug]: {
           url,
           headers: { Authorization: `Bearer ${tokenForSnippet}` },
         },
@@ -84,7 +84,7 @@ export function McpClientSnippets({
   const cursorSnippet = JSON.stringify(
     {
       mcpServers: {
-        "kebab-mcp": {
+        [PRODUCT.slug]: {
           url: urlWithToken,
         },
       },
@@ -250,8 +250,8 @@ function HelpText({
       <p className={klass}>
         Click <strong>Add to Claude</strong> (or in Claude:{" "}
         <strong>Customize → Connectors → Add custom connector</strong>, name{" "}
-        <code className={codeKlass}>{PRODUCT.name}</code>, this URL). Claude then opens your Kebab
-        House to ask for your approval — no token to paste. Once connected, say{" "}
+        <code className={codeKlass}>{PRODUCT.name}</code>, this URL). Claude then opens your
+        Doggybrain House to ask for your approval — no token to paste. Once connected, say{" "}
         <em>&ldquo;{SETUP_PHRASE}&rdquo;</em> to start the guided setup.
       </p>
     );

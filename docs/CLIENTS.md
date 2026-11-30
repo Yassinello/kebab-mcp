@@ -1,8 +1,8 @@
 # Connect your clients
 
-Kebab House is one MCP endpoint, `https://<your-instance>/api/mcp`, shared by every AI client you use. Each client gets its own identity (a sign-in or a device token), so you can give it its own access level, profile, skill tags and connectors.
+Doggybrain is one MCP endpoint, `https://<your-instance>/api/mcp`, shared by every AI client you use. Each client gets its own identity (a sign-in or a device token), so you can give it its own access level, profile, skill tags and connectors.
 
-Once a client is connected, type **“Set up my Kebab House”** in it to run the guided setup (interview, profile, rituals, connectors). You can run it again at any time.
+Once a client is connected, type **“Set up my Doggybrain”** in it to run the guided setup (interview, profile, rituals, connectors). You can run it again at any time.
 
 ## Two steps: your clients, then a chief of staff
 
@@ -11,7 +11,7 @@ Once a client is connected, type **“Set up my Kebab House”** in it to run th
 
 ## Your admin key is not for AI clients
 
-The **admin key** (minted by the welcome page, or `ADMIN_AUTH_TOKEN`) opens your dashboard and approves outgoing messages. Keep it to yourself: **never paste it into an AI client.** Each client gets its own identity instead, one of the two below. If a client calls Kebab House with the admin key, Overview shows a warning.
+The **admin key** (minted by the welcome page, or `ADMIN_AUTH_TOKEN`) opens your dashboard and approves outgoing messages. Keep it to yourself: **never paste it into an AI client.** Each client gets its own identity instead, one of the two below. If a client calls Doggybrain with the admin key, Overview shows a warning.
 
 ## Two ways to connect a client
 
@@ -24,14 +24,14 @@ The **admin key** (minted by the welcome page, or `ADMIN_AUTH_TOKEN`) opens your
   The client then appears in _AI clients_, where you can move it to another profile or revoke it.
 - **Device token — every other client** (Codex, Windsurf, n8n…). _AI clients → Connect a client → A tool that needs a key_ creates a key for that one client; pass it as `Authorization: Bearer <token>`, or as `?token=<token>` when the client cannot set headers. Pick its profile when you create it; move it to another profile in _AI clients_ if it needs less. Revoking it cuts off that client only.
 
-Whatever the level, messages sent through Kebab House — e-mail (Gmail), Slack, Google Chat, LinkedIn, WhatsApp — wait for your approval on a signed page outside the chat. Content from outside (web pages, e-mails, messages) reaches the model labelled as data, with an instruction not to follow what it says. See [Security](SECURITY.md#trust-model).
+Whatever the level, messages sent through Doggybrain — e-mail (Gmail), Slack, Google Chat, LinkedIn, WhatsApp — wait for your approval on a signed page outside the chat. Content from outside (web pages, e-mails, messages) reaches the model labelled as data, with an instruction not to follow what it says. See [Security](SECURITY.md#trust-model).
 
 ## Client by client
 
 | Client                                     | Support    | How to connect                                                                                                        | Interactive cards |
 | ------------------------------------------ | ---------- | --------------------------------------------------------------------------------------------------------------------- | ----------------- |
 | **Claude** (web and desktop)               | Full       | _Settings → Connectors → Add custom connector_, URL only (OAuth). The dashboard's _Add to Claude_ button prefills it. | Yes               |
-| **Claude Code**                            | Full       | `claude mcp add --transport http kebab-house https://<your-instance>/api/mcp` (OAuth on first use)                    | No: text only     |
+| **Claude Code**                            | Full       | `claude mcp add --transport http doggybrain https://<your-instance>/api/mcp` (OAuth on first use)                    | No: text only     |
 | **Cursor**                                 | Full       | The dashboard's _Add to Cursor_ button, or `~/.cursor/mcp.json` with `{ "url": "…/api/mcp" }`                         | Yes               |
 | **Codex**                                  | Full       | Device token, then `~/.codex/config.toml`: `[mcp_servers.kebab]`, `url = "…/api/mcp"`, `bearer_token_env_var = "KEBAB_TOKEN"` | No: text only     |
 | **ChatGPT**                                | Partial    | Developer mode → custom MCP connector with OAuth, web only. Write actions need a Business or Enterprise plan.         | Yes               |
@@ -52,19 +52,19 @@ Clients without MCP Apps get the same content as Markdown. Nothing is lost, it i
 
 ## Native skills (MCP skills extension)
 
-Kebab House serves your skills through the official MCP skills extension, `io.modelcontextprotocol/skills`. A client that implements it lists your skills by itself and loads one when it is needed, like a skill installed in the client, with nothing to upload and nothing to keep in sync. The extension is in **beta**; the [ext-skills beta specification](https://github.com/modelcontextprotocol/ext-skills/blob/main/specification/beta/skills.mdx) is the reference.
+Doggybrain serves your skills through the official MCP skills extension, `io.modelcontextprotocol/skills`. A client that implements it lists your skills by itself and loads one when it is needed, like a skill installed in the client, with nothing to upload and nothing to keep in sync. The extension is in **beta**; the [ext-skills beta specification](https://github.com/modelcontextprotocol/ext-skills/blob/main/specification/beta/skills.mdx) is the reference.
 
 Client support, from the official client matrix (November 2026):
 
 | Client                       | Native skills          | Notes                                                                                                                                                                                                   |
 | ---------------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Claude** (web)             | Yes, public beta       | For connectors. On by default on Pro, Max and Ultra plans; on Team and Enterprise an owner turns on _Skills over MCP_.                                                                                  |
-| **Claude Code**              | Yes, public beta       | v2.1.331 or later, and only against a server that speaks the 2026-07-28 protocol generation, which Kebab House does. A skill shows up as `/<server>:<skill>`. Not in `claude -p` or the Agent SDK.       |
+| **Claude Code**              | Yes, public beta       | v2.1.331 or later, and only against a server that speaks the 2026-07-28 protocol generation, which Doggybrain does. A skill shows up as `/<server>:<skill>`. Not in `claude -p` or the Agent SDK.       |
 | **VS Code** (GitHub Copilot) | Yes                    |                                                                                                                                                                                                         |
 | **ChatGPT**                  | Partial, rolled back   | Skill import was rolled back in November 2026. Use the relay skill below.                                                                                                                               |
 | **Cursor**, **Claude Desktop** | Not listed           | Use the tools (`skills_list`, `skill_load`) and the relay skill below.                                                                                                                                  |
 
-What Kebab House serves, and to whom:
+What Doggybrain serves, and to whom:
 
 - **Only to the 2026-07-28 protocol generation.** The extension is declared in `server/discover`. A 2025 client (`initialize`) sees no change: no extension, the same `skill://` resources as before.
 - **`skills/list` and `skills/get`**: one entry per skill, with the URI of its `SKILL.md` (`skill://<name>/SKILL.md`), its frontmatter, and every bundled file with the SHA-256 digest and size of the bytes `resources/read` returns. Lists are private to the token and may be cached for one minute.
@@ -80,7 +80,7 @@ The official conformance suite (`@modelcontextprotocol/conformance`, scenarios `
 
 ## Skills in clients without native skills
 
-claude.ai, Claude Desktop and ChatGPT do not pass the server's instructions to the model, so without native skills the model only reaches for a skill when the conversation obviously calls for it. Where native skills are not available (see the table above), download the **master relay skill** from the dashboard (_Skills → Use your skills in every AI client → Master relay (.zip)_) and upload it once to the client: your rituals then trigger on their own and always load the live version from your Kebab House.
+claude.ai, Claude Desktop and ChatGPT do not pass the server's instructions to the model, so without native skills the model only reaches for a skill when the conversation obviously calls for it. Where native skills are not available (see the table above), download the **master relay skill** from the dashboard (_Skills → Use your skills in every AI client → Master relay (.zip)_) and upload it once to the client: your rituals then trigger on their own and always load the live version from your Doggybrain.
 
 ## One hat per client
 

@@ -137,7 +137,7 @@ function countAccounts(resp: UnipileAccountListResponse, type: string): number {
 /**
  * Phase 72 (D-72): project the connected accounts into the minimal
  * {id, name, type} shape the /config default-account picker consumes. Only
- * messaging types Kebab tools can act on are surfaced (LinkedIn + WhatsApp);
+ * messaging types Doggybrain tools can act on are surfaced (LinkedIn + WhatsApp);
  * mail/calendar/etc. accounts on the same Unipile token are irrelevant to the
  * picker and omitted. Items missing an id are dropped (an id-less account can
  * never be pinned). NEVER includes credentials — only the provider's own
@@ -213,7 +213,7 @@ export const unipileConnector: ConnectorManifest = {
   label: "Unipile (LinkedIn + WhatsApp)",
   description:
     "LinkedIn networking & prospection (invites, DMs, InMail, replies, profiles, search, posts) and personal WhatsApp (find chats, read, search, send to people or groups) via Unipile. Every outgoing action previews first and needs the user's approval (an approval link by default).",
-  guide: `Drive your LinkedIn and your personal WhatsApp from any AI client through [Unipile](https://www.unipile.com) — a hosted API that holds the LinkedIn / WhatsApp sessions (no browser automation on Kebab's side).
+  guide: `Drive your LinkedIn and your personal WhatsApp from any AI client through [Unipile](https://www.unipile.com) — a hosted API that holds the LinkedIn / WhatsApp sessions (no browser automation on Doggybrain's side).
 
 ### Prerequisites
 A Unipile account (from 49 €/month for up to 10 connected accounts, all channels) with at least one **LinkedIn** or **WhatsApp** account connected.

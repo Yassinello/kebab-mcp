@@ -84,8 +84,8 @@ export function allowedAccountsFor(connectorId: string): readonly string[] | nul
  */
 export function accountNotAllowedText(connectorLabel: string, available: string[]): string {
   return available.length
-    ? `This client's profile does not allow this ${connectorLabel} account. Re-run with the "account" parameter set to one of: ${available.join(", ")}. The owner can change it in Kebab House → Profiles.`
-    : `This client's profile allows none of the connected ${connectorLabel} accounts. The owner can change it in Kebab House → Profiles.`;
+    ? `This client's profile does not allow this ${connectorLabel} account. Re-run with the "account" parameter set to one of: ${available.join(", ")}. The owner can change it in Doggybrain → Profiles.`
+    : `This client's profile allows none of the connected ${connectorLabel} accounts. The owner can change it in Doggybrain → Profiles.`;
 }
 
 /** Persisted index entry — minimal metadata, tokens live per-account. */

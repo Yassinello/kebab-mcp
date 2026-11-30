@@ -445,12 +445,12 @@ describe("Profile editor — header", () => {
       "/config?tab=profiles"
     );
     fireEvent.click(screen.getByRole("button", { name: "Edit name and role" }));
-    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Captain Kebab" } });
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Captain Doggybrain" } });
     expect(screen.getByTestId("save-bar")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(calls.some((c) => c.method === "PATCH")).toBe(true));
     // No client changes what it can do: saved without a confirmation.
-    expect(calls.find((c) => c.method === "PATCH")!.body).toEqual({ name: "Captain Kebab" });
+    expect(calls.find((c) => c.method === "PATCH")!.body).toEqual({ name: "Captain Doggybrain" });
     expect(await screen.findByText("Changes saved")).toBeInTheDocument();
   });
 

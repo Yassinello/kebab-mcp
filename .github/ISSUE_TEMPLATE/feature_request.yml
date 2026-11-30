@@ -1,5 +1,5 @@
 name: Feature request
-description: Propose an enhancement to Kebab MCP
+description: Propose an enhancement to Doggybrain
 title: "[feat] "
 labels: ["enhancement", "needs triage"]
 body:
@@ -14,7 +14,7 @@ body:
     id: use-case
     attributes:
       label: Use case
-      description: What are you trying to accomplish? What does your workflow look like today, and where does Kebab MCP fall short?
+      description: What are you trying to accomplish? What does your workflow look like today, and where does Doggybrain fall short?
       placeholder: "I'm building a daily digest skill that needs to filter Slack messages by sentiment, but..."
     validations:
       required: true
@@ -23,7 +23,7 @@ body:
     id: proposal
     attributes:
       label: Proposed solution
-      description: How could Kebab MCP help? A new tool, a new connector option, a dashboard change, an env var, ...
+      description: How could Doggybrain help? A new tool, a new connector option, a dashboard change, an env var, ...
     validations:
       required: true
 

@@ -276,7 +276,7 @@ export async function searchNotion(
  * the page as content.
  */
 export const TRUNCATION_MARKER =
-  "[Kebab: page truncated at the read bound — content below this point was not read.]";
+  "[Doggybrain: page truncated at the read bound — content below this point was not read.]";
 
 /**
  * Prefix of the warning `notion_read` puts ABOVE a truncated page. Like

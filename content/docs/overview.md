@@ -1,14 +1,16 @@
 ---
-title: Welcome to Kebab House
+title: Welcome to Doggybrain
 summary: What your hub does, a tour of the dashboard, and where to start
 order: 1
 ---
 
-## What Kebab House is
+> Kebab House is now **Doggybrain**: same hub, same data, new name. Your settings, notes, skills and connected clients are unchanged.
 
-Kebab House is your personal AI hub: **one profile, one library of skills and one memory**, shared by every AI client you connect (Claude, ChatGPT, Cursor, Claude Code, Codex and any MCP client). Tell one client something, and the next one knows it. Write a skill once, and every client can use it.
+## What Doggybrain is
 
-It is a hub, not an agent: your AI clients do the thinking. Kebab House serves them your context and your tools when they ask, and keeps the risky parts under your control.
+Doggybrain is your personal AI hub: **one profile, one library of skills and one memory**, shared by every AI client you connect (Claude, ChatGPT, Cursor, Claude Code, Codex and any MCP client). Tell one client something, and the next one knows it. Write a skill once, and every client can use it.
+
+It is a hub, not an agent: your AI clients do the thinking. Doggybrain serves them your context and your tools when they ask, and keeps the risky parts under your control.
 
 - **Profile** — who you are, what you work on, how you like answers. One profile per hat (work, home…), bound to the client that uses it.
 - **Skills** — reusable instructions in the open Agent Skills format, plus ready-made rituals (remember, morning brief, meeting prep, weekly review, read later, handoff).
@@ -17,13 +19,13 @@ It is a hub, not an agent: your AI clients do the thinking. Kebab House serves t
 - **Guardrails** — outside content is labelled as data, outgoing messages wait for your approval, and every tool call is counted per client.
 - **Tools** — only what your clients' own connectors lack: LinkedIn, WhatsApp, a real browser, paywalled articles, any HTTP API as a tool. Gmail, Slack or Notion are available too, but use your client's own connector when it has one.
 
-If you just finished the Welcome wizard: say **“Set up my Kebab House”** in your AI client. A short interview writes your profile and suggests the rituals that fit your week. Then come back here to look at what it saved.
+If you just finished the Welcome wizard: say **“Set up my Doggybrain”** in your AI client. A short interview writes your profile and suggests the rituals that fit your week. Then come back here to look at what it saved.
 
 ## The dashboard, tab by tab
 
 ### Overview
 
-Your hub at a glance: setup checklist, connected clients, this week's activity, and warnings that need you (for example an AI client using your admin key instead of its own device token). The **updates banner** shows when a new Kebab House release is available, with an **Update now** button — see “I want to stay up to date” below.
+Your hub at a glance: setup checklist, connected clients, this week's activity, and warnings that need you (for example an AI client using your admin key instead of its own device token). The **updates banner** shows when a new Doggybrain release is available, with an **Update now** button — see “I want to stay up to date” below.
 
 ### Profile
 
@@ -47,7 +49,7 @@ Turn tools on by pasting their credentials. Each connector has a setup guide and
 
 ### AI clients
 
-The keys and sign-ins your AI clients use, and which clients use each one (Kebab House recognises Claude, ChatGPT, Claude Code, Cursor… on its own). The **main key** is the one the instance was set up with. Clients that signed in (OAuth) appear here on their own; **Connect a client** gives any other tool its own key, or sets up an assistant that works without you. Open a row for its access level, its profile, which skill tags and connectors it sees, rename, rotate, suspend, revoke.
+The keys and sign-ins your AI clients use, and which clients use each one (Doggybrain recognises Claude, ChatGPT, Claude Code, Cursor… on its own). The **main key** is the one the instance was set up with. Clients that signed in (OAuth) appear here on their own; **Connect a client** gives any other tool its own key, or sets up an assistant that works without you. Open a row for its access level, its profile, which skill tags and connectors it sees, rename, rotate, suspend, revoke.
 
 Your **admin key** opens this dashboard. Do not paste it into an AI client: give each client its own device token.
 
@@ -70,7 +72,7 @@ Less frequent, more technical:
 
 ### "I want my clients to know me"
 
-1. In your AI client, say **“Set up my Kebab House”**.
+1. In your AI client, say **“Set up my Doggybrain”**.
 2. Answer the short interview; it writes your **Profile**.
 3. Open **Profile** here to check or edit it.
 
@@ -96,7 +98,7 @@ If the **Storage** badge is orange (`Filesystem (temporary)`), fix that first �
 ### "I want to stay up to date"
 
 1. Open **Advanced → Settings → Advanced → Updates**.
-2. Paste a GitHub token with *Contents: read & write* on your Kebab House repository, click **Save token**, then **Test connection**.
+2. Paste a GitHub token with *Contents: read & write* on your Doggybrain repository, click **Save token**, then **Test connection**.
 3. Back on **Overview**, the updates banner shows whether a new release is available.
 
 Even without a token, **Overview** says when a new release is out; the token is what lets **Update now** install it.
@@ -110,7 +112,7 @@ To turn the feature off, set `KEBAB_DISABLE_UPDATE_API=1` in your environment va
 - Open **Logs** for the most recent call — the status column shows what went wrong.
 - Read [Troubleshooting](#troubleshooting) for the most common issues, including storage problems.
 - Read the [FAQ](#faq) for design questions.
-- Still stuck? [Open an issue](https://github.com/Yassinello/kebab-mcp/issues) with your Kebab House version (sidebar footer), the connector involved, and the Logs entry if there is one.
+- Still stuck? [Open an issue](https://github.com/Yassinello/doggybrain/issues) with your Doggybrain version (sidebar footer), the connector involved, and the Logs entry if there is one.
 
 ## See also
 

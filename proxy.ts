@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { adminMisconfiguredResponse } from "@/core/admin-misconfigured";
 import { themeCssVars } from "@/core/constants/theme-tokens";
+import { PRODUCT } from "@/core/constants/brand";
+import { markSvg } from "@/core/constants/brand-mark";
 import type { NextRequest } from "next/server";
 import {
   ensureBootstrapRehydratedFromUpstash,
@@ -104,10 +106,10 @@ function escHtml(s: string): string {
 }
 
 /**
- * UX audit 2026-11 (U26): the sidebar's logo mark (app/components/kebab-logo.tsx,
- * monochrome mode), as static SVG for the Edge-rendered sign-in page.
+ * UX audit 2026-11 (U26): the sidebar's logo mark (app/components/doggybrain-logo.tsx),
+ * as static SVG for the Edge-rendered sign-in page.
  */
-const SIGN_IN_LOGO_SVG = `<svg width="20" height="20" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg"><line x1="16" y1="2" x2="16" y2="30" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" opacity="0.85"/><circle cx="16" cy="3.2" r="1.4" fill="currentColor"/><path d="M8 7 Q16 5 24 7 L17.5 23.5 Q16 24.5 14.5 23.5 Z" fill="currentColor"/><line x1="16" y1="6.5" x2="16" y2="23.5" stroke="currentColor" stroke-width="0.5" opacity="0.2"/></svg>`;
+const SIGN_IN_LOGO_SVG = markSvg({ width: 32, height: 36 });
 
 /**
  * Render a self-contained sign-in page when an unauthenticated browser
@@ -137,7 +139,7 @@ function renderSignInPage(returnPath: string): string {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sign in — Kebab House</title>
+<title>Sign in — ${PRODUCT.name}</title>
 <style>
   /* UX audit 2026-11 (U26): the dashboard's tokens, logo mark and type scale. */
   :root { color-scheme: light; ${themeCssVars("light")} }
@@ -170,7 +172,7 @@ function renderSignInPage(returnPath: string): string {
   .mark {
     width: 36px; height: 36px; border-radius: 8px;
     display: flex; align-items: center; justify-content: center;
-    background: var(--color-logo-bg); color: var(--color-logo-fg);
+    color: var(--color-text);
   }
   .brand-name { font-size: 14px; font-weight: 500; }
   h1 { font-size: 26px; line-height: 1.2; letter-spacing: -0.01em; margin: 0 0 6px; font-weight: 400; }
@@ -223,7 +225,7 @@ function renderSignInPage(returnPath: string): string {
 <main class="card">
   <div class="brand">
     <span class="mark" aria-hidden="true">${SIGN_IN_LOGO_SVG}</span>
-    <span class="brand-name">Kebab House</span>
+    <span class="brand-name">${PRODUCT.name}</span>
   </div>
   <h1>Sign in</h1>
   <p>Paste your admin token to open your dashboard.</p>
@@ -268,7 +270,7 @@ function renderSameSiteBounce(returnPath: string): string {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="refresh" content="0;url=${safe}">
-<title>Continuing — Kebab House</title>
+<title>Continuing — ${PRODUCT.name}</title>
 </head>
 <body style="font:15px system-ui,sans-serif;padding:24px">
 <p><a href="${safe}">Continue</a></p>

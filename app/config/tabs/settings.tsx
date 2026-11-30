@@ -6,6 +6,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import type { ToolLog } from "@/core/logging";
 import type { InstanceConfig } from "@/core/types";
+import { PRODUCT } from "@/core/constants/brand";
 import type { ConnectorSummary } from "../tabs";
 import type { DocEntry } from "./documentation";
 import { OutlineIcon } from "../../components/outline-icon";
@@ -233,9 +234,9 @@ function SectionNav({
 }
 
 const DOC_LINKS: { label: string; href: string }[] = [
-  { label: "GitHub repository", href: "https://github.com/Yassinello/kebab-mcp" },
-  { label: "Report a problem", href: "https://github.com/Yassinello/kebab-mcp/issues" },
-  { label: "Release notes", href: "https://github.com/Yassinello/kebab-mcp/releases" },
+  { label: "GitHub repository", href: PRODUCT.repoUrl },
+  { label: "Report a problem", href: `${PRODUCT.repoUrl}/issues` },
+  { label: "Release notes", href: `${PRODUCT.repoUrl}/releases` },
 ];
 
 const HEALTH_VIEWS = ["status", "logs"] as const;

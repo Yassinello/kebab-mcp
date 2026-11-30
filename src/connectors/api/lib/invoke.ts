@@ -172,7 +172,7 @@ function allowLocal(): boolean {
   if (isProd) {
     if (!allowLocalProdWarned) {
       console.error(
-        "[Kebab MCP Security] KEBAB_API_CONN_ALLOW_LOCAL is ignored in production. " +
+        "[Doggybrain Security] KEBAB_API_CONN_ALLOW_LOCAL is ignored in production. " +
           "This flag is dev-only because it bypasses SSRF protection."
       );
       allowLocalProdWarned = true;

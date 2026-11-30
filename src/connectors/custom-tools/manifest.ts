@@ -73,7 +73,7 @@ async function primeStepFacts(): Promise<void> {
     _stepFacts.set(facts);
   } catch (err) {
     // Keep the previous snapshot; none at all = every tool step is unknown.
-    console.error(`[Kebab MCP] custom tools step classification failed: ${toMsg(err)}`);
+    console.error(`[Doggybrain] custom tools step classification failed: ${toMsg(err)}`);
   }
 }
 
@@ -158,7 +158,7 @@ export const customToolsConnector: ConnectorManifest = {
   label: "Custom Tools",
   core: false,
   description:
-    "User-defined tools composed from existing Kebab House tools via a declarative JSON spec. Build them in /config → Custom Tools.",
+    "User-defined tools composed from existing Doggybrain tools via a declarative JSON spec. Build them in /config → Custom Tools.",
   requiredEnvVars: [],
   get tools(): ToolDefinition[] {
     try {

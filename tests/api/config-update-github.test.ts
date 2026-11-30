@@ -123,11 +123,11 @@ describe("github-api mode", () => {
       mockJsonResponse({
         private: false,
         fork: true,
-        parent: { full_name: "Yassinello/kebab-mcp" },
+        parent: { full_name: "Yassinello/doggybrain" },
       })
     );
 
-    // /repos/testowner/testslug/compare/main...Yassinello:kebab-mcp:main
+    // /repos/testowner/testslug/compare/main...Yassinello:doggybrain:main
     fetchMock.mockResolvedValueOnce(
       mockJsonResponse({
         status: "behind",
@@ -168,7 +168,7 @@ describe("github-api mode", () => {
       (c) => typeof c[0] === "string" && (c[0] as string).includes("/compare/")
     );
     expect(compareCalls.length).toBeGreaterThan(0);
-    expect(compareCalls[0]![0]).toContain("/compare/Yassinello:kebab-mcp:main...main");
+    expect(compareCalls[0]![0]).toContain("/compare/Yassinello:doggybrain:main...main");
     expect(compareCalls[0]![0]).not.toContain("/compare/main...Yassinello");
   });
 
@@ -182,7 +182,7 @@ describe("github-api mode", () => {
       mockJsonResponse({
         private: false,
         fork: true,
-        parent: { full_name: "Yassinello/kebab-mcp" },
+        parent: { full_name: "Yassinello/doggybrain" },
       })
     );
     fetchMock.mockResolvedValueOnce(
@@ -215,7 +215,7 @@ describe("github-api mode", () => {
       (c) => typeof c[0] === "string" && (c[0] as string).includes("/compare/")
     );
     expect(compareCalls.length).toBeGreaterThan(0);
-    expect(compareCalls[0]![0]).toContain("/compare/Yassinello:kebab-mcp:main...main");
+    expect(compareCalls[0]![0]).toContain("/compare/Yassinello:doggybrain:main...main");
     expect(compareCalls[0]![0]).not.toContain("/compare/main...Yassinello");
   });
 
@@ -229,7 +229,7 @@ describe("github-api mode", () => {
       mockJsonResponse({
         private: false,
         fork: true,
-        parent: { full_name: "Yassinello/kebab-mcp" },
+        parent: { full_name: "Yassinello/doggybrain" },
       })
     );
     fetchMock.mockResolvedValueOnce(
@@ -267,7 +267,7 @@ describe("github-api mode", () => {
       (c) => typeof c[0] === "string" && (c[0] as string).includes("/compare/")
     );
     expect(compareCalls.length).toBeGreaterThan(0);
-    expect(compareCalls[0]![0]).toContain("/compare/Yassinello:kebab-mcp:main...main");
+    expect(compareCalls[0]![0]).toContain("/compare/Yassinello:doggybrain:main...main");
     expect(compareCalls[0]![0]).not.toContain("/compare/main...Yassinello");
   });
 
@@ -313,7 +313,7 @@ describe("github-api mode", () => {
       mockJsonResponse({
         private: false,
         fork: true,
-        parent: { full_name: "Yassinello/kebab-mcp" },
+        parent: { full_name: "Yassinello/doggybrain" },
       })
     );
 
@@ -343,7 +343,7 @@ describe("github-api mode", () => {
       (c) => typeof c[0] === "string" && (c[0] as string).includes("/compare/")
     );
     expect(compareCalls.length).toBeGreaterThan(0);
-    expect(compareCalls[0]![0]).toContain("/compare/Yassinello:kebab-mcp:main...main");
+    expect(compareCalls[0]![0]).toContain("/compare/Yassinello:doggybrain:main...main");
     expect(compareCalls[0]![0]).not.toContain("/compare/main...Yassinello");
   });
 
@@ -358,7 +358,7 @@ describe("github-api mode", () => {
       mockJsonResponse({
         private: false,
         fork: true,
-        parent: { full_name: "Yassinello/kebab-mcp" },
+        parent: { full_name: "Yassinello/doggybrain" },
       })
     );
 
@@ -387,7 +387,7 @@ describe("github-api mode", () => {
       (c) => typeof c[0] === "string" && (c[0] as string).includes("/compare/")
     );
     expect(compareCalls.length).toBeGreaterThan(0);
-    expect(compareCalls[0]![0]).toContain("/compare/Yassinello:kebab-mcp:main...main");
+    expect(compareCalls[0]![0]).toContain("/compare/Yassinello:doggybrain:main...main");
     expect(compareCalls[0]![0]).not.toContain("/compare/main...Yassinello");
   });
 
@@ -418,7 +418,7 @@ describe("github-api mode", () => {
           content: Buffer.from(JSON.stringify({ version: "0.1.16" })).toString("base64"),
         });
       }
-      if (url.endsWith("/repos/Yassinello/kebab-mcp/releases/latest")) {
+      if (url.endsWith("/repos/Yassinello/doggybrain/releases/latest")) {
         return mockJsonResponse({ tag_name: "v0.1.16", html_url: "https://rel" });
       }
       return mockJsonResponse({ message: "Not Found" }, 404);
@@ -459,7 +459,7 @@ describe("github-api mode", () => {
           default_branch: "main",
         });
       }
-      if (url.endsWith("/repos/Yassinello/kebab-mcp/releases/latest")) {
+      if (url.endsWith("/repos/Yassinello/doggybrain/releases/latest")) {
         return mockJsonResponse({ tag_name: "v0.0.1" });
       }
       return mockJsonResponse({ message: "Not Found" }, 404);

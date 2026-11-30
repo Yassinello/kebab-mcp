@@ -14,13 +14,13 @@
  * (AGT-07, src/core/audit.ts — best effort, awaited at the end of the tool
  * call) and a structured log line:
  *
- *   [Kebab MCP] egress <deviceId> <hostname>
+ *   [Doggybrain] egress <deviceId> <hostname>
  */
 import { recordAuditEvent } from "./audit";
 import { getLogger } from "./logging";
 import { getCallerMeta, type CallerMeta } from "./token-scope";
 
-const log = getLogger("Kebab MCP");
+const log = getLogger("Doggybrain");
 
 /** Hostnames already recorded for one request (one line per host and request). */
 const seen = new WeakMap<CallerMeta, Set<string>>();

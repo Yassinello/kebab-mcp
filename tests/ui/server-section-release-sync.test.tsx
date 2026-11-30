@@ -54,13 +54,13 @@ const AVAILABLE = {
   breakingReasons: [],
   commits: [{ sha: "abc1234", message: "feat: something", url: "https://x" }],
   totalCommits: 4,
-  diffUrl: "https://github.com/Yassinello/kebab-mcp/compare/a...b",
+  diffUrl: "https://github.com/Yassinello/doggybrain/compare/a...b",
   tokenConfigured: true,
   forkPrivate: false,
   deployedRepo: "me/kebab-house",
   installedVersion: "0.1.16",
   latestVersion: "0.1.17",
-  releaseUrl: "https://github.com/Yassinello/kebab-mcp/releases/tag/v0.1.17",
+  releaseUrl: "https://github.com/Yassinello/doggybrain/releases/tag/v0.1.17",
   filesChanged: 12,
 };
 
@@ -73,7 +73,7 @@ describe("ServerSection — release-sync mode", () => {
   it("shows the mode and offers the latest release", async () => {
     stubFetch(AVAILABLE);
     render(<ServerSection {...props} />);
-    expect(await screen.findByText("Kebab House v0.1.17 available")).toBeInTheDocument();
+    expect(await screen.findByText("Doggybrain v0.1.17 available")).toBeInTheDocument();
     expect(screen.getByText(/You run v0\.1\.16/)).toBeInTheDocument();
     expect(screen.getByText("Release sync (copies each upstream release)")).toBeInTheDocument();
   });
@@ -87,7 +87,7 @@ describe("ServerSection — release-sync mode", () => {
         reason: "conflict",
         message: "1 file was changed in me/kebab-house since v0.1.16. Nothing was written.",
         conflicts: ["src/core/auth.ts"],
-        manualUrl: "https://github.com/Yassinello/kebab-mcp/compare/v0.1.16...v0.1.17",
+        manualUrl: "https://github.com/Yassinello/doggybrain/compare/v0.1.16...v0.1.17",
       },
     });
     render(<ServerSection {...props} />);
@@ -96,7 +96,7 @@ describe("ServerSection — release-sync mode", () => {
     expect(screen.getByText("src/core/auth.ts")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /see the changes on github/i })).toHaveAttribute(
       "href",
-      "https://github.com/Yassinello/kebab-mcp/compare/v0.1.16...v0.1.17"
+      "https://github.com/Yassinello/doggybrain/compare/v0.1.16...v0.1.17"
     );
   });
 
@@ -130,15 +130,15 @@ describe("ServerSection — new release without an update token", () => {
       ...NO_TOKEN,
       available: true,
       latestVersion: "0.1.19",
-      releaseUrl: "https://github.com/Yassinello/kebab-mcp/releases/tag/v0.1.19",
+      releaseUrl: "https://github.com/Yassinello/doggybrain/releases/tag/v0.1.19",
       checkedAt: new Date().toISOString(),
     });
     render(<ServerSection {...props} />);
-    expect(await screen.findByText("Kebab House v0.1.19 available")).toBeInTheDocument();
+    expect(await screen.findByText("Doggybrain v0.1.19 available")).toBeInTheDocument();
     expect(screen.getByText(/You run v0\.1\.16/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /what's new/i })).toHaveAttribute(
       "href",
-      "https://github.com/Yassinello/kebab-mcp/releases/tag/v0.1.19"
+      "https://github.com/Yassinello/doggybrain/releases/tag/v0.1.19"
     );
     const tokenLinks = screen.getAllByRole("link", { name: /add an update token/i });
     expect(tokenLinks.length).toBeGreaterThan(0);
@@ -153,6 +153,6 @@ describe("ServerSection — new release without an update token", () => {
     stubFetch({ ...NO_TOKEN, available: false, latestVersion: "0.1.16" });
     render(<ServerSection {...props} />);
     expect(await screen.findByText(/Not set up — needs an update token/)).toBeInTheDocument();
-    expect(screen.queryByText(/^Kebab House v.* available$/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Doggybrain v.* available$/)).not.toBeInTheDocument();
   });
 });

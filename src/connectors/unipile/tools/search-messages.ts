@@ -2,7 +2,7 @@
  * whatsapp_search_messages / linkedin_search_messages — READ.
  *
  * Keyword search over recent messages of one chat or of the whole account.
- * Unipile exposes no full-text search, so Kebab scans a bounded window
+ * Unipile exposes no full-text search, so Doggybrain scans a bounded window
  * (≤ MAX_SCAN messages newer than `since_days`) and filters locally:
  * accent/case-insensitive, every query term must appear.
  *

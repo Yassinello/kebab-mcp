@@ -75,7 +75,7 @@ async function standingRefusal(ctx: PipelineContext): Promise<Response | null> {
     standing = await resolveTokenStanding(ctx.tokenId, { managed: ctx.tokenManaged === true });
   } catch (err) {
     // Fail closed: a token whose device state cannot be read is not served.
-    console.error(`[Kebab MCP] device state unreadable for ${ctx.tokenId}: ${toMsg(err)}`);
+    console.error(`[Doggybrain] device state unreadable for ${ctx.tokenId}: ${toMsg(err)}`);
     return new Response("Service unavailable: this token's device state could not be read", {
       status: 503,
     });

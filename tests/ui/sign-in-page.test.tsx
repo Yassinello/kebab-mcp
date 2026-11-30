@@ -51,8 +51,8 @@ describe("sign-in page", () => {
     expect(doc.body.textContent).not.toContain("🥙");
     const mark = doc.querySelector(".mark svg");
     expect(mark).not.toBeNull();
-    expect(mark?.getAttribute("viewBox")).toBe("0 0 32 32");
-    expect(doc.querySelector(".brand-name")?.textContent).toBe("Kebab House");
+    expect(mark?.getAttribute("viewBox")).toBe("0 0 100 112");
+    expect(doc.querySelector(".brand-name")?.textContent).toBe("Doggybrain");
   });
 
   it("uses the dashboard's tokens in both themes (blue primary, no orange)", async () => {

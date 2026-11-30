@@ -12,7 +12,7 @@ Fix: add the [Upstash integration](https://vercel.com/integrations/upstash) (fre
 
 ## Storage badge shows "KV unreachable ✗"
 
-The runtime sees `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN` but the ping check failed. Kebab House refuses to save in this state by design — silent fallback to `/tmp` would re-introduce the disappearing-data bug. Common causes:
+The runtime sees `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN` but the ping check failed. Doggybrain refuses to save in this state by design — silent fallback to `/tmp` would re-introduce the disappearing-data bug. Common causes:
 
 - Upstash database paused (free tier auto-pauses after long idle — open the [Upstash console](https://console.upstash.com) and resume)
 - Token rotated in Upstash but not pushed to Vercel
@@ -34,7 +34,7 @@ Pick option 1 unless you're explicitly building a static showcase. See the [Stor
 
 Cause: the request didn't carry a valid token. Fix:
 
-- Browser dashboard: visit `/config?token=YOUR_ADMIN_KEY` once. Kebab House sets a cookie and you can navigate normally afterward.
+- Browser dashboard: visit `/config?token=YOUR_ADMIN_KEY` once. Doggybrain sets a cookie and you can navigate normally afterward.
 - MCP client: sign in again from the client (Claude, ChatGPT, Cursor, Claude Code), or check that it sends its device token as `Authorization: Bearer <token>` (or `?token=` for clients that only accept URLs). A revoked device stops working at once.
 
 ## "Admin auth misconfigured" on /config (Docker)
@@ -59,7 +59,7 @@ Open the **error details** panel under the failed test. Common causes:
 
 ## Browserbase / Stagehand timeouts
 
-Cause: complex pages exceed the 60s Vercel function timeout. Fix: bump `BROWSER_TIMEOUT_MS` in env vars to 50000 max (Vercel hard cap), or run Kebab House in Docker / a VPS where you control the timeout.
+Cause: complex pages exceed the 60s Vercel function timeout. Fix: bump `BROWSER_TIMEOUT_MS` in env vars to 50000 max (Vercel hard cap), or run Doggybrain in Docker / a VPS where you control the timeout.
 
 ## Tool calls succeed but return empty content
 
@@ -85,9 +85,9 @@ Same v0.1.16 release: the post-save reload was a hard `window.location.reload()`
 
 ## Where do I file bugs?
 
-[github.com/Yassinello/kebab-mcp/issues](https://github.com/Yassinello/kebab-mcp/issues). Include:
+[github.com/Yassinello/doggybrain/issues](https://github.com/Yassinello/doggybrain/issues). Include:
 
-- Kebab House version (visible in the sidebar footer)
+- Doggybrain version (visible in the sidebar footer)
 - Connector affected
 - Steps to reproduce
 - The error from `/config → Logs` if applicable

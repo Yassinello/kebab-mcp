@@ -16,7 +16,7 @@
  * this handler, but we double-check defensively here with a warn log
  * — if a future dispatcher refactor regresses, this guard fires.
  *
- * CRITICAL — D-64 GDPR: message bodies NEVER leave Kebab. Only the
+ * CRITICAL — D-64 GDPR: message bodies NEVER leave Doggybrain. Only the
  * SHA-256 truncated 16-char content_hash is persisted in `params_hash`
  * as the prefix `inbound:<hash>`. The body is consumed exactly once in
  * `hashBody()` and never assigned to a variable that flows into the

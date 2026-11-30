@@ -19,7 +19,7 @@ import { getPreview, verifyApprovalSignature, type ApprovalRecord } from "@/core
 import { runWithTenant } from "@/core/request-context";
 import { CONFIG_TOOL } from "@/core/config-proposals";
 import { ApprovalActions } from "./approval-actions";
-import { KebabLogo } from "../../components/kebab-logo";
+import { DoggybrainLogo } from "../../components/doggybrain-logo";
 import { StatusDot } from "../../components/list-rows";
 import { requesterLabel } from "./requester-label";
 
@@ -36,15 +36,15 @@ function one(v: string | string[] | undefined): string | null {
 
 /**
  * Redesign 2026-11: the dashboard's frame — warm background, a slim bar
- * with the Kebab House tile, and one white panel with a thin border
+ * with the Doggybrain tile, and one white panel with a thin border
  * (full-bleed on phones). No sidebar: this page is one decision.
  */
 function Shell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-dvh bg-bg-app text-text flex flex-col">
       <header className="flex items-center gap-2.5 h-14 px-4 md:px-6">
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-text">
-          <KebabLogo size={18} className="text-amber-400" />
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center text-text">
+          <DoggybrainLogo size={30} />
         </span>
         <span className="min-w-0">
           <span className="block text-sm font-medium leading-tight">{PRODUCT.name}</span>
@@ -150,7 +150,7 @@ export default async function ApprovePage({
     return (
       <Notice
         title="This approval has expired"
-        body="Approval links expire (15 minutes unless the device has a longer lifetime) and disappear once rejected. Ask the assistant to prepare the action again. Kebab House → Inbox keeps the trace."
+        body="Approval links expire (15 minutes unless the device has a longer lifetime) and disappear once rejected. Ask the assistant to prepare the action again. Doggybrain → Inbox keeps the trace."
       />
     );
   }

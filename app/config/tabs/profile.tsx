@@ -25,7 +25,7 @@ interface DefaultProfileInfo {
   by: string | null;
 }
 
-const SETUP_PHRASE = "Set up my Kebab House";
+const SETUP_PHRASE = "Set up my Doggybrain";
 
 /**
  * 2026-11 audit (C1.2) — the About you page (was "Profile"): the default

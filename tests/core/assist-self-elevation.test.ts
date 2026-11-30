@@ -73,7 +73,7 @@ vi.mock("@/core/first-run", () => ({
   rehydrateBootstrapAsync: async () => undefined,
 }));
 
-const instance = { displayName: "Kebab House", timezone: "Europe/Paris", locale: "fr-FR" };
+const instance = { displayName: "Doggybrain", timezone: "Europe/Paris", locale: "fr-FR" };
 vi.mock("@/core/config", () => ({
   getInstanceConfigAsync: async () => ({ ...instance, contextPath: "System/context.md" }),
   saveInstanceConfig: vi.fn(async (patch: Partial<typeof instance>) => {

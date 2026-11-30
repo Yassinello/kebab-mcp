@@ -1,4 +1,4 @@
-# Kebab MCP — API Reference
+# Doggybrain — API Reference
 
 Route-by-route reference for all 42 HTTP endpoints under `app/api/**`. This document is the operator-facing counterpart to [CONNECTORS.md](CONNECTORS.md) (tools) and [HOSTING.md](HOSTING.md) (deployment).
 
@@ -137,7 +137,7 @@ Root scope only (`403 root_only` with a tenant). Reads: admin (`withAdminAuth`).
 ### GET /api/admin/approvals
 
 - **Auth:** admin (`withAdminAuth`), root scope only.
-- **Response:** `{ pending: [entry + requester + approvalUrl + preview?], history: [entry + requester] }`, newest first. An entry is the approval index (`approvals:index:<id>`, root namespace): `{ id, tool, deviceId, requestedBy, tenant, status, createdAt, expiresAt, decidedAt?, consumedAt?, profileName?, clientName? }`, `status` ∈ `pending` | `approved` | `consumed` | `rejected` | `expired` — **never** the message text. `requester = { profileName: string | null, clientLabel: string | null, clientName: string | null, toolTitle: string | null, effect: "outbound" | "external" | "memory" | "open" | "read" }`: the requester's profile (stored at request time, else the profile its client uses now), the client's label in Kebab, the app it said it was (OAuth client name, clientInfo or User-Agent), the tool's human title (as the permission grid shows it; `null` for an unknown tool), and the tool's class — `"outbound"` reaches other people (sends, invites), so the Inbox can group the other approvals apart; `"open"` for a tool the registry no longer knows. `approvalUrl` is the signed `/approve/<id>` link, given to the owner only. Entries are kept 30 days after expiry. Used by the **Approvals** tab (AGT-07).
+- **Response:** `{ pending: [entry + requester + approvalUrl + preview?], history: [entry + requester] }`, newest first. An entry is the approval index (`approvals:index:<id>`, root namespace): `{ id, tool, deviceId, requestedBy, tenant, status, createdAt, expiresAt, decidedAt?, consumedAt?, profileName?, clientName? }`, `status` ∈ `pending` | `approved` | `consumed` | `rejected` | `expired` — **never** the message text. `requester = { profileName: string | null, clientLabel: string | null, clientName: string | null, toolTitle: string | null, effect: "outbound" | "external" | "memory" | "open" | "read" }`: the requester's profile (stored at request time, else the profile its client uses now), the client's label in Doggybrain, the app it said it was (OAuth client name, clientInfo or User-Agent), the tool's human title (as the permission grid shows it; `null` for an unknown tool), and the tool's class — `"outbound"` reaches other people (sends, invites), so the Inbox can group the other approvals apart; `"open"` for a tool the registry no longer knows. `approvalUrl` is the signed `/approve/<id>` link, given to the owner only. Entries are kept 30 days after expiry. Used by the **Approvals** tab (AGT-07).
 
 ### GET /api/config/proposals
 
@@ -167,7 +167,7 @@ For an `assist` caller, every `outbound` tool without its own approval step (`ca
 
 - **Auth:** MCP token in `Authorization: Bearer <token>` only (no `?token=`, no cookie). A revoked, suspended or expired device, a managed token without an entry, an unknown token → `401`; an `assist` or managed token with a tenant header → `403`. Rate limited like the MCP endpoint (`assist`: always).
 - **Formats:** `claude-md` (`CLAUDE.md`, Claude Code), `agents-md` (`AGENTS.md`), `soul-md` (`SOUL.md`, Hermes: identity, the rules profiles, the contract), `user-md` (`USER.md`, Hermes: the owner's profile, the first bound profile). Anything else → `404`.
-- **Response:** `text/markdown`, `Cache-Control: no-store`. The profiles bound to the token (device `profiles`, else `profile`, else `default`), each under `# Profile: <name>`, then a generated `# Kebab House contract`: startup sequence (`my_context`, then `state.md` and `inbox.md` in the device's zone), proposal rule (`memory_remember`, `my_context_update`, `skill_propose`), approval rule (`preview_id`, Kebab House → Inbox, never relay a link), working zone, untrusted content. Never a token or a configuration value (COS-02).
+- **Response:** `text/markdown`, `Cache-Control: no-store`. The profiles bound to the token (device `profiles`, else `profile`, else `default`), each under `# Profile: <name>`, then a generated `# Doggybrain contract`: startup sequence (`my_context`, then `state.md` and `inbox.md` in the device's zone), proposal rule (`memory_remember`, `my_context_update`, `skill_propose`), approval rule (`preview_id`, Doggybrain → Inbox, never relay a link), working zone, untrusted content. Never a token or a configuration value (COS-02).
 
 ---
 

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { RateLimitsWidget } from "../rate-limits-widget";
-import { UPSTREAM_OWNER, UPSTREAM_REPO_SLUG } from "../../../landing/deploy-url";
+import { UPSTREAM_OWNER, UPSTREAM_REPO_SLUG } from "@/core/constants/brand";
 
 const UPSTREAM_REF = `${UPSTREAM_OWNER}/${UPSTREAM_REPO_SLUG}`;
 
@@ -190,7 +190,7 @@ export function AdvancedSection() {
         const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
         a.href = url;
-        a.download = `kebab-mcp-backup-${new Date().toISOString().slice(0, 10)}.env`;
+        a.download = `doggybrain-backup-${new Date().toISOString().slice(0, 10)}.env`;
         a.click();
         URL.revokeObjectURL(url);
         setPhase({
@@ -488,7 +488,7 @@ export function AdvancedSection() {
             <li>
               <strong>Deploy Button copies</strong> (not a fork): <strong>Update now</strong> runs a{" "}
               <em>release sync</em> — the files changed by the latest upstream release are copied
-              into your repo as one commit (&quot;chore: sync Kebab House vX.Y.Z&quot;). If you
+              into your repo as one commit (&quot;chore: sync Doggybrain vX.Y.Z&quot;). If you
               edited one of those files, nothing is written and the files are listed.
             </li>
             <li>

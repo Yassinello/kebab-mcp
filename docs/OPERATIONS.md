@@ -1,7 +1,7 @@
 # Operations guide
 
 This document describes the day-to-day operator experience of running a
-Kebab MCP instance. It complements:
+Doggybrain instance. It complements:
 
 - [HOSTING.md](HOSTING.md) — deploy, degraded-mode contract, backup
 - [TROUBLESHOOTING.md](TROUBLESHOOTING.md) — known bugs + fixes

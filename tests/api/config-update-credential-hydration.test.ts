@@ -95,9 +95,9 @@ describe("STAB-02: hydrateCredentialsStep wiring", () => {
   it("makes KEBAB_UPDATE_PAT from KV visible to githubApiGetHandler via runWithCredentials", async () => {
     // /repos/testowner/testslug
     fetchMock.mockResolvedValueOnce(
-      mockJson({ private: false, fork: true, parent: { full_name: "Yassinello/kebab-mcp" } })
+      mockJson({ private: false, fork: true, parent: { full_name: "Yassinello/doggybrain" } })
     );
-    // /compare/Yassinello:kebab-mcp:main...main
+    // /compare/Yassinello:doggybrain:main...main
     fetchMock.mockResolvedValueOnce(
       mockJson({
         status: "behind",

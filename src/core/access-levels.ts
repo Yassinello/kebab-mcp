@@ -104,13 +104,13 @@ export type DeviceRefusal =
 export function deviceRefusalMessage(reason: DeviceRefusal | undefined): string {
   switch (reason) {
     case "suspended":
-      return "Unauthorized: this device is suspended. The owner can resume it in Kebab House → AI clients.";
+      return "Unauthorized: this device is suspended. The owner can resume it in Doggybrain → AI clients.";
     case "expired":
-      return "Unauthorized: this device key has expired. The owner can extend it in Kebab House → AI clients.";
+      return "Unauthorized: this device key has expired. The owner can extend it in Doggybrain → AI clients.";
     case "missing_profile":
-      return "Unauthorized: the profile of this AI client no longer exists. The owner can choose another profile in Kebab House → AI clients.";
+      return "Unauthorized: the profile of this AI client no longer exists. The owner can choose another profile in Doggybrain → AI clients.";
     case "missing_entry":
-      return "Unauthorized: this device key has no settings on this instance any more. The owner must create a new one in Kebab House → AI clients.";
+      return "Unauthorized: this device key has no settings on this instance any more. The owner must create a new one in Doggybrain → AI clients.";
     default:
       return "Unauthorized: this token has been revoked or rotated";
   }

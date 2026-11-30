@@ -160,7 +160,7 @@ export const ALL_CONNECTOR_LOADERS: ConnectorLoaderEntry[] = [
   },
   {
     id: "house",
-    label: "Kebab House views",
+    label: "Doggybrain views",
     description: "Interactive views (MCP Apps) and the weekly recap.",
     requiredEnvVars: [],
     toolCount: 4,
@@ -189,7 +189,7 @@ export const ALL_CONNECTOR_LOADERS: ConnectorLoaderEntry[] = [
     id: "custom-tools",
     label: "Custom Tools",
     description:
-      "User-defined tools composed from existing Kebab MCP tools via a declarative JSON spec. Build them in /config → Custom Tools.",
+      "User-defined tools composed from existing Doggybrain tools via a declarative JSON spec. Build them in /config → Custom Tools.",
     requiredEnvVars: [],
     toolCount: 0, // dynamic — count loaded from KV at refresh time.
     loader: () => import("@/connectors/custom-tools/manifest").then((m) => m.customToolsConnector),
@@ -339,7 +339,7 @@ function validateRegisterPrompts(manifest: ConnectorManifest): void {
     typeof manifest.registerPrompts !== "function"
   ) {
     throw new Error(
-      `[Kebab MCP] Connector "${manifest.id}" sets registerPrompts to a ` +
+      `[Doggybrain] Connector "${manifest.id}" sets registerPrompts to a ` +
         `${typeof manifest.registerPrompts} — it must be a function or omitted.`
     );
   }
@@ -655,11 +655,11 @@ export async function logRegistryState(): Promise<void> {
   const enabled = packs.filter((p) => p.enabled);
   const disabled = packs.filter((p) => !p.enabled);
 
-  console.log(`[Kebab MCP] Registry: ${enabled.length}/${packs.length} packs active`);
+  console.log(`[Doggybrain] Registry: ${enabled.length}/${packs.length} packs active`);
   for (const p of enabled) {
-    console.log(`[Kebab MCP]   ✓ ${p.manifest.label} (${p.manifest.tools.length} tools)`);
+    console.log(`[Doggybrain]   ✓ ${p.manifest.label} (${p.manifest.tools.length} tools)`);
   }
   for (const p of disabled) {
-    console.log(`[Kebab MCP]   ✗ ${p.manifest.label} — ${p.reason}`);
+    console.log(`[Doggybrain]   ✗ ${p.manifest.label} — ${p.reason}`);
   }
 }

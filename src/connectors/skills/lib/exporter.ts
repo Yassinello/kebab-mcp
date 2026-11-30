@@ -35,7 +35,7 @@ export function exportRelayZip(skill: Skill): Uint8Array {
 }
 
 /**
- * Master relay (Kebab House RLY-01/02): one `kebab-house/SKILL.md` whose
+ * Master relay (Doggybrain RLY-01/02): one `kebab-house/SKILL.md` whose
  * description lists the library's skill names — optionally only those
  * carrying `tag` (one relay per "hat" / client account).
  */

@@ -21,7 +21,7 @@ import { handleKebabConfig, kebabConfigSchema } from "./tools/config-tool";
  * settings change from the conversation.
  */
 export const HOUSE_INSTRUCTIONS =
-  "- To read or change Kebab House settings (name, time zone, language, a client's access or profile, turning a tool on or off), use kebab_config: a change only happens once the user confirms it on the link it returns. Connector credentials are entered only in the dashboard, never in the chat.";
+  "- To read or change Doggybrain settings (name, time zone, language, a client's access or profile, turning a tool on or off), use kebab_config: a change only happens once the user confirms it on the link it returns. Connector credentials are entered only in the dashboard, never in the chat.";
 
 /**
  * Kebab House phase 3 (APP-01..12, RCP-01) — the hub made visible.
@@ -38,7 +38,7 @@ function instanceOrigins(): string[] {
 
 const VIEWS: Record<string, { name: string; description: string; html: () => string }> = {
   status: {
-    name: "Kebab House status",
+    name: "Doggybrain status",
     description: "Profile, skills, connectors and this week's usage.",
     html: () => STATUS_VIEW,
   },
@@ -74,16 +74,16 @@ export const uiResources: ResourceProvider = {
 
 export const houseConnector: ConnectorManifest = {
   id: "house",
-  label: "Kebab House views",
+  label: "Doggybrain views",
   description: "Interactive views (MCP Apps) and the weekly recap.",
   requiredEnvVars: [],
   core: true,
   tools: [
     defineTool({
       name: "kebab_status",
-      title: "Kebab House status",
+      title: "Doggybrain status",
       description:
-        "Show the state of the user's Kebab House: active profile, number of skills, recent notes, connectors and this week's usage. Use when the user asks what their hub/assistant knows or has.",
+        "Show the state of the user's Doggybrain: active profile, number of skills, recent notes, connectors and this week's usage. Use when the user asks what their hub/assistant knows or has.",
       schema: kebabStatusSchema,
       handler: async () => handleKebabStatus(),
       destructive: false,
@@ -105,7 +105,7 @@ export const houseConnector: ConnectorManifest = {
       name: "kebab_weekly_recap",
       title: "Weekly recap",
       description:
-        "Recap of one week of Kebab House use: tool calls, skills used, clients, notes added and changed, compared with the week before. Default: the current week from Friday to Sunday, else the last complete week (the text says which).",
+        "Recap of one week of Doggybrain use: tool calls, skills used, clients, notes added and changed, compared with the week before. Default: the current week from Friday to Sunday, else the last complete week (the text says which).",
       schema: weeklyRecapSchema,
       handler: async (args) => handleWeeklyRecap(args),
       destructive: false,
@@ -115,9 +115,9 @@ export const houseConnector: ConnectorManifest = {
     // browser, so it is listed for every access level.
     defineTool({
       name: "kebab_config",
-      title: "Kebab House settings",
+      title: "Doggybrain settings",
       description:
-        "Read or change the user's Kebab House settings from the conversation. " +
+        "Read or change the user's Doggybrain settings from the conversation. " +
         'action "get": instance name, time zone and locale, AI clients (access level, profile, last seen), turned-off tools, connectors and their status with a setup link for those that need one. ' +
         'action "propose": ONE change — instance {displayName, timezone, locale}, device {id, access, profile, label} or tool {name, enabled}. Nothing changes: it returns a confirmation link; give it to the user, who confirms in their browser, where the change is applied. Never say it is done before. ' +
         'action "status" {preview_id}: pending, applied, failed, rejected or expired. ' +

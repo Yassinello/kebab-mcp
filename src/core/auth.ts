@@ -8,7 +8,7 @@ import { BRAND, LEGACY_BRAND } from "./constants/brand";
 import { isManagedToken } from "./managed-token";
 
 /**
- * Auth utilities for Kebab MCP.
+ * Auth utilities for Doggybrain.
  *
  * Two auth scopes:
  * - MCP auth: protects the /api/mcp endpoint (MCP_AUTH_TOKEN)
@@ -24,12 +24,12 @@ function warnAdminTokenFallback() {
   const hasMcp = Boolean(getConfig("MCP_AUTH_TOKEN") || getBootstrapAuthToken());
   if (!getConfig("ADMIN_AUTH_TOKEN") && !hasMcp) {
     console.warn(
-      "[Kebab MCP Security] No auth tokens configured. Admin dashboard is publicly accessible."
+      "[Doggybrain Security] No auth tokens configured. Admin dashboard is publicly accessible."
     );
     adminTokenWarned = true;
   } else if (!getConfig("ADMIN_AUTH_TOKEN") && hasMcp) {
     console.warn(
-      "[Kebab MCP Security] ADMIN_AUTH_TOKEN is not set. Falling back to MCP_AUTH_TOKEN for admin access. " +
+      "[Doggybrain Security] ADMIN_AUTH_TOKEN is not set. Falling back to MCP_AUTH_TOKEN for admin access. " +
         "Set a separate ADMIN_AUTH_TOKEN for better security isolation."
     );
     adminTokenWarned = true;

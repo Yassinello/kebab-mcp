@@ -33,7 +33,7 @@ export function preflight(): Response {
 
 export function oauthErrorResponse(err: unknown): Response {
   if (err instanceof OAuthError) return jsonResponse(err.toJSON(), err.status);
-  console.error(`[Kebab MCP] oauth error: ${toMsg(err)}`);
+  console.error(`[Doggybrain] oauth error: ${toMsg(err)}`);
   return jsonResponse({ error: "server_error", error_description: "unexpected error" }, 500);
 }
 

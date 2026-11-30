@@ -1,5 +1,5 @@
 /**
- * Kebab House — settings changes proposed from the AI conversation
+ * Doggybrain — settings changes proposed from the AI conversation
  * (`kebab_config`), applied only once the owner confirms them in the browser.
  *
  *   1. `kebab_config` (action "propose") validates ONE change against the

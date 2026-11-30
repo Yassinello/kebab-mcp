@@ -208,7 +208,7 @@ export function recordAuditEvent(e: NewAuditEvent, kv?: KVStore): void {
   const p: Promise<void> = writeAuditEvent(e, kv)
     .then(() => undefined)
     .catch((err: unknown) => {
-      console.warn(`[Kebab MCP] audit write failed (${e.kind} ${e.outcome}): ${toMsg(err)}`);
+      console.warn(`[Doggybrain] audit write failed (${e.kind} ${e.outcome}): ${toMsg(err)}`);
     })
     .finally(() => {
       pending.delete(p);

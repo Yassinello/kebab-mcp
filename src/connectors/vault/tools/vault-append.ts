@@ -35,7 +35,7 @@ export async function handleVaultAppend(params: {
 
   // Write back with known SHA (skips extra GET)
   const result = await vault.write(path, newContent, {
-    message: `Append to ${path} via Kebab MCP`,
+    message: `Append to ${path} via Doggybrain`,
     expectedVersion: file.sha,
   });
 

@@ -1,5 +1,5 @@
 /**
- * E2E smoke test for Kebab MCP.
+ * E2E smoke test for Doggybrain.
  * Starts the dev server, calls tools/list via HTTP, verifies response.
  *
  * Run: npm run test:e2e

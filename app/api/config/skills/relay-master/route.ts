@@ -7,7 +7,7 @@ import type { PipelineContext } from "@/core/pipeline";
 /**
  * GET /api/config/skills/relay-master[?tag=perso]
  *
- * Kebab House RLY-01/02 — the master relay: a zip holding one native
+ * Doggybrain RLY-01/02 — the master relay: a zip holding one native
  * `kebab-house/SKILL.md` to upload once in claude.ai / ChatGPT. Its
  * description lists the skill names (all, or only those tagged `tag`); its
  * body routes to my_context → skills_list → skill_load.

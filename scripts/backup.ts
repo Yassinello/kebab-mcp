@@ -1,6 +1,6 @@
 #!/usr/bin/env npx tsx
 /**
- * Kebab MCP Backup CLI — export / import KV store data.
+ * Doggybrain Backup CLI — export / import KV store data.
  *
  * Usage:
  *   npx tsx scripts/backup.ts export [--scope=all] [--no-secrets]

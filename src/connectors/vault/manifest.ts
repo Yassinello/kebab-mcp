@@ -39,7 +39,7 @@ export const vaultConnector: ConnectorManifest = {
     }
     const repoNorm = repo.replace(/.*github\.com\//, "").replace(/\/+$/, "");
     const res = await fetch(`https://api.github.com/repos/${repoNorm}`, {
-      headers: { Authorization: `token ${pat}`, "User-Agent": "Kebab MCP" },
+      headers: { Authorization: `token ${pat}`, "User-Agent": "Doggybrain" },
     });
     if (res.ok) {
       const data = (await res.json()) as { full_name?: string; private?: boolean };

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-// create-kebab-mcp — Interactive installer for Kebab MCP
+// create-kebab-mcp — Interactive installer for Doggybrain
 // Usage: npx @yassinello/create-kebab-mcp@latest
 
 import { spawnSync, spawn } from "node:child_process";
@@ -64,8 +64,8 @@ async function main() {
   step("1/3", "Project setup");
   info("Just type a folder name, or a full path.");
 
-  const rawInput = (await ask(`  Project directory [mymcp]: `)).trim();
-  const cleaned = cleanPath(rawInput) || "mymcp";
+  const rawInput = (await ask(`  Project directory [doggybrain]: `)).trim();
+  const cleaned = cleanPath(rawInput) || "doggybrain";
   const projectDir = isAbsolute(cleaned) ? cleaned : resolve(cleaned);
   const projectName = projectDir.split(/[/\\]/).pop();
 
@@ -79,11 +79,11 @@ async function main() {
 
   // ── Step 2: Clone ────────────────────────────────────────────────
 
-  step("2/3", "Cloning Kebab MCP");
+  step("2/3", "Cloning Doggybrain");
 
   const cloneResult = spawnSync(
     "git",
-    ["clone", "https://github.com/Yassinello/mymcp.git", projectDir],
+    ["clone", "https://github.com/Yassinello/doggybrain.git", projectDir],
     { stdio: "inherit" }
   );
 

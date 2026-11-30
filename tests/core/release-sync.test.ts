@@ -2,7 +2,7 @@
  * Release sync (Kebab House phase 2, UPD-01..05) against an in-memory
  * GitHub (tests/helpers/fake-github.ts).
  *
- * Scenario: upstream Yassinello/kebab-mcp has releases v1.0.0 and v1.1.0;
+ * Scenario: upstream Yassinello/doggybrain has releases v1.0.0 and v1.1.0;
  * the user's repo me/kebab-house is a Deploy Button clone of v1.0.0 (same
  * files, unrelated history) plus files of their own.
  */
@@ -20,7 +20,7 @@ import {
   type DeployedRepo,
 } from "@/core/release-sync";
 
-const UP = "Yassinello/kebab-mcp";
+const UP = "Yassinello/doggybrain";
 const ME = "me/kebab-house";
 const REPO: DeployedRepo = {
   owner: "me",
@@ -122,7 +122,7 @@ describe("applyReleaseSync (UPD-01)", () => {
     expect(newHead).toBe(res.commitSha);
     const info = gh.commitInfo(ME, newHead)!;
     expect(info.parents).toEqual([head]);
-    expect(info.message.split("\n")[0]).toBe("chore: sync Kebab House v1.1.0");
+    expect(info.message.split("\n")[0]).toBe("chore: sync Doggybrain v1.1.0");
 
     const {
       ".github/workflows/ci.yml": userCi,
@@ -315,7 +315,7 @@ describe("mode selection (UPD-04)", () => {
       default_branch: "main",
     };
     gh.onRequest = (call) => {
-      if (call.path.includes("/compare/Yassinello:kebab-mcp:main...main")) {
+      if (call.path.includes("/compare/Yassinello:doggybrain:main...main")) {
         return new Response(
           JSON.stringify({
             status: "identical",

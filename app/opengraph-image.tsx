@@ -1,21 +1,29 @@
 import { ImageResponse } from "next/og";
 import { PRODUCT } from "@/core/constants/brand";
+import { markSvg } from "@/core/constants/brand-mark";
 
 export const runtime = "edge";
 export const alt = `${PRODUCT.name} — ${PRODUCT.tagline}`;
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
+/** The mark as a data URI (an <img> renders nested SVG reliably in Satori). */
+function markDataUri(width: number, height: number, ring: string): string {
+  return `data:image/svg+xml;utf8,${encodeURIComponent(markSvg({ width, height, ring }))}`;
+}
+
 /**
  * Dynamic OG image rendered at the edge. Avoids shipping a binary asset
- * (re-rendered on rebrand without checking a PNG into git) and stays in
- * sync with the actual landing wording.
+ * (re-rendered on rebrand without checking a PNG into git) and reads its
+ * wording from the brand constants.
  *
- * Layout: amber gradient background, big H1 left, mini-skewer SVG right.
+ * Layout: dark background, name + tagline left, the Doggybrain mark right.
  * Pure inline SVG + system fonts — no external font fetch (which would
  * occasionally fail and break OG previews on Twitter/Slack).
  */
 export default async function OpengraphImage() {
+  const host = PRODUCT.siteUrl.replace(/^https?:\/\//, "");
+  const words = PRODUCT.tagline.split(" ");
   return new ImageResponse(
     <div
       style={{
@@ -23,71 +31,45 @@ export default async function OpengraphImage() {
         height: "100%",
         display: "flex",
         flexDirection: "column",
-        background: "linear-gradient(135deg, #0f172a 0%, #1e293b 60%, #422006 100%)",
+        background: "linear-gradient(135deg, #17171C 0%, #1f1f26 60%, #3a1a0c 100%)",
         padding: "70px 80px",
         fontFamily: "system-ui, -apple-system, sans-serif",
-        color: "white",
+        color: "#FAF9F7",
         position: "relative",
       }}
     >
-      {/* Eyebrow */}
+      {/* Eyebrow: mark + name */}
       <div
         style={{
           display: "flex",
           alignItems: "center",
-          gap: 14,
-          color: "#fbbf24",
-          fontSize: 24,
-          fontWeight: 600,
-          letterSpacing: 4,
-          textTransform: "uppercase",
-          marginBottom: 28,
+          gap: 16,
+          color: "#FF6B2C",
+          fontSize: 28,
+          fontWeight: 700,
+          letterSpacing: 1,
+          marginBottom: 36,
         }}
       >
-        {/* Mini logo — three chunks on a stick */}
-        <svg width="48" height="48" viewBox="0 0 32 32" fill="none">
-          <line
-            x1="3"
-            y1="17.5"
-            x2="29"
-            y2="14.5"
-            stroke="#fbbf24"
-            strokeWidth="2.5"
-            strokeLinecap="round"
-          />
-          <line
-            x1="3"
-            y1="15"
-            x2="3"
-            y2="20"
-            stroke="#fbbf24"
-            strokeWidth="2.5"
-            strokeLinecap="round"
-          />
-          <circle cx="9.5" cy="16.7" r="3.4" fill="#fbbf24" />
-          <rect x="13.2" y="12.4" width="6" height="6" rx="1" fill="#f97316" />
-          <circle cx="22.5" cy="14.7" r="3" fill="#fbbf24" />
-          <path d="M26 14.2 L29 14.5 L26.5 16 Z" fill="#fbbf24" />
-        </svg>
+        <img src={markDataUri(50, 56, "#FAF9F7")} width={50} height={56} alt="" />
         <span>{PRODUCT.name}</span>
       </div>
 
-      {/* Main headline */}
+      {/* Main headline: the tagline, its last two words on a line of their own */}
       <div
         style={{
           display: "flex",
           flexDirection: "column",
-          fontSize: 60,
+          fontSize: 76,
           fontWeight: 800,
-          lineHeight: 1.08,
+          lineHeight: 1.05,
           letterSpacing: "-0.03em",
-          maxWidth: 760,
+          maxWidth: 700,
           marginBottom: 28,
         }}
       >
-        <span>Create your personal AI brain</span>
-        <span>with all the ingredients,</span>
-        <span style={{ color: "#fbbf24" }}>and eat it everywhere.</span>
+        <span>{words.slice(0, -2).join(" ")}</span>
+        <span style={{ color: "#FF6B2C" }}>{words.slice(-2).join(" ")}.</span>
       </div>
 
       {/* Subheadline */}
@@ -95,13 +77,13 @@ export default async function OpengraphImage() {
         style={{
           display: "flex",
           fontSize: 30,
-          color: "#94a3b8",
-          maxWidth: 700,
+          color: "#b4b0aa",
+          maxWidth: 660,
           lineHeight: 1.3,
           marginBottom: "auto",
         }}
       >
-        One skills library, one profile, one memory vault — for every AI client you use.
+        {PRODUCT.description}
       </div>
 
       {/* Footer row */}
@@ -111,66 +93,34 @@ export default async function OpengraphImage() {
           justifyContent: "space-between",
           alignItems: "center",
           fontSize: 22,
-          color: "#64748b",
+          color: "#8a857e",
           fontFamily: "ui-monospace, SF Mono, Menlo, monospace",
         }}
       >
         <div style={{ display: "flex", gap: 28 }}>
           <span>Claude</span>
           <span>·</span>
-          <span>Claude Code</span>
+          <span>ChatGPT</span>
           <span>·</span>
-          <span>Cursor</span>
+          <span>Claude Code</span>
           <span>·</span>
           <span>Codex</span>
           <span>·</span>
-          <span>ChatGPT</span>
+          <span>Cursor</span>
         </div>
-        <span style={{ color: "#fbbf24" }}>kebab-mcp</span>
+        <span style={{ color: "#FF6B2C" }}>{host}</span>
       </div>
 
-      {/* Decorative skewer in bottom-right */}
+      {/* The mark, large, on the right */}
       <div
         style={{
           display: "flex",
           position: "absolute",
-          bottom: 80,
-          right: 60,
-          opacity: 0.9,
+          top: 90,
+          right: 90,
         }}
       >
-        <svg width="280" height="200" viewBox="0 0 320 220" fill="none">
-          <line
-            x1="20"
-            y1="130"
-            x2="300"
-            y2="115"
-            stroke="#cbd5e1"
-            strokeWidth="4"
-            strokeLinecap="round"
-          />
-          <line
-            x1="22"
-            y1="115"
-            x2="22"
-            y2="145"
-            stroke="#cbd5e1"
-            strokeWidth="5"
-            strokeLinecap="round"
-          />
-          <circle cx="70" cy="127" r="22" fill="#fbbf24" />
-          <rect x="105" y="106" width="44" height="44" rx="4" fill="#f97316" />
-          <circle cx="180" cy="121" r="24" fill="#fbbf24" />
-          <rect x="210" y="100" width="40" height="40" rx="4" fill="#f97316" />
-          <circle cx="275" cy="116" r="20" fill="#fbbf24" />
-          <path d="M298 113 L312 115 L300 122 Z" fill="#cbd5e1" />
-          {/* Flame */}
-          <path
-            d="M100 175 q15 -25 30 -10 q15 -25 30 -5 q15 -30 30 -5 q15 -25 30 -10 q15 25 -30 35 q-45 5 -90 -5 z"
-            fill="#dc2626"
-            opacity="0.85"
-          />
-        </svg>
+        <img src={markDataUri(300, 336, "#FAF9F7")} width={300} height={336} alt="" />
       </div>
     </div>,
     { ...size }

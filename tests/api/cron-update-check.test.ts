@@ -161,7 +161,7 @@ describe("CRON-01: /api/cron/update-check handler body", () => {
         JSON.stringify({
           private: false,
           fork: true,
-          parent: { full_name: "Yassinello/kebab-mcp" },
+          parent: { full_name: "Yassinello/doggybrain" },
         })
       )
     );

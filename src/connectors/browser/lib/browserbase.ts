@@ -89,7 +89,7 @@ export function assertLandedOutsideInstance(url: string): void {
   }
   noteEgressUrl(parsed);
   if (isInstanceUrl(parsed)) {
-    throw new Error("Navigation rejected: the page redirected to this Kebab House instance");
+    throw new Error("Navigation rejected: the page redirected to this Doggybrain instance");
   }
 }
 

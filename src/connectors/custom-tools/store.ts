@@ -177,7 +177,7 @@ async function readRaw(): Promise<CustomTool[]> {
   }
   if (dropped > 0) {
     console.warn(
-      `[Kebab MCP] custom tools: ${dropped} stored row(s) failed validation and were skipped`
+      `[Doggybrain] custom tools: ${dropped} stored row(s) failed validation and were skipped`
     );
   }
   return out;
@@ -780,7 +780,7 @@ export async function primeCustomToolsCache(): Promise<void> {
   } catch (err) {
     // Q-01: keep the last good snapshot on a transient KV error instead of
     // making every custom tool vanish from tools/list.
-    console.error(`[Kebab MCP] custom tools cache refresh failed: ${toMsg(err)}`);
+    console.error(`[Doggybrain] custom tools cache refresh failed: ${toMsg(err)}`);
     if (_syncCache.get() === undefined) _syncCache.set([]);
   }
 }

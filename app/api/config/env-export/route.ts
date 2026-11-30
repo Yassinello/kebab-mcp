@@ -57,7 +57,7 @@ async function getHandler() {
     ]);
 
     const lines: string[] = [
-      "# Kebab House — exported credentials",
+      "# Doggybrain — exported credentials",
       `# Exported: ${new Date().toISOString()}`,
       "",
     ];
@@ -92,7 +92,7 @@ async function getHandler() {
     return new NextResponse(text, {
       headers: {
         "Content-Type": "text/plain; charset=utf-8",
-        "Content-Disposition": 'attachment; filename="kebab-mcp-credentials.env"',
+        "Content-Disposition": 'attachment; filename="doggybrain-credentials.env"',
       },
     });
   } catch (err) {

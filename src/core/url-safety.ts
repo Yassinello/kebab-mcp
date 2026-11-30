@@ -253,7 +253,7 @@ export function isPublicUrlSync(url: string, opts: IsPublicUrlOptions = {}): Res
 
   // AGT-05: this instance itself is never a valid target for a tool.
   if (opts.isOwnOrigin?.(parsed)) {
-    return err("own_origin", "Access to this Kebab House instance is not allowed");
+    return err("own_origin", "Access to this Doggybrain instance is not allowed");
   }
 
   const rawHost = parsed.hostname.toLowerCase();
@@ -315,7 +315,7 @@ function messageFor(code: UrlSafetyCode): string {
     case "dns_resolved_private":
       return "Hostname resolves to a blocked network";
     case "own_origin":
-      return "Access to this Kebab House instance is not allowed";
+      return "Access to this Doggybrain instance is not allowed";
     default:
       return "URL is not public";
   }

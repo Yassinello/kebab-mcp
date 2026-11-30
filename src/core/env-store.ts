@@ -124,7 +124,7 @@ class FilesystemEnvStore implements EnvStore {
       existingLines = parseEnvFile(content).rawLines;
     } else {
       existingLines = [
-        "# Kebab MCP — environment variables",
+        "# Doggybrain — environment variables",
         `# Created: ${new Date().toISOString().split("T")[0]}`,
         "",
       ];

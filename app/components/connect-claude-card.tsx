@@ -59,7 +59,7 @@ export interface ConnectClaudeCardProps {
   /** The instance's MCP endpoint, e.g. https://house.example.org/api/mcp. */
   mcpUrl: string;
   tone?: ConnectCardTone;
-  /** Where the "Kebab House skill" link goes (dashboard Skills panel). */
+  /** Where the "Doggybrain skill" link goes (dashboard Skills panel). */
   skillHref?: string;
   /** DOM id of the card, for in-page links. */
   id?: string;
@@ -79,7 +79,7 @@ export function ConnectClaudeCard({
         Connect Claude
       </h2>
       <p className={`text-sm mt-1 leading-relaxed ${t.body}`}>
-        Add Kebab House to Claude once (web, desktop or mobile), then say one sentence. Claude does
+        Add Doggybrain to Claude once (web, desktop or mobile), then say one sentence. Claude does
         the rest with you.
       </p>
 
@@ -113,7 +113,7 @@ export function ConnectClaudeCard({
           tone={t}
           title="Authorise"
           art={<AuthoriseArt accent={t.accent} />}
-          text="Claude opens your Kebab House page. Sign in with your admin key if it asks."
+          text="Claude opens your Doggybrain page. Sign in with your admin key if it asks."
         />
         <Step
           n={3}
@@ -143,9 +143,9 @@ export function ConnectClaudeCard({
           <p className={`text-xs mt-2 leading-relaxed ${t.body}`}>
             Optional:{" "}
             <a href={skillHref} className={t.link}>
-              add the Kebab House skill
+              add the Doggybrain skill
             </a>{" "}
-            so Claude uses your profile, skills and Kebab House rules on its own.
+            so Claude uses your profile, skills and Doggybrain rules on its own.
           </p>
         )}
       </div>
@@ -214,7 +214,7 @@ function OtherClients({ mcpUrl, tone }: { mcpUrl: string; tone: Tone }) {
         <li>
           <p className={`font-semibold mb-1 ${tone.strong}`}>ChatGPT</p>
           In ChatGPT on the web: Settings → Apps &amp; Connectors → turn on Developer mode, then
-          create a connector with your Kebab House URL. You sign in the same way as for Claude.
+          create a connector with your Doggybrain URL. You sign in the same way as for Claude.
         </li>
         <li>
           <p className={`font-semibold mb-1 ${tone.strong}`}>Other clients</p>

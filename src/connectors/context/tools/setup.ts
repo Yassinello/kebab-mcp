@@ -128,7 +128,7 @@ function readOnlyNote(what: string): string {
   return [
     `IMPORTANT: this client cannot ${what}: my_context_update and skill_template_install are not in its tools (it was connected with read-only access).`,
     "Do NOT say anything was saved or installed. Tell the user plainly, and how to allow it:",
-    `- reconnect this client to Kebab House and choose a profile that is Notes only or Acts directly on the approval page, or`,
+    `- reconnect this client to Doggybrain and choose a profile that is Notes only or Acts directly on the approval page, or`,
     `- open Devices in their dashboard (${dashboardLink("devices")}) and change this client's access level.`,
   ].join("\n");
 }
@@ -154,7 +154,7 @@ async function profileGuidance(profileName: string): Promise<string> {
     'Keep it concise Markdown (under ~400 words) with the headings "Role", "Current projects", "Recurring tasks", "Preferences", "Never".',
     "Show the draft to the user and ask for corrections. Only once they approve it, save it with my_context_update (mode: replace).",
     `This client writes to the profile "${profileName}". Existing profiles: ${hats}.`,
-    `If the user wears several hats (e.g. personal and a company), tell them to add one profile per hat in Kebab House → Profiles (${dashboardLink("profiles")}) and to choose which profile each client uses in Kebab House → AI clients. Do not try to create other profiles yourself.`,
+    `If the user wears several hats (e.g. personal and a company), tell them to add one profile per hat in Doggybrain → Profiles (${dashboardLink("profiles")}) and to choose which profile each client uses in Doggybrain → AI clients. Do not try to create other profiles yourself.`,
   ];
   if (!canWriteMemory()) {
     lines.push(
@@ -172,7 +172,7 @@ async function guidance(step: SetupStep, connectors: ConnectorStatus[] | null): 
   switch (step) {
     case "interview":
       return [
-        "STEP 1/5 — Interview (Kebab House setup).",
+        "STEP 1/5 — Interview (Doggybrain setup).",
         "Goal: learn enough about the user to write their profile.",
         "If you already know the user (your own memory of them, earlier conversations), start by saying in two or three lines what you know, and only ask what is missing.",
         "Otherwise ask these questions in ONE short message, in the user's language, and wait for the answers:",
@@ -210,15 +210,15 @@ async function guidance(step: SetupStep, connectors: ConnectorStatus[] | null): 
         "Setup is complete.",
         installed.length
           ? `Installed rituals and the phrase that starts each: ${installed.map((t) => `${t.title} ("${t.example}")`).join(", ")}.`
-          : "No ritual is installed yet: the user can say 'set up my Kebab House' again to pick some.",
+          : "No ritual is installed yet: the user can say 'set up my Doggybrain' again to pick some.",
         "Also tell the user, in one short line each:",
-        `- Another AI client (ChatGPT, Claude Code, a phone…) can use the same Kebab House: add it from Devices in the dashboard (${dashboardLink("devices")}).`,
-        '- Each week, "weekly recap" shows what they did with Kebab House (kebab_weekly_recap).',
+        `- Another AI client (ChatGPT, Claude Code, a phone…) can use the same Doggybrain: add it from Devices in the dashboard (${dashboardLink("devices")}).`,
+        '- Each week, "weekly recap" shows what they did with Doggybrain (kebab_weekly_recap).',
         "- You can change their settings for them with kebab_config (name, time zone, a client's access, tools on or off): they confirm each change in their browser.",
         first
           ? `End by trying one ritual now, in one short line, e.g.: Try it: say "${first.example}". If the user says it (or just yes), load that skill with skill_load and run it right away.`
           : "End by telling the user, in one short line, what to try first.",
-        "They can say 'set up my Kebab House' again at any time to revisit a step.",
+        "They can say 'set up my Doggybrain' again at any time to revisit a step.",
       ].join("\n");
     }
   }
@@ -230,7 +230,7 @@ function connectorsGuidance(connectors: ConnectorStatus[] | null): string {
     "STEP 4/5 — Connectors (optional).",
     "Never ask the user to paste a password, token or API key in this conversation: they enter credentials themselves in their dashboard, then come back here.",
     "Gmail, Calendar, Drive, Slack and Notion usually exist as native connectors in the AI client: recommend those first.",
-    "Kebab House adds what native connectors lack: LinkedIn and WhatsApp (Unipile, paid), a browser (Browserbase), paywalled articles, Apify scrapers, a notes vault (built in, or an Obsidian repo on GitHub).",
+    "Doggybrain adds what native connectors lack: LinkedIn and WhatsApp (Unipile, paid), a browser (Browserbase), paywalled articles, Apify scrapers, a notes vault (built in, or an Obsidian repo on GitHub).",
   ];
   if (connectors) {
     const active = connectors.filter((c) => c.status === "active");
@@ -244,7 +244,7 @@ function connectorsGuidance(connectors: ConnectorStatus[] | null): string {
     }
   } else {
     out.push(
-      `If the user wants one, give them this link to their Kebab House dashboard: ${dashboardLink("connectors")} . They sign in there and paste the credentials themselves.`
+      `If the user wants one, give them this link to their Doggybrain dashboard: ${dashboardLink("connectors")} . They sign in there and paste the credentials themselves.`
     );
   }
   out.push(
@@ -276,8 +276,8 @@ function skillGuidance(): string {
         ? [app, `If they also use Claude Code: ${code.slice("In Claude Code: ".length)}`]
         : [app, code, "If this client has no skills feature, skip this step."];
   return [
-    "STEP 5/5 — The Kebab House skill (optional, can be skipped).",
-    "In clients that support skills, the Kebab House skill makes the user's skills and rituals start on their own and reminds the assistant how to use Kebab House.",
+    "STEP 5/5 — The Doggybrain skill (optional, can be skipped).",
+    "In clients that support skills, the Doggybrain skill makes the user's skills and rituals start on their own and reminds the assistant how to use Doggybrain.",
     ...how,
     "If the user does not want it, skip it.",
     'Then call kebab_setup with action "complete" and step "skill".',
@@ -301,14 +301,14 @@ export async function handleKebabSetup(args: {
   action?: "status" | "complete" | "goto" | "reset" | undefined;
   step?: SetupStep | undefined;
 }): Promise<ToolResult> {
-  // AGT-10: setting up Kebab House (profile, rituals, onboarding state) is
+  // AGT-10: setting up Doggybrain (profile, rituals, onboarding state) is
   // the owner's conversation, never an unattended agent's.
   if (getCallerMeta()?.access === "assist") {
     return {
       content: [
         {
           type: "text",
-          text: "kebab_setup is not available to this client: its profile is Asks first, and setting up Kebab House (profile, rituals) is done by the owner, from a client whose profile is at least Notes only, or in the dashboard. Nothing was changed.",
+          text: "kebab_setup is not available to this client: its profile is Asks first, and setting up Doggybrain (profile, rituals) is done by the owner, from a client whose profile is at least Notes only, or in the dashboard. Nothing was changed.",
         },
       ],
       isError: true,

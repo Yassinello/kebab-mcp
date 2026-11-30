@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * AI clients page — the main key: the key this Kebab House was set up with
+ * AI clients page — the main key: the key this Doggybrain was set up with
  * (the bootstrap token from /welcome, or the first MCP_AUTH_TOKEN entry).
  * Its name, the clients detected on it, its profile (profiles v3: given by
  * the page, with "Change profile" and the note that the main key also opens
@@ -110,7 +110,7 @@ export function MainKeyCard({
               {usedByLine(clients, lastCall)}
             </p>
             <p className="mt-1 text-xs text-text-muted">
-              The key this Kebab House was set up with. It also opens your dashboard.
+              The key this Doggybrain was set up with. It also opens your dashboard.
             </p>
           </div>
           <div className="ml-auto flex shrink-0 items-center gap-3">

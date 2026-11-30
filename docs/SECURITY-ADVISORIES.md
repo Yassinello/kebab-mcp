@@ -1,6 +1,6 @@
-# Kebab MCP — Security Advisories
+# Doggybrain — Security Advisories
 
-Index of security advisories and disclosures for Kebab MCP. For
+Index of security advisories and disclosures for Doggybrain. For
 responsible-disclosure guidance see `SECURITY.md`.
 
 Format: most recent first. Advisory IDs follow the GHSA pattern
@@ -9,7 +9,7 @@ Format: most recent first. Advisory IDs follow the GHSA pattern
 
 ---
 
-## [GHSA-pv2m-p7q3-v45c](https://github.com/Yassinello/kebab-mcp/security/advisories/GHSA-pv2m-p7q3-v45c) (SEC-04) — v0.1.10 / internal v0.10.0
+## [GHSA-pv2m-p7q3-v45c](https://github.com/Yassinello/doggybrain/security/advisories/GHSA-pv2m-p7q3-v45c) (SEC-04) — v0.1.10 / internal v0.10.0
 
 **Draft filed 2026-04-21. Publish from the GitHub Security tab once the operator confirms the CVSS vector and ecosystem version range.**
 
@@ -18,7 +18,7 @@ Format: most recent first. Advisory IDs follow the GHSA pattern
 **Severity:** HIGH (CVSS v3.1: AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N ≈ 7.5)
 
 **Affected versions:** `< 0.10.0` — all pre-v0.10 releases of
-Kebab MCP (and the pre-rename MyMCP releases of the same code base).
+Doggybrain (and the pre-rename MyMCP releases of the same code base).
 
 **Patched version:** `0.10.0`
 
@@ -42,7 +42,7 @@ yet completed welcome bootstrap, and is re-opened whenever
 `MYMCP_RECOVERY_RESET=1` is set (pre-v0.10 the reset did not rotate
 the signing key, by design documented in code).
 
-**Impact.** Full takeover of a Kebab MCP deployment prior to
+**Impact.** Full takeover of a Doggybrain deployment prior to
 legitimate operator bootstrap. Once `MCP_AUTH_TOKEN` is minted, the
 attacker controls the MCP endpoint and has downstream access to
 whichever connector credentials the operator later configures.
@@ -203,7 +203,7 @@ MCP transport pattern.
 See `SECURITY.md`. TL;DR:
 
 - Use GitHub Security Advisories → "Report a vulnerability" on the
-  Kebab MCP repository.
+  Doggybrain repository.
 - Do not file public GitHub issues for security-sensitive reports.
 - Patches target the next minor release by default; critical
   findings ship as a patch release.

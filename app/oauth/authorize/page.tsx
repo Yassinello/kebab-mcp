@@ -74,7 +74,7 @@ export default async function AuthorizePage({
   return (
     <main className="min-h-screen bg-bg text-text flex items-center justify-center px-4 py-10">
       <div className="w-full max-w-md border border-border rounded-xl p-6 bg-bg">
-        <p className="text-xs uppercase tracking-wide text-text-muted mb-1">Kebab House</p>
+        <p className="text-xs uppercase tracking-wide text-text-muted mb-1">Doggybrain</p>
         {error || !client ? (
           <>
             <h1 className="text-lg font-semibold mb-2">This connection request is not valid</h1>

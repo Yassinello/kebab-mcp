@@ -151,7 +151,7 @@ export type ToolRefusal =
 
 /**
  * The gate's answer. `approval: true` = the call runs only once the owner
- * approved it in Kebab (the transport's approval gate, spec §2); it is never
+ * approved it in Doggybrain (the transport's approval gate, spec §2); it is never
  * set for a tool with an approval step of its own (`approval: "own"`) or a
  * tool that proposes (`PROPOSAL_BACKED_TOOLS`).
  */
@@ -273,7 +273,7 @@ export const HARD_LIMIT_TEXT: Readonly<Record<HardLimit, string>> = {
   assist_proposal:
     "For a profile that asks first (Asks first), a change to your brain is always a proposal you accept in the Inbox.",
   confirm_mode:
-    'Needs approval needs approval links in Kebab, and this instance uses KEBAB_APPROVAL_MODE=confirm. Switch it to "link" first.',
+    'Needs approval needs approval links in Doggybrain, and this instance uses KEBAB_APPROVAL_MODE=confirm. Switch it to "link" first.',
 };
 
 /**
@@ -308,7 +308,7 @@ export function hardLimitOf(
       }
     }
   }
-  // 3. Confirm mode: no approval in Kebab. A tool that proposes does not
+  // 3. Confirm mode: no approval in Doggybrain. A tool that proposes does not
   // need approval links (the owner accepts proposals in the Inbox).
   if (
     rule === "approval" &&
@@ -408,10 +408,10 @@ export function isToolAllowedForAccess(
 }
 
 /** Where the owner changes what a device may do (a client without a profile). */
-const WHERE = "The owner can change this in Kebab House → AI clients.";
+const WHERE = "The owner can change this in Doggybrain → AI clients.";
 
 /** Where the owner changes a profile's permissions (Profiles v3). */
-const WHERE_PROFILE = "The owner can change it in Kebab House → Profiles.";
+const WHERE_PROFILE = "The owner can change it in Doggybrain → Profiles.";
 
 /**
  * The refusal a device gets when it calls a tool the gate does not allow
@@ -440,7 +440,7 @@ export function accessRefusalText(
     case "blocked_by_profile":
       return `${t} is blocked by ${named}. ${WHERE_PROFILE}`;
     case "approval_needs_link_mode":
-      return `${t} needs the owner's approval for this client (${named} sets it to Needs approval), and this instance does not ask for approvals in Kebab (KEBAB_APPROVAL_MODE=confirm): it cannot run. The owner can switch the approval mode to "link", or change the tool's permission in Kebab House → Profiles.`;
+      return `${t} needs the owner's approval for this client (${named} sets it to Needs approval), and this instance does not ask for approvals in Doggybrain (KEBAB_APPROVAL_MODE=confirm): it cannot run. The owner can switch the approval mode to "link", or change the tool's permission in Doggybrain → Profiles.`;
     case "admin_only":
       return profile
         ? `${t} is an owner tool, and ${subject} does not act directly: only an Acts directly profile can use it. ${where}`
@@ -448,7 +448,7 @@ export function accessRefusalText(
     case "not_listed":
       return profile
         ? `${t} is not on the tool list of ${named}. ${where}`
-        : `${t} is not on this client's tool list. The owner can add it to the list in Kebab House → AI clients.`;
+        : `${t} is not on this client's tool list. The owner can add it to the list in Doggybrain → AI clients.`;
     case "read_only":
     case "memory_only": {
       const can =

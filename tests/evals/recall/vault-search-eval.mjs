@@ -119,7 +119,7 @@ const median = (xs) => {
 };
 
 console.log(
-  `\nKebab vault_search recall — ${new Date().toISOString().slice(0, 10)} — ${rows.length} questions\n`
+  `\nDoggybrain vault_search recall — ${new Date().toISOString().slice(0, 10)} — ${rows.length} questions\n`
 );
 for (const r of rows) {
   const verdict = r.error

@@ -2,7 +2,7 @@
 
 ## Supported Versions
 
-Only the latest minor release of Kebab House receives security updates.
+Only the latest minor release of Doggybrain receives security updates.
 
 | Version             | Supported          |
 | ------------------- | ------------------ |
@@ -13,7 +13,7 @@ Only the latest minor release of Kebab House receives security updates.
 
 **Please do not report security vulnerabilities through public GitHub issues.**
 
-Report security vulnerabilities by emailing the maintainer at the address listed on the [GitHub profile](https://github.com/Yassinello). You can also open a [GitHub Security Advisory](https://github.com/Yassinello/kebab-mcp/security/advisories/new) directly.
+Report security vulnerabilities by emailing the maintainer at the address listed on the [GitHub profile](https://github.com/Yassinello). You can also open a [GitHub Security Advisory](https://github.com/Yassinello/doggybrain/security/advisories/new) directly.
 
 Please include as much of the following as possible:
 
@@ -66,7 +66,7 @@ We will credit you in the security advisory unless you prefer to remain anonymou
 
 ## Security Best Practices
 
-When self-hosting Kebab House, follow these guidelines:
+When self-hosting Doggybrain, follow these guidelines:
 
 ### Admin key vs device tokens
 
@@ -124,7 +124,7 @@ Known accepted risks: DNS rebinding between the SSRF check and the socket connec
 
 ## Trust model
 
-Kebab gives a language model tools that **read content written by strangers** (web pages, e-mails, Slack, LinkedIn and WhatsApp messages, webhook payloads, Apify datasets), **remember** it (vault) and **act in your name** (send messages, publish, write notes). A model can be steered by instructions hidden in what it reads (prompt injection). Kebab cannot make the model immune; it limits what a steered model can do without you. Background: `docs/audits/2026-11-audit-technique.md` §2.8 and `docs/specs/kebab-house-phase-1.md` §3.
+Doggybrain gives a language model tools that **read content written by strangers** (web pages, e-mails, Slack, LinkedIn and WhatsApp messages, webhook payloads, Apify datasets), **remember** it (vault) and **act in your name** (send messages, publish, write notes). A model can be steered by instructions hidden in what it reads (prompt injection). Doggybrain cannot make the model immune; it limits what a steered model can do without you. Background: `docs/audits/2026-11-audit-technique.md` §2.8 and `docs/specs/kebab-house-phase-1.md` §3.
 
 ### 1. Untrusted content is labelled (TRU-02)
 
@@ -136,11 +136,11 @@ Tool results that carry third-party content (web reads, paywall readers, Gmail a
 
 1. The first call of a write tool returns a preview, a `preview_id` and an `approval_url`. Nothing is sent. The **exact payload** (tool, account, recipient, text, every argument that matters) is stored server-side, scoped to the tenant, for 15 minutes. Attachments are not stored; they are pinned by SHA-256 and must be resent byte-identical.
 2. You open the link. `/approve/<id>` is behind the same admin auth as `/config` (same sign-in and cookie; a link opened from your AI client gets one same-origin hop so the `SameSite=Strict` cookie is sent). The link is HMAC-signed over the preview id and tenant with the instance signing secret, domain-separated (`kebab-approval-link:v1`). You see the tool, account, recipient and exact text and choose **Approve** or **Reject** (`POST /api/approvals/<id>`, admin auth + Origin check + signature).
-3. The model calls the tool again with `preview_id`. Kebab executes **the stored payload**, not the arguments of that call (differences are reported back as ignored), and only once. Pending, rejected, expired, already used or cross-tool ids are refused; `confirm: true` without an approved `preview_id` is refused.
+3. The model calls the tool again with `preview_id`. Doggybrain executes **the stored payload**, not the arguments of that call (differences are reported back as ignored), and only once. Pending, rejected, expired, already used or cross-tool ids are refused; `confirm: true` without an approved `preview_id` is refused.
 
 Kill switches, halt flags, the 10-minute duplicate guard, rate limits, hash-only audit and verify-after-send still run at execution time. The pending payload is the one place where message text sits in KV: until it is executed (then only a tombstone without text remains), rejected (deleted) or expired (15 minutes).
 
-Covered — every message that leaves your account through Kebab House:
+Covered — every message that leaves your account through Doggybrain:
 
 - **E-mail**: `gmail_send`, `gmail_reply`.
 - **Chat**: `slack_send`, `slack_send_dm`, `google_chat_send_message`.
@@ -172,14 +172,14 @@ Not covered: `vault_move` of a note inside the zone does not add `agent:` to it 
 
 ### 3c. URLs at the `assist` level (AGT-14, AGT-15)
 
-- A tool that loads a URL or spends a paid quota is only available to an `assist` device when it is on its tool list. Each call counts against its daily `egress` budget (default 200), and the **hostname** of each URL the instance validates for it (first URL and every redirect hop the SSRF guard sees) is logged as `[Kebab MCP] egress <deviceId> <hostname>` and recorded as an `egress` event of the device's audit (3d) — never the path or the query.
+- A tool that loads a URL or spends a paid quota is only available to an `assist` device when it is on its tool list. Each call counts against its daily `egress` budget (default 200), and the **hostname** of each URL the instance validates for it (first URL and every redirect hop the SSRF guard sees) is logged as `[Doggybrain] egress <deviceId> <hostname>` and recorded as an `egress` event of the device's audit (3d) — never the path or the query.
 - Browser tools refuse `context_name` (the owner's persistent browser contexts), and `linkedin_feed` (which always runs in the owner's LinkedIn context) is refused.
 - `gmail_label` cannot add `TRASH` or `SPAM`; `notion_update` cannot use `replace_content` or `archive`. Other levels are unchanged.
 
 **Redirects and the instance's own origins (AGT-05).** Fetches made by the instance itself (API connections, paywall readers, LinkedIn post resolution) re-validate each redirect hop. Two tools fetch through a third party, where we cannot see the hops:
 
-- **Browser tools (Browserbase).** The remote browser follows HTTP redirects, meta refreshes and script navigations on its side. Kebab checks the first URL and the page each navigation **landed on** (`page.url()`, and for `web_act` / `web_agent` every page they report) and returns nothing from a page of this instance; but an intermediate hop has already been loaded by the remote browser.
-- **`save_article` (Jina reader).** Jina follows redirects itself. Kebab checks the URL it hands over and the final URL Jina reports (`URL Source:`) and saves nothing when it is this instance; a redirect Jina does not report cannot be checked.
+- **Browser tools (Browserbase).** The remote browser follows HTTP redirects, meta refreshes and script navigations on its side. Doggybrain checks the first URL and the page each navigation **landed on** (`page.url()`, and for `web_act` / `web_agent` every page they report) and returns nothing from a page of this instance; but an intermediate hop has already been loaded by the remote browser.
+- **`save_article` (Jina reader).** Jina follows redirects itself. Doggybrain checks the URL it hands over and the final URL Jina reports (`URL Source:`) and saves nothing when it is this instance; a redirect Jina does not report cannot be checked.
 
 Only the origins known at run time are recognised (request origin, `KEBAB_PUBLIC_URL`, Vercel URLs, localhost on the current port); an alias or custom domain that is not configured is not.
 
@@ -187,7 +187,7 @@ Only the origins known at run time are recognised (request origin, `KEBAB_PUBLIC
 
 **Approval applied by the transport (AGT-02).** The tools that carry their own approval step declare it (`approval: "own"`: Gmail, Slack, Google Chat, Unipile). For every other `outbound` tool — `calendar_create`, `calendar_update`, `calendar_delete`, `calendar_rsvp`, `github_create_issue`, `github_update_issue`, `github_add_comment`, `linear_create_issue`, `linear_update_issue` — called by an `assist` device, the MCP transport applies a generic gate:
 
-1. the first call stores the arguments exactly as given and returns a `preview_id`, **without** the approval link: the agent is told to ask you to open **Kebab House → Inbox** (the link the agent relays could imitate your instance; the tab, opened from your own bookmark, cannot);
+1. the first call stores the arguments exactly as given and returns a `preview_id`, **without** the approval link: the agent is told to ask you to open **Doggybrain → Inbox** (the link the agent relays could imitate your instance; the tab, opened from your own bookmark, cannot);
 2. you open the preview from the Inbox (signed `/approve/<id>` page: tool, connector, every argument) and approve or reject it;
 3. the agent calls again with `preview_id`: the **stored** arguments run once; arguments passed on that call are ignored and reported back.
 
@@ -212,7 +212,7 @@ Retention: writes, approvals and refusals 90 days; plain reads 14 days. The appr
 - **The link relayed by the agent.** For the self-gated tools the agent still receives an approval link to give you; a compromised agent can send you a link that imitates your instance. The safe path is the Inbox, opened from your own bookmark.
 - **Archiving.** `gmail_label`, when listed, can remove an e-mail from the inbox (not trash or spam). Reversible, but it can hide an alert.
 - **Redirects.** Refusing the instance's own origins (AGT-05) covers the origins known at run time; it cannot enumerate every alias or custom domain.
-- **A call to a tool that is not listed** is rejected by the MCP SDK before Kebab's code runs: it shows in the request log, not in the device's audit.
+- **A call to a tool that is not listed** is rejected by the MCP SDK before Doggybrain's code runs: it shows in the request log, not in the device's audit.
 - **Approved means approved.** The preview shows the stored arguments; a mistaken approval executes them.
 
 ### 3e. Profiles (Profiles v3)
@@ -230,7 +230,7 @@ A **profile** carries what an AI client gets and may do (mode, one rule per tool
 
 The migration (§5) widens nothing: equality test in `tests/core/brain-profiles-migration.test.ts`. Its write only adds `profileId` onto the entry as it is right before the write — a compare-and-set (`KVStore.compareAndSet`: one Lua script on Upstash, the write queue on the filesystem store) — so a revoke or a suspension that lands meanwhile is never undone; the entry is handled again from its fresh value. A store without compare-and-set falls back to a re-read immediately before the write (a one-round-trip window).
 
-**Main-key caveat.** The main key (the bootstrap token, or the first `MCP_AUTH_TOKEN` key when it also opens the dashboard) is bound to `default`. A client that holds it can **sign in to the dashboard** with it: approve its own previews and proposals in the Inbox, edit or widen its own profile, rebind itself. Profile limits on that client are therefore advisory. Give every client its **own connection** (AI clients → "Give it its own connection": OAuth for Claude and ChatGPT, a dedicated key otherwise), and set a separate `ADMIN_AUTH_TOKEN` in production. Kebab refuses the one combination where this is a direct self-approval loop — an Asks first profile on a dashboard key (invariant 4) — but cannot stop a dashboard key from editing its profile.
+**Main-key caveat.** The main key (the bootstrap token, or the first `MCP_AUTH_TOKEN` key when it also opens the dashboard) is bound to `default`. A client that holds it can **sign in to the dashboard** with it: approve its own previews and proposals in the Inbox, edit or widen its own profile, rebind itself. Profile limits on that client are therefore advisory. Give every client its **own connection** (AI clients → "Give it its own connection": OAuth for Claude and ChatGPT, a dedicated key otherwise), and set a separate `ADMIN_AUTH_TOKEN` in production. Doggybrain refuses the one combination where this is a direct self-approval loop — an Asks first profile on a dashboard key (invariant 4) — but cannot stop a dashboard key from editing its profile.
 
 **Group rules.** A profile may set one rule for the "Read-only tools" (`"<connectorId>:read"`, tools that change nothing) or the "Write tools" (`"<connectorId>:write"`, `destructive` tools) of a connector (`groupRules`), so a tool the connector gains later gets it too. Precedence in the one gate (`decideToolAccess`): the tool's own rule > its group's rule > the mode's default. The hard limits apply to a group rule exactly as to a tool rule, tool by tool: where a group "allow" or "approval" would break a limit for a tool (an Asks first profile and an `open` tool, an owner tool outside Acts directly…), the mode's default applies to that tool, and in `KEBAB_APPROVAL_MODE=confirm` a group "approval" refuses the tool. A group rule is not refused on save for the tools it cannot apply to (a group mixes tools); the grid shows each tool's resulting state. The tools of "Your brain" follow the group of their own connector (`context:write`, `memory:write`, `vault:write`…). Proven by `tests/core/tool-group-rules.test.ts`, `tests/api/transport-profile-rules.test.ts` and `tests/core/brain-profiles.test.ts`.
 
@@ -265,7 +265,7 @@ Rotate `MCP_AUTH_TOKEN` when:
 - A team member with access leaves
 - You can't remember the last time you rotated (≥6 months is a useful default)
 
-The procedure depends on where Kebab House is hosted.
+The procedure depends on where Doggybrain is hosted.
 
 ### Vercel
 

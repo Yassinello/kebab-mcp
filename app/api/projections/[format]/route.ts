@@ -24,7 +24,7 @@ import {
 
 /**
  * COS-02 (personal brain spec §8, lot E) — the device's profiles and the
- * Kebab House contract, rendered as the file an agent runtime reads at
+ * Doggybrain contract, rendered as the file an agent runtime reads at
  * start:
  *
  *   curl -fsS -H "Authorization: Bearer $KEBAB_TOKEN" https://<host>/api/projections/claude-md

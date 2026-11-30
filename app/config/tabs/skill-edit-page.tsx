@@ -834,7 +834,7 @@ function SettingsTab({
           <p className="text-xs text-text-dim mt-0.5">
             Download this skill as an Agent Skills folder, or as a <strong>relay</strong> to upload
             once in claude.ai / ChatGPT (it triggers natively and always loads the live version from
-            Kebab).
+            Doggybrain).
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -857,7 +857,7 @@ function SettingsTab({
             type="button"
             onClick={onDownloadRelay}
             className="text-xs font-medium text-text-dim hover:text-text px-3 py-1.5 border border-border rounded-md"
-            title="Install once in claude.ai / ChatGPT: triggers natively, loads the live version from Kebab"
+            title="Install once in claude.ai / ChatGPT: triggers natively, loads the live version from Doggybrain"
           >
             Download relay (.zip)
           </button>

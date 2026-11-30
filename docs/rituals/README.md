@@ -1,6 +1,6 @@
 # Rituals
 
-Rituals are ready-made skills for the things that come back every day or every week. Kebab House ships eight templates (six for you, two for a client whose profile is Asks first); your own skills stay private, these are only starting points.
+Rituals are ready-made skills for the things that come back every day or every week. Doggybrain ships eight templates (six for you, two for a client whose profile is Asks first); your own skills stay private, these are only starting points.
 
 | Ritual                                            | Say…                                        | Uses                                                       | Saves to               |
 | ------------------------------------------------- | ------------------------------------------- | ---------------------------------------------------------- | ---------------------- |
@@ -15,7 +15,7 @@ Rituals are ready-made skills for the things that come back every day or every w
 
 ## Install
 
-- **From your AI client**: say “Set up my Kebab House”; step 3 suggests the rituals that fit your week. Or ask for one directly (`skill_template_install { name: "morning-brief" }`).
+- **From your AI client**: say “Set up my Doggybrain”; step 3 suggests the rituals that fit your week. Or ask for one directly (`skill_template_install { name: "morning-brief" }`).
 - **From the dashboard**: _Skills → Templates → Install_.
 - **Browse them**: the `skills_gallery` tool shows installed skills and templates, with an _Install_ button in clients that render cards.
 
@@ -27,12 +27,12 @@ To make rituals trigger on their own in claude.ai, Claude Desktop and ChatGPT, u
 
 ## Make it a habit
 
-A ritual only helps if you run it. Kebab House never starts a conversation on its own, so the trigger is yours:
+A ritual only helps if you run it. Doggybrain never starts a conversation on its own, so the trigger is yours:
 
 - **Keep the phrase short and the same.** “morning brief”, “weekly review”, “hand this off”. Pin it where you start your day: a note, a text snippet, your client's saved prompts if it has them.
 - **Tie it to a moment you already have.** The first coffee for the morning brief, Friday afternoon for the weekly review, closing your laptop for a handoff.
-- **Let your client schedule it, if it can.** Some AI clients offer scheduled or recurring tasks; if yours does, create one with the ritual's phrase (for example “morning brief” on weekday mornings). Kebab House only answers the call: the schedule lives in your client.
-- **Or give it to an assistant that runs on a schedule.** The two chief-of-staff rituals are written for an agent that runs without you watching (the [chief-of-staff kit](../CHIEF-OF-STAFF.md)): its own scheduler starts them, Kebab House still only answers.
+- **Let your client schedule it, if it can.** Some AI clients offer scheduled or recurring tasks; if yours does, create one with the ritual's phrase (for example “morning brief” on weekday mornings). Doggybrain only answers the call: the schedule lives in your client.
+- **Or give it to an assistant that runs on a schedule.** The two chief-of-staff rituals are written for an agent that runs without you watching (the [chief-of-staff kit](../CHIEF-OF-STAFF.md)): its own scheduler starts them, Doggybrain still only answers.
 - **Start with one.** Install one ritual, use it for a week, then adjust its text in _Skills_ to fit how you work before adding the next.
 
 ## Facts: `Memory/`

@@ -39,7 +39,7 @@ export function resolveVaultBackendKind(): VaultBackendChoice {
   if (forced && !warnedInvalid.has(forced)) {
     warnedInvalid.add(forced);
     console.warn(
-      `[Kebab MCP] KEBAB_VAULT_BACKEND="${forced}" is not "github" or "kv" — ignored (auto-detect).`
+      `[Doggybrain] KEBAB_VAULT_BACKEND="${forced}" is not "github" or "kv" — ignored (auto-detect).`
     );
   }
   return githubConfigured

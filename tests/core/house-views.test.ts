@@ -74,7 +74,7 @@ describe("approve view", () => {
     expect(text).toContain("Grace, Linus");
     expect(text).toContain("FromWork LinkedIn");
     expect(text).not.toContain("[object Object]");
-    expect(text).toContain(`approve it on your Kebab House: ${ORIGIN}`);
+    expect(text).toContain(`approve it on your Doggybrain: ${ORIGIN}`);
     expect(doc.querySelector("button.primary")?.textContent).toBe("Open the approval page");
   });
 
@@ -82,7 +82,7 @@ describe("approve view", () => {
     const { doc, push } = load(approveView([ORIGIN]));
     push(sendResult("https://evil.example.net/approve/abc?sig=1"));
     const text = doc.getElementById("root")!.textContent!;
-    expect(text).toContain("does not point to your Kebab House (https://evil.example.net)");
+    expect(text).toContain("does not point to your Doggybrain (https://evil.example.net)");
     expect(doc.querySelector("button.primary")).toBeNull();
   });
 

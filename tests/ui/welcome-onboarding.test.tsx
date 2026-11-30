@@ -118,19 +118,19 @@ describe("connect step", () => {
       expect(within(card).getByText(step)).toBeInTheDocument();
     }
     expect(within(card).getByText("Now say this in Claude:")).toBeInTheDocument();
-    expect(within(card).getByText("Set up my Kebab House")).toBeInTheDocument();
+    expect(within(card).getByText("Set up my Doggybrain")).toBeInTheDocument();
     expect(within(card).getByText(/secrets are never typed in the chat/)).toBeInTheDocument();
     // Primary path first, other clients after, closed.
     const text = document.body.textContent ?? "";
-    expect(text.indexOf("Connect Claude")).toBeLessThan(text.indexOf("Set up my Kebab House"));
-    expect(text.indexOf("Set up my Kebab House")).toBeLessThan(text.indexOf("Other AI clients"));
+    expect(text.indexOf("Connect Claude")).toBeLessThan(text.indexOf("Set up my Doggybrain"));
+    expect(text.indexOf("Set up my Doggybrain")).toBeLessThan(text.indexOf("Other AI clients"));
     const others = screen.getByText(/^Other AI clients/).closest("details")!;
     expect(others.open).toBe(false);
   });
 
-  it("links the Kebab House skill in the dashboard, signed in", () => {
+  it("links the Doggybrain skill in the dashboard, signed in", () => {
     renderConnect();
-    const link = screen.getByRole("link", { name: "add the Kebab House skill" });
+    const link = screen.getByRole("link", { name: "add the Doggybrain skill" });
     const url = new URL(link.getAttribute("href")!, ORIGIN);
     expect(url.pathname).toBe("/config");
     expect(url.searchParams.get("tab")).toBe("skills");
@@ -146,7 +146,7 @@ describe("connect step", () => {
       expect.stringMatching(/^cursor:\/\//)
     );
     expect(
-      within(others).getByText(`claude mcp add --transport http kebab-house ${ORIGIN}/api/mcp`)
+      within(others).getByText(`claude mcp add --transport http doggybrain ${ORIGIN}/api/mcp`)
     ).toBeInTheDocument();
     expect(within(others).getByText(/Apps & Connectors/)).toBeInTheDocument();
     expect(within(others).getByText(/AI clients → Connect/)).toBeInTheDocument();
@@ -163,7 +163,7 @@ describe("connect step", () => {
     fireEvent.click(screen.getByRole("button", { name: "Copy URL" }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(`${ORIGIN}/api/mcp`));
     fireEvent.click(screen.getByRole("button", { name: "Copy phrase" }));
-    await waitFor(() => expect(writeText).toHaveBeenCalledWith("Set up my Kebab House"));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith("Set up my Doggybrain"));
   });
 
   it("opens the dashboard without running the test, which stays optional", async () => {
@@ -186,7 +186,7 @@ describe("connect step", () => {
       "href",
       "/config"
     );
-    expect(screen.getByRole("link", { name: "add the Kebab House skill" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "add the Doggybrain skill" })).toHaveAttribute(
       "href",
       "/config?tab=skills&panel=kebab-skill"
     );

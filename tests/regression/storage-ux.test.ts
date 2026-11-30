@@ -7,7 +7,7 @@
  * Covered session fixes:
  *   - ccdaa3d — storage-first flow (storage step precedes token mint)
  *   - c339fc7 — one-decision storage redesign (single primary CTA)
- *   - 0b5c737 — storage-status rehydrate + Kebab MCP branding
+ *   - 0b5c737 — storage-status rehydrate + Doggybrain branding
  *
  * Strategy: these are primarily UI / copy regressions. We assert the
  * server-observable contracts (route rehydrates, route handler wraps

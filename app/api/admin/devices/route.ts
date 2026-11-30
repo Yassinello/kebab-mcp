@@ -793,7 +793,7 @@ async function handleCreatePreset(body: PostBody): Promise<Response> {
   try {
     const settings = await presetSettingsFor(name, workFolder);
     if (!(await profileExists("cos-rules"))) {
-      await saveProfile("cos-rules", "", { by: "Kebab House" });
+      await saveProfile("cos-rules", "", { by: "Doggybrain" });
     }
     const created = await createManagedDevice({
       ...settings,
@@ -865,7 +865,7 @@ async function createForProfile(
 
 /**
  * AI clients (2026-11) — a key for a client that cannot sign in with the
- * Kebab URL (Claude Code, Cursor, scripts): full access, or bound to the
+ * Doggybrain URL (Claude Code, Cursor, scripts): full access, or bound to the
  * profile named by `profileId` (PRF-11). Managed: its entry is written
  * before the token works.
  */
