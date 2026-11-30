@@ -24,9 +24,9 @@ export const SHOTS = {
   },
   welcomeConnect: {
     src: "/how-it-works/welcome-connect.webp",
-    alt: "The last first-run step, “Your Doggybrain is ready”: Name your assistant with Name Captain and Role chief of staff, saved; then Connect Claude with its orange button, the server address ending in /api/mcp with a Copy button, three steps (Add the connector, Authorise, Choose its profile) and the phrase “Set up my Doggybrain” to say in Claude.",
+    alt: "The last first-run step, “Your Doggybrain is ready”: I already have a Doggybrain, with an Import my brain button for a .dbrain file; Name your assistant with Name Captain and Role chief of staff, saved; then Connect Claude with its orange button, the server address ending in /api/mcp with a Copy button, three steps (Add the connector, Authorise, Choose its profile), the phrase “Set up my Doggybrain” to say in Claude, and Check the server.",
     width: 1200,
-    height: 1487,
+    height: 1722,
   },
   welcomeOtherClients: {
     src: "/how-it-works/welcome-other-clients.webp",
@@ -88,15 +88,15 @@ export const SHOTS = {
   },
   aboutYou: {
     src: "/how-it-works/about-you.webp",
-    alt: "The About you page: tabs About you and Your data; a Markdown text (Alex Martin, founder of Northwind; Right now: raising a Series A, hiring a Head of Sales; Preferences), a Write it here / Use a note switch, a Save button and the History.",
+    alt: "The About you page: a Markdown text (Alex Martin, founder of Northwind; Right now: raising a Series A, hiring a Head of Sales; Preferences), a Write it here / Use a note switch, a Save button, the History, and a link to Settings → Your data for moving to another Doggybrain.",
     width: 1600,
     height: 1000,
   },
   yourData: {
     src: "/how-it-works/your-data.webp",
-    alt: "About you → Your data: Export everything (.zip), described as profiles, skills, your memory and settings, secrets, keys and devices never included; and Import a backup (.zip) with an Overwrite existing notes box and an Import button.",
+    alt: "Settings → Your data: Take your brain to go, with In your file counting About you and instructions, skills, memory facts, notes, profiles, custom tools, API connections, connector and instance settings, AI clients to reconnect, and secrets not included; an Include secrets box; What is and isn't in the file; the Download my brain (.dbrain) button; below, Bring your brain with a file picker for your .dbrain file.",
     width: 1600,
-    height: 1000,
+    height: 1111,
   },
   skills: {
     src: "/how-it-works/skills.webp",
@@ -175,7 +175,7 @@ export const SHOTS = {
   },
   settings: {
     src: "/how-it-works/settings.webp",
-    alt: "The Settings page: sections General, Storage, Health and Documentation, a Developer mode switch; General holds your name, time zone and language, Save settings, Connect a client by hand, and Backup, updates and diagnostics.",
+    alt: "The Settings page: sections General, Storage, Your data, Health and Documentation, a Developer mode switch; General holds your name, time zone and language, a line pointing to Your data for backups and moving to another instance, Save settings, Connect a client by hand, and Backup, updates and diagnostics.",
     width: 1600,
     height: 1111,
   },

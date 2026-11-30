@@ -266,7 +266,8 @@ export function PartUnderstand() {
         <Callout kind="tip" title="Nothing to us">
           <p>
             No telemetry, no analytics, no account with us. Connector credentials are never shown
-            again in the dashboard and never included in an export.
+            again in the dashboard, and a brain file carries them only if you choose, encrypted with
+            your passphrase.
           </p>
         </Callout>
         <DeepDive

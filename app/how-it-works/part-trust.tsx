@@ -49,9 +49,9 @@ const FAQ: { q: string; a: ReactNode }[] = [
     q: "Can I take my data elsewhere?",
     a: (
       <>
-        Yes: <a href="#move-your-brain">export everything</a> from About you → Your data and import
-        it on another instance. With a GitHub or Google Drive storage, your notes are plain Markdown
-        in a place you own.
+        Yes: <a href="#move-your-brain">take your brain to go</a> from Settings → Your data, as one{" "}
+        <code>.dbrain</code> file, and bring it into another instance. With a GitHub or Google Drive
+        storage, your notes are plain Markdown in a place you own.
       </>
     ),
   },
@@ -189,8 +189,9 @@ export function PartTrust() {
             <b>Every call is logged</b>, per client, with time, tool and outcome.
           </li>
           <li>
-            <b>Secrets stay put.</b> Connector credentials are never shown again and never exported;
-            they are not typed in a chat.
+            <b>Secrets stay put.</b> Connector credentials are never shown again and never typed in
+            a chat; they leave only if you choose, encrypted with your passphrase, in your brain
+            file.
           </li>
           <li>
             <b>Open source.</b> Read the code before you trust it. AGPL-3.0.

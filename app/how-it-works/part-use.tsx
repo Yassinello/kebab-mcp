@@ -105,8 +105,8 @@ export function PartUse() {
           </li>
         </ul>
         <Where>
-          About you → <b>Your data</b> holds the export and import of your whole brain:{" "}
-          <a href="#move-your-brain">Take your brain elsewhere</a>.
+          Moving About you with the rest of your brain to another instance is in{" "}
+          <b>Settings → Your data</b>: <a href="#move-your-brain">Take your brain elsewhere</a>.
         </Where>
       </Section>
 
@@ -470,7 +470,7 @@ export function PartUse() {
           shot={SHOTS.settings}
           caption={
             <>
-              <b>Settings.</b> Your details, storage, health and help.
+              <b>Settings.</b> Your details, storage, your data, health and help.
             </>
           }
         />
@@ -483,6 +483,10 @@ export function PartUse() {
           <li>
             <b>Storage</b>: where your instance keeps its data (Upstash Redis or a file), with a
             warning if it would not last.
+          </li>
+          <li>
+            <b>Your data</b>: take your brain to go as one <code>.dbrain</code> file, bring one in,
+            or keep a readable copy: see <a href="#move-your-brain">Take your brain elsewhere</a>.
           </li>
           <li>
             <b>Health</b>: your version and updates, connector health, the MCP address, recent calls
@@ -507,46 +511,78 @@ export function PartUse() {
 
       <Section id="move-your-brain">
         <p>
-          Your brain is yours to take: to another instance, another host, or just a copy on your
-          disk.
+          Your brain is yours to take: to a new host, a new account or a fresh install, in one file
+          and without a terminal. Everything lives in <b>Settings → Your data</b>.
         </p>
         <Figure
           shot={SHOTS.yourData}
           caption={
             <>
-              <b>About you → Your data.</b> Export everything, or import a backup.
+              <b>Settings → Your data.</b> Take your brain to go, or bring one in.
             </>
           }
         />
         <ol className={h.steps}>
           <li>
-            <h3>Export</h3>
+            <h3>Take your brain to go</h3>
             <p>
-              On the old instance, <b>About you → Your data → Export everything (.zip)</b>: About
-              you and profile instructions, skills, your notes in Markdown (they open in Obsidian)
-              and settings. Secrets, keys and AI clients are never in it.
+              On the instance you leave, <b>Take your brain to go</b> counts what the file will
+              hold, then <b>Download my brain (.dbrain)</b> saves{" "}
+              <code>doggybrain-&lt;date&gt;.dbrain</code>. In it: About you and your instructions
+              (with their history), skills, memory facts, notes, profiles and their rules, custom
+              tools, API connections, connector and instance settings, and the names of your AI
+              clients. Notes in GitHub or Google Drive? Copy them into the file, or keep them where
+              they are and the new instance reads the same repository or folder.
             </p>
           </li>
           <li>
-            <h3>Import</h3>
+            <h3>Secrets, if you want them</h3>
             <p>
-              On the new instance, <b>Import a backup (.zip)</b>. It adds; nothing is deleted.
-              Existing notes are kept unless you tick <b>Overwrite existing notes</b>.
+              Tick <b>Include secrets</b> and your connector keys and tokens travel too, encrypted
+              with a passphrase you type twice (at least 10 characters; a short sentence is best).
+              Doggybrain never keeps it: without it, nobody can read the secrets in the file. Left
+              out, you add the keys again after the move.
             </p>
           </li>
           <li>
-            <h3>Reconnect</h3>
+            <h3>Bring your brain</h3>
             <p>
-              Set up your profiles’ permissions, paste your connector credentials again and connect
-              your AI clients to the new address.
+              On the new instance, <b>Settings → Your data → Bring your brain</b>, or right after
+              the install: on the last welcome screen,{" "}
+              <b>I already have a Doggybrain → Import my brain</b>. Choose the file: every part is
+              checked against its checksum (a damaged or edited file is refused) and you see what is{" "}
+              <b>new</b>, <b>already here</b> or <b>different here</b> before anything is written.
+              For what differs, keep what is here and add what is missing (recommended), or replace
+              it with the version in the file. Either way nothing is deleted and the main key stays.
+              Secrets in the file: type the passphrase and click <b>Check</b>, or leave them out.
+            </p>
+          </li>
+          <li>
+            <h3>Let it run, then reconnect</h3>
+            <p>
+              <b>Bring my brain</b> imports in steps with a progress bar. If the page closes, choose
+              the same file again: it continues where it stopped, and what is imported stays. The
+              search index is rebuilt at the end. Then <b>AI clients to connect again</b> lists your
+              clients: their keys stay with the old instance, so connect each one and give it the
+              same profile.
             </p>
           </li>
         </ol>
+        <Callout kind="warning" title="Never in the file">
+          <p>
+            The instance’s own keys (the main key, the admin key, the database and host
+            credentials), the tokens of your AI clients, the activity log, budgets, usage counters
+            and the search index. A file made by a newer Doggybrain asks you to update this instance
+            first.
+          </p>
+        </Callout>
         <p>
-          Moving to a host you run yourself, with secrets included?{" "}
+          Below, <b>A readable copy</b> exports your profiles, skills and notes as Markdown files in
+          a zip (they open in Obsidian) to keep anywhere; it does not carry profiles’ rules,
+          connector settings or secrets, so use the <code>.dbrain</code> file to move. Moving to a
+          host you run yourself?{" "}
           <b>Settings → General → Backup, updates and diagnostics → Export full backup (.env)</b>{" "}
-          holds every credential: keep that file like a password. With notes on GitHub or Drive,
-          they are already in a place you own.
+          holds every credential: keep that file like a password.
         </p>
       </Section>
     </>

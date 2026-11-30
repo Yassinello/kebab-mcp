@@ -228,6 +228,12 @@ export function PartSetUp() {
             </p>
           </li>
         </ol>
+        <p>
+          Moving from another Doggybrain? The same page has{" "}
+          <b>I already have a Doggybrain → Import my brain</b>: it opens your dashboard on{" "}
+          <b>Bring your brain</b>, for the <code>.dbrain</code> file you took with you (see{" "}
+          <a href="#move-your-brain">Take your brain elsewhere</a>).
+        </p>
         <Figure
           shot={SHOTS.welcomeKey}
           caption={
@@ -246,8 +252,8 @@ export function PartSetUp() {
           shot={SHOTS.welcomeConnect}
           caption={
             <>
-              <b>Your Doggybrain is ready.</b> Name your assistant, then connect Claude from the
-              same page.
+              <b>Your Doggybrain is ready.</b> Import a brain you already have, name your assistant,
+              then connect Claude from the same page.
             </>
           }
         />
