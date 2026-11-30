@@ -8,7 +8,12 @@ import {
 } from "../lib/scoped";
 import { getVaultSearchEngine, getVaultSemantic } from "../lib/select";
 import { SearchIndexNotReadyError } from "../lib/search/lexical";
-import { hybridSearch, type HybridHit } from "../lib/search/hybrid";
+import {
+  answerMode,
+  hybridSearch,
+  LOW_CONFIDENCE_NOTE,
+  type HybridHit,
+} from "../lib/search/hybrid";
 import { minSimilarityFor } from "../lib/search/semantic";
 import { noteProvenance, type Provenance } from "../lib/provenance";
 import { bestSnippet, queryTerms } from "../lib/search-rank";
@@ -87,7 +92,9 @@ function resultOf(h: HybridHit, terms: ReturnType<typeof queryTerms>, weak = fal
 
 /**
  * MSR-01 / MSR-03 / MSR-04 / MSR-05 / MSR-06: the search index — keywords,
- * plus meaning when it is on — and the "nothing relevant" threshold.
+ * plus meaning when it is on — and the relevance threshold: below it,
+ * "Nothing relevant found." with ≤ 3 weak leads when meaning was searched
+ * too, or the results flagged `confidence: "low"` with keywords only.
  * Returns a `Fallback` when the index cannot answer (not built yet,
  * unavailable, or a query of stopwords only) — the caller then uses the
  * legacy search.
@@ -155,7 +162,22 @@ async function searchIndex(params: SearchParams, limit: number, page: number) {
       : semantic.state === "not-configured"
         ? "Search by meaning is on but not set up: these results come from keywords only."
         : null;
-  if (!found.relevant) {
+  const mode = answerMode(found);
+  if (mode === "low" && found.hits.length > 0) {
+    // Keywords only, below the threshold: the results anyway (never an empty
+    // answer when notes match), flagged low confidence.
+    return {
+      totalCount: found.total,
+      page,
+      count: found.hits.length,
+      method: "index" as const,
+      engine: engineLabel,
+      confidence: "low" as const,
+      note: note ? `${LOW_CONFIDENCE_NOTE} ${note}` : LOW_CONFIDENCE_NOTE,
+      results: found.hits.map((h) => resultOf(h, terms, true)),
+    };
+  }
+  if (mode === "nothing") {
     return {
       totalCount: 0,
       page,

@@ -36,6 +36,7 @@ interface Row {
 }
 interface Out {
   totalCount: number;
+  confidence?: string;
   engine?: string;
   note?: string;
   relevant?: boolean;
@@ -156,6 +157,26 @@ describe("vault_search with search by meaning", () => {
     expect(o.engine).toBe("keywords");
     expect(o.note).toMatch(/keywords only/);
     expect(o.results[0]?.path).toBe("Work/tempo.md");
+  });
+
+  it("off, below the threshold: the results anyway, flagged low confidence, each weak", async () => {
+    await kvRef.current.set(
+      SEMANTIC_SETTINGS_KEY,
+      JSON.stringify({ enabled: false, provider: "upstash" })
+    );
+    const o = out(await handleVaultSearch({ query: "Atlas kubernetes wifi password plumber" }));
+    expect(o.engine).toBe("keywords");
+    expect(o.confidence).toBe("low");
+    expect(o.note).toMatch(/^Low confidence: no note matches most words of this question/);
+    expect(o.note).toMatch(/try rephrasing in that language\.$/);
+    expect(o.results.length).toBeGreaterThan(0);
+    expect(o.totalCount).toBe(o.results.length);
+    for (const r of o.results) expect(r.weak).toBe(true);
+    expect(o.weakLeads).toBeUndefined();
+    // Above the threshold: no flag.
+    const sure = out(await handleVaultSearch({ query: "Atlas migration" }));
+    expect(sure.confidence).toBeUndefined();
+    expect(sure.results[0]?.weak).toBeUndefined();
   });
 
   it("off: no call to the provider", async () => {

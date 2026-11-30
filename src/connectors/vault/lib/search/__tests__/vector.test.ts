@@ -24,7 +24,7 @@ import {
   type VectorIndex,
 } from "../vector-index";
 import { createVectorEngine, vectorFilter, vectorId } from "../vector";
-import { hybridSearch, LEXICAL_MIN_COVERAGE } from "../hybrid";
+import { answerMode, answerPaths, hybridSearch, LEXICAL_MIN_COVERAGE } from "../hybrid";
 import { checkVectorIndex, readSemanticSettingsRaw } from "../semantic";
 import { evaluateEngine, parseEvalQuestions, suggestMinSimilarity } from "../evaluate";
 import { fakeUpstashVector } from "../../../../../../tests/helpers/fake-upstash-vector";
@@ -363,7 +363,7 @@ describe("hybrid search (MSR-04)", () => {
     expect(r.hits[0]?.rrf).toBeCloseTo(2 / 61, 6);
   });
 
-  it("below the threshold: nothing relevant, at most 3 weak leads", async () => {
+  it("below the threshold with meaning on: nothing relevant, at most 3 weak leads", async () => {
     const { lexical, vector } = await engines();
     const r = await hybridSearch(
       { lexical, vector, minSimilarity: 0.99 },
@@ -372,9 +372,27 @@ describe("hybrid search (MSR-04)", () => {
     );
     expect(r.signals.coverage).toBeLessThan(LEXICAL_MIN_COVERAGE);
     expect(r.relevant).toBe(false);
-    expect(r.hits).toEqual([]);
+    expect(answerMode(r)).toBe("nothing");
     expect(r.weakLeads.length).toBeGreaterThan(0);
     expect(r.weakLeads.length).toBeLessThanOrEqual(3);
+    expect(answerPaths(r)).toEqual(r.weakLeads.map((h) => h.path));
+  });
+
+  it("below the threshold with keywords only: the results anyway, low confidence", async () => {
+    const { lexical } = await engines();
+    const r = await hybridSearch({ lexical }, "kubernetes wifi password plumber Atlas", { k: 10 });
+    expect(r.relevant).toBe(false);
+    expect(answerMode(r)).toBe("low");
+    expect(r.hits.length).toBeGreaterThan(0);
+    expect(answerPaths(r)).toEqual(r.hits.map((h) => h.path));
+    // A failing vector engine counts as keywords only.
+    const broken = { search: async () => Promise.reject(new Error("down")) };
+    const r2 = await hybridSearch(
+      { lexical, vector: broken, minSimilarity: 0.7 },
+      "kubernetes wifi password plumber Atlas",
+      { k: 10 }
+    );
+    expect(answerMode(r2)).toBe("low");
   });
 
   it("the vector engine fails: keywords only, and the failure is reported", async () => {

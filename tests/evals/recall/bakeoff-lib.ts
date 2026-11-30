@@ -6,7 +6,7 @@ import type { KVStore } from "@/core/kv-store";
 import { blobSha } from "@/connectors/vault/lib/kv-backend";
 import { createLexicalEngine } from "@/connectors/vault/lib/search/lexical";
 import type { NoteSource } from "@/connectors/vault/lib/search/sources";
-import { hybridSearch } from "@/connectors/vault/lib/search/hybrid";
+import { answerMode, answerPaths, hybridSearch } from "@/connectors/vault/lib/search/hybrid";
 import { createVectorEngine, type VectorEngine } from "@/connectors/vault/lib/search/vector";
 import {
   memoryVectorIndex,
@@ -148,7 +148,8 @@ export async function runBakeoff(
         );
         if (h.vectorError) log(`${r.name}: ${h.vectorError}`);
         return {
-          paths: (h.relevant ? h.hits : h.weakLeads).map((x) => x.path),
+          paths: answerPaths(h),
+          mode: answerMode(h),
           relevant: h.relevant,
           similarity: h.signals.similarity,
           coverage: h.signals.coverage,

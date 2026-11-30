@@ -148,11 +148,11 @@ The vector equivalent of `/reindex`. GET: vector index status. POST `{ restart? 
 
 ### GET /api/admin/vault/search-test?q=
 
-The "Test a search" box: the first 10 notes for the owner (no read zone) with `foundBy`, section and a short passage, or `relevant: false` with `weakLeads`; the relevance `signals` and their thresholds. The query goes to the vector provider when search by meaning is on.
+The "Test a search" box: the first 10 notes for the owner (no read zone) with `foundBy`, section and a short passage, and `mode`: `relevant`, `nothing` (keywords + meaning below the threshold: show `weakLeads`) or `low` (keywords only below the threshold: the results, low confidence); the relevance `signals` and their thresholds. The query goes to the vector provider when search by meaning is on.
 
 ### POST /api/admin/vault/search-eval
 
-`{ questions: [{ question, expected: path | path[] | null, lang?, kind?, category? }] }` (≤ 60; browser session). Returns, for `keywords` and (when on) `keywords + meaning`: R@1/5/10, MRR, by category, false positives on the negatives, latency p50/p95, the rank of the expected note per question, and `suggestedMinSimilarity`. Metrics only; the questions are not stored, the summary is (`lastEval`).
+`{ questions: [{ question, expected: path | path[] | null, lang?, kind?, category? }] }` (≤ 60; browser session). Returns, for `keywords` and (when on) `keywords + meaning`: R@1/5/10, MRR, by category, negatives answered with confidence (`falsePositives`) and with low confidence (`lowConfidence`), latency p50/p95, the rank of the expected note per question, and `suggestedMinSimilarity`. Metrics only; the questions are not stored, the summary is (`lastEval`).
 
 ### GET /api/admin/approvals
 

@@ -29,7 +29,7 @@ async function main() {
       const r = await evaluateEngine(name, questions, f);
       const pct = (x: number) => `${(x * 100).toFixed(0)} %`;
       console.log(
-        `\n${name}: R@1 ${pct(r.overall.r1)}, R@5 ${pct(r.overall.r5)}, R@10 ${pct(r.overall.r10)}, MRR ${r.overall.mrr.toFixed(2)}; negatives answered ${r.falsePositives}/${r.negatives}; "nothing relevant" on ${r.signals.filter((x) => !x.relevant).length} questions`
+        `\n${name}: R@1 ${pct(r.overall.r1)}, R@5 ${pct(r.overall.r5)}, R@10 ${pct(r.overall.r10)}, MRR ${r.overall.mrr.toFixed(2)}; negatives: ${r.falsePositives} confident, ${r.lowConfidence} low confidence, ${r.nothing} "nothing relevant" (of ${r.negatives}); below the threshold on ${r.signals.filter((x) => !x.relevant).length} questions`
       );
     }
     if (process.argv.includes("--misses")) {

@@ -26,7 +26,7 @@ import { blobSha, createKvVaultBackend } from "@/connectors/vault/lib/kv-backend
 import { vaultSearch } from "@/connectors/vault/lib/github";
 import { createLexicalEngine } from "@/connectors/vault/lib/search/lexical";
 import type { NoteSource } from "@/connectors/vault/lib/search/sources";
-import { hybridSearch } from "@/connectors/vault/lib/search/hybrid";
+import { answerMode, answerPaths, hybridSearch } from "@/connectors/vault/lib/search/hybrid";
 import { createVectorEngine } from "@/connectors/vault/lib/search/vector";
 import { memoryVectorIndex, type VectorIndex } from "@/connectors/vault/lib/search/vector-index";
 import type { EvalAnswer } from "@/connectors/vault/lib/search/evaluate";
@@ -203,7 +203,8 @@ export async function sampleEngines(dir = SEARCH_SAMPLE_DIR): Promise<SampleEngi
         { k: 10 }
       );
       return {
-        paths: (r.relevant ? r.hits : r.weakLeads).map((h) => h.path),
+        paths: answerPaths(r),
+        mode: answerMode(r),
         relevant: r.relevant,
         similarity: r.signals.similarity,
         coverage: r.signals.coverage,

@@ -21,8 +21,8 @@
  * kind?, category? }] — `category` (fr→en, paraphrase, negative…) groups the
  * figures. Keep it outside the repository: it describes your notes.
  *
- * Output: R@1/5/10 and MRR overall and per category, false positives on
- * the negatives, latency p50/p95 of a search, the similarity threshold
+ * Output: R@1/5/10 and MRR overall and per category, the negatives
+ * answered with confidence (and, keywords only, with low confidence), latency p50/p95 of a search, the similarity threshold
  * calibrated on the negatives, and per question its number, category and
  * the rank of the expected note for each engine. Never note content.
  *
@@ -96,12 +96,16 @@ async function main() {
     fake: flag("fake"),
     log: (line) => console.error(line),
   });
-  console.log("\n| Engine | n | R@1 | R@5 | R@10 | MRR | false positives | p50 ms | p95 ms |");
-  console.log("| ------ | - | --- | --- | ---- | --- | --------------- | ------ | ------ |");
+  console.log(
+    "\n| Engine | n | R@1 | R@5 | R@10 | MRR | negatives answered | low confidence | p50 ms | p95 ms |"
+  );
+  console.log(
+    "| ------ | - | --- | --- | ---- | --- | ------------------ | -------------- | ------ | ------ |"
+  );
   for (const r of reports) {
     const m = r.overall;
     console.log(
-      `| ${r.engine} | ${m.n} | ${pct(m.r1)} | ${pct(m.r5)} | ${pct(m.r10)} | ${m.mrr.toFixed(2)} | ${r.falsePositives}/${r.negatives} | ${Math.round(r.latency.p50)} | ${Math.round(r.latency.p95)} |`
+      `| ${r.engine} | ${m.n} | ${pct(m.r1)} | ${pct(m.r5)} | ${pct(m.r10)} | ${m.mrr.toFixed(2)} | ${r.falsePositives}/${r.negatives} | ${r.lowConfidence}/${r.negatives} | ${Math.round(r.latency.p50)} | ${Math.round(r.latency.p95)} |`
     );
   }
   const cats = [...new Set(questions.filter((q) => q.expected !== null).map(categoryOf))].sort();
@@ -140,7 +144,9 @@ async function main() {
   );
   questions.forEach((q, i) => {
     const cells = reports.map((r) => {
-      if (q.expected === null) return r.signals[i]!.relevant ? "answered" : "nothing";
+      const sig = r.signals[i]!;
+      if (q.expected === null)
+        return sig.relevant ? "answered" : sig.mode === "low" ? "low" : "nothing";
       const rank = r.ranks[i];
       return rank === null || rank === undefined ? "-" : String(rank);
     });

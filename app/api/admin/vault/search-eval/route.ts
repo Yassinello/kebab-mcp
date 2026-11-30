@@ -29,7 +29,7 @@ import {
 import { errorResponse } from "@/core/error-response";
 import { getContextKVStore } from "@/core/request-context";
 import { getVaultSearchEngine, getVaultSemantic } from "@/connectors/vault/lib/select";
-import { hybridSearch } from "@/connectors/vault/lib/search/hybrid";
+import { answerMode, answerPaths, hybridSearch } from "@/connectors/vault/lib/search/hybrid";
 import { SearchIndexNotReadyError } from "@/connectors/vault/lib/search/lexical";
 import { minSimilarityFor } from "@/connectors/vault/lib/search/semantic";
 import {
@@ -67,7 +67,8 @@ async function postHandler(ctx: PipelineContext): Promise<Response> {
     const run = (vector: Parameters<typeof hybridSearch>[0]["vector"]) => async (q: string) => {
       const r = await hybridSearch({ lexical, vector, minSimilarity }, q, { k: 10 });
       return {
-        paths: (r.relevant ? r.hits : r.weakLeads).map((h) => h.path),
+        paths: answerPaths(r),
+        mode: answerMode(r),
         relevant: r.relevant,
         similarity: r.signals.similarity,
         coverage: r.signals.coverage,
@@ -86,6 +87,7 @@ async function postHandler(ctx: PipelineContext): Promise<Response> {
       byCategory: r.byCategory,
       negatives: r.negatives,
       falsePositives: r.falsePositives,
+      lowConfidence: r.lowConfidence,
       latency: { p50: Math.round(r.latency.p50), p95: Math.round(r.latency.p95) },
     }));
     await writeLastEval(getContextKVStore(), {

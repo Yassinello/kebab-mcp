@@ -171,6 +171,7 @@ describe("Memory → Search (MSR-07)", () => {
           ? json({
               ok: true,
               relevant: true,
+              mode: "relevant",
               engine: "keywords+meaning",
               vector: "on",
               vectorError: null,
@@ -189,6 +190,7 @@ describe("Memory → Search (MSR-07)", () => {
           : json({
               ok: true,
               relevant: false,
+              mode: "nothing",
               engine: "keywords+meaning",
               vector: "on",
               vectorError: null,
@@ -226,6 +228,39 @@ describe("Memory → Search (MSR-07)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Test" }));
     expect(await screen.findByText(/Nothing relevant found/)).toBeInTheDocument();
     expect(screen.getByText("weak lead")).toBeInTheDocument();
+  });
+
+  it("keywords only, below the threshold: the results with a low-confidence warning", async () => {
+    stub((url) => {
+      if (url.startsWith("/api/admin/vault/semantic")) return json(semanticState());
+      if (url.startsWith("/api/admin/vault/search-test")) {
+        return json({
+          ok: true,
+          relevant: false,
+          mode: "low",
+          engine: "keywords",
+          vector: "off",
+          vectorError: null,
+          ms: 12,
+          results: [
+            { path: "Notes/a.md", title: "a", heading: null, passage: null, foundBy: ["keywords"] },
+          ],
+          weakLeads: [
+            { path: "Notes/a.md", title: "a", heading: null, passage: null, foundBy: ["keywords"] },
+          ],
+        });
+      }
+      return undefined;
+    });
+    render(<MemorySearchSection />);
+    fireEvent.change(await screen.findByLabelText("A question to test"), {
+      target: { value: "réunion" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Test" }));
+    expect(await screen.findByText(/no note matches most words/)).toBeInTheDocument();
+    expect(screen.queryByText(/Nothing relevant found/)).not.toBeInTheDocument();
+    expect(screen.getByText("Notes/a.md")).toBeInTheDocument();
+    expect(screen.getByText("low confidence")).toBeInTheDocument();
   });
 
   it("the Memory page has Notes and Search sections", async () => {

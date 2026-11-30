@@ -4,8 +4,9 @@
  *
  * GET ?q=<query> → the first 10 notes as vault_search ranks them for the
  * owner (every note: no read zone), each with the engine(s) that found it,
- * its section and a short passage; or "nothing relevant" with the weak
- * leads; and the two relevance signals (keywords coverage, meaning
+ * its section and a short passage; below the threshold, "nothing
+ * relevant" with the weak leads (keywords + meaning) or the results flagged
+ * low confidence (keywords only); and the two relevance signals (keywords coverage, meaning
  * similarity) against their thresholds.
  *
  * Admin only (a read: no browser-session requirement, like the other GETs).
@@ -21,6 +22,7 @@ import {
 import { errorResponse } from "@/core/error-response";
 import { getVaultSearchEngine, getVaultSemantic } from "@/connectors/vault/lib/select";
 import {
+  answerMode,
   hybridSearch,
   LEXICAL_MIN_COVERAGE,
   type HybridHit,
@@ -69,6 +71,9 @@ async function getHandler(ctx: PipelineContext): Promise<Response> {
       {
         ok: true,
         relevant: r.relevant,
+        // "relevant", "nothing" (keywords + meaning: weak leads only) or
+        // "low" (keywords only: the results, flagged low confidence).
+        mode: answerMode(r),
         engine: r.vector === "on" ? "keywords+meaning" : "keywords",
         vector: r.vector,
         vectorError: r.vectorError ?? null,

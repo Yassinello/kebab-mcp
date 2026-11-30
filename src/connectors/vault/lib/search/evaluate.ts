@@ -7,8 +7,9 @@
  *
  * Metrics on the questions that have an answer: R@1, R@5, R@10 (the
  * expected note within the first 1 / 5 / 10 notes, weak leads included,
- * since the client sees them), MRR. On the questions without an answer
- * (negatives): false positives, i.e. answers judged relevant. Latency: p50
+ * or low-confidence results, since the client sees them), MRR. On the
+ * questions without an answer (negatives): false positives (answers judged
+ * relevant), low-confidence answers and "nothing relevant" answers. Latency: p50
  * and p95 of the search calls.
  */
 
@@ -30,6 +31,8 @@ export interface EvalAnswer {
   similarity?: number | null | undefined;
   /** Best lexical coverage of the query. */
   coverage?: number | undefined;
+  /** Below the threshold: weak leads only ("nothing") or results flagged low confidence ("low"). */
+  mode?: "relevant" | "nothing" | "low" | undefined;
 }
 
 export interface EvalMetrics {
@@ -45,12 +48,22 @@ export interface EvalReport {
   overall: EvalMetrics;
   byCategory: Record<string, EvalMetrics>;
   negatives: number;
+  /** Negatives answered with confidence (above the threshold). */
   falsePositives: number;
+  /** Negatives answered with results flagged low confidence (keywords only). */
+  lowConfidence: number;
+  /** Negatives answered "Nothing relevant found." (weak leads at most). */
+  nothing: number;
   latency: { p50: number; p95: number };
   /** Rank of the expected note per question (null = not in the first 10; negatives: null). */
   ranks: Array<number | null>;
   /** Per question: relevant or not, and the two signals. */
-  signals: Array<{ relevant: boolean; similarity: number | null; coverage: number | null }>;
+  signals: Array<{
+    relevant: boolean;
+    similarity: number | null;
+    coverage: number | null;
+    mode: EvalAnswer["mode"] | null;
+  }>;
 }
 
 export function parseEvalQuestions(raw: unknown, max = 200): EvalQuestion[] {
@@ -112,6 +125,8 @@ export async function evaluateEngine(
   const byCat = new Map<string, Array<number | null>>();
   let negatives = 0;
   let falsePositives = 0;
+  let lowConfidence = 0;
+  let nothing = 0;
   const positives: Array<number | null> = [];
   for (const q of questions) {
     const t0 = clock();
@@ -121,10 +136,13 @@ export async function evaluateEngine(
       relevant: a.relevant,
       similarity: a.similarity ?? null,
       coverage: a.coverage ?? null,
+      mode: a.mode ?? null,
     });
     if (q.expected === null) {
       negatives++;
       if (a.relevant && a.paths.length > 0) falsePositives++;
+      else if (a.mode === "low" && a.paths.length > 0) lowConfidence++;
+      else nothing++;
       ranks.push(null);
       continue;
     }
@@ -142,6 +160,8 @@ export async function evaluateEngine(
     byCategory: Object.fromEntries([...byCat].map(([k, v]) => [k, metrics(v)])),
     negatives,
     falsePositives,
+    lowConfidence,
+    nothing,
     latency: { p50: percentile(latencies, 50), p95: percentile(latencies, 95) },
     ranks,
     signals,

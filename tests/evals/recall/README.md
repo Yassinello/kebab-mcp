@@ -73,21 +73,31 @@ past 2 000 notes. Cross-language stays weak with words alone (78 % at 5,
 helped only by shared names and cognates): that is what the multilingual
 vectors of MSR-03 are for.
 
-### The "nothing relevant" threshold (MSR-04)
+### The relevance threshold (MSR-04)
 
-`vault_search` answers `"Nothing relevant found."` plus at most 3 weak leads
-when the best keywords match covers less than 0.35 of the question's words
-(weighted by rarity) and no passage is close enough in meaning. On this
-sample, keywords only (weak leads counted in the recall figures):
+A question is answered with confidence when the best keywords match covers
+at least 0.35 of its words (weighted by rarity) or, with search by meaning
+on, a passage is close enough in meaning. Below that:
 
-| Engine               | R@1  | R@5  | R@10 | MRR  | Negatives answered |
-| -------------------- | ---- | ---- | ---- | ---- | ------------------ |
-| index (no threshold) | 88 % | 94 % | 96 % | 0.91 | 7/8                |
-| keywords + threshold | 88 % | 94 % | 96 % | 0.91 | 0/8                |
+- **keywords + meaning**: `"Nothing relevant found."` plus at most 3 weak
+  leads;
+- **keywords only** (search by meaning off — the default —, not set up or
+  failing): the results anyway, flagged `confidence: "low"` with a note
+  suggesting to rephrase in the notes' language — never an empty answer
+  when notes match.
+
+On this sample, keywords only (low-confidence results count in the recall
+figures, since the client sees them):
+
+| Engine               | R@1  | R@5  | R@10 | MRR  | Negatives: confident / low / none |
+| -------------------- | ---- | ---- | ---- | ---- | --------------------------------- |
+| index (no threshold) | 88 % | 94 % | 96 % | 0.91 | 7 / – / 1                         |
+| keywords + threshold | 88 % | 94 % | 96 % | 0.91 | 0 / 7 / 1                         |
 
 Best-note coverage: 0.00–0.32 on the negatives, 0.13–1.00 on the positives;
-14 positives (mostly cross-language) fall under the threshold and are
-answered as weak leads (the right note among them, at ranks 1–3).
+14 positives (mostly cross-language) fall under the threshold and come back
+flagged low confidence, the right note at ranks 1–3. With the fake vector
+engine (meaning "on"), the 8 negatives answer "Nothing relevant found.".
 
 CI also fuses the index with a vector engine fed by a deterministic fake
 embedder (bag of stems, no meaning: plumbing only) and checks that recall
@@ -110,8 +120,8 @@ passage, so a run costs as many updates as your vault has passages);
 Workers AI bge-m3 and, with `--qwen`, Qwen3-Embedding-0.6B (exact search in
 memory: no Upstash index needed). Each is fused with the keywords by RRF and
 judged with the threshold. The script prints R@1/5/10 and MRR overall and
-per category (`category` field, or `kind` + `lang`), false positives on the
-negatives, latency p50/p95, the similarity threshold calibrated on the
+per category (`category` field, or `kind` + `lang`), the negatives answered
+with confidence (and with low confidence, keywords only), latency p50/p95, the similarity threshold calibrated on the
 negatives, and the rank of the expected note per question — never note
 content. `--json <file>` saves the figures.
 

@@ -11,7 +11,8 @@
  *   says which service receives the text, when, and what it keeps — the
  *   switch only turns on once it is accepted.
  * - "Test a search": the first results and which engine found each one, or
- *   "Nothing relevant found" with the weak leads.
+ *   "Nothing relevant found" with the weak leads (keywords + meaning), or
+ *   the results flagged low confidence (keywords only).
  * - "Measure on your own questions": metrics only (MSR-08).
  *
  * APIs: /api/admin/vault/semantic, /api/admin/vault/reindex,
@@ -63,6 +64,7 @@ interface EvalEngine {
   overall: EvalMetrics;
   negatives: number;
   falsePositives: number;
+  lowConfidence?: number;
   latency: { p50: number; p95: number };
 }
 
@@ -100,6 +102,7 @@ interface TestRow {
 
 interface TestResult {
   relevant: boolean;
+  mode: "relevant" | "nothing" | "low";
   engine: string;
   vector: "on" | "off" | "failed";
   vectorError: string | null;
@@ -798,7 +801,7 @@ export function MemorySearchSection() {
               ms
               {test.vector === "failed" && " · search by meaning failed, keywords only"}
             </p>
-            {!test.relevant && (
+            {test.mode === "nothing" && (
               <p className="text-sm font-medium">
                 Nothing relevant found.
                 {test.weakLeads.length > 0 && (
@@ -809,12 +812,20 @@ export function MemorySearchSection() {
                 )}
               </p>
             )}
+            {test.mode === "low" && (
+              <p className="text-sm text-text-dim" role="status">
+                <span className="font-medium text-text">Low confidence:</span> no note matches most
+                words of this question, so these results may be unrelated. Questions in another
+                language than your notes need search by meaning, or rephrasing.
+              </p>
+            )}
             <ol className="divide-y divide-border rounded-md border border-border">
-              {(test.relevant ? test.results : test.weakLeads).map((r) => (
+              {(test.mode === "nothing" ? test.weakLeads : test.results).map((r) => (
                 <li key={r.path} className="px-3 py-2 min-w-0">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="text-sm text-text break-all">{r.path}</span>
-                    {!test.relevant && <Badge tone="muted">weak lead</Badge>}
+                    {test.mode === "nothing" && <Badge tone="muted">weak lead</Badge>}
+                    {test.mode === "low" && <Badge tone="muted">low confidence</Badge>}
                     {r.foundBy.map((f) => (
                       <Badge key={f} tone={f === "meaning" ? "accent" : "muted"}>
                         {f === "meaning" ? "by meaning" : "by keywords"}
@@ -892,6 +903,7 @@ export function MemorySearchSection() {
                       <td className="py-1 pr-2">{pct(e.overall.r5)}</td>
                       <td className="py-1 pr-2">
                         {e.falsePositives} of {e.negatives}
+                        {e.lowConfidence ? ` (+${e.lowConfidence} low confidence)` : ""}
                       </td>
                     </tr>
                   ))}
@@ -899,7 +911,8 @@ export function MemorySearchSection() {
               </table>
             </div>
             <p className="text-[11px] text-text-muted">
-              “Wrong answers”: questions without an answer in your notes that still got results.
+              “Wrong answers”: questions without an answer in your notes that still got results
+              presented as relevant. “Low confidence”: results given with a warning.
             </p>
             {on && state.lastEval.suggestedMinSimilarity !== null && (
               <div className="flex flex-wrap items-center gap-2 text-xs">

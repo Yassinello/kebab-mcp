@@ -14,6 +14,8 @@ export interface StoredEvalEngine {
   byCategory: Record<string, EvalMetrics>;
   negatives: number;
   falsePositives: number;
+  /** Negatives answered with results flagged low confidence (keywords only). */
+  lowConfidence?: number;
   latency: { p50: number; p95: number };
 }
 
