@@ -43,16 +43,6 @@ function mcpFallbackRefused(): boolean {
   return Boolean(isProd && !adminEnv && mcpEnv && !fallbackOptIn);
 }
 
-/**
- * AGT-05 — true when EVERY token of `MCP_AUTH_TOKEN` also opens the
- * dashboard (no separate `ADMIN_AUTH_TOKEN`, fallback active): a device key
- * created now would be an admin key too.
- */
-export function mcpTokensOpenDashboard(): boolean {
-  if (getConfig("ADMIN_AUTH_TOKEN")) return false;
-  return !mcpFallbackRefused();
-}
-
 /** Token ids that also open the dashboard (same resolution as checkAdminAuth). */
 export async function adminTokenIds(): Promise<Set<string>> {
   const adminEnv = getConfig("ADMIN_AUTH_TOKEN");

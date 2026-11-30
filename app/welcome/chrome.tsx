@@ -116,7 +116,7 @@ export function WizardStepper({
   );
 }
 
-// ── Recovery footer: MYMCP_RECOVERY_RESET escape hatch. ───────────────
+// ── Recovery footer: KEBAB_RECOVERY_RESET escape hatch. ───────────────
 
 export function RecoveryFooter() {
   return (
@@ -124,10 +124,10 @@ export function RecoveryFooter() {
       <summary className="cursor-pointer hover:text-text-dim">Locked out? Recover access</summary>
       <p className="mt-2 leading-relaxed">
         If you&apos;ve lost access to this instance, set{" "}
-        <code className="text-text-muted">MYMCP_RECOVERY_RESET=1</code> in your Vercel
+        <code className="text-text-muted">KEBAB_RECOVERY_RESET=1</code> in your Vercel
         project&apos;s environment variables and trigger a redeploy. After the new deployment boots,
         the bootstrap state will be cleared and you can claim this instance again from{" "}
-        <code>/welcome</code>. Remove <code className="text-text-muted">MYMCP_RECOVERY_RESET</code>{" "}
+        <code>/welcome</code>. Remove <code className="text-text-muted">KEBAB_RECOVERY_RESET</code>{" "}
         after recovery — otherwise it resets on every cold start.
       </p>
     </details>
@@ -148,7 +148,7 @@ export function PreviewBanner() {
 export function RecoveryResetBanner() {
   return (
     <div className="mb-6 rounded-lg border border-red/40 bg-red-bg px-4 py-3 text-sm text-red">
-      <p className="font-semibold mb-1">⚠ MYMCP_RECOVERY_RESET=1 is still set</p>
+      <p className="font-semibold mb-1">⚠ KEBAB_RECOVERY_RESET=1 is still set</p>
       <p className="text-xs leading-relaxed text-red">
         Every cold lambda on this deployment wipes the bootstrap (it&apos;s the recovery escape
         hatch). Any token you mint right now will vanish within a few minutes, and the instance will

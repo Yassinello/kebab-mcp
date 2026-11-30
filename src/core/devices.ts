@@ -3,8 +3,11 @@
  *
  * Each token in `MCP_AUTH_TOKEN`'s comma-list is a "device". Labels +
  * createdAt persist to `tenant:<id>:devices:<tokenId(8hex)>` in the
- * tenant-scoped KV store. The raw token string is NEVER stored in KV —
- * it only lives in the env var (single source of truth).
+ * tenant-scoped KV store. The raw token string is NEVER stored in KV.
+ *
+ * Managed keys created by the dashboard, an invite or a preset (2026-11 fix)
+ * are NOT in MCP_AUTH_TOKEN: each lives in its own KV entry, which holds the
+ * key's full SHA-256 (`tokenHash`). See createManagedDevice.
  *
  * Exports:
  *   - listDevices()              — enumerate current devices
@@ -42,8 +45,8 @@ import { createHash, randomBytes } from "node:crypto";
 import { getContextKVStore } from "./request-context";
 import { getConfig } from "./config-facade";
 import { getEnvStore } from "./env-store";
-import { parseTokens, tokenId } from "./auth";
-import { kvScanAll } from "./kv-store";
+import { parseTokens, safeCompare, tokenId } from "./auth";
+import { getTenantKVStore, kvScanAll } from "./kv-store";
 import { getKnownConnectorIds } from "./registry";
 import {
   isAccessLevel,
@@ -207,6 +210,13 @@ interface DeviceKVEntry extends DeviceAgentFields {
    * falling back to full access.
    */
   revokedAt?: string;
+  /**
+   * Managed keys (2026-11 fix): the full SHA-256 (hex) of a managed key that
+   * lives in KV only. The transport checks a presented `kbm_` key against it
+   * (src/core/pipeline/auth-step.ts). Never in MCP_AUTH_TOKEN, never the raw
+   * key. Dropped by the revocation tombstone, so a revoked key stops at once.
+   */
+  tokenHash?: string;
 }
 
 /**
@@ -340,6 +350,7 @@ export function parseDeviceEntry(raw: string | null): DeviceEntryState {
   if (entry.connectors !== undefined && !isStringArray(entry.connectors))
     return { kind: "corrupt" };
   if (entry.skillTags !== undefined && !isStringArray(entry.skillTags)) return { kind: "corrupt" };
+  if (entry.tokenHash !== undefined && !isTokenHash(entry.tokenHash)) return { kind: "corrupt" };
   // AGT-04: a spec §7.4 field that is present but malformed makes the whole
   // entry corrupt (fail closed), never silently ignored.
   for (const k of AGENT_FIELDS) {
@@ -349,6 +360,17 @@ export function parseDeviceEntry(raw: string | null): DeviceEntryState {
   // it carries no access right, so it never makes the entry corrupt.
   if (entry.profile !== undefined && typeof entry.profile !== "string") delete entry.profile;
   return { kind: "ok", entry: entry as Partial<DeviceKVEntry> };
+}
+
+const TOKEN_HASH_RE = /^[0-9a-f]{64}$/;
+
+function isTokenHash(v: unknown): v is string {
+  return typeof v === "string" && TOKEN_HASH_RE.test(v);
+}
+
+/** Full SHA-256 (hex) of a raw token: what a KV-held managed key is checked against. */
+function tokenHashOf(token: string): string {
+  return createHash("sha256").update(token).digest("hex");
 }
 
 function isRevoked(entry: Partial<DeviceKVEntry>): boolean {
@@ -468,6 +490,7 @@ async function updateDeviceEntry(
     if (typeof prev.writeAllowed === "boolean") entry.writeAllowed = prev.writeAllowed;
     if (prev.access !== undefined) entry.access = accessLevelOf(prev);
     if (typeof prev.revokedAt === "string") entry.revokedAt = prev.revokedAt;
+    if (typeof prev.tokenHash === "string") entry.tokenHash = prev.tokenHash;
     copyAgentFields(prev, entry);
   } else if (isManagedTokenId(id)) {
     // A managed token never falls back to an implicit "full": an entry
@@ -717,8 +740,36 @@ export async function listDevices(): Promise<DeviceRow[]> {
       ...agent,
     });
   }
+  const listed = new Set(rows.map((r) => r.tokenId));
+  rows.push(...(await listKvManagedDevices()).filter((r) => !listed.has(r.tokenId)));
   rows.push(...(await listOAuthDevices()));
   return rows;
+}
+
+/** Managed keys held in KV (not revoked), oldest first. */
+async function listKvManagedDevices(): Promise<DeviceRow[]> {
+  const kv = getContextKVStore();
+  const keys = await kvScanAll(kv, `${DEVICE_KEY_PREFIX}*`);
+  const rows: DeviceRow[] = [];
+  for (const key of keys) {
+    const id = key.slice(key.lastIndexOf(DEVICE_KEY_PREFIX) + DEVICE_KEY_PREFIX.length);
+    const e = await kvManagedEntry(id, kv);
+    if (!e || typeof e.tokenHash !== "string") continue;
+    const access = accessLevelOf(e);
+    rows.push({
+      tokenId: id,
+      label: typeof e.label === "string" && e.label ? e.label : "unnamed",
+      createdAt: typeof e.createdAt === "string" && e.createdAt ? e.createdAt : "unknown",
+      lastSeenAt: await lastSeenAtByHash(e.tokenHash.slice(0, 16)),
+      connectors: e.connectors ?? null,
+      skillTags: e.skillTags ?? null,
+      profile: typeof e.profile === "string" ? e.profile : null,
+      access,
+      writeAllowed: access === "full",
+      ...agentRowFields(e),
+    });
+  }
+  return rows.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 }
 
 /** The spec §7.4 fields of an entry, as a DeviceRow exposes them. */
@@ -1156,15 +1207,22 @@ export interface ManagedDeviceInput {
 }
 
 /**
- * AGT-04 — create a managed device: mint a prefixed token, write its entry,
- * and only then activate the token in `MCP_AUTH_TOKEN`.
+ * AGT-04 — create a managed device: mint a prefixed token and write its
+ * entry, which holds the token's full hash. The key lives in KV ONLY.
  *
- * Order matters: a managed token must never authenticate without its entry.
- * If the entry cannot be written (or read back), creation fails and nothing
- * is activated; if the activation fails, the entry is removed again.
+ * Fix (2026-11): it used to be appended to `MCP_AUTH_TOKEN` (`.env` locally,
+ * the Vercel API on Vercel). That changed which token is the admin token —
+ * on a /welcome install it created MCP_AUTH_TOKEN, so in production the
+ * dashboard answered 503 and every device key also opened the dashboard —
+ * and two creations at once each rewrote the list from the same snapshot,
+ * losing one key. Now each key is its own KV entry (created only when
+ * absent): nothing else is read, modified or rewritten, so concurrent
+ * creations cannot lose one another, and MCP_AUTH_TOKEN, `.env` and the
+ * admin token are never touched. The transport accepts the key by checking
+ * its hash (resolveManagedKvToken); revoking it is a tombstone.
  *
- * AGT-05: an `assist` device is refused while every MCP token also opens
- * the dashboard (no separate ADMIN_AUTH_TOKEN).
+ * The entry is read back before the token is returned: a token is never
+ * handed out without a readable entry.
  */
 export async function createManagedDevice(
   input: ManagedDeviceInput
@@ -1174,12 +1232,10 @@ export async function createManagedDevice(
     throw new Error(`Invalid label: must be 1-${LABEL_MAX_LEN} chars on one line`);
   }
   if (!isAccessLevel(input.access)) throw new Error("Invalid access level");
-  if (input.access === "assist") {
-    const { mcpTokensOpenDashboard } = await import("./admin-token-use");
-    if (mcpTokensOpenDashboard()) throw new AdminTokenAssistError();
-    // AGT-08: never a write zone holding Memory/ or the profile note.
-    await assertAssistWriteZone(input.vaultWrite);
-  }
+  // AGT-08: an `assist` device never gets a write zone holding Memory/ or
+  // the profile note. (AGT-05 needs no check here: a key minted now lives in
+  // KV only and never opens the dashboard.)
+  if (input.access === "assist") await assertAssistWriteZone(input.vaultWrite);
 
   const deviceId = `dev_${randomBytes(8).toString("hex")}`;
   const entry: DeviceKVEntry = {
@@ -1216,45 +1272,71 @@ export async function createManagedDevice(
   const serialized = JSON.stringify(entry);
   if (parseDeviceEntry(serialized).kind !== "ok") throw new Error("Invalid device settings");
 
-  const token = mintManagedToken();
-  const id = tokenId(token);
   const kv = getContextKVStore();
-  const key = `${DEVICE_KEY_PREFIX}${id}`;
-
-  // 1) The entry first. A failed write or an unreadable read-back aborts:
-  //    no token has been activated yet.
-  await kv.set(key, serialized);
-  const stored = parseDeviceEntry(await kv.get(key));
-  if (stored.kind !== "ok" || stored.entry.managed !== true) {
-    throw new Error("Device entry could not be stored; no token was created");
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const token = mintManagedToken();
+    const id = tokenId(token);
+    const key = `${DEVICE_KEY_PREFIX}${id}`;
+    const serializedEntry = JSON.stringify({ ...entry, tokenHash: tokenHashOf(token) });
+    // Never overwrite another device (or a tombstone) under the same 8-hex id.
+    if (!(await createEntryIfAbsent(kv, key, serializedEntry))) continue;
+    const stored = parseDeviceEntry(await kv.get(key));
+    if (stored.kind !== "ok" || stored.entry.managed !== true || !stored.entry.tokenHash) {
+      await kv.delete(key).catch(() => undefined);
+      throw new Error("Device entry could not be stored; no token was created");
+    }
+    return { token, tokenId: id, deviceId };
   }
+  throw new Error("Device entry could not be stored; no token was created");
+}
 
-  // 2) Then activate the token.
-  try {
-    const current = await currentAuthTokens();
-    await getEnvStore().write({ MCP_AUTH_TOKEN: [...current, token].join(",") });
-  } catch (err) {
-    // The token never became valid: drop its entry (best effort).
-    await kv.delete(key).catch(() => undefined);
-    throw err;
-  }
-  return { token, tokenId: id, deviceId };
+/** Write `value` under `key` only when the key is absent (atomic when the store offers it). */
+async function createEntryIfAbsent(
+  kv: ReturnType<typeof getContextKVStore>,
+  key: string,
+  value: string
+): Promise<boolean> {
+  if (typeof kv.setIfNotExists === "function") return (await kv.setIfNotExists(key, value)).ok;
+  if ((await kv.get(key)) !== null) return false;
+  await kv.set(key, value);
+  return true;
 }
 
 /**
- * The token list a new key joins. AI clients (2026-11): on an instance set
- * up through /welcome there is no MCP_AUTH_TOKEN — the main key is the
- * bootstrap token in KV. Writing `MCP_AUTH_TOKEN=<new key>` alone would
- * make the env list win over the bootstrap token (src/core/auth.ts) and
- * lock out every client using the main key, so the bootstrap token goes
- * first in the list.
+ * The entry of a managed key that lives in KV (has a `tokenHash`), or null.
+ * Revoked entries are tombstones without a hash: they are not one.
  */
-async function currentAuthTokens(): Promise<string[]> {
-  const env = parseTokens(getConfig("MCP_AUTH_TOKEN"));
-  if (env.length > 0) return env;
-  const { getBootstrapAuthToken } = await import("./first-run");
-  const boot = getBootstrapAuthToken();
-  return boot ? [boot] : [];
+async function kvManagedEntry(
+  id: string,
+  kv: { get(key: string): Promise<string | null> } = getContextKVStore()
+): Promise<Partial<DeviceKVEntry> | null> {
+  if (!/^[0-9a-f]{8}$/.test(id)) return null;
+  const state = parseDeviceEntry(await kv.get(`${DEVICE_KEY_PREFIX}${id}`));
+  if (state.kind !== "ok") return null;
+  const e = state.entry;
+  if (e.managed !== true || !isTokenHash(e.tokenHash) || isRevoked(e)) return null;
+  return e;
+}
+
+/** True when `id` is a managed key held in KV (created by the dashboard, an invite, a preset). */
+export async function isKvManagedDevice(id: string): Promise<boolean> {
+  return (await kvManagedEntry(id)) !== null;
+}
+
+/**
+ * The transport's check of a managed key that is not in MCP_AUTH_TOKEN: its
+ * token id when the root-namespace entry holds this key's hash, else null.
+ * Suspension, expiry and the rest are then refused by the token's standing.
+ */
+export async function resolveManagedKvToken(
+  rawToken: string,
+  kv: { get(key: string): Promise<string | null> } = getTenantKVStore(null)
+): Promise<string | null> {
+  if (!isManagedToken(rawToken)) return null;
+  const id = tokenId(rawToken);
+  const e = await kvManagedEntry(id, kv);
+  if (!e || typeof e.tokenHash !== "string") return null;
+  return safeCompare(e.tokenHash, tokenHashOf(rawToken)) ? id : null;
 }
 
 /** The key the instance was set up with, and where it lives. */
@@ -1529,6 +1611,58 @@ export async function deleteDevice(
 }
 
 /**
+ * Revoke a managed key held in KV: its entry becomes a tombstone (no hash
+ * left, so the key stops authenticating at once) and its rate-limit buckets
+ * are cleared. Returns false when `id` is not such a key.
+ */
+export async function revokeKvManagedDevice(
+  id: string
+): Promise<{ kvDeleted: boolean; rateLimitBucketsDeleted: number } | null> {
+  const kv = getContextKVStore();
+  const e = await kvManagedEntry(id, kv);
+  if (!e || typeof e.tokenHash !== "string") return null;
+  await writeRevocationTombstone(kv, `${DEVICE_KEY_PREFIX}${id}`);
+  const rateLimitBucketsDeleted = await clearRateLimitByHash(e.tokenHash.slice(0, 16));
+  return { kvDeleted: true, rateLimitBucketsDeleted };
+}
+
+/**
+ * Rotate a managed key held in KV: a new managed key gets the old entry
+ * (label, scope, binding, stable id) under its own id and hash, written
+ * before the old id is tombstoned. MCP_AUTH_TOKEN is never touched.
+ */
+async function rotateKvManagedDevice(
+  id: string,
+  prev: Partial<DeviceKVEntry>
+): Promise<{ newToken: string; newTokenId: string }> {
+  const kv = getContextKVStore();
+  const base: DeviceKVEntry = {
+    label: typeof prev.label === "string" && prev.label ? prev.label : "unnamed",
+    createdAt:
+      typeof prev.createdAt === "string" && prev.createdAt
+        ? prev.createdAt
+        : new Date().toISOString(),
+  };
+  if (prev.connectors !== undefined) base.connectors = prev.connectors;
+  if (prev.skillTags !== undefined) base.skillTags = prev.skillTags;
+  if (typeof prev.profile === "string") base.profile = prev.profile;
+  base.access = accessLevelOf(prev);
+  copyAgentFields(prev, base);
+  base.deviceId = prev.deviceId ?? id;
+  base.managed = true;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const newToken = mintManagedToken();
+    const newTokenId = tokenId(newToken);
+    const value = JSON.stringify({ ...base, tokenHash: tokenHashOf(newToken) });
+    if (!(await createEntryIfAbsent(kv, `${DEVICE_KEY_PREFIX}${newTokenId}`, value))) continue;
+    await writeRevocationTombstone(kv, `${DEVICE_KEY_PREFIX}${id}`);
+    if (typeof prev.tokenHash === "string") await clearRateLimitByHash(prev.tokenHash.slice(0, 16));
+    return { newToken, newTokenId };
+  }
+  throw new Error("rotate_failed: the new key's entry could not be stored");
+}
+
+/**
  * Mint a fresh 64-hex token for an existing device, splice it into
  * `MCP_AUTH_TOKEN` replacing the matched tokenId, and move the KV label
  * entry to the new tokenId. Rate-limit buckets keyed on the OLD idHash
@@ -1543,7 +1677,10 @@ export async function rotateDeviceToken(
   const tokens = parseTokens(currentEnv);
   const matchIdx = tokens.findIndex((t) => tokenId(t) === id);
   if (matchIdx === -1) {
-    throw new Error(`not_found: tokenId ${id} is not in the current MCP_AUTH_TOKEN list`);
+    // A managed key held in KV rotates in KV.
+    const kvEntry = await kvManagedEntry(id);
+    if (kvEntry) return rotateKvManagedDevice(id, kvEntry);
+    throw new Error(`not_found: tokenId ${id} is not a known device key`);
   }
   const oldToken = tokens[matchIdx]!;
   // AGT-04: a managed token rotates into a managed token (prefix kept); a
@@ -1610,7 +1747,10 @@ export async function rotateDeviceToken(
  * wrapper).
  */
 export async function getLastSeenAt(rawToken: string): Promise<string | null> {
-  const hash = idHash16(rawToken);
+  return lastSeenAtByHash(idHash16(rawToken));
+}
+
+async function lastSeenAtByHash(hash: string): Promise<string | null> {
   const keys = await scanRateLimitKeysForToken(hash);
   if (keys.length === 0) return null;
   let maxBucket = -1;
@@ -1632,7 +1772,10 @@ export async function getLastSeenAt(rawToken: string): Promise<string | null> {
  * the underlying KV backend.
  */
 export async function clearDeviceRateLimit(rawToken: string): Promise<number> {
-  const hash = idHash16(rawToken);
+  return clearRateLimitByHash(idHash16(rawToken));
+}
+
+async function clearRateLimitByHash(hash: string): Promise<number> {
   const keys = await scanRateLimitKeysForToken(hash);
   const kv = getContextKVStore();
   for (const k of keys) {

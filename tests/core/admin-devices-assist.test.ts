@@ -47,6 +47,9 @@ vi.mock("@/core/request-context", async (orig) => {
       return { cursor: "0", keys: Array.from(kvStore.keys()).filter((k) => k.startsWith(prefix)) };
     },
     setIfNotExists: async (k: string, v: string) => {
+      if (failDeviceWrites && k.startsWith("devices:") && !k.startsWith("devices:invite:")) {
+        throw new Error("kv unavailable");
+      }
       if (kvStore.has(k)) return { ok: false as const, existing: kvStore.get(k) ?? "" };
       kvStore.set(k, v);
       return { ok: true as const };
@@ -309,7 +312,8 @@ describe("AGT-04 — invites and the devices they create", () => {
       expect(body.access).toBe(access);
       expect(entry(body.tokenId)).toMatchObject({ label: "Laptop", access, managed: true });
       expect(entry(body.tokenId).deviceId).toMatch(/^dev_/);
-      expect(parseTokens(envVars.MCP_AUTH_TOKEN)).toEqual([TOKEN_A, body.token]);
+      // The key lives in KV only: MCP_AUTH_TOKEN is never rewritten.
+      expect(parseTokens(envVars.MCP_AUTH_TOKEN)).toEqual([TOKEN_A]);
     }
   );
 
@@ -347,17 +351,16 @@ describe("AGT-04 — invites and the devices they create", () => {
     ]);
   });
 
-  it("AGT-05 — an assist invite, once selectable, is refused at claim while MCP tokens open the dashboard", async () => {
+  it("AGT-05 — an assist invite is accepted at claim even while MCP tokens open the dashboard: the new key never opens it", async () => {
     flags.assistSelectable = true;
     const inv = (await (
       await post({ action: "invite", label: "CoS", access: "assist" })
     ).json()) as { url: string };
     delete envVars.ADMIN_AUTH_TOKEN;
     const res = await claim(claimToken(inv.url));
-    expect(res.status).toBe(500);
-    expect(((await res.json()) as { message: string }).message).toMatch(
-      /separate ADMIN_AUTH_TOKEN/
-    );
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { tokenId: string };
+    expect(entry(body.tokenId)).toMatchObject({ access: "assist", managed: true });
     expect(envVars.MCP_AUTH_TOKEN).toBe(TOKEN_A);
   });
 

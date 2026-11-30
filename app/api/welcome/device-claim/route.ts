@@ -7,16 +7,15 @@
  *
  *   1. Consumes the nonce atomically via kv.setIfNotExists.
  *   2. Mints a fresh MANAGED device token (AGT-04: recognisable prefix).
- *   3. Writes the device entry FIRST — label, the access level carried by
- *      the invite (default "memory"), `managed: true`. If that write fails
- *      the claim fails and no token is activated.
- *   4. Only then appends the new token to MCP_AUTH_TOKEN's comma-list via
- *      the Phase 48 env-store facade.
- *   5. PRF-11: when the invite names a profile, binds the device to it
+ *   3. Writes the device entry — label, the access level carried by the
+ *      invite (default "memory"), `managed: true` and the key's hash. The
+ *      key lives in KV only (never in MCP_AUTH_TOKEN). If that write fails
+ *      the claim fails and no token is handed out.
+ *   4. PRF-11: when the invite names a profile, binds the device to it
  *      (bindDeviceToProfile: AGT-05 check and mirror). The device is
  *      created at the profile's current mode; a profile gone since the
  *      invite, or a failed bind, revokes the device (no unbound key left).
- *   6. Returns the minted token in the response body — once, never
+ *   5. Returns the minted token in the response body — once, never
  *      re-fetchable.
  *
  * No admin auth: the HMAC-signed URL IS the auth. Rate-limited per IP
@@ -31,7 +30,7 @@
  *   - 422: the invite's profile no longer exists or cannot be bound
  *          (`profile_unavailable`, PRF-11)
  *   - 503: getSigningSecret refusal (SEC-05)
- *   - 500: the device entry or the env list could not be written
+ *   - 500: the device entry could not be written
  */
 
 import { NextResponse } from "next/server";
@@ -43,12 +42,7 @@ import {
 } from "@/core/pipeline";
 import { verifyDeviceInvite, consumeDeviceInvite } from "@/core/device-invite";
 import { SigningSecretUnavailableError } from "@/core/signing-secret";
-import {
-  AdminTokenAssistError,
-  createManagedDevice,
-  deleteDevice,
-  isSelectableAccessLevel,
-} from "@/core/devices";
+import { createManagedDevice, deleteDevice, isSelectableAccessLevel } from "@/core/devices";
 import { BrainProfileError, bindDeviceToProfile, getBrainProfile } from "@/core/brain-profiles";
 import { toMsg } from "@/core/error-utils";
 
@@ -119,8 +113,8 @@ async function deviceClaimHandler(ctx: PipelineContext): Promise<Response> {
 
   // AGT-04: the device is managed and gets the explicit level the owner
   // chose when minting the invite ("memory" for an invite without one), or
-  // the mode of its profile. Its entry is written BEFORE the token joins
-  // MCP_AUTH_TOKEN; a failed entry write fails the claim and activates nothing.
+  // the mode of its profile. The key lives in its KV entry only; a failed
+  // entry write fails the claim and hands out nothing.
   const access = profile
     ? profile.mode
     : isSelectableAccessLevel(payload.access)
@@ -130,9 +124,7 @@ async function deviceClaimHandler(ctx: PipelineContext): Promise<Response> {
   try {
     created = await createManagedDevice({ label: payload.label, access });
   } catch (err) {
-    if (profile && err instanceof AdminTokenAssistError) return profileUnavailable(err.message);
-    // Env-store writes are best-effort on Vercel (requires VERCEL_TOKEN);
-    // surface the error so the operator can retry with a new invite.
+    // The KV entry could not be written: the operator retries with a new invite.
     return NextResponse.json(
       { error: "device_create_failed", message: toMsg(err) },
       { status: 500 }

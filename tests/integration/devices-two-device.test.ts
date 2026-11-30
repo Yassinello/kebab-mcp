@@ -9,11 +9,12 @@
  *   2. Operator generates invite for device B via POST
  *      /api/admin/devices { action:"invite" }.
  *   3. Device B claims via POST /api/welcome/device-claim → receives
- *      its own 64-hex token; MCP_AUTH_TOKEN now carries A + B.
+ *      its own managed key, held in KV only (MCP_AUTH_TOKEN still A).
  *   4. Operator rotates A via POST /api/admin/devices { action:"rotate" }
  *      → old tokenA gone, new tokenA2 in list, B untouched.
  *   5. Operator revokes A2 via DELETE
- *      /api/admin/devices?tokenId=<A2> → only B remains.
+ *      /api/admin/devices?tokenId=<A2> → the env list is empty, B (KV) stays.
+ *   5b. Operator rotates then revokes B: both stay in KV, env untouched.
  *   6. Replay: device B re-POSTs the same (consumed) claim token → 409.
  *   7. Expiry: mint a fresh invite with KEBAB_DEVICE_INVITE_TTL_H
  *      tightened to 0.0001h (≈0.36s), await 500ms, claim → 410.
@@ -109,6 +110,8 @@ vi.mock("@/core/signing-secret", () => ({
 import { POST as adminPost, DELETE as adminDelete } from "../../app/api/admin/devices/route";
 import { POST as claimPost } from "../../app/api/welcome/device-claim/route";
 import { parseTokens, tokenId } from "@/core/auth";
+import { resolveManagedKvToken } from "@/core/devices";
+import { getContextKVStore as kv } from "@/core/request-context";
 
 const TOKEN_A = "a".repeat(64);
 
@@ -166,11 +169,10 @@ describe("devices-two-device integration (DEV-05)", () => {
     const tokenB = claimBody.token as string;
     const tidB = tokenId(tokenB);
 
-    // Env now carries A + B; KV has both device labels.
+    // Env still carries A only (B lives in KV); KV has both device entries.
     let tokens = parseTokens(envVars.MCP_AUTH_TOKEN);
-    expect(tokens).toHaveLength(2);
-    expect(tokens).toContain(TOKEN_A);
-    expect(tokens).toContain(tokenB);
+    expect(tokens).toEqual([TOKEN_A]);
+    expect(await resolveManagedKvToken(tokenB, kv())).toBe(tidB);
     expect(kvStore.has(`devices:${tidA}`)).toBe(true);
     expect(kvStore.has(`devices:${tidB}`)).toBe(true);
 
@@ -184,10 +186,7 @@ describe("devices-two-device integration (DEV-05)", () => {
     expect(tokenA2).not.toBe(TOKEN_A);
 
     tokens = parseTokens(envVars.MCP_AUTH_TOKEN);
-    expect(tokens).toHaveLength(2);
-    expect(tokens).toContain(tokenA2);
-    expect(tokens).toContain(tokenB);
-    expect(tokens).not.toContain(TOKEN_A);
+    expect(tokens).toEqual([tokenA2]);
     // SEC-06: old tokenId keeps a revocation tombstone
     expect(JSON.parse(kvStore.get(`devices:${tidA}`)!).revokedAt).toBeTruthy();
     expect(kvStore.has(`devices:${tidA2}`)).toBe(true);
@@ -202,9 +201,26 @@ describe("devices-two-device integration (DEV-05)", () => {
     expect(revokeBody.revoked).toBe(true);
 
     tokens = parseTokens(envVars.MCP_AUTH_TOKEN);
-    expect(tokens).toEqual([tokenB]);
+    expect(tokens).toEqual([]);
     expect(JSON.parse(kvStore.get(`devices:${tidA2}`)!).revokedAt).toBeTruthy();
     expect(kvStore.has(`devices:${tidB}`)).toBe(true);
+
+    // Step 5b: rotate then revoke B — in KV, env untouched.
+    const rotB = await adminPost(adminReq("POST", { action: "rotate", tokenId: tidB }));
+    expect(rotB.status).toBe(200);
+    const { newToken: tokenB2, newTokenId: tidB2 } = (await rotB.json()) as {
+      newToken: string;
+      newTokenId: string;
+    };
+    expect(tokenB2).toMatch(/^kbm_[a-f0-9]{64}$/);
+    expect(await resolveManagedKvToken(tokenB, kv())).toBeNull();
+    expect(await resolveManagedKvToken(tokenB2, kv())).toBe(tidB2);
+    const revB = await adminDelete(
+      adminReq("DELETE", undefined, `http://localhost/api/admin/devices?tokenId=${tidB2}`)
+    );
+    expect(revB.status).toBe(200);
+    expect(await resolveManagedKvToken(tokenB2, kv())).toBeNull();
+    expect(parseTokens(envVars.MCP_AUTH_TOKEN)).toEqual([]);
 
     // Step 6: Replay invite — nonce already consumed.
     const replayRes = await claimPost(claimReq({ token: inviteToken }));
@@ -226,6 +242,6 @@ describe("devices-two-device integration (DEV-05)", () => {
 
     // MCP_AUTH_TOKEN unchanged by the expired claim.
     tokens = parseTokens(envVars.MCP_AUTH_TOKEN);
-    expect(tokens).toEqual([tokenB]);
+    expect(tokens).toEqual([]);
   });
 });

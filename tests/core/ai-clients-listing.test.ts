@@ -252,11 +252,11 @@ describe("AI clients listing", () => {
     expect(body.main.unattended).toEqual({ client: "Python script", reason: "server" });
   });
 
-  it("a new key on a bootstrap instance keeps the main key working (first in MCP_AUTH_TOKEN)", async () => {
+  it("a new key on a bootstrap instance lives in KV only: MCP_AUTH_TOKEN stays unset, the main key stays the admin key", async () => {
     const res = await POST(req("POST", { action: "create-key", label: "Claude Code" }));
     expect(res.status).toBe(200);
     const { token } = (await res.json()) as { token: string };
-    expect(envVars.MCP_AUTH_TOKEN).toBe(`${BOOT},${token}`);
+    expect(envVars.MCP_AUTH_TOKEN).toBeUndefined();
     const entry = JSON.parse(kvStore.get(`devices:${tokenId(token)}`)!);
     expect(entry).toMatchObject({ label: "Claude Code", access: "full", managed: true });
   });
