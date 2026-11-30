@@ -2,14 +2,14 @@
 
 import { useEffect, useState } from "react";
 import { formatRelativeTime } from "@/core/relative-time";
-import { ProfilesField } from "./settings/profiles-field";
 import { InfoTooltip } from "./settings/info-tooltip";
 import { ProfileHistory } from "./profile-history";
 import { YourDataSection } from "./your-data";
+import { UnusedInstructions } from "./unused-instructions";
 import { formatBytes } from "./overview/hub-state";
 import { UnderlineTabs, TabPanel, useSubTab } from "../../components/page-tabs";
 
-const PROFILE_VIEWS = ["profile", "profiles", "data"] as const;
+const PROFILE_VIEWS = ["profile", "data"] as const;
 
 type Mode = "inline" | "vault";
 
@@ -28,9 +28,13 @@ interface DefaultProfileInfo {
 const SETUP_PHRASE = "Set up my Kebab House";
 
 /**
- * 2026-11 audit (C1.2) — the Profile page: the default profile (inline
- * text, or a note in the memory vault) with one Save button, its history,
- * the other profiles ("hats") and the backup tools.
+ * 2026-11 audit (C1.2) — the About you page (was "Profile"): the default
+ * context doc (inline text, or a note in the memory vault) with one Save
+ * button, its history, and the backup tools.
+ *
+ * Profiles v3: the other named docs are a profile's instructions, edited
+ * from that profile (Profiles → a profile → Instructions); the docs no
+ * profile uses are listed read-only under "Unused instructions".
  *
  * Inline saves go through /api/config/profiles (they are recorded in the
  * profile history); choosing a vault note goes through /api/config/context.
@@ -50,7 +54,7 @@ export function ProfileTab({
   const [flash, setFlash] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
-  // Redesign 2026-11: Your profile · Other profiles · Your data.
+  // Redesign 2026-11: About you · Your data.
   const [view, setView] = useSubTab(PROFILE_VIEWS, "profile");
 
   useEffect(() => {
@@ -139,7 +143,7 @@ export function ProfileTab({
   if (loadError) {
     return (
       <p className="text-sm text-text-dim">
-        Could not load your profile. Reload the page to try again.
+        Could not load About you. Reload the page to try again.
       </p>
     );
   }
@@ -150,13 +154,12 @@ export function ProfileTab({
   return (
     <div>
       <UnderlineTabs
-        label="Profile sections"
+        label="About you sections"
         idBase="profile"
         value={view}
         onChange={setView}
         tabs={[
-          { id: "profile", label: "Your profile" },
-          { id: "profiles", label: "Other profiles" },
+          { id: "profile", label: "About you" },
           { id: "data", label: "Your data" },
         ]}
       />
@@ -168,11 +171,11 @@ export function ProfileTab({
                 <div>
                   <div className="flex items-center gap-2">
                     <h2 id="pf-title" className="text-base font-semibold">
-                      Your profile
+                      About you
                     </h2>
                     <InfoTooltip
-                      title="What is your profile?"
-                      body="A short text about you: your role, current projects, how you like answers. Every connected AI client reads it at the start of a conversation, so you don't have to explain yourself again."
+                      title="What is About you?"
+                      body="A short text about you: your role, current projects, how you like answers. The AI clients whose profile includes it read it at the start of a conversation, so you don't have to explain yourself again."
                     />
                   </div>
                   <p className="text-sm text-text-dim mt-1" data-testid="profile-status">
@@ -193,7 +196,7 @@ export function ProfileTab({
                 <div
                   className="inline-flex border border-border rounded-md overflow-hidden text-xs"
                   role="group"
-                  aria-label="Where your profile lives"
+                  aria-label="Where About you lives"
                 >
                   <button
                     type="button"
@@ -214,7 +217,7 @@ export function ProfileTab({
                     onClick={() => vaultEnabled && setState({ ...state, mode: "vault" })}
                     title={
                       vaultEnabled
-                        ? "Use a note from your memory as your profile"
+                        ? "Use a note from your memory as About you"
                         : "Turn on the Memory Vault connector to use a note"
                     }
                     className={`px-3 py-1.5 ${
@@ -230,7 +233,7 @@ export function ProfileTab({
 
               {empty && (
                 <div className="border border-accent/30 bg-accent/5 rounded-md p-3 text-sm">
-                  <p className="font-medium text-text">Your profile is empty.</p>
+                  <p className="font-medium text-text">About you is empty.</p>
                   <p className="text-text-dim mt-1">
                     The easiest way to fill it: in any connected AI client, say{" "}
                     <strong className="text-text">“{SETUP_PHRASE}”</strong>. It asks you a few
@@ -244,14 +247,14 @@ export function ProfileTab({
                   value={state.inline}
                   onChange={(e) => setState({ ...state, inline: e.target.value })}
                   rows={14}
-                  aria-label="Profile text"
+                  aria-label="About you text"
                   placeholder={"# About me\n\nYour role, current projects, how you like answers."}
                   className="w-full bg-bg-muted border border-border rounded-md px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-accent/30 focus:border-accent"
                 />
               ) : (
                 <div className="space-y-1.5">
                   <label htmlFor="profile-vault-path" className="text-sm font-medium block">
-                    Note to use as your profile
+                    Note to use as About you
                   </label>
                   <input
                     id="profile-vault-path"
@@ -295,24 +298,8 @@ export function ProfileTab({
                   />
                 </div>
               )}
-            </section>
-          )}
 
-          {view === "profiles" && (
-            <section aria-labelledby="hats-title">
-              <div className="flex items-center gap-2 mb-1">
-                <h2 id="hats-title" className="text-base font-semibold">
-                  Other profiles (one per hat)
-                </h2>
-                <InfoTooltip
-                  title="Profiles per hat"
-                  body="Give each AI client its own profile (AI clients → open a client). For example a 'perso' profile for your personal assistant and a 'work' profile for your work account."
-                />
-              </div>
-              <p className="text-sm text-text-dim mb-4">
-                Optional. An AI client bound to one of these reads it instead of your main profile.
-              </p>
-              <ProfilesField />
+              <UnusedInstructions />
             </section>
           )}
 

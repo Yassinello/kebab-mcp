@@ -27,8 +27,12 @@ const PAGE_META: Record<string, { title: string; subtitle: string }> = {
     subtitle: "What your assistants are doing, and what every AI client knows about you.",
   },
   profile: {
-    title: "Profile",
-    subtitle: "What every AI client knows about you, so you never have to repeat it.",
+    title: "About you",
+    subtitle: "What your AI clients know about you, so you never have to repeat it.",
+  },
+  profiles: {
+    title: "Profiles",
+    subtitle: "The role each AI plays for you, what it may use, and what it asks you first.",
   },
   memory: {
     title: "Memory",
