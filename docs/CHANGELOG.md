@@ -2,6 +2,13 @@
 
 All notable changes to Kebab House (formerly Kebab MCP).
 
+## [0.1.29](https://github.com/Yassinello/doggybrain/compare/v0.1.28...v0.1.29) (2026-11-30)
+
+
+### Features
+
+* **runner:** R0 prototype — connect Claude Code and pair Telegram from a web page ([#114](https://github.com/Yassinello/doggybrain/issues/114)) ([a786970](https://github.com/Yassinello/doggybrain/commit/a78697014e43b984e383a53749ab2e59bcbcf98b))
+
 ## [0.1.28](https://github.com/Yassinello/doggybrain/compare/v0.1.27...v0.1.28) (2026-11-30)
 
 
