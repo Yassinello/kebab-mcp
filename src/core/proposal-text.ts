@@ -183,10 +183,13 @@ export function contextDiff(lines: readonly DiffLine[], context = 2): (DiffLine 
 }
 
 /** The slice of a brain proposal its title reads (client-safe). */
-export type ProposalTitleInput =
-  | { target: { kind: "profile"; profile: string }; payload: { mode: "append" | "replace" } }
-  | { target: { kind: "fact"; subject: string; replaces: string | null } }
-  | { target: { kind: "skill"; name: string; skillId: string | null } };
+export interface ProposalTitleInput {
+  target:
+    | { kind: "profile"; profile: string }
+    | { kind: "fact"; subject: string; replaces: string | null }
+    | { kind: "skill"; name: string; skillId: string | null };
+  payload?: object | undefined;
+}
 
 /**
  * What a brain proposal changes, in one line (Profiles v3 vocabulary): the
@@ -200,7 +203,7 @@ export function proposalTitle(p: ProposalTitleInput): string {
         ? `Update a fact on "${p.target.subject}"`
         : `New fact on "${p.target.subject}"`;
     case "profile": {
-      const replace = "payload" in p && p.payload.mode === "replace";
+      const replace = (p.payload as { mode?: unknown } | undefined)?.mode === "replace";
       const what =
         p.target.profile === "default" ? "About you" : `the instructions "${p.target.profile}"`;
       return `${replace ? "Rewrite" : "Add to"} ${what}`;

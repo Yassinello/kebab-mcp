@@ -1,5 +1,7 @@
 "use client";
 
+import { proposalTitle } from "@/core/proposal-text";
+
 /**
  * PRP-04 / PRP-07 — one brain proposal (profile, skill, fact) as a card of
  * the owner's Inbox (app/config/tabs/inbox.tsx), to accept, edit then
@@ -200,20 +202,9 @@ export function isBatchableRow(row: ProposalRow): boolean {
   );
 }
 
-/** What the proposal changes, in one line. */
+/** What the proposal changes, in one line (shared with the API's `title`). */
 export function proposalSummary(p: ProposalView): string {
-  if (p.target.kind === "fact") {
-    return p.target.replaces
-      ? `Update a fact on "${p.target.subject}"`
-      : `New fact on "${p.target.subject}"`;
-  }
-  if (p.target.kind === "profile") {
-    const verb = p.payload.mode === "replace" ? "Rewrite" : "Add to";
-    return `${verb} profile "${p.target.profile}"`;
-  }
-  return p.target.skillId
-    ? `New version of skill "${p.target.name}"`
-    : `New skill "${p.target.name}"`;
+  return proposalTitle(p);
 }
 
 /** Where the change lands (a note path, the profile storage). */
