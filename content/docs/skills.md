@@ -23,15 +23,15 @@ Skills also appear as MCP prompts (slash commands in Claude Desktop / Claude Cod
 
 ## Templates (rituals)
 
-`/config → Skills → Templates` offers ready-made rituals: `remember`, `morning-brief`, `meeting-prep`, `weekly-review`, `read-later`, `handoff`. **Install** copies one into your library (tag `rituals`) through the regular import, so it is versioned and yours to edit. Installing again updates it in place (new version, never a duplicate) and keeps your display name and extra tags. They read your profile (`my_context`), use your notes when the vault is connected, use a calendar or email tool when the client has one, and skip what is not available. The sources live in `content/skill-templates/<name>/SKILL.md`; after editing one, run `npm run gen:skill-templates`.
+**Skills → Add a skill → From a template** offers ready-made rituals: `remember`, `morning-brief`, `meeting-prep`, `weekly-review`, `read-later`, `handoff`. **Install** copies one into your library (tag `rituals`) through the regular import, so it is versioned and yours to edit. Installing again updates it in place (new version, never a duplicate) and keeps your display name and extra tags. They read your profile (`my_context`), use your notes when the vault is connected, use a calendar or email tool when the client has one, and skip what is not available. The sources live in `content/skill-templates/<name>/SKILL.md`; after editing one, run `npm run gen:skill-templates`.
 
-## Profiles (tags)
+## Tags per profile
 
-Give skills tags (`perso`, `cadens`, …). In `/config → AI clients`, open a client and set **Skill tags visible to this token**: that client then only sees matching skills everywhere (list, load, prompts, resources, native bundle). Empty = every skill.
+Give skills tags (`perso`, `cadens`, …). In **Profiles**, open a profile → **Accounts & data → Skills** and choose its tags: the clients on that profile then only see matching skills everywhere (list, load, prompts, resources, native bundle). No tags = every skill.
 
 ## Import & export
 
-- **Import** (`/config → Skills → Import`): paste a `SKILL.md` or drop a `.zip` — one skill folder (e.g. exported from Claude or ChatGPT) or a library of folders. Preview shows new vs updated skills; a skill with the same name is updated (new version), never duplicated. Text files only, ≤ 30 files / 100 KB each / 512 KB per skill.
+- **Import** (**Skills → Add a skill → Import a file**): paste a `SKILL.md` or drop a `.zip` — one skill folder (e.g. exported from Claude or ChatGPT) or a library of folders. Preview shows new vs updated skills; a skill with the same name is updated (new version), never duplicated. Text files only, ≤ 30 files / 100 KB each / 512 KB per skill.
 - **Export**: per skill _Download .zip_ (Agent Skill) or _Download relay .zip_; _Export all_ downloads the whole library (handy to commit to git).
 
 ## Anatomy
@@ -61,11 +61,11 @@ Give skills tags (`perso`, `cadens`, …). In `/config → AI clients`, open a c
 
 ## Importing a skill from a URL
 
-`/config → Skills → Import from URL`. Paste a raw GitHub markdown URL or a `skills.sh` skill page. Doggybrain fetches it (with byte cap and SSRF protection), parses the frontmatter into a skill definition, and shows a preview before saving.
+**Skills → Add a skill → From a URL**. Paste a raw GitHub markdown URL or a `skills.sh` skill page. Doggybrain fetches it (with byte cap and SSRF protection), parses the frontmatter into a skill definition, and shows a preview before saving.
 
 ## Skill Composer
 
-`/config → Skills → Compose` opens a visual wizard that creates a skill by wrapping an existing tool:
+**Skills → Add a skill → Compose from a tool** opens a visual wizard that creates a skill by wrapping an existing tool:
 
 1. **Pick a tool** — search and select from all registered tools.
 2. **Configure arguments** — for each field in the tool's schema, either pre-fill a value or mark it as a `{{placeholder}}` that callers provide at invocation time.
@@ -96,4 +96,4 @@ The Actions menu on each skill card groups: Edit, History, Refresh (remote skill
 
 ## Skills proposed by an AI client
 
-A client cannot write your library directly: `skill_propose` files a **proposal** (the whole `SKILL.md`, with only `name`, `description`, `tags` and `arguments` in its frontmatter, and optional text files — never scripts, never `allowed-tools`). It waits in `/config → Proposals`, where you see the full `SKILL.md` and every file as a diff, then accept, edit then accept, or reject it. Accepting creates the skill, or saves a new version of it with the client recorded as its author. A proposal made against a version you changed since is a conflict: nothing is written.
+A client cannot write your library directly: `skill_propose` files a **proposal** (the whole `SKILL.md`, with only `name`, `description`, `tags` and `arguments` in its frontmatter, and optional text files — never scripts, never `allowed-tools`). It waits in the **Inbox**, where you see the full `SKILL.md` and every file as a diff, then accept, edit then accept, or reject it. Accepting creates the skill, or saves a new version of it with the client recorded as its author. A proposal made against a version you changed since is a conflict: nothing is written.

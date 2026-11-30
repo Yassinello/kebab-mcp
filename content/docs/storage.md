@@ -8,7 +8,7 @@ order: 25
 
 Doggybrain keeps three kinds of data alive between requests: **connector credentials** (the API keys you paste into `/config → Connectors`), **skills** (the prompt templates you write or compose), and **runtime settings** (timezone, display name, per-tool toggles). Without a GitHub repository, the **memory vault** lives here too (`vault:note:*` keys and a `vault:index`) — see the Memory Vault section of the connectors guide. Everything else — logs, caches, MCP session state — is in-memory and disposable.
 
-That data has to live somewhere. Doggybrain picks one of three backends at boot, based on what's available in your environment. The pick is not a setting — it's a detection. If Upstash Redis is reachable, it uses Upstash. Otherwise it falls back to the local filesystem. Otherwise it runs read-only from env vars only. The current mode is shown in the **Storage** tab as a coloured badge: `Upstash Redis ✓`, `Filesystem ✓`, `Filesystem (temporary) ⚠`, `Static ⚠`, or `KV unreachable ✗`.
+That data has to live somewhere. Doggybrain picks one of three backends at boot, based on what's available in your environment. The pick is not a setting — it's a detection. If Upstash Redis is reachable, it uses Upstash. Otherwise it falls back to the local filesystem. Otherwise it runs read-only from env vars only. The current mode is shown in **Settings → Storage** as a coloured badge: `Upstash Redis ✓`, `Filesystem ✓`, `Filesystem (temporary) ⚠`, `Static ⚠`, or `KV unreachable ✗`.
 
 Knowing which mode you're in matters because each one has a different durability story. The wrong mode for your deploy means saved credentials silently vanish, skills disappear after a redeploy, or every change requires editing Vercel env vars by hand.
 
@@ -35,7 +35,7 @@ Knowing which mode you're in matters because each one has a different durability
 - **On Vercel**: `/tmp` is wiped on every cold start (typically every 15–30 minutes of inactivity, and on every redeploy). Saves look like they worked, then silently disappear. Doggybrain detects this case and shows the badge as `Filesystem (temporary) ⚠` — see "The Vercel /tmp trap" below.
 - **Multi-instance**: each replica has its own filesystem, so saves on one don't propagate. Use KV for multi-instance.
 
-**When to upgrade**: moving to Vercel, or scaling Docker beyond one container. Migration is one click from `/config → Storage`.
+**When to upgrade**: moving to Vercel, or scaling Docker beyond one container. Migration is one click from **Settings → Storage**.
 
 ### Static (env-vars only)
 
@@ -57,8 +57,8 @@ When you click "Deploy with Vercel" and skip the Upstash integration, Doggybrain
 
 **Doggybrain v3 detects this case explicitly.** When the runtime is on Vercel and the data dir lives under `/tmp`, the storage layer marks itself `ephemeral: true` and the dashboard shows:
 
-- A `Filesystem (temporary) ⚠` badge in the sidebar and on the Storage tab
-- A red `FileEphemeralWarningCard` at the top of the Storage tab with a 3-step Upstash setup
+- A `Filesystem (temporary) ⚠` badge in the account menu and in Settings → Storage
+- A red `FileEphemeralWarningCard` at the top of Settings → Storage with a 3-step Upstash setup
 - An orange storage step in the Welcome wizard with three explicit choices (set up Upstash, switch to env-vars-only mode, or accept the limitation)
 
 We don't silently fall back to env-vars-only because that hides a real problem from the user. We don't silently write to a non-ephemeral location because there isn't one on Vercel. We make the trade-off visible and let you choose.
@@ -81,7 +81,7 @@ The dashboard tells you which mode you're in and links to the right upgrade path
 
 1. Provision Upstash and add `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN` to your environment
 2. Restart Doggybrain (redeploy on Vercel, `docker compose restart` on Docker, ctrl-C + `npm run dev` locally)
-3. Open `/config → Storage`. The badge now shows `Upstash Redis ✓` and a "Migrate from file" expand-section appears under "KV is healthy"
+3. Open **Settings → Storage**. The badge now shows `Upstash Redis ✓` and a "Migrate from file" expand-section appears under "KV is healthy"
 4. Click **Preview & migrate**. The modal shows what will be added/updated/skipped. Existing KV values are preserved unless overwritten by file values.
 5. Confirm. Done.
 
@@ -159,10 +159,10 @@ Doggybrain and Obsidian then write the same files. Doggybrain never overwrites a
 
 Most likely you were in `Filesystem (temporary)` mode on Vercel and a cold start wiped `/tmp`. Recovery:
 
-1. Check the Storage tab. If the badge is orange/amber, that's the cause.
+1. Check **Settings → Storage**. If the badge is orange/amber, that's the cause.
 2. Set up Upstash (the in-tab walkthrough takes ~2 minutes).
 3. Re-paste your credentials in `/config → Connectors`. They'll persist this time.
 
-If the badge is green and saves still disappeared, that's a real bug — please [open an issue](https://github.com/Yassinello/doggybrain/issues) with your storage status JSON (the Storage tab shows mode, latency, and counts you can copy in).
+If the badge is green and saves still disappeared, that's a real bug — please [open an issue](https://github.com/Yassinello/doggybrain/issues) with your storage status JSON (Settings → Storage shows mode, latency, and counts you can copy in).
 
 See also: [Troubleshooting](#troubleshooting) for the specific badge states, [Connector setup](#connectors) for where credentials end up.

@@ -35,6 +35,7 @@ const TABS = [
   "activity",
   "settings",
   "settings&section=storage",
+  "settings&section=data",
   "settings&section=health",
   "settings&section=health&sub=logs",
   "settings&section=documentation",

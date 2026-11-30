@@ -1,20 +1,24 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { SECTIONS } from "./sections";
+import { GROUPS, SECTIONS } from "./sections";
 import h from "./how-it-works.module.css";
 
+const FIRST = SECTIONS[0] ?? { id: "in-one-minute", label: "In one minute", group: "Understand" };
+
 /**
- * The "On this page" navigation: a sticky sidebar on wide screens, a
- * dropdown bar under the header on phones. The link of the section being
- * read is marked (`aria-current="location"`) as the page scrolls.
- * Without JS it is a plain list of anchors.
+ * The "On this page" navigation, in four groups: a sticky sidebar on wide
+ * screens, a dropdown bar under the header on phones. The link of the
+ * section being read is marked (`aria-current="location"`) as the page
+ * scrolls, and the sidebar keeps it in view. Without JS it is a plain list
+ * of anchors.
  */
 export default function DocsNav() {
-  const [active, setActive] = useState<string>(SECTIONS[0].id);
+  const [active, setActive] = useState<string>(FIRST.id);
   const [open, setOpen] = useState(false);
   const [ready, setReady] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setReady(true);
@@ -24,7 +28,7 @@ export default function DocsNav() {
     const pick = () => {
       // The last section whose top has passed a line 30% down the viewport.
       const line = innerHeight * 0.3;
-      let current = els[0]?.id ?? SECTIONS[0].id;
+      let current = els[0]?.id ?? FIRST.id;
       for (const el of els) if (el.getBoundingClientRect().top <= line) current = el.id;
       // At the very bottom, the last section is the one being read.
       if (innerHeight + scrollY >= document.documentElement.scrollHeight - 4)
@@ -46,6 +50,16 @@ export default function DocsNav() {
     };
   }, []);
 
+  // Keep the active link visible in a sidebar taller than the screen.
+  useEffect(() => {
+    const box = list.current;
+    const link = box?.querySelector<HTMLElement>('[aria-current="location"]');
+    if (!box || !link || box.scrollHeight <= box.clientHeight) return;
+    const top = link.offsetTop - box.offsetTop;
+    if (top < box.scrollTop + 40 || top > box.scrollTop + box.clientHeight - 80)
+      box.scrollTop = Math.max(0, top - box.clientHeight / 3);
+  }, [active]);
+
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
@@ -57,7 +71,7 @@ export default function DocsNav() {
     return () => removeEventListener("keydown", onKey);
   }, [open]);
 
-  const label = SECTIONS.find((s) => s.id === active)?.label ?? SECTIONS[0].label;
+  const current = SECTIONS.find((s) => s.id === active) ?? FIRST;
 
   return (
     <nav
@@ -74,8 +88,8 @@ export default function DocsNav() {
         aria-controls="toc-list"
         onClick={() => setOpen((v) => !v)}
       >
-        <span className={h.tocHint}>On this page</span>
-        <span className={h.tocNow}>{label}</span>
+        <span className={h.tocHint}>{current.group}</span>
+        <span className={h.tocNow}>{current.label}</span>
         <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
           <path d="M6 9l6 6 6-6" />
         </svg>
@@ -83,22 +97,28 @@ export default function DocsNav() {
       <p className={h.tocTitle} aria-hidden="true">
         On this page
       </p>
-      <ol id="toc-list" className={h.tocList}>
-        {SECTIONS.map((s, i) => (
-          <li key={s.id}>
-            <a
-              href={`#${s.id}`}
-              aria-current={s.id === active ? "location" : undefined}
-              onClick={() => setOpen(false)}
-            >
-              <span className={h.tocNum} aria-hidden="true">
-                {String(i + 1).padStart(2, "0")}
-              </span>
-              {s.label}
-            </a>
-          </li>
+      <div id="toc-list" ref={list} className={h.tocList}>
+        {GROUPS.map((g) => (
+          <div key={g.id} className={h.tocGroup}>
+            <p className={h.tocGroupLabel} id={`toc-${g.id}`}>
+              {g.label}
+            </p>
+            <ul aria-labelledby={`toc-${g.id}`}>
+              {g.sections.map((s) => (
+                <li key={s.id}>
+                  <a
+                    href={`#${s.id}`}
+                    aria-current={s.id === active ? "location" : undefined}
+                    onClick={() => setOpen(false)}
+                  >
+                    {s.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
         ))}
-      </ol>
+      </div>
     </nav>
   );
 }

@@ -167,7 +167,7 @@ export function GeneralSection({
             </div>
           ))}
           <p className="text-xs text-text-muted border-t border-border pt-4">
-            About you, the notes your AI clients keep and your backups now live on the{" "}
+            About you and the notes your AI clients keep live on the{" "}
             <a
               href="/config?tab=profile"
               className="text-accent-ink underline underline-offset-2 hover:no-underline"
@@ -181,7 +181,14 @@ export function GeneralSection({
             >
               Memory
             </a>{" "}
-            pages.
+            pages; backups and moving to another instance in{" "}
+            <a
+              href="/config?tab=settings&section=data"
+              className="text-accent-ink underline underline-offset-2 hover:no-underline"
+            >
+              Your data
+            </a>
+            .
           </p>
         </div>
         <div className="mt-4 flex items-center gap-3">
