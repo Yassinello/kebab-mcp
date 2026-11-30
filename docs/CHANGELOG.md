@@ -2,6 +2,13 @@
 
 All notable changes to Kebab House (formerly Kebab MCP).
 
+## [0.1.31](https://github.com/Yassinello/doggybrain/compare/v0.1.30...v0.1.31) (2026-11-30)
+
+
+### Features
+
+* take your brain to go (.dbrain export/import) + full How it works guide ([#118](https://github.com/Yassinello/doggybrain/issues/118)) ([83cb4b3](https://github.com/Yassinello/doggybrain/commit/83cb4b3625eb4b667f2d216e3f068299866f2a5e))
+
 ## [0.1.30](https://github.com/Yassinello/doggybrain/compare/v0.1.29...v0.1.30) (2026-11-30)
 
 
