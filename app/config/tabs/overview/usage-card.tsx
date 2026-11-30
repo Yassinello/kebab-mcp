@@ -58,16 +58,18 @@ export function UsageCard() {
 
   return (
     <section>
-      <h2 className="text-base font-semibold text-text mb-3">
+      <h2 className="text-[19px] font-bold tracking-[-0.02em] text-text mb-3">
         This week <span className="text-sm font-normal text-text-muted">· {cur.week}</span>
       </h2>
       <div className="border border-border rounded-lg bg-bg-card p-4">
         {
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
             <div>
-              <p className="text-2xl font-semibold tabular-nums text-text">{cur.total}</p>
+              <p className="num text-[34px] font-extrabold leading-none tracking-[-0.04em] text-text">
+                {cur.total}
+              </p>
               <p className="text-text-muted">tool calls · {delta(cur.total, prev?.total)}</p>
-              <p className="mt-2 font-semibold tabular-nums text-text">{cur.notes}</p>
+              <p className="num mt-2 text-2xl font-extrabold text-text">{cur.notes}</p>
               <p className="text-text-muted">notes added · {delta(cur.notes, prev?.notes)}</p>
             </div>
             <div>

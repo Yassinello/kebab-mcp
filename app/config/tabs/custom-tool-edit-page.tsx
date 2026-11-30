@@ -663,7 +663,7 @@ export function CustomToolEditPage({ toolId }: { toolId: string }) {
           <button
             type="button"
             onClick={goBack}
-            className="mt-3 text-xs font-medium text-accent hover:underline px-3 py-1.5 border border-accent/20 rounded-md"
+            className="mt-3 text-xs font-medium text-accent-ink hover:underline px-3 py-1.5 border border-accent/20 rounded-md"
           >
             ← Back to Custom Tools
           </button>
@@ -718,7 +718,7 @@ export function CustomToolEditPage({ toolId }: { toolId: string }) {
               type="button"
               onClick={save}
               disabled={saving}
-              className="bg-accent text-white text-xs font-medium px-4 py-1.5 rounded-md hover:bg-accent/90 disabled:opacity-60"
+              className="bg-accent text-on-accent text-xs font-medium px-4 py-1.5 rounded-md hover:bg-accent/90 disabled:opacity-60"
             >
               {saving ? "Saving…" : isNew ? "Create" : "Save"}
             </button>
@@ -790,7 +790,7 @@ export function CustomToolEditPage({ toolId }: { toolId: string }) {
                               }
                             }}
                             title={`Copy "${t}"`}
-                            className="font-mono text-[11px] px-1.5 py-0.5 bg-bg border border-border rounded hover:border-accent hover:text-accent text-text-dim"
+                            className="font-mono text-[11px] px-1.5 py-0.5 bg-bg border border-border rounded hover:border-accent hover:text-accent-ink text-text-dim"
                           >
                             {t}
                           </button>
@@ -812,7 +812,7 @@ export function CustomToolEditPage({ toolId }: { toolId: string }) {
               Format & validate
             </button>
             {formatSuccess && (
-              <span className="text-xs text-accent" role="status" aria-live="polite">
+              <span className="text-xs text-accent-ink" role="status" aria-live="polite">
                 ✓ Valid JSON
               </span>
             )}
@@ -825,7 +825,7 @@ export function CustomToolEditPage({ toolId }: { toolId: string }) {
           )}
 
           {unknownTools.length > 0 && (
-            <div className="bg-amber-500/10 border border-amber-500/30 rounded-md p-2 text-xs text-amber-700 dark:text-amber-400">
+            <div className="bg-orange-bg border border-orange/40 rounded-md p-2 text-xs text-orange dark:text-orange">
               ⚠ Unknown tool name{unknownTools.length === 1 ? "" : "s"}:{" "}
               <code className="font-mono">{unknownTools.join(", ")}</code> — the server may reject
               save. Browse the &quot;Available tool names&quot; list above.
@@ -848,7 +848,7 @@ export function CustomToolEditPage({ toolId }: { toolId: string }) {
                         type="button"
                         onClick={jumpToJson}
                         title="Focus the JSON editor"
-                        className="text-text-muted hover:text-accent shrink-0 font-mono"
+                        className="text-text-muted hover:text-accent-ink shrink-0 font-mono"
                       >
                         →
                       </button>
@@ -919,7 +919,7 @@ export function CustomToolEditPage({ toolId }: { toolId: string }) {
           <button
             onClick={runTest}
             disabled={testing}
-            className="text-xs font-medium px-3 py-1.5 bg-accent text-white rounded-md hover:bg-accent/90 disabled:opacity-50"
+            className="text-xs font-medium px-3 py-1.5 bg-accent text-on-accent rounded-md hover:bg-accent/90 disabled:opacity-50"
           >
             {testing ? "Running…" : dryRun ? "Run test (dry-run)" : "Run test"}
           </button>
@@ -1101,7 +1101,7 @@ function TestResultPanel({ result }: { result: RunResult }) {
   return (
     <div className="space-y-2">
       <div className="flex items-center gap-2 text-xs font-medium">
-        <span className={result.ok ? "text-accent" : "text-red"}>
+        <span className={result.ok ? "text-accent-ink" : "text-red"}>
           {result.ok ? "✓ ok" : "✗ failed"}
         </span>
         <span className="text-text-muted">— {result.totalDurationMs}ms</span>
@@ -1253,7 +1253,7 @@ function RunRow({ run }: { run: RunRecord }) {
         </td>
         <td className="py-1.5 pr-3">
           <span
-            className={`text-[11px] font-mono ${run.ok ? "text-accent" : "text-red"}`}
+            className={`text-[11px] font-mono ${run.ok ? "text-accent-ink" : "text-red"}`}
             title={run.ok ? "Run succeeded" : "Run failed"}
           >
             {run.ok ? "✓ ok" : "✗ failed"}
@@ -1271,7 +1271,7 @@ function RunRow({ run }: { run: RunRecord }) {
       {hasCommitted && (
         <tr className="border-b border-border/50">
           <td colSpan={5} className="py-1.5 pr-3">
-            <p className="text-[11px] text-amber-600 dark:text-amber-400">
+            <p className="text-[11px] text-orange dark:text-orange">
               ⚠ {run.committedSteps.length} step
               {run.committedSteps.length === 1 ? "" : "s"} committed before failure:{" "}
               <code className="font-mono">

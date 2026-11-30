@@ -5,7 +5,7 @@ import { BUTTON } from "../../../components/buttons";
 import { clientDisplayName, toolDisplayTitle, type ClientChange, type DiffResult } from "./api";
 
 export const DANGER =
-  "inline-flex items-center justify-center gap-1.5 rounded-md border border-red/40 bg-red-bg px-4 py-2 text-sm font-medium text-red hover:bg-red/10 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
+  "inline-flex items-center justify-center gap-1.5 rounded-md border border-red/40 bg-red-bg px-4 py-2 text-sm font-medium text-red hover:bg-red/10 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent";
 
 /**
  * A small modal: title, body, Cancel + one confirm button. Focus goes to
@@ -51,7 +51,7 @@ export function Dialog({
         aria-labelledby={titleId}
         className={`w-full ${wide ? "max-w-xl" : "max-w-md"} max-h-[90dvh] overflow-auto rounded-xl border border-border bg-bg p-5 shadow-xl`}
       >
-        <h2 id={titleId} className="text-base font-semibold text-text break-words">
+        <h2 id={titleId} className="text-[19px] font-bold tracking-[-0.02em] text-text break-words">
           {title}
         </h2>
         <div className="mt-2 space-y-3 text-sm text-text-dim">{children}</div>

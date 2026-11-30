@@ -16,15 +16,17 @@ export type WizardStep = 1 | 2 | 3;
 
 export function Shell({ children, wide }: { children: ReactNode; wide?: boolean }) {
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-200">
+    <div className="min-h-screen bg-bg-app text-text">
       {/* Brand bar: logo + name pinned top-left so the product identity is
           visible throughout the wizard flow. Full-width so the mark anchors
           to the viewport edge instead of shifting with each step's narrow
           content column. */}
-      <header className="border-b border-slate-900/80 px-6 py-4">
-        <div className="flex items-center gap-2.5 text-white">
-          <DoggybrainLogo size={30} className="text-white" />
-          <span className="font-mono text-lg font-bold tracking-tight">{PRODUCT.name}</span>
+      <header className="border-b border-border px-6 py-4">
+        <div className="flex items-center gap-2.5 text-text">
+          <DoggybrainLogo size={34} className="text-text" />
+          <span className="font-display text-[21px] font-extrabold tracking-[-0.03em]">
+            {PRODUCT.name}
+          </span>
         </div>
       </header>
       {/* The wizard layout needs more horizontal room for the 3-card storage
@@ -33,7 +35,7 @@ export function Shell({ children, wide }: { children: ReactNode; wide?: boolean 
           variant (max-w-xl) is kept for early-flow pages like "Generate
           token" where there's only one CTA to focus on. */}
       <div className={`mx-auto px-6 py-12 sm:py-16 ${wide ? "max-w-3xl" : "max-w-xl"}`}>
-        <p className="text-xs font-mono text-blue-400 mb-4 tracking-wider uppercase">
+        <p className="mb-4 text-[11px] font-bold uppercase tracking-[0.09em] text-accent-ink">
           First-run setup
         </p>
         {children}
@@ -80,22 +82,22 @@ export function WizardStepper({
               aria-current={isCurrent ? "step" : undefined}
               className={`flex items-center gap-2 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
                 isCurrent
-                  ? "bg-blue-500/20 text-blue-200 ring-1 ring-blue-500/40"
+                  ? "bg-accent-soft text-accent-ink ring-1 ring-accent/40"
                   : s.done
-                    ? "text-emerald-300 hover:bg-emerald-950/40"
+                    ? "text-green hover:bg-green-bg"
                     : reachable
-                      ? "text-slate-300 hover:bg-slate-800/60"
-                      : "text-slate-600 cursor-not-allowed"
+                      ? "text-text-dim hover:bg-bg-soft"
+                      : "text-text-muted cursor-not-allowed"
               }`}
             >
               <span
                 aria-hidden
                 className={`flex items-center justify-center w-5 h-5 rounded-full text-[10px] font-bold ${
                   s.done
-                    ? "bg-emerald-500 text-white"
+                    ? "bg-green text-on-accent"
                     : isCurrent
-                      ? "bg-blue-500 text-white"
-                      : "bg-slate-800 text-slate-400"
+                      ? "bg-accent text-on-accent"
+                      : "bg-bg-soft text-text-dim"
                 }`}
               >
                 {s.done ? "✓" : s.n}
@@ -103,7 +105,7 @@ export function WizardStepper({
               <span>{s.label}</span>
             </button>
             {i < steps.length - 1 && (
-              <span aria-hidden className="text-slate-700 text-xs">
+              <span aria-hidden className="text-text-muted text-xs">
                 ›
               </span>
             )}
@@ -118,15 +120,15 @@ export function WizardStepper({
 
 export function RecoveryFooter() {
   return (
-    <details className="mt-12 text-xs text-slate-600">
-      <summary className="cursor-pointer hover:text-slate-400">Locked out? Recover access</summary>
+    <details className="mt-12 text-xs text-text-muted">
+      <summary className="cursor-pointer hover:text-text-dim">Locked out? Recover access</summary>
       <p className="mt-2 leading-relaxed">
         If you&apos;ve lost access to this instance, set{" "}
-        <code className="text-slate-500">MYMCP_RECOVERY_RESET=1</code> in your Vercel project&apos;s
-        environment variables and trigger a redeploy. After the new deployment boots, the bootstrap
-        state will be cleared and you can claim this instance again from <code>/welcome</code>.
-        Remove <code className="text-slate-500">MYMCP_RECOVERY_RESET</code> after recovery —
-        otherwise it resets on every cold start.
+        <code className="text-text-muted">MYMCP_RECOVERY_RESET=1</code> in your Vercel
+        project&apos;s environment variables and trigger a redeploy. After the new deployment boots,
+        the bootstrap state will be cleared and you can claim this instance again from{" "}
+        <code>/welcome</code>. Remove <code className="text-text-muted">MYMCP_RECOVERY_RESET</code>{" "}
+        after recovery — otherwise it resets on every cold start.
       </p>
     </details>
   );
@@ -136,7 +138,7 @@ export function RecoveryFooter() {
 
 export function PreviewBanner() {
   return (
-    <div className="mb-6 rounded-lg border border-purple-800 bg-purple-950/40 px-4 py-3 text-sm text-purple-200">
+    <div className="mb-6 rounded-lg border border-border bg-bg-soft px-4 py-3 text-sm text-text">
       <strong className="font-semibold">Preview mode</strong> — read-only rendering against your
       live instance. No state is mutated. Close this tab when done.
     </div>
@@ -145,9 +147,9 @@ export function PreviewBanner() {
 
 export function RecoveryResetBanner() {
   return (
-    <div className="mb-6 rounded-lg border border-red-800 bg-red-950/40 px-4 py-3 text-sm text-red-200">
+    <div className="mb-6 rounded-lg border border-red/40 bg-red-bg px-4 py-3 text-sm text-red">
       <p className="font-semibold mb-1">⚠ MYMCP_RECOVERY_RESET=1 is still set</p>
-      <p className="text-xs leading-relaxed text-red-200/90">
+      <p className="text-xs leading-relaxed text-red">
         Every cold lambda on this deployment wipes the bootstrap (it&apos;s the recovery escape
         hatch). Any token you mint right now will vanish within a few minutes, and the instance will
         silently drop back to first-run mode. <strong>Remove the env var</strong> from Vercel

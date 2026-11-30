@@ -58,7 +58,7 @@ function ConfirmFolderDialog({
         aria-labelledby={titleId}
         className="w-full max-w-md rounded-lg border border-border bg-bg p-5 shadow-lg"
       >
-        <h2 id={titleId} className="text-base font-semibold text-text break-words">
+        <h2 id={titleId} className="text-[19px] font-bold tracking-[-0.02em] text-text break-words">
           Change the work folder of {name} to “{to}”?
         </h2>
         <p className="mt-1 text-sm text-text-dim">
@@ -146,7 +146,7 @@ export function WorkFolderEditor({
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? errorId : undefined}
           onChange={(e) => setDraft(e.target.value)}
-          className="min-w-0 flex-1 basis-40 rounded-md border border-border bg-bg px-2 py-1 font-mono text-sm text-text focus-visible:outline-2 focus-visible:outline-accent"
+          className="min-w-0 flex-1 basis-40 rounded-md border border-border bg-bg px-2 py-1 font-mono text-sm text-text focus-visible:outline-3 focus-visible:outline-accent"
         />
         <button
           type="button"

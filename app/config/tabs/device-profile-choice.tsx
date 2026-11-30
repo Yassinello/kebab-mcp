@@ -31,7 +31,7 @@ export interface ChosenProfile {
 }
 
 const FIELD =
-  "mt-1 w-full rounded-md border border-border bg-bg px-3 py-2 text-sm text-text focus-visible:outline-2 focus-visible:outline-accent";
+  "mt-1 w-full rounded-md border border-border bg-bg px-3 py-2 text-sm text-text focus-visible:outline-3 focus-visible:outline-accent";
 
 /** Whether the choice can be used as is (a new profile needs a name). */
 export function choiceReady(value: string, draft: NewProfileDraft): boolean {
@@ -101,7 +101,7 @@ export function ProfileChoice({
           return (
             <label
               key={o.id}
-              className={`flex cursor-pointer gap-3 rounded-lg border px-3 py-2 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent ${
+              className={`flex cursor-pointer gap-3 rounded-lg border px-3 py-2 has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent ${
                 checked ? "border-accent bg-accent/5" : "border-border bg-bg hover:bg-bg-muted"
               }`}
             >

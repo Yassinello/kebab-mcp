@@ -35,7 +35,10 @@ export function HubSection({
   assistants,
   onCreateAssistant,
   onLoad,
+  yieldPrimary = false,
 }: {
+  /** Another card of the Overview holds the screen's primary button. */
+  yieldPrimary?: boolean | undefined;
   /** What the Overview knows about the assistants; absent = not shown. */
   assistants?: { count: number; called: boolean } | undefined;
   onCreateAssistant?: (() => void) | undefined;
@@ -114,7 +117,7 @@ export function HubSection({
   if (failed) {
     return (
       <section className="border border-border rounded-lg bg-bg-card p-5">
-        <h2 className="text-base font-semibold">Your Doggybrain</h2>
+        <h2 className="text-[19px] font-bold tracking-[-0.02em]">Your Doggybrain</h2>
         <p className="text-sm text-text-dim mt-1">
           Could not load the state of your hub. Reload the page to try again.
         </p>
@@ -124,7 +127,7 @@ export function HubSection({
   if (!hub) {
     return (
       <section className="border border-border rounded-lg bg-bg-card p-5" aria-busy="true">
-        <h2 className="text-base font-semibold">Your Doggybrain</h2>
+        <h2 className="text-[19px] font-bold tracking-[-0.02em]">Your Doggybrain</h2>
         <p className="text-sm text-text-muted mt-1">Loading…</p>
       </section>
     );
@@ -137,7 +140,9 @@ export function HubSection({
   const action = nextAction(hub);
   // One primary button per view: the brain's next step while one is open,
   // else the chief of staff (in the assistants section) leads.
-  const actionCls = !brainDone || hub.adminKeyUsedAt ? BUTTON.primary : BUTTON.secondary;
+  // Redesign 2026-11: "Open Inbox" leads while something waits for the owner.
+  const actionCls =
+    !yieldPrimary && (!brainDone || hub.adminKeyUsedAt) ? BUTTON.primary : BUTTON.secondary;
 
   return (
     <div className="space-y-6">
@@ -149,7 +154,7 @@ export function HubSection({
       >
         <div className="flex flex-col sm:flex-row sm:items-start gap-3 sm:gap-6 mb-4">
           <div className="flex-1">
-            <h2 id="hub-title" className="text-base font-semibold">
+            <h2 id="hub-title" className="text-[19px] font-bold tracking-[-0.02em]">
               Your Doggybrain
             </h2>
             <p className="text-sm text-text-dim mt-0.5">
@@ -215,13 +220,13 @@ export function HubSection({
           aria-labelledby="gs-title"
         >
           <div className="flex items-center justify-between gap-3">
-            <h2 id="gs-title" className="text-base font-semibold">
+            <h2 id="gs-title" className="text-[19px] font-bold tracking-[-0.02em]">
               <button
                 type="button"
                 onClick={toggleCollapsed}
                 aria-expanded={!collapsed}
                 aria-controls="gs-steps"
-                className="inline-flex items-center gap-2 rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                className="inline-flex items-center gap-2 rounded focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent"
               >
                 <span
                   aria-hidden="true"
@@ -240,7 +245,7 @@ export function HubSection({
               <button
                 type="button"
                 onClick={dismiss}
-                className="text-xs text-text-dim hover:text-text underline rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                className="text-xs text-text-dim hover:text-text underline rounded focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent"
               >
                 Hide this list
               </button>
@@ -339,14 +344,14 @@ function ChecklistItem({ step: s, onMark }: { step: HubStep; onMark: () => void 
               {s.label}
             </p>
           ) : (
-            <a href={s.href} className="text-sm font-medium text-accent hover:underline">
+            <a href={s.href} className="text-sm font-medium text-accent-ink hover:underline">
               {s.label}
             </a>
           )}
           {!s.done && s.copy && (
             <CopyPhrase
               value={s.copy}
-              className="text-xs text-accent font-medium px-2 py-0.5 border border-accent/30 rounded-md hover:bg-accent/10"
+              className="text-xs text-accent-ink font-medium px-2 py-0.5 border border-accent/30 rounded-md hover:bg-accent/10"
             />
           )}
           {!s.done && s.manual && (
@@ -402,7 +407,7 @@ function AdminKeyWarning({ at }: { at: string }) {
       </p>
       <p className="text-xs text-text-dim mt-1">
         Last seen {formatRelativeTime(at)}.{" "}
-        <a href={LINKS.devices} className="text-accent font-medium hover:underline">
+        <a href={LINKS.devices} className="text-accent-ink font-medium hover:underline">
           Open AI clients
         </a>
       </p>
@@ -433,10 +438,16 @@ function Tile({
   return (
     <a
       href={href}
-      className="block border border-border rounded-lg p-4 hover:bg-bg-muted transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+      className="block border border-border rounded-lg p-4 hover:bg-bg-muted transition-colors focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent"
     >
       <p className="text-xs font-medium text-text-dim">{title}</p>
-      <p className="text-xl font-semibold text-text mt-1 tabular-nums">{value}</p>
+      <p
+        className={`num mt-1 font-extrabold leading-[1.05] tracking-[-0.035em] text-text break-words ${
+          value.length > 8 ? "text-xl" : "text-[28px]"
+        }`}
+      >
+        {value}
+      </p>
       <p className="text-xs text-text-muted mt-0.5">{detail}</p>
       {line && <p className="text-xs text-text mt-1.5">{line}</p>}
     </a>

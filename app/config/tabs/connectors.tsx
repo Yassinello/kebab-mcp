@@ -107,7 +107,7 @@ function AssistantAccessLine({ access }: { access: ConnectorAssistAccess }) {
 function AssistantLegend() {
   return (
     <details className="mb-4 text-xs text-text-dim" data-testid="assistant-legend">
-      <summary className="cursor-pointer select-none font-medium text-text-dim hover:text-text rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+      <summary className="cursor-pointer select-none font-medium text-text-dim hover:text-text rounded focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent">
         What can a client whose profile is Asks first do with a connector?
       </summary>
       <dl className="mt-2 grid grid-cols-1 sm:grid-cols-[14rem_1fr] gap-x-4 gap-y-1">
@@ -690,7 +690,7 @@ export function ConnectorsTab({ connectors }: { connectors: ConnectorSummary[] }
                 }
                 togglePack(pack.id, !pack.enabled);
               }}
-              className={`w-11 h-6 rounded-full transition-colors relative shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+              className={`w-11 h-6 rounded-full transition-colors relative shrink-0 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                 pack.enabled
                   ? "bg-accent"
                   : isConfigured
@@ -987,7 +987,7 @@ export function ConnectorsTab({ connectors }: { connectors: ConnectorSummary[] }
               <code className="font-mono">/tmp</code>, which Vercel recycles every 15–30 min.{" "}
               <a
                 href="/config?tab=settings&section=storage"
-                className="text-accent underline underline-offset-2"
+                className="text-accent-ink underline underline-offset-2"
               >
                 Set up Upstash →
               </a>{" "}
@@ -1015,7 +1015,7 @@ export function ConnectorsTab({ connectors }: { connectors: ConnectorSummary[] }
                 onClick={() => setAdvancedOpen((o) => !o)}
                 aria-expanded={advancedOpen}
                 aria-controls="connectors-advanced"
-                className="w-full flex items-center gap-3 py-3 px-1 text-left rounded-md border-t border-border hover:bg-bg-muted/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                className="w-full flex items-center gap-3 py-3 px-1 text-left rounded-md border-t border-border hover:bg-bg-muted/60 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent"
               >
                 <span className="text-text-dim shrink-0">
                   <OutlineIcon name="sliders" size={20} />

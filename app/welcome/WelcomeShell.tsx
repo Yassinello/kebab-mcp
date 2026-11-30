@@ -33,39 +33,39 @@ import { shouldSkipStorageStep } from "./wizard-steps";
 function ClaimErrorPanel({ error, onRetry }: { error: string; onRetry: () => Promise<void> }) {
   const isUpstashMissing = error.includes("signing_secret_unavailable");
   return (
-    <div className="rounded-xl border border-amber-800/60 bg-amber-950/30 px-6 py-5 text-sm space-y-3">
-      <p className="text-amber-300 font-semibold text-base">
+    <div className="rounded-xl border border-orange/40 bg-orange-bg px-6 py-5 text-sm space-y-3">
+      <p className="text-orange font-semibold text-base">
         {isUpstashMissing ? "Storage not connected" : "Could not reach this instance"}
       </p>
       {isUpstashMissing ? (
-        <div className="space-y-2 text-slate-300 leading-relaxed text-sm">
+        <div className="space-y-2 text-text-dim leading-relaxed text-sm">
           <p>
             {PRODUCT.name} needs an Upstash KV store to safely initialize your instance. The
             integration was added, but its environment variables haven&apos;t been linked to this
             project yet.
           </p>
-          <ol className="list-decimal list-inside space-y-1.5 text-slate-400">
+          <ol className="list-decimal list-inside space-y-1.5 text-text-dim">
             <li>
               Open{" "}
-              <strong className="text-slate-200">
+              <strong className="text-text">
                 Vercel → your project → Settings → Environment Variables
               </strong>
             </li>
             <li>
-              Confirm that <code className="text-amber-300">KV_REST_API_URL</code> and{" "}
-              <code className="text-amber-300">KV_REST_API_TOKEN</code> are listed
+              Confirm that <code className="text-orange">KV_REST_API_URL</code> and{" "}
+              <code className="text-orange">KV_REST_API_TOKEN</code> are listed
             </li>
             <li>If missing, go to Storage → your KV store → Connect to project</li>
             <li>Trigger a redeploy, then reload this page</li>
           </ol>
         </div>
       ) : (
-        <p className="text-slate-400 leading-relaxed">{error}</p>
+        <p className="text-text-dim leading-relaxed">{error}</p>
       )}
       <button
         type="button"
         onClick={onRetry}
-        className="mt-2 inline-flex items-center gap-2 rounded-md bg-amber-500/20 border border-amber-500/40 text-amber-200 hover:bg-amber-500/30 transition-colors px-4 py-2 text-xs font-medium"
+        className="mt-2 inline-flex items-center gap-2 rounded-md bg-orange-bg border border-orange/40 text-orange hover:bg-orange-bg transition-colors px-4 py-2 text-xs font-medium"
       >
         Retry connection
       </button>
@@ -177,7 +177,7 @@ function WelcomeShellBody({
         {claimHook.error ? (
           <ClaimErrorPanel error={claimHook.error} onRetry={claimHook.refetch} />
         ) : (
-          <p className="text-slate-400">Connecting to this instance…</p>
+          <p className="text-text-dim">Connecting to this instance…</p>
         )}
       </Shell>
     );
@@ -195,8 +195,8 @@ function WelcomeShellBody({
   if (claim === "claimed-by-other") {
     return (
       <Shell>
-        <h1 className="text-2xl font-bold text-white mb-2">Setup in progress</h1>
-        <p className="text-slate-400">
+        <h1 className="text-2xl font-bold text-text mb-2">Setup in progress</h1>
+        <p className="text-text-dim">
           Setup is in progress in another browser. Finish it there, or use &apos;Locked out? Recover
           access&apos;.
         </p>

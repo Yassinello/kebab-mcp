@@ -231,3 +231,33 @@ export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   return `${(bytes / 1024).toFixed(1)} KB`;
 }
+
+/**
+ * Redesign 2026-11: no AI client has ever reached this hub (no connected
+ * client, no activity, the main key never used). The Overview then shows
+ * "Connect your first AI client". Unknown (that part failed) is not "never".
+ */
+export function neverConnected(hub: HubData): boolean {
+  const c = hub.clients;
+  if (!c) return false;
+  return (
+    c.connected === 0 &&
+    !c.lastActivity &&
+    c.list.every((x) => !x.lastSeenAt) &&
+    c.seen.length === 0 &&
+    !hub.adminKeyUsedAt
+  );
+}
+
+/**
+ * The client to cheer once, right after the first connection: exactly one
+ * client has ever been seen. Null otherwise.
+ */
+export function firstConnectedClient(hub: HubData): string | null {
+  const c = hub.clients;
+  if (!c) return null;
+  const seen = c.list.filter((x) => x.lastSeenAt);
+  const names = new Set([...c.seen, ...seen.map((x) => x.label)]);
+  if (c.connected !== 1 || names.size > 1) return null;
+  return c.seen[0] ?? seen[0]?.label ?? c.list[0]?.label ?? null;
+}

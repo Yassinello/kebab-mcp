@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { adminMisconfiguredResponse } from "@/core/admin-misconfigured";
 import { themeCssVars } from "@/core/constants/theme-tokens";
+import { THEME_INIT_SCRIPT } from "./app/components/theme-script";
 import { PRODUCT } from "@/core/constants/brand";
 import { markSvg } from "@/core/constants/brand-mark";
 import type { NextRequest } from "next/server";
@@ -109,7 +110,7 @@ function escHtml(s: string): string {
  * UX audit 2026-11 (U26): the sidebar's logo mark (app/components/doggybrain-logo.tsx),
  * as static SVG for the Edge-rendered sign-in page.
  */
-const SIGN_IN_LOGO_SVG = markSvg({ width: 32, height: 36 });
+const SIGN_IN_LOGO_SVG = markSvg({ width: 34, height: 38 });
 
 /**
  * Render a self-contained sign-in page when an unauthenticated browser
@@ -124,7 +125,7 @@ const SIGN_IN_LOGO_SVG = markSvg({ width: 32, height: 36 });
  * auth handler downstream picks it up, sets the cookie, redirects to a
  * clean URL.
  */
-function renderSignInPage(returnPath: string): string {
+function renderSignInPage(returnPath: string, nonce: string): string {
   // A GET form replaces the action's query string, so carry the return
   // path's parameters as hidden fields (OAuth authorize requests and
   // /config?tab=… links keep them after sign-in).
@@ -140,6 +141,7 @@ function renderSignInPage(returnPath: string): string {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sign in — ${PRODUCT.name}</title>
+<script nonce="${escHtml(nonce)}">${THEME_INIT_SCRIPT}</script>
 <style>
   /* UX audit 2026-11 (U26): the dashboard's tokens, logo mark and type scale. */
   :root { color-scheme: light; ${themeCssVars("light")} }
@@ -150,7 +152,7 @@ function renderSignInPage(returnPath: string): string {
   * { box-sizing: border-box; }
   body {
     margin: 0;
-    font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "Inter", system-ui, sans-serif;
+    font: 14.5px/1.5 "Wix Madefor Text", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
     background: var(--color-bg-app);
     color: var(--color-text);
     min-height: 100vh;
@@ -165,24 +167,24 @@ function renderSignInPage(returnPath: string): string {
     max-width: 420px;
     background: var(--color-bg);
     border: 1px solid var(--color-border);
-    border-radius: 12px;
+    border-radius: 14px;
     padding: 32px;
   }
   .brand { display: flex; align-items: center; gap: 10px; margin-bottom: 24px; }
   .mark {
-    width: 36px; height: 36px; border-radius: 8px;
+    width: 36px; height: 40px;
     display: flex; align-items: center; justify-content: center;
     color: var(--color-text);
   }
-  .brand-name { font-size: 14px; font-weight: 500; }
-  h1 { font-size: 26px; line-height: 1.2; letter-spacing: -0.01em; margin: 0 0 6px; font-weight: 400; }
+  .brand-name { font: 800 21px/1 "Wix Madefor Display", "Helvetica Neue", Arial, sans-serif; letter-spacing: -0.03em; }
+  h1 { font: 800 30px/1.1 "Wix Madefor Display", "Helvetica Neue", Arial, sans-serif; letter-spacing: -0.035em; margin: 0 0 6px; }
   p { margin: 0 0 20px; color: var(--color-text-dim); font-size: 14px; }
   label { display: block; font-size: 14px; font-weight: 500; margin-bottom: 6px; }
   input[type="password"] {
     width: 100%;
     padding: 9px 12px;
-    border: 1px solid var(--color-border);
-    border-radius: 6px;
+    border: 1px solid var(--color-control);
+    border-radius: 10px;
     background: var(--color-bg);
     color: var(--color-text);
     font-family: "SF Mono", "Fira Code", "JetBrains Mono", "Consolas", monospace;
@@ -190,7 +192,7 @@ function renderSignInPage(returnPath: string): string {
   }
   input[type="password"]::placeholder { color: var(--color-text-muted); opacity: 1; }
   input[type="password"]:focus-visible, button:focus-visible, a:focus-visible, summary:focus-visible {
-    outline: 2px solid var(--color-accent);
+    outline: 3px solid var(--color-accent);
     outline-offset: 2px;
   }
   button {
@@ -199,10 +201,11 @@ function renderSignInPage(returnPath: string): string {
     padding: 9px 16px;
     background: var(--color-accent);
     color: var(--color-on-accent);
-    border: 0;
-    border-radius: 6px;
+    border: 2px solid #17171c;
+    box-shadow: 4px 4px 0 var(--color-sig-shadow);
+    border-radius: 10px;
     font: inherit;
-    font-weight: 500;
+    font-weight: 700;
     cursor: pointer;
   }
   button:hover { opacity: 0.9; }
@@ -210,7 +213,7 @@ function renderSignInPage(returnPath: string): string {
   summary { cursor: pointer; font-weight: 500; color: var(--color-text); border-radius: 4px; }
   details ul { padding-left: 20px; margin: 8px 0 0; }
   details li { margin-bottom: 4px; }
-  details a { color: var(--color-accent); text-decoration: underline; text-underline-offset: 2px; }
+  details a { color: var(--color-accent-ink); text-decoration: underline; text-underline-offset: 2px; }
   code {
     font-family: "SF Mono", "Fira Code", "JetBrains Mono", "Consolas", monospace;
     font-size: 12px;
@@ -498,7 +501,7 @@ export async function proxy(request: NextRequest) {
         );
       }
       return finalize(
-        new NextResponse(renderSignInPage(returnPath), {
+        new NextResponse(renderSignInPage(returnPath, nonce), {
           status: 401,
           headers: { "Content-Type": "text/html; charset=utf-8" },
         })

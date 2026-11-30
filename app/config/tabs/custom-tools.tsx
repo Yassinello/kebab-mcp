@@ -160,7 +160,7 @@ function CustomToolsListView() {
         </div>
         <button
           onClick={startCreate}
-          className="text-xs font-medium text-accent hover:underline px-3 py-1.5 border border-accent/20 rounded-md"
+          className="text-xs font-medium text-accent-ink hover:underline px-3 py-1.5 border border-accent/20 rounded-md"
         >
           + New custom tool
         </button>
@@ -174,7 +174,7 @@ function CustomToolsListView() {
           aria-expanded={helpOpen}
         >
           <div
-            className="w-7 h-7 rounded-full bg-accent/10 text-accent flex items-center justify-center text-xs font-bold shrink-0"
+            className="w-7 h-7 rounded-full bg-accent/10 text-accent-ink flex items-center justify-center text-xs font-bold shrink-0"
             aria-hidden="true"
           >
             ?
@@ -246,7 +246,7 @@ function CustomToolsListView() {
       </div>
 
       {flash && (
-        <div className="bg-accent/10 border border-accent/20 rounded-md p-2 text-xs text-accent">
+        <div className="bg-accent/10 border border-accent/20 rounded-md p-2 text-xs text-accent-ink">
           {flash}
         </div>
       )}
@@ -283,7 +283,7 @@ function CustomToolsListView() {
           <div className="flex items-center justify-center gap-2 pt-1">
             <button
               onClick={startCreate}
-              className="text-xs font-medium text-accent hover:underline px-3 py-1.5 border border-accent/20 rounded-md"
+              className="text-xs font-medium text-accent-ink hover:underline px-3 py-1.5 border border-accent/20 rounded-md"
             >
               + Create from scratch
             </button>

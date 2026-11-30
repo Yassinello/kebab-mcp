@@ -142,7 +142,7 @@ function HintText({ hint, href }: { hint: string; href?: string | undefined }) {
         href={href}
         target="_blank"
         rel="noopener noreferrer"
-        className="text-accent underline hover:no-underline"
+        className="text-accent-ink underline hover:no-underline"
       >
         {linked}
       </a>

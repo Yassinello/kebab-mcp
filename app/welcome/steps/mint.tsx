@@ -229,7 +229,7 @@ export function MintStep({
         <AdminKeyExplainer durableBackend={durableBackend} />
 
         {error && (
-          <div className="mb-6 rounded-lg border border-red-900/60 bg-red-950/40 px-4 py-3 text-sm text-red-300">
+          <div className="mb-6 rounded-lg border border-red/40 bg-red-bg px-4 py-3 text-sm text-red">
             {error === "already_minted"
               ? "This instance already has an admin key, created in another browser. Use the key you saved there."
               : error}
@@ -270,7 +270,7 @@ export function MintStep({
       />
 
       {!durableBackend && !autoMagicSuccess && (
-        <div className="mb-4 rounded-lg border border-amber-800 bg-amber-950/20 px-4 py-3 text-xs text-amber-100/90 leading-relaxed">
+        <div className="mb-4 rounded-lg border border-orange/40 bg-orange-bg px-4 py-3 text-xs text-orange leading-relaxed">
           {state.permanent
             ? "Your hosting now keeps the key. You can continue."
             : "Your storage forgets data when the server restarts. One more step keeps your key: see Advanced below."}
@@ -309,8 +309,8 @@ export function MintStep({
 function StepHeader({ title, subtitle }: { title: string; subtitle: string }) {
   return (
     <header className="mb-6">
-      <h1 className="text-2xl sm:text-3xl font-bold text-white tracking-tight mb-2">{title}</h1>
-      <p className="text-sm text-slate-400 leading-relaxed">{subtitle}</p>
+      <h1 className="text-2xl sm:text-3xl font-bold text-text tracking-tight mb-2">{title}</h1>
+      <p className="text-sm text-text-dim leading-relaxed">{subtitle}</p>
     </header>
   );
 }
@@ -329,7 +329,7 @@ function StepFooter({
           <button
             type="button"
             onClick={secondary.onClick}
-            className="text-xs text-slate-500 hover:text-slate-300 px-2 py-1.5"
+            className="text-xs text-text-muted hover:text-text-dim px-2 py-1.5"
           >
             {secondary.label}
           </button>
@@ -341,8 +341,8 @@ function StepFooter({
         disabled={!primary.enabled}
         className={`inline-block px-5 py-2.5 rounded-lg font-semibold text-sm transition-colors ${
           primary.enabled
-            ? "bg-blue-500 hover:bg-blue-400 text-white cursor-pointer"
-            : "bg-slate-800 text-slate-500 cursor-not-allowed"
+            ? "sig-button bg-accent hover:bg-[#ff7d45] text-on-accent font-display font-bold cursor-pointer"
+            : "bg-bg-soft text-text-muted cursor-not-allowed"
         }`}
       >
         {primary.label}
@@ -356,18 +356,18 @@ function StepFooter({
 /** Before the key exists: what it is, when you need it, where to keep it. */
 function AdminKeyExplainer({ durableBackend }: { durableBackend: boolean }) {
   return (
-    <div className="mb-6 rounded-lg border border-slate-800 bg-slate-900/40 p-5">
-      <dl className="text-xs text-slate-400 space-y-2 leading-relaxed">
+    <div className="mb-6 rounded-lg border border-border bg-bg p-5">
+      <dl className="text-xs text-text-dim space-y-2 leading-relaxed">
         <div>
-          <dt className="font-semibold text-slate-200">What it is</dt>
+          <dt className="font-semibold text-text">What it is</dt>
           <dd>A long password for your dashboard, made for you.</dd>
         </div>
         <div>
-          <dt className="font-semibold text-slate-200">When you need it</dt>
+          <dt className="font-semibold text-text">When you need it</dt>
           <dd>To open your dashboard in a new browser or on another device.</dd>
         </div>
         <div>
-          <dt className="font-semibold text-slate-200">Where to keep it</dt>
+          <dt className="font-semibold text-text">Where to keep it</dt>
           <dd>
             In your password manager. You will see it once, on the next screen.
             {durableBackend
@@ -391,17 +391,17 @@ function TokenDisplayPanel({
   onCopy: () => void;
 }) {
   return (
-    <div className="mb-6 rounded-lg border border-blue-800/70 bg-blue-950/20 p-5 space-y-4">
-      <p className="text-[11px] uppercase tracking-wider text-blue-300 font-semibold">
+    <div className="mb-6 rounded-lg border border-accent/70 bg-accent-soft p-5 space-y-4">
+      <p className="text-[11px] uppercase tracking-wider text-accent-ink font-semibold">
         Your admin key
       </p>
-      <code className="block break-all text-sm text-blue-200 font-mono bg-slate-950/50 border border-slate-800 rounded-md px-3 py-2.5 leading-relaxed">
+      <code className="block break-all text-sm text-accent-ink font-mono bg-bg-app border border-border rounded-md px-3 py-2.5 leading-relaxed">
         {token}
       </code>
       <button
         type="button"
         onClick={onCopy}
-        className="inline-flex items-center gap-1.5 bg-blue-500 hover:bg-blue-400 text-white px-4 py-1.5 rounded-md text-xs font-semibold"
+        className="inline-flex items-center gap-1.5 bg-accent hover:bg-accent text-on-accent px-4 py-1.5 rounded-md text-xs font-semibold"
       >
         {copied ? "Copied ✓" : "Copy"}
       </button>
@@ -420,7 +420,7 @@ function TokenSaveChecklist({
   return (
     <div
       className={`mb-6 rounded-lg border p-4 ${
-        tokenSaved ? "border-emerald-800 bg-emerald-950/20" : "border-amber-800 bg-amber-950/20"
+        tokenSaved ? "border-green/40 bg-green-bg" : "border-orange/40 bg-orange-bg"
       }`}
     >
       <label className="flex items-start gap-3 cursor-pointer">
@@ -428,13 +428,13 @@ function TokenSaveChecklist({
           type="checkbox"
           checked={tokenSaved}
           onChange={(e) => onChange(e.target.checked)}
-          className="mt-0.5 h-4 w-4 cursor-pointer accent-emerald-500"
+          className="mt-0.5 h-4 w-4 cursor-pointer accent-green/40"
         />
         <div className="text-xs leading-relaxed">
-          <p className={`font-semibold ${tokenSaved ? "text-emerald-200" : "text-amber-200"}`}>
+          <p className={`font-semibold ${tokenSaved ? "text-green" : "text-orange"}`}>
             I saved my admin key
           </p>
-          <p className="text-slate-400 mt-1">
+          <p className="text-text-dim mt-1">
             It is the only way to open your dashboard. A password manager (1Password, Bitwarden,
             Apple Passwords…) is the right place.
           </p>
@@ -468,19 +468,19 @@ function AdvancedPanel({
   onDownload: () => void;
 }) {
   return (
-    <details className="mb-6 rounded-lg border border-slate-800 bg-slate-900/20 group">
-      <summary className="cursor-pointer px-4 py-3 text-xs font-semibold text-slate-400 hover:text-slate-200 flex items-center justify-between">
+    <details className="mb-6 rounded-lg border border-border bg-bg group">
+      <summary className="cursor-pointer px-4 py-3 text-xs font-semibold text-text-dim hover:text-text flex items-center justify-between">
         <span>
           Advanced{" "}
-          <span className="text-slate-600">
+          <span className="text-text-muted">
             · hosting settings{durableBackend ? ", optional" : ""}
           </span>
         </span>
-        <span className="text-[10px] text-slate-600 group-open:hidden">expand</span>
+        <span className="text-[10px] text-text-muted group-open:hidden">expand</span>
       </summary>
-      <div className="border-t border-slate-800 px-4 py-4 text-xs text-slate-400 space-y-3 leading-relaxed">
+      <div className="border-t border-border px-4 py-4 text-xs text-text-dim space-y-3 leading-relaxed">
         {autoMagicSuccess ? (
-          <ul className="space-y-1 text-emerald-200/90">
+          <ul className="space-y-1 text-green">
             <li>✓ Saved as MCP_AUTH_TOKEN in your Vercel environment variables</li>
             <li>
               {permanent ? "✓ Redeploy complete" : "⏳ Vercel is redeploying (about a minute)…"}
@@ -489,7 +489,7 @@ function AdvancedPanel({
         ) : (
           <>
             {autoMagicPartial && (
-              <p className="rounded-md border border-amber-900/60 bg-amber-950/40 px-3 py-2 text-amber-200">
+              <p className="rounded-md border border-orange/40 bg-orange-bg px-3 py-2 text-orange">
                 The automatic setup did not finish{autoMagicError ? ` (${autoMagicError})` : ""}.
                 Use the steps below.
               </p>
@@ -501,12 +501,12 @@ function AdvancedPanel({
             </p>
             <ol className="space-y-1.5 list-decimal list-inside">
               <li>
-                Add the key as <code className="font-mono text-slate-300">MCP_AUTH_TOKEN</code> →{" "}
+                Add the key as <code className="font-mono text-text-dim">MCP_AUTH_TOKEN</code> →{" "}
                 <a
                   href={vercelEnvUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-blue-400 hover:text-blue-300 underline"
+                  className="text-accent-ink hover:text-accent-ink underline"
                 >
                   Open Vercel
                 </a>
@@ -517,7 +517,7 @@ function AdvancedPanel({
                   href={vercelDeployUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-blue-400 hover:text-blue-300 underline"
+                  className="text-accent-ink hover:text-accent-ink underline"
                 >
                   Open Vercel
                 </a>
@@ -535,7 +535,7 @@ function AdvancedPanel({
         <button
           type="button"
           onClick={onDownload}
-          className="inline-flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-md text-xs font-semibold border border-slate-700"
+          className="inline-flex items-center gap-1.5 bg-bg-soft hover:bg-bg-nav-hover text-text px-3 py-1.5 rounded-md text-xs font-semibold border border-border"
         >
           Download .env fragment
         </button>

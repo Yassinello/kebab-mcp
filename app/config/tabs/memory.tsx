@@ -91,7 +91,7 @@ const PROVENANCE: Record<Provenance, { label: string; hint: string; className: s
   assistant: {
     label: "Saved by an AI client",
     hint: "Written by one of your AI clients when you asked it to remember something.",
-    className: "text-accent bg-accent/5 border-accent/30",
+    className: "text-accent-ink bg-accent/5 border-accent/30",
   },
   external: {
     label: "From the web",
@@ -264,7 +264,7 @@ function MemoryNotes() {
         <p className="text-xs text-text-dim mt-1">{overviewError}</p>
         <p className="text-xs text-text-muted mt-2">
           Check the Memory Vault connector on the{" "}
-          <a href="/config?tab=connectors" className="text-accent hover:underline">
+          <a href="/config?tab=connectors" className="text-accent-ink hover:underline">
             Connectors
           </a>{" "}
           page.
@@ -337,7 +337,7 @@ function MemoryNotes() {
                   title={s.path}
                   className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs hover:bg-bg-muted hover:text-text ${
                     openSubject === s.path
-                      ? "border-accent text-accent"
+                      ? "border-accent text-accent-ink"
                       : "border-border text-text-dim"
                   }`}
                 >
@@ -364,7 +364,7 @@ function MemoryNotes() {
                   <button
                     type="button"
                     onClick={() => void openNote(open.path)}
-                    className="text-xs text-accent underline underline-offset-2 hover:no-underline"
+                    className="text-xs text-accent-ink underline underline-offset-2 hover:no-underline"
                   >
                     Open the note
                   </button>
@@ -421,7 +421,7 @@ function MemoryNotes() {
                   aria-current={folder === f.path ? "true" : undefined}
                   className={`w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-md text-sm text-left ${
                     folder === f.path
-                      ? "bg-accent/10 text-accent font-medium"
+                      ? "bg-accent/10 text-accent-ink font-medium"
                       : "text-text-dim hover:bg-bg-muted hover:text-text"
                   }`}
                 >
@@ -491,7 +491,7 @@ function MemoryNotes() {
                 type="button"
                 disabled={listLoading}
                 onClick={() => void openFolder(folder, notes.length)}
-                className="w-full text-xs text-accent hover:underline disabled:opacity-50"
+                className="w-full text-xs text-accent-ink hover:underline disabled:opacity-50"
               >
                 {listLoading ? "Loading…" : `Show more (${total - notes.length} left)`}
               </button>
@@ -593,7 +593,7 @@ export function MemoryTab() {
             onClick={() => choose(id)}
             className={`-mb-px px-3 py-1.5 text-sm border-b-2 ${
               section === id
-                ? "border-accent text-accent font-medium"
+                ? "border-accent text-accent-ink font-medium"
                 : "border-transparent text-text-dim hover:text-text"
             }`}
           >

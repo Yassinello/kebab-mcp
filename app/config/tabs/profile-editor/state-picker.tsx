@@ -85,7 +85,7 @@ export function StatePicker({
         onClick={() => setOpen((o) => !o)}
         className={`inline-flex items-center gap-1.5 rounded-md border border-border bg-bg px-2.5 ${
           compact ? "py-1 text-xs" : "py-1.5 text-[13px]"
-        } font-medium text-text hover:bg-bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent`}
+        } font-medium text-text hover:bg-bg-muted focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent`}
       >
         {value ? <StateDot state={value} /> : null}
         <span className="whitespace-nowrap">{value ? stateLabel(value) : "Mixed"}</span>

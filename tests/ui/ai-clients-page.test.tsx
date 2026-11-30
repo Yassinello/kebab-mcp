@@ -189,7 +189,9 @@ describe("AI clients page — first glance", () => {
     );
     expect(within(main).queryByTestId("access-badge")).toBeNull();
     expect(screen.getByRole("heading", { name: "Keys and sign-ins" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Connect a client" })).toBeTruthy();
+    // Redesign 2026-11: "Connect an AI client" is the page header's primary
+    // button (app/config/page.tsx), a link to ?connect=1.
+    expect(screen.queryByRole("button", { name: "Connect a client" })).toBeNull();
     expect(screen.queryByRole("button", { name: /Add device/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /Chief of staff/ })).toBeNull();
   });
@@ -272,10 +274,13 @@ describe("AI clients page — first glance", () => {
 });
 
 describe("AI clients page — Connect a client", () => {
+  // The page header's "Connect an AI client" links to ?connect=1.
   async function openChooser() {
+    window.history.replaceState(null, "", "/config?tab=devices&connect=1");
     render(<DevicesTab baseUrl="https://house.example.org" />);
-    fireEvent.click(await screen.findByRole("button", { name: "Connect a client" }));
-    return screen.getByRole("dialog", { name: "Connect a client" });
+    const dialog = await screen.findByRole("dialog", { name: "Connect a client" });
+    window.history.replaceState(null, "", "/");
+    return dialog;
   }
 
   it("offers three choices in plain words", async () => {

@@ -105,7 +105,7 @@ function MintedView({ token, label }: { token: string; label: string }) {
       <button
         type="button"
         onClick={copy}
-        className="px-3 py-1.5 text-xs rounded bg-accent text-white hover:bg-accent/90"
+        className="px-3 py-1.5 text-xs rounded bg-accent text-on-accent hover:bg-accent/90"
       >
         {copied ? "Copied!" : "Copy token"}
       </button>
@@ -136,7 +136,7 @@ function ErrorView({ status, message }: { status: number; message: string }) {
   })();
   return (
     <>
-      <p className="text-sm text-red-500 mb-2">Could not claim device ({status || "network"}).</p>
+      <p className="text-sm text-red mb-2">Could not claim device ({status || "network"}).</p>
       <p className="text-xs text-text-dim mb-3 break-words">{message}</p>
       <p className="text-[10px] text-text-muted">{hint}</p>
     </>

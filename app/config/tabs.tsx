@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import type { ToolLog } from "@/core/logging";
 import type { InstanceConfig } from "@/core/types";
 import { TabErrorBoundary } from "./error-boundary";
+import { Cesar } from "../components/cesar";
 import { resolveTab, type SettingsSection } from "./tab-aliases";
 
 // PERF-02 (v0.11 Phase 43):
@@ -23,7 +24,12 @@ import type { DocEntry } from "./tabs/documentation";
  * designed loading experience. Matches the Tailwind dashboard palette.
  */
 function TabLoadingSkeleton({ label }: { label: string }) {
-  return <div className="p-8 text-sm text-text-muted">Loading {label}…</div>;
+  return (
+    <div className="flex items-center gap-3 p-8 text-sm text-text-muted">
+      <Cesar pose="walk" size={56} animated />
+      Loading {label}…
+    </div>
+  );
 }
 
 // Lazy-loaded tabs. Each `dynamic(() => import("./tabs/<name>"))` call

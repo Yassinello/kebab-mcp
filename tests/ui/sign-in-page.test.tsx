@@ -4,8 +4,9 @@
 /**
  * UX audit 2026-11 (U26, U27, U18) — the sign-in page served by proxy.ts
  * shares the dashboard's identity: the sidebar's logo mark (no emoji), the
- * blue primary token, the dashboard's type scale, both themes; the token
- * field says "Paste your admin token".
+ * orange primary token (redesign 2026-11: signature button), the
+ * dashboard's type scale, both themes and the owner's Appearance choice;
+ * the token field says "Paste your admin token".
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type { NextRequest } from "next/server";
@@ -55,7 +56,7 @@ describe("sign-in page", () => {
     expect(doc.querySelector(".brand-name")?.textContent).toBe("Doggybrain");
   });
 
-  it("uses the dashboard's tokens in both themes (blue primary, no orange)", async () => {
+  it("uses the dashboard's tokens in both themes (orange signature primary, ink links)", async () => {
     const doc = await page();
     const css = doc.querySelector("style")?.textContent ?? "";
     expect(css).toContain(`--color-accent: ${THEME_TOKENS.light.accent}`);
@@ -64,9 +65,17 @@ describe("sign-in page", () => {
     expect(css).toContain(':root[data-theme="dark"]');
     expect(css).toMatch(/button\s*{[^}]*background: var\(--color-accent\)/);
     expect(css).toMatch(/body\s*{[^}]*background: var\(--color-bg-app\)/);
-    expect(css).not.toMatch(/#d97706|#b45309/i);
-    // The dashboard's page-title size.
-    expect(css).toMatch(/h1\s*{[^}]*font-size: 26px/);
+    expect(css).toMatch(/button\s*{[^}]*box-shadow: 4px 4px 0 var\(--color-sig-shadow\)/);
+    // Orange as text is accent-ink (AA), never the accent fill.
+    expect(css).toMatch(/details a\s*{[^}]*color: var\(--color-accent-ink\)/);
+    // The dashboard's page-title face and size.
+    expect(css).toMatch(/h1\s*{[^}]*800 30px\/1.1 "Wix Madefor Display"/);
+    // The owner's Appearance choice applies before paint (with the CSP nonce).
+    const script = doc.querySelector("head script");
+    expect(script?.textContent).toContain("doggybrain-theme");
+    expect(script?.getAttribute("nonce")).toBeTruthy();
+    // César never appears in security wording.
+    expect(doc.querySelector("[data-cesar]")).toBeNull();
   });
 
   it("the token field says what to paste, and keeps the return path", async () => {

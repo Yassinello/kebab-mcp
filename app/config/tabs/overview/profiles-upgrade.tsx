@@ -32,7 +32,7 @@ export const UPGRADE_DISMISS_KEY = "kebab.overview.profilesUpgradeDismissed";
 const UNNAMED_DEFAULT = "Assistant";
 
 const FIELD =
-  "mt-1 w-full rounded-md border border-border bg-bg px-3 py-2 text-sm text-text focus-visible:outline-2 focus-visible:outline-accent";
+  "mt-1 w-full rounded-md border border-border bg-bg px-3 py-2 text-sm text-text focus-visible:outline-3 focus-visible:outline-accent";
 
 function read(key: string): string | null {
   try {
@@ -154,7 +154,7 @@ export function ProfilesUpgradeCard({
       ) : (
         <>
           <div>
-            <h2 id={titleId} className="text-base font-semibold text-text">
+            <h2 id={titleId} className="text-[19px] font-bold tracking-[-0.02em] text-text">
               Your AI clients now use profiles. Name your main profile.
             </h2>
             <p className="mt-0.5 text-sm text-text-dim">

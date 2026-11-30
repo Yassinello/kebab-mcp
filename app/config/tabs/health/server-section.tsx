@@ -293,7 +293,7 @@ export function ServerSection({
 
   return (
     <section aria-labelledby="server-title" className="space-y-6">
-      <h2 id="server-title" className="text-base font-semibold text-text">
+      <h2 id="server-title" className="text-[19px] font-bold tracking-[-0.02em] text-text">
         Server
       </h2>
 
@@ -329,7 +329,7 @@ export function ServerSection({
                 href={update.diffUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-xs text-accent hover:underline mt-1.5 inline-block"
+                className="text-xs text-accent-ink hover:underline mt-1.5 inline-block"
               >
                 View diff on GitHub →
               </a>
@@ -374,7 +374,7 @@ export function ServerSection({
           </p>
           <a
             href="/config?tab=settings&sub=advanced"
-            className="text-xs text-accent hover:underline mt-1.5 inline-block"
+            className="text-xs text-accent-ink hover:underline mt-1.5 inline-block"
           >
             Reconfigure token →
           </a>
@@ -395,7 +395,7 @@ export function ServerSection({
           <div className="flex flex-wrap items-center gap-4">
             <a
               href={update.configureUrl}
-              className="text-xs font-semibold text-accent hover:underline"
+              className="text-xs font-semibold text-accent-ink hover:underline"
             >
               Add an update token →
             </a>
@@ -404,7 +404,7 @@ export function ServerSection({
                 href={update.releaseUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-xs text-accent hover:underline"
+                className="text-xs text-accent-ink hover:underline"
               >
                 What&apos;s new →
               </a>
@@ -500,7 +500,7 @@ export function ServerSection({
                       href={c.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="font-mono text-text-muted hover:text-accent shrink-0"
+                      className="font-mono text-text-muted hover:text-accent-ink shrink-0"
                     >
                       {c.sha}
                     </a>
@@ -528,7 +528,7 @@ export function ServerSection({
                     href={`${PRODUCT.repoUrl}/releases`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="text-[10px] text-accent hover:underline"
+                    className="text-[10px] text-accent-ink hover:underline"
                   >
                     Release notes →
                   </a>
@@ -546,7 +546,7 @@ export function ServerSection({
       {/* Post-update: deploying state (github-api mode) */}
       {result.state === "deploying" && (
         <div className="border border-accent/30 bg-accent/5 rounded-lg p-4">
-          <p className="text-sm font-semibold text-accent">
+          <p className="text-sm font-semibold text-accent-ink">
             {result.version
               ? `Synced Doggybrain v${result.version} — deploying...`
               : `Synced ${result.pulled} commit${result.pulled === 1 ? "" : "s"} — deploying...`}
@@ -558,7 +558,7 @@ export function ServerSection({
             href={result.deployUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-xs text-accent hover:underline mt-1.5 inline-block"
+            className="text-xs text-accent-ink hover:underline mt-1.5 inline-block"
           >
             View deployment status →
           </a>
@@ -597,7 +597,7 @@ export function ServerSection({
             <button
               onClick={refreshUpdate}
               disabled={refreshing || Date.now() < refreshDisabledUntil}
-              className="text-xs text-accent hover:underline disabled:opacity-50 disabled:cursor-not-allowed"
+              className="text-xs text-accent-ink hover:underline disabled:opacity-50 disabled:cursor-not-allowed"
               title="Force a fresh upstream check, bypassing the 48h cache"
             >
               {refreshing ? "Checking…" : justRefreshed ? "Checked ✓" : "Check for updates"}
@@ -611,7 +611,7 @@ export function ServerSection({
             One-click updates need a GitHub token with <em>Contents: read &amp; write</em> on the
             repo this instance deploys from (<code className="font-mono">KEBAB_UPDATE_PAT</code>, or{" "}
             <code className="font-mono">GITHUB_TOKEN</code>).{" "}
-            <a href={update.configureUrl} className="text-accent hover:underline">
+            <a href={update.configureUrl} className="text-accent-ink hover:underline">
               Add an update token
             </a>{" "}
             (optional). Forks can also use GitHub&apos;s <em>Sync fork</em> button.
@@ -627,7 +627,7 @@ export function ServerSection({
           action={
             <button
               onClick={() => copy("url", endpoint)}
-              className="text-xs text-accent hover:underline"
+              className="text-xs text-accent-ink hover:underline"
             >
               {copied === "url" ? "Copied!" : "Copy"}
             </button>
@@ -640,7 +640,7 @@ export function ServerSection({
             <div className="flex gap-3">
               <button
                 onClick={() => setTokenRevealed(!tokenRevealed)}
-                className="text-xs text-accent hover:underline"
+                className="text-xs text-accent-ink hover:underline"
               >
                 {tokenRevealed ? "Hide" : "Reveal"}
               </button>
@@ -696,7 +696,7 @@ function UpdateError({ result }: { result: Extract<UpdateResult, { state: "error
           href={result.resolveUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className="text-xs text-accent hover:underline inline-block"
+          className="text-xs text-accent-ink hover:underline inline-block"
         >
           See the changes on GitHub →
         </a>
@@ -719,7 +719,7 @@ function StatCard({
   return (
     <div className="border border-border rounded-lg bg-bg-card p-4">
       <p
-        className={`${small ? "text-sm" : "text-2xl"} font-semibold tabular-nums ${accent ? "text-accent" : "text-text"}`}
+        className={`${small ? "text-sm" : "text-2xl"} font-semibold tabular-nums ${accent ? "text-accent-ink" : "text-text"}`}
       >
         {value}
       </p>

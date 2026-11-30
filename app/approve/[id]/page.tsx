@@ -47,18 +47,20 @@ function Shell({ children }: { children: React.ReactNode }) {
           <DoggybrainLogo size={30} />
         </span>
         <span className="min-w-0">
-          <span className="block text-sm font-medium leading-tight">{PRODUCT.name}</span>
+          <span className="block font-display text-lg font-extrabold leading-tight tracking-[-0.03em]">
+            {PRODUCT.name}
+          </span>
           <span className="block text-xs text-text-muted leading-tight">Personal AI hub</span>
         </span>
         <a
           href="/config"
-          className="ml-auto text-sm font-medium text-text-dim hover:text-text rounded-lg px-2.5 py-2 hover:bg-bg-nav-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          className="ml-auto text-sm font-medium text-text-dim hover:text-text rounded-lg px-2.5 py-2 hover:bg-bg-nav-hover focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent"
         >
           Open dashboard
         </a>
       </header>
       <main className="flex-1 md:px-6 md:pb-10 md:pt-6">
-        <div className="mx-auto w-full max-w-2xl bg-bg border-y md:border border-border md:rounded-2xl">
+        <div className="mx-auto w-full max-w-2xl bg-bg-card border-y md:border border-border md:rounded-lg">
           {children}
         </div>
       </main>
@@ -70,7 +72,7 @@ function Notice({ title, body }: { title: string; body: string }) {
   return (
     <Shell>
       <div className="px-6 py-8 md:px-10">
-        <h1 className="text-[24px] md:text-[26px] font-normal leading-tight tracking-tight mb-2">
+        <h1 className="text-[24px] md:text-[26px] font-extrabold leading-tight tracking-[-0.03em] mb-2">
           {title}
         </h1>
         <p className="text-sm text-text-dim">{body}</p>
@@ -92,7 +94,7 @@ function PageHeader({ status, title, body }: { status: string; title: string; bo
   return (
     <header className="px-6 pt-8 pb-6 md:px-10">
       <StatusDot tone="warn" label={status} />
-      <h1 className="mt-3 text-[24px] md:text-[28px] font-normal leading-tight tracking-tight">
+      <h1 className="mt-3 text-[24px] md:text-[28px] font-extrabold leading-tight tracking-[-0.03em]">
         {title}
       </h1>
       <p className="text-sm md:text-[15px] text-text-dim mt-2">{body}</p>

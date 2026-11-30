@@ -165,7 +165,7 @@ describe("U5 — activity outcome mapping", () => {
     expect(outcomeLabel(ev({ outcome: "proposed" })).label).toBe("Proposed");
     expect(outcomeLabel(ev({ outcome: "approval_requested" })).label).toBe("Waiting for you");
     expect(outcomeLabel(ev({ outcome: "approval_requested" }), "consumed").label).toBe("Sent");
-    expect(outcomeLabel(ev({ outcome: "approval_requested" }), "rejected").label).toBe("Rejected");
+    expect(outcomeLabel(ev({ outcome: "approval_requested" }), "rejected").label).toBe("Refused");
     expect(outcomeLabel(ev({ outcome: "refused", reason: "assist_guard" })).label).toBe("Refused");
     expect(outcomeLabel(ev({ kind: "approval", outcome: "created" })).label).toBe(
       "Waiting for you"

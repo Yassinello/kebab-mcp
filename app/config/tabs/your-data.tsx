@@ -126,7 +126,7 @@ export function YourDataSection({ onImported }: { onImported?: () => void }) {
   return (
     <section className="space-y-4" aria-labelledby="data-title">
       <div>
-        <h2 id="data-title" className="text-base font-semibold">
+        <h2 id="data-title" className="text-[19px] font-bold tracking-[-0.02em]">
           Your data
         </h2>
         <p className="text-sm text-text-dim mt-1">

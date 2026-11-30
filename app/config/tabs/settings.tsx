@@ -118,7 +118,7 @@ function useDeveloperMode(): [boolean, (next: boolean) => void] {
 
 const isDeveloperSection = (s: SettingsSection) => DEVELOPER_SECTIONS.includes(s);
 
-const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
+const FOCUS = "focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent";
 
 function DeveloperToggle({ on, onChange }: { on: boolean; onChange: (next: boolean) => void }) {
   return (

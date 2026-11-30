@@ -152,7 +152,7 @@ export function SkillTemplatesSection({
                   className={`ml-auto shrink-0 text-sm font-medium px-3 py-1.5 rounded-lg border whitespace-nowrap ${
                     installed
                       ? "border-border text-text-muted bg-bg-muted cursor-default"
-                      : "border-border bg-bg text-accent hover:bg-accent/5 disabled:opacity-60"
+                      : "border-border bg-bg text-accent-ink hover:bg-accent/5 disabled:opacity-60"
                   }`}
                 >
                   {installed

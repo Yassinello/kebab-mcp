@@ -117,7 +117,7 @@ export function ProfileHistory({
                     type="button"
                     onClick={() => setOpen(open === i ? null : i)}
                     aria-expanded={open === i}
-                    className="text-accent hover:underline"
+                    className="text-accent-ink hover:underline"
                   >
                     {open === i ? "Hide" : "View"}
                   </button>
@@ -125,7 +125,7 @@ export function ProfileHistory({
                     type="button"
                     disabled={busy}
                     onClick={() => void restore(i, h)}
-                    className="text-accent hover:underline disabled:opacity-50"
+                    className="text-accent-ink hover:underline disabled:opacity-50"
                   >
                     Restore this version
                   </button>

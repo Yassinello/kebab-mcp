@@ -7,6 +7,7 @@ import pkg from "../package.json";
 import { DoggybrainLogo } from "./components/doggybrain-logo";
 import { StorageModeBadge } from "./components/storage-mode-badge";
 import { OutlineIcon } from "./components/outline-icon";
+import { AppearanceControl } from "./components/theme";
 import { resolveTab } from "./config/tab-aliases";
 
 const VERSION = `v${pkg.version}`;
@@ -16,18 +17,20 @@ interface NavItem {
   tab: string;
   label: string;
   icon: string;
+  /** Opens in a new tab (Help & docs, on the site). */
+  external?: boolean;
 }
 
 interface NavGroup {
-  /** Small uppercase label above the group; none for the first group. */
+  /** Small-caps label above the group; none for the first group. */
   label: string | null;
   items: NavItem[];
 }
 
-// Simplification 2026-11 ("Il y a bcp d'options dans l'UI, ça fait limite
-// peur"): nine entries, ten with Profiles (v3). Overview and Inbox, the brain (what every AI client
-// shares), the connections (services and AI clients), Activity, and
-// Settings pinned at the bottom. Tools, Playground, Health, Storage,
+// Redesign 2026-11 ("cockpit"): no top bar on desktop, one full-height
+// sidebar. What happens (Overview, Inbox, Activity), what every AI client
+// shares (Your brain) and who gets in (Access); Help & docs, Settings and
+// the owner menu pinned at the bottom. Tools, Playground, Health, Storage,
 // Documentation and the technical logs are sections of Settings; their old
 // URLs still work (app/config/tab-aliases.ts).
 export const NAV_GROUPS: NavGroup[] = [
@@ -35,9 +38,11 @@ export const NAV_GROUPS: NavGroup[] = [
     label: null,
     items: [
       { href: "/config", tab: "overview", label: "Overview", icon: "grid" },
-      // UX audit 2026-11 (U1, chantier 2): what waits for the owner, with
-      // its count. The Proposals tab is part of it (?tab=proposals lands here).
+      // UX audit 2026-11 (U1): what waits for the owner, with its count.
+      // The Proposals tab is part of it (?tab=proposals lands here).
       { href: "/config?tab=inbox", tab: "inbox", label: "Inbox", icon: "inbox" },
+      // AGT-07 / U3: what each assistant did (?tab=approvals lands here).
+      { href: "/config?tab=activity", tab: "activity", label: "Activity", icon: "activity" },
     ],
   },
   {
@@ -46,29 +51,31 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: "/config?tab=profile", tab: "profile", label: "About you", icon: "user" },
       { href: "/config?tab=skills", tab: "skills", label: "Skills", icon: "sparkles" },
       { href: "/config?tab=memory", tab: "memory", label: "Memory", icon: "notebook" },
+      { href: "/config?tab=connectors", tab: "connectors", label: "Connectors", icon: "plug" },
     ],
   },
   {
-    label: "Connections",
+    label: "Access",
     items: [
-      { href: "/config?tab=connectors", tab: "connectors", label: "Connectors", icon: "package" },
       { href: "/config?tab=profiles", tab: "profiles", label: "Profiles", icon: "id-card" },
       // The URL keeps its old id; ?tab=clients is an alias.
       { href: "/config?tab=devices", tab: "devices", label: "AI clients", icon: "devices" },
-    ],
-  },
-  {
-    label: null,
-    items: [
-      // AGT-07 / U3: what each assistant did (?tab=approvals lands here).
-      { href: "/config?tab=activity", tab: "activity", label: "Activity", icon: "shield" },
     ],
   },
 ];
 
 export const PRIMARY_NAV: NavItem[] = NAV_GROUPS.flatMap((g) => g.items);
 
-/** Pinned at the bottom of the sidebar. */
+/** Pinned at the bottom: how Doggybrain works, on the site (new tab). */
+export const HELP_NAV: NavItem = {
+  href: `${PRODUCT.siteUrl}/how-it-works`,
+  tab: "help",
+  label: "Help & docs",
+  icon: "help",
+  external: true,
+};
+
+/** Pinned at the bottom, above the owner menu. */
 export const SETTINGS_NAV: NavItem = {
   href: "/config?tab=settings",
   tab: "settings",
@@ -76,15 +83,23 @@ export const SETTINGS_NAV: NavItem = {
   icon: "settings",
 };
 
-/** Every entry of the sidebar, top to bottom. */
-export const ALL_NAV: NavItem[] = [...PRIMARY_NAV, SETTINGS_NAV];
-
-/** The header's single "connect a client" entry point (AI clients chooser). */
-export const CONNECT_CLIENT_HREF = "/config?tab=devices&connect=1";
-const HELP_HREF = "/config?tab=settings&section=documentation";
+/** Every link of the sidebar, top to bottom. */
+export const ALL_NAV: NavItem[] = [...PRIMARY_NAV, HELP_NAV, SETTINGS_NAV];
 
 const FOCUS_RING =
-  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
+  "focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent";
+
+/** Inbox count pill (sidebar item, phone menu button). */
+function CountBadge({ count, className = "" }: { count: number; className?: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`min-w-[22px] rounded-full border-[1.5px] border-[#17171c] bg-accent px-[7px] text-center text-xs font-bold leading-[18px] text-on-accent tabular-nums ${className}`}
+    >
+      {count > 99 ? "99+" : count}
+    </span>
+  );
+}
 
 function NavLink({
   item,
@@ -104,31 +119,35 @@ function NavLink({
         href={disabled ? undefined : item.href}
         aria-current={active ? "page" : undefined}
         aria-disabled={disabled || undefined}
+        {...(item.external ? { target: "_blank", rel: "noopener" } : {})}
         // MOBILE-01: min-h-11 (~44px) keeps a thumb-sized hit area on
         // phones; md: returns to the compact desktop density.
-        className={`relative flex items-center gap-3 rounded-lg px-3 py-2.5 md:py-[7px] min-h-11 md:min-h-0 text-[15px] transition-colors ${FOCUS_RING} ${
+        className={`relative flex min-h-11 items-center gap-[11px] rounded-[10px] px-2.5 py-2 text-[14.5px] transition-colors md:min-h-0 [@media(max-height:700px)]:md:py-1.5 ${FOCUS_RING} ${
           active
-            ? "bg-bg-nav-active text-text font-medium before:absolute before:-left-0.5 before:top-1.5 before:bottom-1.5 before:w-[3px] before:rounded-full before:bg-accent"
+            ? "bg-accent-soft font-bold text-text before:absolute before:-left-3.5 before:top-2 before:bottom-2 before:w-1 before:rounded-r before:bg-accent"
             : disabled
-              ? "text-text-muted cursor-not-allowed opacity-60"
-              : "text-text-dim hover:bg-bg-nav-hover hover:text-text"
+              ? "cursor-not-allowed font-medium text-text-muted opacity-60"
+              : "font-medium text-text hover:bg-bg-soft"
         }`}
       >
-        <span className={active ? "text-text" : "text-text-muted"}>
+        <span className={active ? "text-accent-ink" : "text-text"}>
           <OutlineIcon name={item.icon} />
         </span>
         <span className="flex-1">{item.label}</span>
+        {item.external && (
+          <>
+            <OutlineIcon name="external" size={14} className="text-text-muted" />
+            <span className="sr-only">{" (opens in a new tab)"}</span>
+          </>
+        )}
         {!disabled && badge ? (
-          <span
-            data-testid={`nav-badge-${item.tab}`}
-            className="min-w-5 rounded-full bg-accent px-1.5 py-0.5 text-center text-[11px] font-semibold leading-none text-white tabular-nums"
-          >
-            <span aria-hidden="true">{badge > 99 ? "99+" : badge}</span>
+          <span data-testid={`nav-badge-${item.tab}`}>
+            <CountBadge count={badge} />
             <span className="sr-only">{`, ${badge} waiting`}</span>
           </span>
         ) : null}
         {disabled && (
-          <span className="text-[10px] bg-bg-nav-active text-text-muted px-1.5 py-0.5 rounded uppercase tracking-wide">
+          <span className="rounded bg-bg-soft px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-text-muted">
             Locked
           </span>
         )}
@@ -201,61 +220,192 @@ function useInboxCount(enabled: boolean): number | null {
   return count;
 }
 
+/** Sign out of this browser: expire the admin cookie, back to the sign-in page. */
+async function signOut(): Promise<boolean> {
+  try {
+    const res = await fetch("/api/admin/sign-out", { method: "POST", credentials: "include" });
+    if (!res.ok) return false;
+    window.location.assign("/config");
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The owner block at the bottom of the sidebar: initials and display name.
+ * Opens a small panel (a disclosure, Escape closes it) with Appearance
+ * (Light / Dark / System), the version and storage, and Sign out.
+ */
+function OwnerMenu({ displayName, disabled }: { displayName: string; disabled: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [signOutFailed, setSignOutFailed] = useState(false);
+  const panelId = useId();
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDoc = (e: MouseEvent) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        setOpen(false);
+        buttonRef.current?.focus();
+      }
+    };
+    document.addEventListener("mousedown", onDoc);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDoc);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  const itemClass = `flex w-full items-center gap-2.5 rounded-lg px-2 py-2 text-left text-sm font-medium text-text hover:bg-bg-soft ${FOCUS_RING}`;
+
+  return (
+    <div className="relative" ref={wrapRef}>
+      <button
+        ref={buttonRef}
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        aria-controls={panelId}
+        className={`flex w-full items-center gap-[11px] rounded-xl p-2 text-left transition-colors hover:bg-bg-soft aria-expanded:bg-bg-soft ${FOCUS_RING}`}
+      >
+        <span
+          aria-hidden="true"
+          className="grid h-[34px] w-[34px] shrink-0 place-items-center rounded-full border-2 border-[#17171c] bg-accent font-display text-sm font-extrabold text-[#17171c]"
+        >
+          {getInitials(displayName)}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate font-bold leading-tight text-text">{displayName}</span>
+          <span className="sr-only">, account menu</span>
+          <span aria-hidden="true" className="block text-[12.5px] text-text-muted">
+            {disabled ? "Setup mode" : "Owner"}
+          </span>
+        </span>
+        <OutlineIcon name="chevrons-up-down" size={16} className="text-text-muted" />
+      </button>
+      {open && (
+        <div
+          id={panelId}
+          className="absolute bottom-[calc(100%+8px)] left-0 right-0 z-50 rounded-[14px] border border-border bg-bg p-3 shadow-[0_14px_34px_rgba(23,23,28,0.18)]"
+        >
+          <AppearanceControl />
+          <div className="-mx-3 mb-1.5 mt-3 h-px bg-border" />
+          <p className="flex flex-wrap items-center gap-1.5 px-2 pb-1 text-xs text-text-muted">
+            <span>{VERSION}</span>
+            <span aria-hidden="true">·</span>
+            <span>Storage</span>
+            <StorageModeBadge />
+          </p>
+          <a href={PRODUCT.repoUrl} target="_blank" rel="noopener" className={itemClass}>
+            <OutlineIcon name="github" size={16} />
+            <span className="flex-1">GitHub repository</span>
+            <OutlineIcon name="external" size={14} className="text-text-muted" />
+            <span className="sr-only">{" (opens in a new tab)"}</span>
+          </a>
+          <button
+            type="button"
+            className={itemClass}
+            onClick={() => {
+              setSignOutFailed(false);
+              // fire-and-forget OK: signOut() never throws; failure is shown below.
+              void signOut().then((ok) => setSignOutFailed(!ok));
+            }}
+          >
+            <OutlineIcon name="log-out" size={16} />
+            Sign out
+          </button>
+          {signOutFailed && (
+            <p role="alert" className="px-2 pt-1 text-xs text-red">
+              Could not sign out. Try again.
+            </p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function Sidebar({
-  serverName = PRODUCT.name,
+  displayName = "Owner",
   setupMode = false,
   mobileOpen = false,
+  onClose,
+  inboxCount: inboxCountProp,
 }: {
-  serverName?: string | undefined;
+  displayName?: string | undefined;
   setupMode?: boolean | undefined;
-  /** Phones: the menu button in the top bar shows or hides the sidebar. */
+  /** Phones: the menu button of the top bar opens the sidebar as a drawer. */
   mobileOpen?: boolean | undefined;
+  /** Phones: close the drawer (its close button). */
+  onClose?: (() => void) | undefined;
+  /** The Inbox count, when the shell already fetches it (else fetched here). */
+  inboxCount?: number | null | undefined;
 }) {
   const pathname = usePathname();
   const currentTab = useCurrentTab();
   const onConfig = pathname === "/config";
   const disabled = setupMode && pathname !== "/welcome";
-  const inboxCount = useInboxCount(!setupMode);
+  const ownCount = useInboxCount(!setupMode && inboxCountProp === undefined);
+  const inboxCount = inboxCountProp === undefined ? ownCount : inboxCountProp;
+  const closeRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (mobileOpen) closeRef.current?.focus();
+  }, [mobileOpen]);
+  const groupLabel =
+    "px-2.5 pb-1.5 text-[11px] font-bold uppercase tracking-[0.09em] text-text-muted";
   return (
     <aside
       id="sidebar"
-      className={`${mobileOpen ? "flex" : "hidden"} md:flex flex-col
-        md:col-start-1 md:row-start-1 md:row-span-2
-        md:sticky md:top-0 md:h-screen md:w-60
-        bg-bg-app px-3 pb-3 pt-1 md:pt-4 border-b border-border md:border-b-0`}
+      className={`${mobileOpen ? "fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] shadow-[6px_0_0_rgba(0,0,0,0.12)]" : "hidden"}
+        md:sticky md:top-0 md:z-auto md:flex md:h-screen md:w-64 md:max-w-none md:shadow-none
+        flex-col gap-5 overflow-y-auto border-r border-border bg-bg-sidebar px-3.5 pb-3.5 pt-[22px]
+        [@media(max-height:700px)]:md:gap-3.5 [@media(max-height:700px)]:md:pt-4`}
     >
-      {/* Workspace header: the instance, like a workspace switcher. It leads
-          to the instance settings (name, time zone, language). */}
-      <a
-        href={disabled ? undefined : "/config?tab=settings"}
-        title="Instance settings"
-        className={`hidden md:flex items-center gap-2.5 rounded-lg px-2 py-2 mb-4 hover:bg-bg-nav-hover transition-colors ${FOCUS_RING}`}
-      >
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center text-text">
-          <DoggybrainLogo size={32} />
-        </span>
-        <span className="flex-1 min-w-0">
-          <span className="block text-sm font-medium text-text truncate">{serverName}</span>
-          <span className="block text-xs text-text-muted truncate">
-            {setupMode ? "Setup mode" : "Personal AI hub"}
+      <div className="flex items-center justify-between gap-2">
+        <a
+          href={disabled ? undefined : "/config"}
+          className={`flex items-center gap-2.5 rounded-lg px-1.5 text-text ${FOCUS_RING}`}
+        >
+          <DoggybrainLogo size={38} />
+          <span className="font-display text-[21px] font-extrabold leading-none tracking-[-0.03em]">
+            {PRODUCT.name}
           </span>
-        </span>
-      </a>
+        </a>
+        {mobileOpen && (
+          <button
+            ref={closeRef}
+            type="button"
+            aria-label="Close menu"
+            onClick={onClose}
+            className={`inline-flex h-10 w-10 items-center justify-center rounded-[10px] border border-control bg-bg text-text md:hidden ${FOCUS_RING}`}
+          >
+            <OutlineIcon name="x" size={20} />
+          </button>
+        )}
+      </div>
 
-      <nav className="flex-1 overflow-y-auto flex flex-col" aria-label="Dashboard">
+      <nav
+        className="flex flex-1 flex-col gap-5 [@media(max-height:700px)]:md:gap-3.5"
+        aria-label="Dashboard"
+      >
         {NAV_GROUPS.map((group, gi) => {
           const labelId = group.label ? `nav-group-${gi}` : undefined;
           return (
-            <div key={group.label ?? `group-${gi}`} className={gi > 0 ? "mt-5" : ""}>
+            <div key={group.label ?? `group-${gi}`}>
               {group.label && (
-                <p
-                  id={labelId}
-                  className="px-3 mb-1.5 text-[11px] font-medium uppercase tracking-[0.08em] text-text-muted"
-                >
+                <p id={labelId} className={groupLabel}>
                   {group.label}
                 </p>
               )}
-              <ul className="space-y-0.5" aria-labelledby={labelId}>
+              <ul className="flex flex-col gap-0.5" aria-labelledby={labelId}>
                 {group.items.map((item) => (
                   <NavLink
                     key={item.href}
@@ -270,9 +420,10 @@ export function Sidebar({
           );
         })}
 
-        {/* Pinned at the bottom: Settings (storage, health, help, developer tools). */}
-        <div className="mt-auto pt-4">
-          <ul className="border-t border-border pt-3 space-y-0.5">
+        {/* Pinned at the bottom: help on the site, Settings, the owner. */}
+        <div className="mt-auto flex flex-col gap-2 border-t border-border pt-3">
+          <ul className="flex flex-col gap-0.5">
+            <NavLink item={HELP_NAV} active={false} disabled={false} />
             <NavLink
               item={SETTINGS_NAV}
               active={onConfig && currentTab === SETTINGS_NAV.tab}
@@ -281,158 +432,51 @@ export function Sidebar({
           </ul>
         </div>
       </nav>
+      <OwnerMenu displayName={displayName} disabled={disabled} />
     </aside>
   );
 }
 
 /**
- * Top-right account chip: initials, name and a chevron. Opens a small
- * panel with the version, the storage mode and a few links.
+ * Phones (< 768 px): a slim bar with the menu button (the Inbox count on
+ * it) and the logo. The menu opens the sidebar as a drawer.
  */
-function UserChip({ displayName }: { displayName: string }) {
-  const [open, setOpen] = useState(false);
-  const panelId = useId();
-  const wrapRef = useRef<HTMLDivElement>(null);
-  const buttonRef = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const onDoc = (e: MouseEvent) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setOpen(false);
-        buttonRef.current?.focus();
-      }
-    };
-    document.addEventListener("mousedown", onDoc);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onDoc);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
-
-  const itemClass = `flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm text-text-dim hover:bg-bg-muted hover:text-text ${FOCUS_RING}`;
-
-  return (
-    <div className="relative" ref={wrapRef}>
-      <button
-        ref={buttonRef}
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        aria-expanded={open}
-        aria-controls={panelId}
-        className={`flex items-center gap-2 rounded-full md:rounded-lg pl-1 pr-1 md:pr-2 py-1 min-h-11 md:min-h-0 hover:bg-bg-nav-hover transition-colors ${FOCUS_RING}`}
-      >
-        <span
-          aria-hidden="true"
-          className="flex h-7 w-7 items-center justify-center rounded-full bg-green text-white text-[11px] font-semibold"
-        >
-          {getInitials(displayName)}
-        </span>
-        <span className="sr-only md:not-sr-only text-sm font-medium text-text max-w-40 truncate">
-          {displayName}
-        </span>
-        <span className="sr-only">, account menu</span>
-        <span
-          aria-hidden="true"
-          className={`hidden md:inline-flex text-text-muted transition-transform ${open ? "rotate-180" : ""}`}
-        >
-          <OutlineIcon name="chevron-down" size={14} />
-        </span>
-      </button>
-      {open && (
-        <div
-          id={panelId}
-          className="absolute right-0 top-full mt-2 w-64 rounded-xl border border-border bg-bg p-1.5 shadow-lg z-40"
-        >
-          <div className="px-2.5 pt-2 pb-2.5 border-b border-border mb-1.5">
-            <p className="text-sm font-medium text-text truncate">{displayName}</p>
-            <div className="mt-1 flex items-center gap-2 text-xs text-text-muted">
-              <span>{VERSION}</span>
-              <span aria-hidden="true">·</span>
-              <span>Storage</span>
-              <StorageModeBadge />
-            </div>
-          </div>
-          <a href="/config?tab=settings" className={itemClass}>
-            <OutlineIcon name="settings" size={16} />
-            Settings
-          </a>
-          <a href="/config?tab=settings&section=storage" className={itemClass}>
-            <OutlineIcon name="database" size={16} />
-            Storage
-          </a>
-          <a href={PRODUCT.repoUrl} target="_blank" rel="noopener" className={itemClass}>
-            <OutlineIcon name="github" size={16} />
-            <span className="flex-1">GitHub repository</span>
-            <OutlineIcon name="external" size={14} />
-          </a>
-        </div>
-      )}
-    </div>
-  );
-}
-
-/**
- * Slim bar above the white panel: on phones the menu button and the
- * instance name on the left; everywhere the actions and the account chip
- * on the right.
- */
-function TopBar({
-  displayName,
-  serverName,
+function MobileTopBar({
   mobileOpen,
-  onToggleMenu,
+  onOpen,
+  inboxCount,
 }: {
-  displayName: string;
-  serverName: string;
   mobileOpen: boolean;
-  onToggleMenu: () => void;
+  onOpen: () => void;
+  inboxCount: number | null;
 }) {
-  const actionClass = `inline-flex items-center gap-2 rounded-lg px-2.5 min-h-11 md:min-h-9 text-sm font-medium text-text-dim hover:bg-bg-nav-hover hover:text-text transition-colors ${FOCUS_RING}`;
   return (
-    <header className="md:col-start-2 md:row-start-1 flex items-center gap-1 px-2 md:px-5 h-14 bg-bg-app">
+    <header className="sticky top-0 z-40 flex items-center gap-3 border-b border-border bg-bg-app px-4 py-2 md:hidden">
       <button
         type="button"
-        aria-label={mobileOpen ? "Close menu" : "Open menu"}
+        aria-label={inboxCount ? `Open menu, ${inboxCount} waiting in Inbox` : "Open menu"}
         aria-expanded={mobileOpen}
         aria-controls="sidebar"
-        onClick={onToggleMenu}
-        className={`md:hidden inline-flex min-w-11 min-h-11 items-center justify-center rounded-lg text-text-dim hover:bg-bg-nav-hover ${FOCUS_RING}`}
+        onClick={onOpen}
+        className={`relative inline-flex h-11 w-11 items-center justify-center rounded-[10px] border border-control bg-bg text-text ${FOCUS_RING}`}
       >
-        <OutlineIcon name={mobileOpen ? "x" : "menu"} size={22} />
+        <OutlineIcon name="menu" size={20} />
+        {inboxCount ? (
+          <span data-testid="menu-badge-inbox" className="absolute -right-2 -top-1.5">
+            <CountBadge
+              count={inboxCount}
+              className="min-w-[18px] px-[5px] text-[11px] leading-4"
+            />
+          </span>
+        ) : null}
       </button>
       <a
         href="/config"
-        className={`md:hidden flex items-center gap-2 min-w-0 rounded-md ${FOCUS_RING}`}
+        className={`flex items-center gap-2 rounded-md font-display text-lg font-extrabold tracking-[-0.03em] text-text ${FOCUS_RING}`}
       >
-        <span className="flex h-7 w-7 shrink-0 items-center justify-center text-text">
-          <DoggybrainLogo size={26} />
-        </span>
-        <span className="text-sm font-semibold text-text truncate">{serverName}</span>
+        <DoggybrainLogo size={29} />
+        {PRODUCT.name}
       </a>
-      <div className="ml-auto flex items-center gap-0.5 md:gap-1.5">
-        {/* Simplification 2026-11: the one entry point for connecting an AI
-            client (Claude or any other) — the AI clients page opens its
-            chooser on ?connect=1. Getting started on the Overview links to
-            the same place. */}
-        <a href={CONNECT_CLIENT_HREF} className={actionClass}>
-          <OutlineIcon name="plug" size={17} />
-          <span className="sr-only sm:not-sr-only">Connect an AI client</span>
-        </a>
-        <a
-          href={HELP_HREF}
-          aria-label="Help and documentation"
-          title="Help and documentation"
-          className={`${actionClass} min-w-11 md:min-w-9 justify-center px-0`}
-        >
-          <OutlineIcon name="help" size={18} />
-        </a>
-        <UserChip displayName={displayName} />
-      </div>
     </header>
   );
 }
@@ -441,8 +485,8 @@ export function AppShell({
   children,
   title,
   subtitle,
-  displayName = "User",
-  serverName = PRODUCT.name,
+  actions,
+  displayName = "Owner",
   setupMode,
   narrow,
   wide,
@@ -450,43 +494,64 @@ export function AppShell({
   children: React.ReactNode;
   title: string;
   subtitle?: string;
+  /** The page's primary action, at the right of its title. */
+  actions?: React.ReactNode;
   displayName?: string;
-  serverName?: string;
   setupMode?: boolean;
   narrow?: boolean;
-  /** Wide content area (e.g. Documentation) — fits TOC + reading column. */
+  /** Wide content area (e.g. Settings, Memory). */
   wide?: boolean;
 }) {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const inboxCount = useInboxCount(!setupMode);
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMobileOpen(false);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [mobileOpen]);
   // Width tier: narrow < default < wide. Only one applies.
-  const widthClass = wide ? "max-w-7xl" : narrow ? "max-w-3xl" : "max-w-6xl";
+  const widthClass = wide ? "max-w-6xl" : narrow ? "max-w-3xl" : "max-w-5xl";
   return (
-    // Phones: top bar, (menu), panel stacked. md+: sidebar column on the
-    // warm background, top bar and the white panel on the right.
-    <div className="min-h-screen bg-bg-app flex flex-col md:grid md:grid-cols-[15rem_minmax(0,1fr)] md:grid-rows-[3.5rem_1fr]">
+    <div className="min-h-screen bg-bg-app md:grid md:grid-cols-[16rem_minmax(0,1fr)]">
       <a
         href="#main"
-        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-md focus:bg-bg focus:px-3 focus:py-2 focus:text-sm focus:text-accent focus:shadow"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[60] focus:rounded-md focus:bg-bg focus:px-3 focus:py-2 focus:text-sm focus:text-accent-ink focus:shadow"
       >
         Skip to content
       </a>
-      <TopBar
-        displayName={displayName}
-        serverName={serverName}
+      <MobileTopBar
         mobileOpen={mobileOpen}
-        onToggleMenu={() => setMobileOpen((v) => !v)}
+        onOpen={() => setMobileOpen(true)}
+        inboxCount={inboxCount}
       />
-      <Sidebar serverName={serverName} setupMode={setupMode} mobileOpen={mobileOpen} />
-      <main
-        id="main"
-        className="md:col-start-2 md:row-start-2 flex-1 min-w-0 bg-bg border-t border-border md:border md:rounded-2xl md:mr-4 md:mb-4"
-      >
-        <div className={`${widthClass} px-4 py-6 md:px-12 md:py-10`}>
-          <div className="mb-6 md:mb-8">
-            <h1 className="text-[26px] md:text-[28px] font-normal leading-tight tracking-tight text-text">
-              {title}
-            </h1>
-            {subtitle && <p className="text-sm md:text-[15px] text-text-dim mt-1.5">{subtitle}</p>}
+      {mobileOpen && (
+        <div
+          aria-hidden="true"
+          data-testid="drawer-scrim"
+          onClick={() => setMobileOpen(false)}
+          className="fixed inset-0 z-40 bg-[rgba(23,23,28,0.45)] md:hidden"
+        />
+      )}
+      <Sidebar
+        displayName={displayName}
+        setupMode={setupMode}
+        mobileOpen={mobileOpen}
+        onClose={() => setMobileOpen(false)}
+        inboxCount={setupMode ? null : inboxCount}
+      />
+      <main id="main" className="min-w-0 px-4 pb-12 pt-[22px] md:px-10 md:pb-16 md:pt-10">
+        <div className={`mx-auto ${widthClass}`}>
+          <div className="mb-6 flex flex-col items-start justify-between gap-3 md:flex-row md:items-end md:gap-5">
+            <div className="min-w-0">
+              <h1 className="font-display text-[28px] font-extrabold leading-[1.05] tracking-[-0.035em] text-text md:text-[34px]">
+                {title}
+              </h1>
+              {subtitle && <p className="mt-1.5 text-[15px] text-text-muted">{subtitle}</p>}
+            </div>
+            {actions && <div className="shrink-0 pb-1 pr-1">{actions}</div>}
           </div>
           {children}
         </div>

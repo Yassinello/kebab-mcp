@@ -155,16 +155,16 @@ export function UnderlineTabs<T extends string>({
                 aria-controls={`${idBase}-panel`}
                 tabIndex={selected ? 0 : -1}
                 onClick={() => onChange(t.id)}
-                className={`-mb-px inline-flex items-center gap-1.5 whitespace-nowrap border-b-2 px-1 pb-3 pt-1 text-sm font-medium transition-colors rounded-t-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                className={`-mb-px inline-flex items-center gap-1.5 whitespace-nowrap border-b-2 px-1 pb-3 pt-1 text-sm font-medium transition-colors rounded-t-sm focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                   selected
-                    ? "border-accent text-accent"
+                    ? "border-accent text-accent-ink"
                     : "border-transparent text-text-dim hover:text-text hover:border-border"
                 }`}
               >
                 {t.label}
                 {t.count !== undefined && (
                   <span
-                    className={`text-xs tabular-nums ${selected ? "text-accent" : "text-text-muted"}`}
+                    className={`text-xs tabular-nums ${selected ? "text-accent-ink" : "text-text-muted"}`}
                   >
                     {t.count}
                   </span>

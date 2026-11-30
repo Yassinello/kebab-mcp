@@ -353,7 +353,7 @@ export function AdvancedSection() {
             </button>
             <button
               onClick={() => proceedAfterConfirm(phase)}
-              className="text-xs font-medium px-4 py-1.5 rounded-md bg-accent text-white hover:bg-accent/90"
+              className="text-xs font-medium px-4 py-1.5 rounded-md bg-accent text-on-accent hover:bg-accent/90"
             >
               I understand, continue
             </button>
@@ -419,7 +419,7 @@ export function AdvancedSection() {
             <button
               onClick={() => confirmImport(phase)}
               disabled={phase.diff.added.length + phase.diff.updated.length === 0}
-              className="text-xs font-medium px-4 py-1.5 rounded-md bg-accent text-white hover:bg-accent/90 disabled:opacity-50"
+              className="text-xs font-medium px-4 py-1.5 rounded-md bg-accent text-on-accent hover:bg-accent/90 disabled:opacity-50"
             >
               {phase.diff.added.length + phase.diff.updated.length === 0
                 ? "Nothing to import"
@@ -435,7 +435,7 @@ export function AdvancedSection() {
           <div className="flex justify-end pt-2">
             <button
               onClick={() => setPhase({ kind: "idle" })}
-              className="text-xs font-medium px-4 py-1.5 rounded-md bg-accent text-white hover:bg-accent/90"
+              className="text-xs font-medium px-4 py-1.5 rounded-md bg-accent text-on-accent hover:bg-accent/90"
             >
               Close
             </button>
@@ -553,7 +553,7 @@ export function AdvancedSection() {
               type="button"
               onClick={savePat}
               disabled={patSaving || !patValue.trim()}
-              className="bg-accent text-white text-sm font-medium px-4 py-2 rounded-md hover:bg-accent/90 disabled:opacity-50 transition-colors"
+              className="bg-accent text-on-accent text-sm font-medium px-4 py-2 rounded-md hover:bg-accent/90 disabled:opacity-50 transition-colors"
             >
               {patSaving ? "Saving..." : "Save token"}
             </button>
@@ -566,7 +566,7 @@ export function AdvancedSection() {
               {testRunning ? "Testing..." : "Test connection"}
             </button>
             {patSaved && <span className="text-xs text-green">Token saved</span>}
-            {patError && <span className="text-xs text-red-500">{patError}</span>}
+            {patError && <span className="text-xs text-red">{patError}</span>}
           </div>
 
           {/* Test result inline */}
@@ -690,7 +690,7 @@ function AuthPrompt({
         <button
           onClick={() => token && onSubmit(token)}
           disabled={!token}
-          className="text-xs font-medium px-4 py-1.5 rounded-md bg-accent text-white hover:bg-accent/90 disabled:opacity-50"
+          className="text-xs font-medium px-4 py-1.5 rounded-md bg-accent text-on-accent hover:bg-accent/90 disabled:opacity-50"
         >
           Continue
         </button>
