@@ -17,7 +17,7 @@ Left for the owner:
 2. **CI guards**: `.github/workflows/*.yml` accept both repo names. Drop
    `'Yassinello/kebab-mcp'` once the rename is done (and update
    `tests/contract/workflows-upstream-guard.test.ts` + `skills-conformance.test.ts`).
-3. **Domain**: point `doggybrain.app` (`PRODUCT.siteUrl`) at the showcase
+3. **Domain**: buy `doggybrain.ai`, point it at the showcase
    Vercel project; optionally rename the Vercel projects.
 4. **Landing deploy URLs**: `app/landing/deploy-url.ts` (`REPO_URL`,
    `SHOWCASE_URL`, Deploy Button `project-name`) still says kebab-mcp /
