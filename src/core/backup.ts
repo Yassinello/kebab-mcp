@@ -125,6 +125,15 @@ export const AUTHZ_KEY_PREFIXES: readonly string[] = ["devices:", "brainprofile:
  * import, the full one (`includeSecrets`) included — a backup must not
  * widen or swap what a client may do. Profiles are only changed in the
  * dashboard, in the browser.
+ *
+ * Intentional exception, outside this module: "Bring your brain"
+ * (src/core/brain-import.ts → `importBrainProfile`) brings the profiles of a
+ * `.dbrain` file. It is owner-driven and runs only from the dashboard's
+ * browser session (`/api/admin/brain/import`, browserSessionStep), never
+ * from `mcp_backup_import` or any MCP tool; it binds no client to them
+ * (AI clients come back as entries to reconnect, never as `devices:*`
+ * keys), keeps what is here unless the owner chose "replace", and never
+ * re-creates a profile deleted here.
  */
 const NEVER_IMPORTED_PREFIXES: readonly string[] = ["brainprofile:"];
 
@@ -147,6 +156,8 @@ export const EPHEMERAL_KEY_PREFIXES: readonly string[] = [
   "approvals:index:",
   // Memory spec v2, lot 2 (MST-03): the copy between storages in progress.
   "vstore:",
+  // "Bring your brain": the import of a .dbrain file in progress (job, lock).
+  "brainmove:",
 ];
 
 /**

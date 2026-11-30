@@ -187,6 +187,10 @@ describe("tab aliases (old URLs keep working)", () => {
     );
     expect(legacyConfigRedirect({ tab: "health" })).toBe("/config?tab=settings&section=health");
     expect(legacyConfigRedirect({ tab: "storage" })).toBe("/config?tab=settings&section=storage");
+    // "Take your brain to go": the old About you → Your data sub-tab.
+    expect(legacyConfigRedirect({ tab: "profile", sub: "data" })).toBe(
+      "/config?tab=settings&section=data"
+    );
     expect(legacyConfigRedirect({ tab: "documentation" })).toBe(
       "/config?tab=settings&section=documentation"
     );

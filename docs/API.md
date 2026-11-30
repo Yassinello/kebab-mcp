@@ -166,6 +166,20 @@ Memory spec v2, lot 2 (MST-01..03): Memory → Storage. GET: `active` (`kind`: `
 - `move-report { from, to, switchAfter? = true }` → `{ job }` in phase `compare` or `ready` with `report` (`sourceNotes`, `targetNotes`, `toCopy`, `bytesToCopy`, `conflicts`, `toCompare`, `unchanged`, `skipped`, `tooLarge`, `samples`). Nothing is written. `409 busy` while a copy runs; `409 env_override` with `switchAfter` when the environment decides.
 - `move-start` → starts the copy and runs a first step; `move-step` → continues for ~40 s (phases `copy` → `switch` → `index` → `done`; `progress`: `done`, `total`, `copied`, `replaced`, `keptAside`, `unchanged`, `failed`; `failures` ≤ 50; `index` progress of the reindex); `move-cancel` → forgets the job (copied notes stay). Errors: `google_drive` (Google refused: reconnect with storage access), `github_token_invalid`, `github_forbidden`, `github_repo_not_found`.
 
+### GET|POST /api/admin/brain/export
+
+"Take your brain to go" (`src/core/brain-file.ts`). GET → `{ summary }`: `counts` per category (`about`, `skills`, `memory` (facts), `notes`, `profiles`, `customTools`, `api`, `connectors`, `settings`, `clients`, `secrets`), `memoryNotes`, `notes` (`storage`, `canReference`, `where`, `bytes`), `secretsAvailable`, `secretNames` (names only, never values), `version`. POST (browser session) `{ notes: "include" | "reference", includeSecrets?: boolean, passphrase?: string }` streams `doggybrain-<date>.dbrain` (a zip: `manifest.json` with format `doggybrain-brain`, version and per-file SHA-256; `brain/*.json`; `notes/index.json` and `notes/part-NNNN.json` (≤ 1 MB, ≤ 200 notes each); `secrets.json` only with `includeSecrets`, scrypt + AES-256-GCM). `"reference"` applies to a GitHub / Drive storage only (the notes stay there). `400 weak_passphrase` under 10 characters. See docs/SECURITY.md §3f.
+
+### GET|POST /api/admin/brain/import
+
+"Bring your brain" (`src/core/brain-import.ts`). The browser opens the `.dbrain` file and sends it one data file at a time (each ≤ 3 MB, body ≤ 4 MB). GET → `{ job, storage, reconnect }`: the import in progress or the last one (`phase`: `importing` | `index` | `done`, `strategy`, `done` (files applied), `next`, `cursor` inside a notes part, `results` per category `{ added, replaced, kept, unchanged, failed }`, `warnings`, `reconnect`, `index`), the storage in use here, the AI clients to connect again (labels). POST (browser session) `{ action, … }`:
+
+- `inspect { manifest, path?, content?, passphrase? }` → checks the manifest (`400 not_brain`, `400 version` for a newer format, `400 invalid`), then one file against its checksum (`400 checksum`) → `{ report: { category, label, total, added, unchanged, conflicts, skipped, samples, notes } }`. `secrets.json` needs the passphrase (`400 wrong_passphrase`). Writes nothing.
+- `start { manifest, strategy: "keep" | "replace" }` → `{ job }`. Same file id as an unfinished job: resumes it; another file: `409 busy` (cancel first).
+- `apply { path, content, passphrase?, skip? }` → `{ job }` — the file `job.next` names (`409 out_of_order` otherwise). Order: about, skills, custom tools, API connections, connector settings, secrets (`skip: true` leaves them out), settings, notes parts, profiles, clients. A notes part stops after ~40 s with `cursor` set: send it again.
+- `step` → rebuilds the search index (phase `index` → `done`).
+- `cancel` → forgets the job (what is imported stays); `reconnect-clear` → empties the "AI clients to connect again" list.
+
 ### GET /api/admin/approvals
 
 - **Auth:** admin (`withAdminAuth`), root scope only.

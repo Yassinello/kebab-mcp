@@ -74,6 +74,7 @@ export function TestStep({ durableBackend, onBack }: TestStepProps): JSX.Element
 
   const dashboardHref = dashboardUrl("", state.token);
   const skillHref = dashboardUrl("tab=skills&panel=kebab-skill", state.token);
+  const importHref = dashboardUrl("tab=settings&section=data&import=1", state.token);
 
   return (
     <section>
@@ -86,6 +87,8 @@ export function TestStep({ durableBackend, onBack }: TestStepProps): JSX.Element
           conversation. Every AI client you connect later shares the same profile, skills and notes.
         </p>
       </header>
+
+      <ImportBrainPanel href={importHref} />
 
       <NameAssistantPanel />
 
@@ -126,6 +129,37 @@ export function TestStep({ durableBackend, onBack }: TestStepProps): JSX.Element
 }
 
 // ── Panels ────────────────────────────────────────────────────────────
+
+/**
+ * "Take your brain to go": moving from another Doggybrain? The import runs
+ * in the dashboard (Settings → Your data → Bring your brain), signed in by
+ * the same link as "Open my dashboard".
+ */
+export function ImportBrainPanel({ href }: { href: string }) {
+  return (
+    <section
+      aria-labelledby="import-brain-title"
+      data-testid="import-brain"
+      className="mb-6 rounded-lg border border-border bg-bg px-5 py-4 flex flex-wrap items-center justify-between gap-3"
+    >
+      <div className="min-w-0">
+        <h2 id="import-brain-title" className="text-sm font-semibold text-text">
+          I already have a {PRODUCT.name}
+        </h2>
+        <p className="mt-0.5 text-xs text-text-dim leading-relaxed">
+          Bring your brain: About you, skills, memory, notes, profiles and settings from your
+          .dbrain file.
+        </p>
+      </div>
+      <a
+        href={href}
+        className="inline-block px-4 py-2 rounded-lg font-semibold text-sm transition-colors bg-bg-soft hover:bg-bg-nav-hover text-text border border-border"
+      >
+        Import my brain →
+      </a>
+    </section>
+  );
+}
 
 function readPending(): PendingAssistant | null {
   try {

@@ -79,8 +79,11 @@ function ReportRow({ name, value }: { name: string; value: unknown }) {
 }
 
 /**
- * C1.4 — "Your data": export everything, or import a backup made by the
- * export (POST /api/config/export with the zip as the body).
+ * C1.4 — a readable copy: everything as Markdown and plain files in a zip
+ * (opens in Obsidian, skills drop into ~/.claude/skills), and the import of
+ * such a zip (POST /api/config/export with the zip as the body). Shown
+ * under Settings → Your data, after "Take your brain to go" / "Bring your
+ * brain" (the complete move between instances, app/config/tabs/brain-move.tsx).
  */
 export function YourDataSection({ onImported }: { onImported?: () => void }) {
   const fileRef = useRef<HTMLInputElement>(null);
@@ -126,11 +129,12 @@ export function YourDataSection({ onImported }: { onImported?: () => void }) {
   return (
     <section className="space-y-4" aria-labelledby="data-title">
       <div>
-        <h2 id="data-title" className="text-[19px] font-bold tracking-[-0.02em]">
-          Your data
-        </h2>
+        <h3 id="data-title" className="text-base font-semibold text-text">
+          A readable copy
+        </h3>
         <p className="text-sm text-text-dim mt-1">
-          Keep a copy of everything, or bring a copy back.
+          Your profiles, skills and notes as Markdown files in a zip, to read or keep anywhere. To
+          move to another Doggybrain, use &ldquo;Take your brain to go&rdquo; above.
         </p>
       </div>
       <div>

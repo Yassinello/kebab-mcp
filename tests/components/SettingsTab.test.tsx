@@ -40,6 +40,11 @@ vi.mock("../../app/config/tabs/settings/advanced-section", () => ({
 vi.mock("../../app/config/tabs/storage", () => ({
   StorageTab: () => <div data-testid="storage-section">storage body</div>,
 }));
+vi.mock("../../app/config/tabs/your-data-page", () => ({
+  YourDataPage: ({ highlightImport }: { highlightImport?: boolean }) => (
+    <div data-testid="data-section">{highlightImport ? "import" : "data"}</div>
+  ),
+}));
 vi.mock("../../app/config/tabs/health", () => ({
   HealthTab: () => <div data-testid="health-section">health body</div>,
 }));
@@ -158,9 +163,9 @@ describe("SettingsTab — General", () => {
 });
 
 describe("SettingsTab — sections", () => {
-  it("lists General, Storage, Health and Documentation; developer sections are hidden", () => {
+  it("lists General, Storage, Your data, Health and Documentation; developer sections are hidden", () => {
     renderTab();
-    expect(navLabels()).toEqual(["General", "Storage", "Health", "Documentation"]);
+    expect(navLabels()).toEqual(["General", "Storage", "Your data", "Health", "Documentation"]);
     expect(within(sectionNav()).getByRole("link", { name: "General" })).toHaveAttribute(
       "aria-current",
       "page"
@@ -174,11 +179,19 @@ describe("SettingsTab — sections", () => {
     expect([...select.options].map((o) => o.value)).toEqual([
       "general",
       "storage",
+      "data",
       "health",
       "documentation",
     ]);
     fireEvent.change(select, { target: { value: "storage" } });
     expect(nav.push).toHaveBeenCalledWith("/config?tab=settings&section=storage");
+  });
+
+  it("Your data: Take your brain to go / Bring your brain (?import=1 opens the import)", async () => {
+    nav.params = new URLSearchParams("tab=settings&section=data&import=1");
+    renderTab("data");
+    expect(screen.getByRole("heading", { level: 2, name: "Your data" })).toBeInTheDocument();
+    expect(await screen.findByTestId("data-section")).toHaveTextContent("import");
   });
 
   it("renders the section given by ?section=", async () => {
@@ -229,6 +242,7 @@ describe("SettingsTab — developer mode", () => {
     expect(navLabels()).toEqual([
       "General",
       "Storage",
+      "Your data",
       "Health",
       "Documentation",
       "Tools",
