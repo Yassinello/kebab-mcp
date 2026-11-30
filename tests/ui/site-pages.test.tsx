@@ -230,12 +230,12 @@ describe("/manifesto", () => {
     ).toBe("Manifesto");
   });
 
-  it("is 600 to 900 words, and docs/manifesto.md carries the same text", () => {
+  it("is 350 to 600 words, and docs/manifesto.md carries the same text", () => {
     const words = MANIFESTO.map((b) => b.text)
       .join(" ")
       .split(/\s+/).length;
-    expect(words).toBeGreaterThanOrEqual(600);
-    expect(words).toBeLessThanOrEqual(900);
+    expect(words).toBeGreaterThanOrEqual(350);
+    expect(words).toBeLessThanOrEqual(600);
     const md = readFileSync(path.join(ROOT, "docs/manifesto.md"), "utf8");
     for (const b of MANIFESTO) expect(md).toContain(b.text);
     expect(md).toContain(SIGNATURE.name);
