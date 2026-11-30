@@ -133,7 +133,7 @@ Every outgoing action (the spec-v2 tools above and `linkedin_send_connection`, `
 
 **Approving sends — `KEBAB_APPROVAL_MODE`.**
 
-- `link` (default): the preview comes with an approval link. Open it (you sign in like on `/config`), check the account, recipient and exact text, then click **Approve** or **Reject**. Tell the assistant it is approved: it calls the tool again with the `preview_id` and Kebab sends the approved payload, once — whatever the assistant passes on that call. Links expire after 15 minutes. `confirm: true` on its own is refused. Attachments must be resent identical (they are checked by hash, not stored). On Docker / self-hosted instances set `KEBAB_PUBLIC_URL` (e.g. `https://mcp.example.com`) so the link points to your host; on Vercel it is derived automatically.
+- `link` (default): the preview comes with an approval link. Open it (you sign in like on `/config`), check the account, recipient and exact text, then click **Approve** or **Reject**. Tell the assistant it is approved: it calls the tool again with the `preview_id` and Doggybrain sends the approved payload, once — whatever the assistant passes on that call. Links expire after 15 minutes. `confirm: true` on its own is refused. Attachments must be resent identical (they are checked by hash, not stored). On Docker / self-hosted instances set `KEBAB_PUBLIC_URL` (e.g. `https://mcp.example.com`) so the link points to your host; on Vercel it is derived automatically.
 - `confirm`: the previous behaviour — the assistant sends after `confirm: true` (spec-v2 tools) or directly (historical LinkedIn tools). The assistant can then approve on its own; use it only if you accept that.
 
 See `docs/SECURITY.md` → *Trust model* for what is and is not protected.

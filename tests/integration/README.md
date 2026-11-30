@@ -45,7 +45,7 @@ npx vitest run tests/integration/config-update-github-live.test.ts
 #### Fixture setup
 
 Maintain at least two fork repos under your account at known commit
-offsets relative to `Yassinello/kebab-mcp:main`:
+offsets relative to `Yassinello/doggybrain:main`:
 
 1. **BEHIND fork** — fork reset to an older commit on `main` (e.g.,
    a tag from v0.10). Compare against upstream MUST return
@@ -61,7 +61,7 @@ offsets relative to `Yassinello/kebab-mcp:main`:
 Re-create offsets when upstream advances:
 
 ```bash
-git remote add upstream https://github.com/Yassinello/kebab-mcp.git
+git remote add upstream https://github.com/Yassinello/doggybrain.git
 git fetch upstream
 git reset --hard <known-offset-sha>     # for the BEHIND fork
 git push --force origin main

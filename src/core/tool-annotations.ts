@@ -25,7 +25,7 @@ import type { ConnectorManifest, ToolDefinition } from "./types";
 /** Non-core connectors whose tools act on a closed, user-owned domain. */
 const CLOSED_WORLD_CONNECTORS: ReadonlySet<string> = new Set(["vault"]);
 
-/** MCP `ToolAnnotations` subset Kebab publishes for every tool. */
+/** MCP `ToolAnnotations` subset Doggybrain publishes for every tool. */
 export interface KebabToolAnnotations {
   title: string;
   readOnlyHint: boolean;

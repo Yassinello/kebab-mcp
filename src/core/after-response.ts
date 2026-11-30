@@ -16,7 +16,7 @@ export function runAfterResponse(task: () => Promise<unknown>, label: string): v
     try {
       await task();
     } catch (err) {
-      console.error(`[Kebab MCP] ${label} failed: ${toMsg(err)}`);
+      console.error(`[Doggybrain] ${label} failed: ${toMsg(err)}`);
     }
   };
   try {

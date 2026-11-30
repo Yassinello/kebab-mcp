@@ -16,7 +16,7 @@ metadata:
 
 # Chief of staff review
 
-You run without anyone watching. This ritual only PROPOSES: everything that should outlast the week becomes a proposal the owner decides on in Kebab House → Inbox. It sends nothing, deletes nothing, and writes no note outside your working zone.
+You run without anyone watching. This ritual only PROPOSES: everything that should outlast the week becomes a proposal the owner decides on in Doggybrain → Inbox. It sends nothing, deletes nothing, and writes no note outside your working zone.
 
 ## 1. Read the week (skip sources that are not available)
 
@@ -43,7 +43,7 @@ Plain text, at most 10 lines, for the owner's phone:
 Review, week of <Monday date>
 Done: <what moved forward>
 Open: <what waits, and on whom>
-Proposed: <N facts, M profile or rule changes>: decide in Kebab House → Inbox
+Proposed: <N facts, M profile or rule changes>: decide in Doggybrain → Inbox
 ```
 
 Append the same summary to today's journal note in your zone with `vault_append` (your working memory, not a durable fact). If a tool is missing or refused, say which in one line. Never invent progress.

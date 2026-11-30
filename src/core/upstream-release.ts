@@ -4,7 +4,7 @@
  * Why: one-click updates need a GitHub token on the user's repo. Most
  * people never create one, so their dashboard said nothing at all about
  * new versions and they stayed on the release of their install day.
- * Upstream (`Yassinello/kebab-mcp`) is public: its latest release can be
+ * Upstream (`PRODUCT.repoUrl`) is public: its latest release can be
  * read anonymously, and the build knows its own version. Comparing the two
  * is enough to say "vX.Y.Z is available"; installing it still needs the
  * token (or GitHub's UI).
@@ -21,12 +21,10 @@
  * Never throws: any failure gives `null`, and the caller shows nothing.
  */
 
-// `@/*` maps to `./src/*` only — `app/landing/deploy-url` lives outside
-// the alias and must be imported relatively from src/core.
-import { UPSTREAM_OWNER, UPSTREAM_REPO_SLUG } from "../../app/landing/deploy-url";
+import { UPSTREAM_FULL_NAME } from "./constants/brand";
 import { compareVersions } from "./release-sync";
 
-const UPSTREAM_FULL = `${UPSTREAM_OWNER}/${UPSTREAM_REPO_SLUG}`;
+const UPSTREAM_FULL = UPSTREAM_FULL_NAME;
 
 /** KV key of the cached latest upstream release (global, not tenant data). */
 export const UPSTREAM_RELEASE_KV_KEY = "global:upstream-release";

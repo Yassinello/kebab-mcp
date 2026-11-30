@@ -16,7 +16,7 @@ export function claudeAddConnectorUrl(mcpUrl: string, name: string = PRODUCT.nam
 }
 
 /** Cursor: MCP install deeplink (config is base64 JSON). OAuth happens in Cursor. */
-export function cursorInstallUrl(mcpUrl: string, name = "kebab-house"): string {
+export function cursorInstallUrl(mcpUrl: string, name: string = PRODUCT.slug): string {
   // btoa: available in browsers and Node 16+ (this module runs in client components).
   const config = btoa(JSON.stringify({ url: mcpUrl }));
   const q = new URLSearchParams({ name, config });
@@ -25,8 +25,8 @@ export function cursorInstallUrl(mcpUrl: string, name = "kebab-house"): string {
 
 /** Claude Code: OAuth is negotiated by the CLI on first use. */
 export function claudeCodeAddCommand(mcpUrl: string): string {
-  return `claude mcp add --transport http kebab-house ${mcpUrl}`;
+  return `claude mcp add --transport http ${PRODUCT.slug} ${mcpUrl}`;
 }
 
 /** The sentence users type in their client to start the guided setup. */
-export const SETUP_PHRASE = "Set up my Kebab House";
+export const SETUP_PHRASE = "Set up my Doggybrain";

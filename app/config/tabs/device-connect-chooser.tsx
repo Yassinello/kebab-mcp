@@ -4,7 +4,7 @@
  * AI clients page — "Connect a client": one button, three plain choices,
  * then (profiles v3, spec §6.2) "Which profile".
  *
- *   (a) Claude or ChatGPT — they sign in with the Kebab URL (OAuth): pick
+ *   (a) Claude or ChatGPT — they sign in with the Doggybrain URL (OAuth): pick
  *       the profile here, then the URL to copy and the few steps in each
  *       app; the consent page asks for the same profile. No key is created.
  *   (b) A tool that needs a key (Claude Code, Cursor, scripts) — a managed
@@ -17,6 +17,7 @@
  */
 import { useEffect, useState } from "react";
 import { toMsg } from "@/core/error-utils";
+import { PRODUCT } from "@/core/constants/brand";
 import { BUTTON } from "../../components/buttons";
 import { CopyButton, CopyField } from "./device-copy";
 import { useProfiles, type ProfilesState } from "./device-profile";
@@ -34,7 +35,7 @@ export type ConnectPath = "signin" | "key" | "assistant";
 const CHOICES: { path: ConnectPath; title: string; text: string }[] = [
   {
     path: "signin",
-    title: "Claude or ChatGPT (signs in with your Kebab URL)",
+    title: "Claude or ChatGPT (signs in with your Doggybrain URL)",
     text: "Paste one address in the app and sign in. No key to copy.",
   },
   {
@@ -57,7 +58,7 @@ function SignInSteps({ mcpUrl, profile }: { mcpUrl: string; profile: ChosenProfi
         <strong className="font-medium">{profile.name}</strong> ({modeLabel(profile.mode)}), then
         Allow.
       </p>
-      <CopyField id="connect-url" label="Your Kebab URL" value={mcpUrl} copyLabel="Copy URL" />
+      <CopyField id="connect-url" label="Your Doggybrain URL" value={mcpUrl} copyLabel="Copy URL" />
       <div className="space-y-3 text-sm text-text">
         <div>
           <p className="font-medium">Claude (web, Desktop or mobile)</p>
@@ -305,9 +306,13 @@ function KeySteps({
     );
   }
 
-  const claudeCode = `claude mcp add --transport http kebab ${mcpUrl} --header "Authorization: Bearer ${token}"`;
+  const claudeCode = `claude mcp add --transport http ${PRODUCT.slug} ${mcpUrl} --header "Authorization: Bearer ${token}"`;
   const cursor = JSON.stringify(
-    { mcpServers: { kebab: { url: mcpUrl, headers: { Authorization: `Bearer ${token}` } } } },
+    {
+      mcpServers: {
+        [PRODUCT.slug]: { url: mcpUrl, headers: { Authorization: `Bearer ${token}` } },
+      },
+    },
     null,
     2
   );

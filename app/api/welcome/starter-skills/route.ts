@@ -9,7 +9,7 @@ import { composeRequestPipeline, rehydrateStep, type PipelineContext } from "@/c
  * GET  /api/welcome/starter-skills              → list the ritual templates
  * POST /api/welcome/starter-skills  { id }      → install one into the user's store
  *
- * Kebab House RIT-02: the "starter skills" are now the ritual templates
+ * Doggybrain RIT-02: the "starter skills" are now the ritual templates
  * (content/skill-templates/, see src/connectors/skills/lib/templates.ts).
  * Same contract as before: GET → { skills: [{ id, name, description, icon,
  * … }] }, POST { id } → { ok, id } (plus `action`: created | updated |

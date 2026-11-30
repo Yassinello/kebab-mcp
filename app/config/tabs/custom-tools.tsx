@@ -211,9 +211,9 @@ function CustomToolsListView() {
                 What it is
               </h4>
               <p>
-                A Custom Tool is a JSON-defined sequence of steps that calls existing Kebab tools
-                (vault, slack, gmail…) and shapes the result. The composed tool appears as a regular
-                MCP tool to your AI clients (Claude, Cursor…).
+                A Custom Tool is a JSON-defined sequence of steps that calls existing Doggybrain
+                tools (vault, slack, gmail…) and shapes the result. The composed tool appears as a
+                regular MCP tool to your AI clients (Claude, Cursor…).
               </p>
             </div>
             <div>
@@ -222,8 +222,8 @@ function CustomToolsListView() {
               </h4>
               <ul className="list-disc pl-5 space-y-1">
                 <li>
-                  <code className="text-text">tool</code> — invoke another Kebab tool by name. Save
-                  its result under <code className="text-text">saveAs</code> to reuse it.
+                  <code className="text-text">tool</code> — invoke another Doggybrain tool by name.
+                  Save its result under <code className="text-text">saveAs</code> to reuse it.
                 </li>
                 <li>
                   <code className="text-text">transform</code> — render a Mustache template against

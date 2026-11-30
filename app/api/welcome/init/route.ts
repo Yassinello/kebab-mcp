@@ -120,7 +120,7 @@ async function welcomeInitHandler(ctx: PipelineContext): Promise<Response> {
     flushResult = await flushBootstrapToKvIfAbsent();
   } catch (err) {
     const msg = toMsg(err);
-    console.error(`[Kebab MCP first-run] flushBootstrapToKvIfAbsent failed: ${msg}`);
+    console.error(`[Doggybrain first-run] flushBootstrapToKvIfAbsent failed: ${msg}`);
     return NextResponse.json(
       {
         error: "Token minted but persistence to KV failed — please retry. Details: " + msg,
@@ -147,31 +147,31 @@ async function welcomeInitHandler(ctx: PipelineContext): Promise<Response> {
   let redeployTriggered = false;
   let redeployError: string | undefined;
 
-  console.info("[Kebab MCP first-run] auto-magic mode: writing MCP_AUTH_TOKEN to Vercel...");
+  console.info("[Doggybrain first-run] auto-magic mode: writing MCP_AUTH_TOKEN to Vercel...");
   try {
     await getEnvStore().write({ MCP_AUTH_TOKEN: token });
     envWritten = true;
   } catch (e) {
     const msg = toMsg(e);
-    console.warn(`[Kebab MCP first-run] auto-magic env write failed: ${msg}`);
+    console.warn(`[Doggybrain first-run] auto-magic env write failed: ${msg}`);
   }
 
-  console.info("[Kebab MCP first-run] auto-magic mode: triggering redeploy...");
+  console.info("[Doggybrain first-run] auto-magic mode: triggering redeploy...");
   try {
     const result = await triggerVercelRedeploy();
     if (result.ok) {
       redeployTriggered = true;
       console.info(
-        `[Kebab MCP first-run] auto-magic mode: redeploy triggered (deployment=${result.deploymentId ?? "?"})`
+        `[Doggybrain first-run] auto-magic mode: redeploy triggered (deployment=${result.deploymentId ?? "?"})`
       );
     } else {
       redeployError = result.error;
-      console.warn(`[Kebab MCP first-run] auto-magic redeploy failed: ${result.error}`);
+      console.warn(`[Doggybrain first-run] auto-magic redeploy failed: ${result.error}`);
     }
   } catch (e) {
     const msg = toMsg(e);
     redeployError = msg;
-    console.warn(`[Kebab MCP first-run] auto-magic redeploy threw: ${msg}`);
+    console.warn(`[Doggybrain first-run] auto-magic redeploy threw: ${msg}`);
   }
 
   return NextResponse.json({

@@ -1,5 +1,5 @@
 /**
- * Structured error system for Kebab MCP tool handlers.
+ * Structured error system for Doggybrain tool handlers.
  * All packs should use McpToolError for machine-readable diagnostics.
  */
 

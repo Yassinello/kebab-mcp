@@ -192,7 +192,7 @@ describe("SettingsTab — sections", () => {
     expect(await screen.findByTestId("docs-section")).toHaveTextContent("FAQ");
     expect(screen.getByRole("link", { name: /GitHub repository/ })).toHaveAttribute(
       "href",
-      "https://github.com/Yassinello/kebab-mcp"
+      "https://github.com/Yassinello/doggybrain"
     );
   });
 

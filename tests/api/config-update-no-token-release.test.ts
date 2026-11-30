@@ -86,11 +86,11 @@ describe("GET /api/config/update — no token, newer release upstream", () => {
       available: true,
       installedVersion: VERSION,
       latestVersion: NEXT,
-      releaseUrl: `https://github.com/Yassinello/kebab-mcp/releases/tag/v${NEXT}`,
+      releaseUrl: `https://github.com/Yassinello/doggybrain/releases/tag/v${NEXT}`,
     });
     // Anonymous read of upstream only — never the user's repo.
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(String(fetchMock.mock.calls[0]![0])).toContain("/repos/Yassinello/kebab-mcp/");
+    expect(String(fetchMock.mock.calls[0]![0])).toContain("/repos/Yassinello/doggybrain/");
     // Cached for the next page loads.
     expect(kvSet).toHaveBeenCalledWith(
       UPSTREAM_RELEASE_KV_KEY,

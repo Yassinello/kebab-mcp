@@ -74,7 +74,7 @@ function stubMemory(totalNotes = 3) {
             content: `# Idea\n${HOSTILE}`,
             provenance: "external",
             updatedAt: new Date(Date.now() - 5 * 60_000).toISOString(),
-            change: { message: "Saved from a web page", author: "Kebab House" },
+            change: { message: "Saved from a web page", author: "Doggybrain" },
           })
         );
       }

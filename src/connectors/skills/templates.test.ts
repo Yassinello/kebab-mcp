@@ -192,7 +192,7 @@ describe("template loader (RIT-01/02)", () => {
     expect(t.body).toMatch(/inbox\.md/);
     expect(t.body).toMatch(/calendar tool/);
     expect(t.body).toMatch(/mail tool/);
-    expect(t.body).toMatch(/Kebab House → Inbox/);
+    expect(t.body).toMatch(/Doggybrain → Inbox/);
     expect(t.body).toMatch(/writes nothing durable/);
     // No tool that writes, proposes or sends.
     for (const w of [
@@ -217,7 +217,7 @@ describe("template loader (RIT-01/02)", () => {
     for (const ref of ["`memory_remember`", "`my_context_update`", "`brain_proposals`"]) {
       expect(t.body).toContain(ref);
     }
-    expect(t.body).toMatch(/Kebab House → Inbox/);
+    expect(t.body).toMatch(/Doggybrain → Inbox/);
     expect(t.body).toMatch(/only PROPOSES/);
     expect(t.body).toMatch(/## 3\. Summary/);
     // Its only direct write is the summary in its own journal (working memory).
@@ -256,7 +256,7 @@ describe("template install (RIT-02/03/04)", () => {
     expect(await getSkillCurrentVersion("remember")).toBe(1);
   });
 
-  it("accepts the Kebab id as well as the Agent Skills name", async () => {
+  it("accepts the Doggybrain id as well as the Agent Skills name", async () => {
     expect(await installSkillTemplate("read_later")).toMatchObject({ ok: true, id: "read_later" });
   });
 
@@ -383,7 +383,7 @@ describe("master relay (RLY-01/02)", () => {
     expect(parsed.body).toMatch(/not available in this conversation, say so and stop/);
   });
 
-  it("its body is a short guide to using Kebab House", () => {
+  it("its body is a short guide to using Doggybrain", () => {
     const parsed = parseSkillMd(masterRelaySkillMd(["remember"]));
     const body = parsed.body;
     expect(body.length).toBeLessThan(2000);
@@ -395,7 +395,7 @@ describe("master relay (RLY-01/02)", () => {
     expect(body).toMatch(/Never save passwords, keys or other secrets/);
     expect(body).toMatch(/Never say a message was sent before they confirmed it/);
     expect(body).toMatch(/`kebab_config`[^\n]*confirms the change in their browser/);
-    expect(body).toMatch(/entered only in the Kebab House dashboard, never in the chat/);
+    expect(body).toMatch(/entered only in the Doggybrain dashboard, never in the chat/);
     expect(body).toContain(`"${SETUP_PHRASE}", call \`kebab_setup\``);
     expect(body).toMatch(/not available in this conversation, say so and stop/);
     // Still the router: same name and trigger description.

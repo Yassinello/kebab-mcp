@@ -192,7 +192,7 @@ describe("GET github-api — behind upstream (update available)", () => {
       makeJsonResponse({
         private: false,
         fork: true,
-        parent: { full_name: "Yassinello/kebab-mcp" },
+        parent: { full_name: "Yassinello/doggybrain" },
       })
     );
 
@@ -243,7 +243,7 @@ describe("GET github-api — ahead of upstream", () => {
       makeJsonResponse({
         private: false,
         fork: true,
-        parent: { full_name: "Yassinello/kebab-mcp" },
+        parent: { full_name: "Yassinello/doggybrain" },
       })
     );
     fetchMock.mockResolvedValueOnce(
@@ -280,7 +280,7 @@ describe("GET github-api — breaking change detection", () => {
       makeJsonResponse({
         private: false,
         fork: true,
-        parent: { full_name: "Yassinello/kebab-mcp" },
+        parent: { full_name: "Yassinello/doggybrain" },
       })
     );
     fetchMock.mockResolvedValueOnce(
@@ -319,7 +319,7 @@ describe("GET github-api — breaking change detection", () => {
       makeJsonResponse({
         private: false,
         fork: true,
-        parent: { full_name: "Yassinello/kebab-mcp" },
+        parent: { full_name: "Yassinello/doggybrain" },
       })
     );
     fetchMock.mockResolvedValueOnce(
@@ -364,7 +364,7 @@ describe("POST github-api — diverged guard", () => {
       makeJsonResponse({
         private: false,
         fork: true,
-        parent: { full_name: "Yassinello/kebab-mcp" },
+        parent: { full_name: "Yassinello/doggybrain" },
       })
     );
 
@@ -400,7 +400,7 @@ describe("POST github-api — successful merge", () => {
       makeJsonResponse({
         private: false,
         fork: true,
-        parent: { full_name: "Yassinello/kebab-mcp" },
+        parent: { full_name: "Yassinello/doggybrain" },
       })
     );
 
@@ -435,7 +435,7 @@ describe("POST github-api — conflict", () => {
       makeJsonResponse({
         private: false,
         fork: true,
-        parent: { full_name: "Yassinello/kebab-mcp" },
+        parent: { full_name: "Yassinello/doggybrain" },
       })
     );
 
@@ -467,7 +467,7 @@ describe("POST github-api — auth error", () => {
       makeJsonResponse({
         private: false,
         fork: true,
-        parent: { full_name: "Yassinello/kebab-mcp" },
+        parent: { full_name: "Yassinello/doggybrain" },
       })
     );
 
@@ -498,7 +498,7 @@ describe("POST github-api — not a fork", () => {
       makeJsonResponse({
         private: false,
         fork: true,
-        parent: { full_name: "Yassinello/kebab-mcp" },
+        parent: { full_name: "Yassinello/doggybrain" },
       })
     );
 

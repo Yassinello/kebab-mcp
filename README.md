@@ -1,30 +1,34 @@
 <p align="center">
-  <h1 align="center">Kebab House</h1>
-  <p align="center"><strong>Create your personal AI brain with all the ingredients, and eat it everywhere.</strong></p>
+  <img src="app/icon.svg" width="72" height="72" alt="Doggybrain logo: a dog's head on an orange disc" />
+  <h1 align="center">Doggybrain</h1>
+  <p align="center"><strong>Take your brain to go.</strong></p>
 </p>
 
+> **Kebab House is now Doggybrain.** Same project, same code and same data: only the name changed. Environment variables (`KEBAB_*`), storage keys and MCP tool ids (`kebab_*`) keep their names, so existing deployments and clients keep working.
+
 <p align="center">
-  <a href="https://kebab-mcp.vercel.app/deploy"><strong>🚀 Deploy Kebab House</strong></a>
+  <a href="https://doggybrain.vercel.app/deploy"><strong>🚀 Deploy Doggybrain</strong></a>
   &middot;
-  <a href="https://kebab-mcp.vercel.app"><strong>Website →</strong></a>
+  <a href="https://doggybrain.vercel.app"><strong>Website →</strong></a>
 </p>
 
 <p align="center">
-  Your skills, profile and memory in every AI client.<br />
+  Your personal AI cockpit: one profile, one memory, one skills library, one set of connectors.<br />
+  Plugged into Claude, ChatGPT, Claude Code, Codex and the rest.<br />
   For people who use more than one AI client — say Claude, Cursor and ChatGPT.<br />
   You need a GitHub account and a free Vercel account: about 10 minutes, no code. Free and open source.
 </p>
 
 <p align="center">
-  <strong>Set it up from Claude:</strong> deploy, connect Claude, then say “Set up my Kebab House”. Claude does the rest with you.<br />
+  <strong>Set it up from Claude:</strong> deploy, connect Claude, then say “Set up my Doggybrain”. Claude does the rest with you.<br />
   <a href="docs/CONNECT-CLAUDE.md">Step-by-step guide →</a>
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/github/license/Yassinello/kebab-mcp" alt="License: AGPL-3.0" />
-  <img src="https://img.shields.io/github/v/release/Yassinello/kebab-mcp?label=version" alt="Version" />
-  <a href="https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2FYassinello%2Fkebab-mcp&project-name=kebab-house&repository-name=kebab-house&stores=%5B%7B%22type%22%3A%22integration%22%2C%22integrationSlug%22%3A%22upstash%22%2C%22productSlug%22%3A%22upstash-kv%22%7D%5D"><img src="https://img.shields.io/badge/deploy-vercel-%23000?logo=vercel" alt="Deploy on Vercel" /></a>
-  <img src="https://img.shields.io/github/stars/Yassinello/kebab-mcp?style=social" alt="GitHub stars" />
+  <img src="https://img.shields.io/github/license/Yassinello/doggybrain" alt="License: AGPL-3.0" />
+  <img src="https://img.shields.io/github/v/release/Yassinello/doggybrain?label=version" alt="Version" />
+  <a href="https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2FYassinello%2Fdoggybrain&project-name=doggybrain&repository-name=doggybrain&stores=%5B%7B%22type%22%3A%22integration%22%2C%22integrationSlug%22%3A%22upstash%22%2C%22productSlug%22%3A%22upstash-kv%22%7D%5D"><img src="https://img.shields.io/badge/deploy-vercel-%23000?logo=vercel" alt="Deploy on Vercel" /></a>
+  <img src="https://img.shields.io/github/stars/Yassinello/doggybrain?style=social" alt="GitHub stars" />
 </p>
 
 <p align="center">
@@ -39,7 +43,7 @@
 <p align="center">
   <a href="#in-30-seconds">In 30 seconds</a> &middot;
   <a href="#which-ai-clients">Clients</a> &middot;
-  <a href="#whats-in-the-house">What's inside</a> &middot;
+  <a href="#whats-in-the-brain">What's inside</a> &middot;
   <a href="#quick-start">Quick Start</a> &middot;
   <a href="#configuration">Configuration</a> &middot;
   <a href="#community--roadmap">Community</a> &middot;
@@ -58,7 +62,7 @@
                                  │  one MCP endpoint: sign-in or a device token
                                  ▼
    ┌────────────────────────────────────────────────────────────────────┐
-   │               Kebab House  (your Vercel deploy)                    │
+   │               Doggybrain  (your Vercel deploy)                    │
    │                                                                    │
    │   Skills library  ·  personal profile  ·  memory vault  ·  tools   │
    │                                                                    │
@@ -73,11 +77,11 @@
    └────────────────────────────────────────────────────────────────────┘
 ```
 
-**What it is.** A self-hosted hub that equips the AI clients you already use. You keep one library of skills, one profile of who you are and one memory vault, and every client you connect gets the same ingredients over MCP. Deploys to the Vercel free tier. Open source, AGPL-3.0.
+**What it is.** A self-hosted hub that equips the AI clients you already use. You keep one library of skills, one profile of who you are and one memory vault, and every client you connect reads the same brain over MCP. Deploys to the Vercel free tier. Open source, AGPL-3.0.
 
-**What it isn't.** Not an autonomous agent: Kebab House never acts on its own, schedules work or starts a conversation (the optional chief of staff below is a separate runtime that calls it). Claude, Cursor, Codex or ChatGPT does the thinking; Kebab House serves them your skills, your context and your tools when they ask. Not a hosted product either: it runs on your own Vercel account (or Docker), with your keys.
+**What it isn't.** Not an autonomous agent: Doggybrain never acts on its own, schedules work or starts a conversation (the optional chief of staff below is a separate runtime that calls it). Claude, Cursor, Codex or ChatGPT does the thinking; Doggybrain serves them your skills, your context and your tools when they ask. Not a hosted product either: it runs on your own Vercel account (or Docker), with your keys.
 
-**Why it exists.** Skills are siloed per client. A skill you write in Claude doesn't exist in Cursor or Codex, and there is no API to sync them. Kebab House is the one place you keep them, and every client reads from it.
+**Why it exists.** Skills are siloed per client. A skill you write in Claude doesn't exist in Cursor or Codex, and there is no API to sync them. Doggybrain is the one place you keep them, and every client reads from it.
 
 **Who it's for.** People who use two or more AI clients and want them to share the same skills and context. If you use a single AI client and its native skills and memory are enough, you don't need this.
 
@@ -85,13 +89,13 @@
 
 **Two steps.**
 
-1. **The brain alone, about 10 minutes.** The Vercel button, then connect your AI clients and say “Set up my Kebab House”. Your skills, profile, notes and facts follow you everywhere. This is all most people need.
-2. **Then, if you want, a chief of staff, one to two hours.** The [chief-of-staff kit](docs/CHIEF-OF-STAFF.md) runs Claude Code on a small always-on server (Railway as the reference, any Docker host works) that you talk to on Telegram, with Kebab House as its brain. It reads your mail and calendar, sends you a morning brief, and proposes what it learns; every message it prepares waits for your approval in the dashboard. It needs a Claude subscription or an API key, and some command-line work.
+1. **The brain alone, about 10 minutes.** The Vercel button, then connect your AI clients and say “Set up my Doggybrain”. Your skills, profile, notes and facts follow you everywhere. This is all most people need.
+2. **Then, if you want, a chief of staff, one to two hours.** The [chief-of-staff kit](docs/CHIEF-OF-STAFF.md) runs Claude Code on a small always-on server (Railway as the reference, any Docker host works) that you talk to on Telegram, with Doggybrain as its brain. It reads your mail and calendar, sends you a morning brief, and proposes what it learns; every message it prepares waits for your approval in the dashboard. It needs a Claude subscription or an API key, and some command-line work.
 
 ---
 
 <p align="center">
-  <img src="public/screenshots/dashboard.png" alt="Kebab House dashboard" width="720" />
+  <img src="public/screenshots/dashboard.png" alt="Doggybrain dashboard" width="720" />
 </p>
 <p align="center"><em>The dashboard — overview, profile, skills, memory, connectors, devices, logs.</em></p>
 
@@ -110,15 +114,15 @@ An honest matrix. **Full** means the client connects to your endpoint and can us
 
 **Why ChatGPT is partial.** Custom MCP connectors only work in ChatGPT on the web, not in the desktop or mobile apps, and write actions through a custom connector are limited to Business and Enterprise plans. On other plans, expect read-only use (list and load skills, read your profile and vault).
 
-**A note on claude.ai and Claude Desktop.** They don't pass MCP server instructions to the model, so the model reaches for your skills only when the conversation obviously calls for one. Uploading a skill's _relay .zip_ once (Claude → _Skills → Upload_) makes it trigger natively; it always loads the live version from your Kebab House.
+**A note on claude.ai and Claude Desktop.** They don't pass MCP server instructions to the model, so the model reaches for your skills only when the conversation obviously calls for one. Uploading a skill's _relay .zip_ once (Claude → _Skills → Upload_) makes it trigger natively; it always loads the live version from your Doggybrain.
 
-## What's in the house
+## What's in the brain
 
-Skills come first. The profile, the vault and the tools are the ingredients that make them useful.
+Skills come first. The profile, the vault and the tools are what make them useful.
 
 ### ⚡ Skills: one library for every client
 
-**Skills** use the open Agent Skills format (`SKILL.md` + bundled files), the same format Claude, ChatGPT, Codex and Claude Code use. Kebab House serves one library to every connected client:
+**Skills** use the open Agent Skills format (`SKILL.md` + bundled files), the same format Claude, ChatGPT, Codex and Claude Code use. Doggybrain serves one library to every connected client:
 
 - **On demand over MCP**: `skills_list`, `skill_load` and `skill_read_file`, in every client. Skills also show up as MCP prompts (slash commands in Claude Desktop and Claude Code).
 - **Relay skill** for claude.ai and ChatGPT: upload a small zip once; it triggers natively and fetches the live skill, so you never re-upload after an edit.
@@ -158,7 +162,7 @@ The things native connectors don't cover, or cover in only one client: **LinkedI
 
 ### 🔒 Security and ownership
 
-**Guardrails.** Content from outside (web pages, e-mails, messages, scraped data) reaches the model labelled as data, not instructions. Messages sent through Kebab House (e-mail via Gmail, Slack, Google Chat, LinkedIn, WhatsApp) wait for your approval on a signed page outside the chat. A client that signs in gets the profile you pick: Acts directly, Asks first, Notes only or Read only, refined tool by tool. Every tool call is counted per client each week, and recent calls are kept with duration and status. Details: [docs/SECURITY.md](docs/SECURITY.md).
+**Guardrails.** Content from outside (web pages, e-mails, messages, scraped data) reaches the model labelled as data, not instructions. Messages sent through Doggybrain (e-mail via Gmail, Slack, Google Chat, LinkedIn, WhatsApp) wait for your approval on a signed page outside the chat. A client that signs in gets the profile you pick: Acts directly, Asks first, Notes only or Read only, refined tool by tool. Every tool call is counted per client each week, and recent calls are kept with duration and status. Details: [docs/SECURITY.md](docs/SECURITY.md).
 
 Self-hosted by design: your credentials live in your own Upstash KV, with no telemetry and no server of ours in the loop. Timing-safe token comparison, multi-tenant auth, per-token rate limits, SSRF protection on browser tools, HMAC validation on webhooks, env-only configuration (no config files, `git pull` never conflicts), HttpOnly OAuth cookies with PKCE.
 
@@ -203,13 +207,13 @@ Two paths cover ~95% of users — the Vercel Deploy Button for the recommended p
 
 ### Option A — Deploy on Vercel (recommended)
 
-**[Deploy with Vercel](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2FYassinello%2Fkebab-mcp&project-name=kebab-house&repository-name=kebab-house&stores=%5B%7B%22type%22%3A%22integration%22%2C%22integrationSlug%22%3A%22upstash%22%2C%22productSlug%22%3A%22upstash-kv%22%7D%5D)** — one click creates a copy of the repo in your GitHub account, a Vercel project and a free Upstash Redis database, then deploys. Open the deployed URL → `/welcome` mints your `MCP_AUTH_TOKEN` and connects your AI client. The deploy hub at **[/deploy](https://kebab-mcp.vercel.app/deploy)** shows what gets created.
+**[Deploy with Vercel](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2FYassinello%2Fdoggybrain&project-name=doggybrain&repository-name=doggybrain&stores=%5B%7B%22type%22%3A%22integration%22%2C%22integrationSlug%22%3A%22upstash%22%2C%22productSlug%22%3A%22upstash-kv%22%7D%5D)** — one click creates a copy of the repo in your GitHub account, a Vercel project and a free Upstash Redis database, then deploys. Open the deployed URL → `/welcome` mints your `MCP_AUTH_TOKEN` and connects your AI client. The deploy hub at **[/deploy](https://doggybrain.vercel.app/deploy)** shows what gets created.
 
 The copy is not a GitHub fork, so it **can stay private** (your secrets live in Vercel and Upstash either way, never in the repo).
 
 Updates: the dashboard tells you when a new release is out, with no setup. To install it in one click, add a GitHub token with _Contents: read & write_ on your new repo as `KEBAB_UPDATE_PAT` (Settings → Advanced), then click _Update now_. The dashboard uses **release sync**: it copies the latest release's files into your repo as one commit, and stops without writing if you edited one of them.
 
-**For contributors — Fork + Import** (a real GitHub fork, _Sync fork_ works; **a fork of a public repo is always public**, so use it to send pull requests, not for a personal instance): **[Fork on GitHub](https://github.com/Yassinello/kebab-mcp/fork)** → **[Import to Vercel](https://vercel.com/new)** → in the project, _Storage_ → _Connect Database_ → _Upstash for Redis_ (Free) → open `/welcome`. Without Upstash, your auth token and credentials don't survive serverless cold starts.
+**For contributors — Fork + Import** (a real GitHub fork, _Sync fork_ works; **a fork of a public repo is always public**, so use it to send pull requests, not for a personal instance): **[Fork on GitHub](https://github.com/Yassinello/doggybrain/fork)** → **[Import to Vercel](https://vercel.com/new)** → in the project, _Storage_ → _Connect Database_ → _Upstash for Redis_ (Free) → open `/welcome`. Without Upstash, your auth token and credentials don't survive serverless cold starts.
 
 <details>
 <summary><strong>Vercel deploy — troubleshooting FAQ</strong></summary>
@@ -227,8 +231,8 @@ Updates: the dashboard tells you when a new release is out, with no setup. To in
 ### Option B — Self-hosted (Docker or local dev)
 
 ```bash
-git clone https://github.com/Yassinello/kebab-mcp.git
-cd kebab-mcp
+git clone https://github.com/Yassinello/doggybrain.git
+cd doggybrain
 cp .env.example .env    # Fill MCP_AUTH_TOKEN and ADMIN_AUTH_TOKEN at minimum
                         # (generate each with: openssl rand -hex 32)
 
@@ -254,13 +258,13 @@ npx @yassinello/create-kebab-mcp@latest
 
 Five-step CLI: project setup → clone → pick connectors → paste credentials → install & deploy. Leaves you with a working `.env`, installed deps, and an `upstream` remote for future `npm run update`.
 
-You can also ask Claude in a Claude Code conversation: _"Run `npx @yassinello/create-kebab-mcp@latest` and help me set up Kebab House."_ Claude can then wire the resulting endpoint into your client config.
+You can also ask Claude in a Claude Code conversation: _"Run `npx @yassinello/create-kebab-mcp@latest` and help me set up Doggybrain."_ Claude can then wire the resulting endpoint into your client config.
 
 </details>
 
 ### Connect your AI client
 
-**Claude first.** The last welcome step (and the dashboard Overview, until a client connects) has a **Connect Claude** button: add the connector, approve it, then say “Set up my Kebab House”. Walkthrough: [docs/CONNECT-CLAUDE.md](docs/CONNECT-CLAUDE.md).
+**Claude first.** The last welcome step (and the dashboard Overview, until a client connects) has a **Connect Claude** button: add the connector, approve it, then say “Set up my Doggybrain”. Walkthrough: [docs/CONNECT-CLAUDE.md](docs/CONNECT-CLAUDE.md).
 
 **Sign-in first.** Claude, ChatGPT, Cursor and Claude Code connect with OAuth: give them the URL only (`https://your-app.vercel.app/api/mcp`). They open your instance's consent page, where you sign in with your admin key and pick its profile (your main profile is preselected). The client then appears in _AI clients_, where you can move it to another profile or revoke it.
 
@@ -271,16 +275,16 @@ The dashboard (the last welcome step and _Devices_) generates these snippets wit
 <details>
 <summary><strong>Claude, Claude Code, Cursor, Codex, ChatGPT, Windsurf — config snippets</strong></summary>
 
-**Claude (claude.ai and Claude Desktop)** — _Settings → Connectors → Add custom connector_. Name it `Kebab House` and paste `https://your-app.vercel.app/api/mcp` as the remote MCP server URL. Leave the advanced OAuth Client ID and Secret empty: Claude registers itself and opens your sign-in page.
+**Claude (claude.ai and Claude Desktop)** — _Settings → Connectors → Add custom connector_. Name it `Doggybrain` and paste `https://your-app.vercel.app/api/mcp` as the remote MCP server URL. Leave the advanced OAuth Client ID and Secret empty: Claude registers itself and opens your sign-in page.
 
-**Claude Code** — `claude mcp add --transport http kebab-house https://your-app.vercel.app/api/mcp`. Claude Code opens the sign-in page the first time it connects (or run `/mcp` to authenticate).
+**Claude Code** — `claude mcp add --transport http doggybrain https://your-app.vercel.app/api/mcp`. Claude Code opens the sign-in page the first time it connects (or run `/mcp` to authenticate).
 
 **Cursor** — `~/.cursor/mcp.json` (global) or `.cursor/mcp.json` (per-project), or the dashboard's _Add to Cursor_ button. Cursor opens the sign-in page:
 
 ```json
 {
   "mcpServers": {
-    "kebab": { "url": "https://your-app.vercel.app/api/mcp" }
+    "doggybrain": { "url": "https://your-app.vercel.app/api/mcp" }
   }
 }
 ```
@@ -290,9 +294,9 @@ The dashboard (the last welcome step and _Devices_) generates these snippets wit
 **Codex** — create a device token (_AI clients → Connect an AI client_), put it in an environment variable, then in `~/.codex/config.toml`:
 
 ```toml
-[mcp_servers.kebab]
+[mcp_servers.doggybrain]
 url = "https://your-app.vercel.app/api/mcp"
-bearer_token_env_var = "KEBAB_TOKEN"
+bearer_token_env_var = "DOGGYBRAIN_TOKEN"
 ```
 
 **Fallback: a device token instead of sign-in** — for a client that cannot sign in (or a Claude Desktop config file), use a device token from _AI clients → Connect an AI client_:
@@ -300,7 +304,7 @@ bearer_token_env_var = "KEBAB_TOKEN"
 ```json
 {
   "mcpServers": {
-    "kebab": {
+    "doggybrain": {
       "url": "https://your-app.vercel.app/api/mcp",
       "headers": { "Authorization": "Bearer YOUR_DEVICE_TOKEN" }
     }
@@ -329,7 +333,7 @@ All configuration is via environment variables. Full reference: [`.env.example`]
 
 ### Instance settings
 
-v0.12 renamed the env-var prefix from `MYMCP_*` to `KEBAB_*`. Both are accepted during the 2-release transition; the operator sees one boot-time deprecation warning per legacy variable. See [CHANGELOG § v0.12 migration guide](docs/CHANGELOG.md). The Kebab House name doesn't change any variable, KV key or repository name.
+v0.12 renamed the env-var prefix from `MYMCP_*` to `KEBAB_*`. Both are accepted during the 2-release transition; the operator sees one boot-time deprecation warning per legacy variable. See [CHANGELOG § v0.12 migration guide](docs/CHANGELOG.md). The rename from Kebab House to Doggybrain changed no variable, KV key, cookie or MCP tool id.
 
 | Variable                  | Legacy                    | Default             | Description                       |
 | ------------------------- | ------------------------- | ------------------- | --------------------------------- |
@@ -421,7 +425,7 @@ Full reference: [docs/API.md](docs/API.md).
 
 ## Updates & durability
 
-Kebab House (repository `kebab-mcp`) is a [template repository](https://docs.github.com/en/repositories/creating-and-managing-repositories/creating-a-template-repository). Your copy is standalone — it won't auto-update. The right path depends on **where you run it**:
+Doggybrain is a [template repository](https://docs.github.com/en/repositories/creating-and-managing-repositories/creating-a-template-repository). Your copy is standalone — it won't auto-update. The right path depends on **where you run it**:
 
 | Where you run it         | How updates work                                                        |
 | ------------------------ | ----------------------------------------------------------------------- |
@@ -435,10 +439,10 @@ Disable the in-dashboard update feature with `KEBAB_DISABLE_UPDATE_API=1`. Smoke
 
 ## Community & Roadmap
 
-Kebab House is an open-source side project: a showcase you deploy and own, not a hosted product. See [ADR 0004](docs/adr/0004-kebab-house-showcase.md) for the positioning.
+Doggybrain is an open-source side project: a showcase you deploy and own, not a hosted product. See [ADR 0004](docs/adr/0004-kebab-house-showcase.md) for the positioning.
 
-- **GitHub Discussions** — questions, ideas, feedback: [github.com/Yassinello/kebab-mcp/discussions](https://github.com/Yassinello/kebab-mcp/discussions)
-- **GitHub Issues** — bugs and feature requests: [github.com/Yassinello/kebab-mcp/issues](https://github.com/Yassinello/kebab-mcp/issues)
+- **GitHub Discussions** — questions, ideas, feedback: [github.com/Yassinello/doggybrain/discussions](https://github.com/Yassinello/doggybrain/discussions)
+- **GitHub Issues** — bugs and feature requests: [github.com/Yassinello/doggybrain/issues](https://github.com/Yassinello/doggybrain/issues)
 
 **Roadmap (subject to change):**
 
@@ -458,7 +462,7 @@ See [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) for how to add tools, connector
 Ordered by reader journey — discover, deploy, use, author, contribute.
 
 - [docs/CONNECT-CLAUDE.md](docs/CONNECT-CLAUDE.md) — set it up from Claude: connect Claude, say one sentence, confirm changes in your browser
-- [docs/CHIEF-OF-STAFF.md](docs/CHIEF-OF-STAFF.md) — step two: an always-on assistant on Telegram with Kebab House as its brain (kit, recipe T1 to T10, Hermes)
+- [docs/CHIEF-OF-STAFF.md](docs/CHIEF-OF-STAFF.md) — step two: an always-on assistant on Telegram with Doggybrain as its brain (kit, recipe T1 to T10, Hermes)
 - [content/docs/skills.md](content/docs/skills.md) — the skills library: channels per client, tags, import and export
 - [docs/API.md](docs/API.md) — route-by-route API reference (all 42 endpoints)
 - [docs/CONNECTORS.md](docs/CONNECTORS.md) — per-connector setup and env var reference

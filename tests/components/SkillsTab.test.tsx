@@ -104,7 +104,7 @@ describe("SkillsTab", () => {
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute("aria-expanded", "true");
     await waitFor(() => {
-      expect(screen.getByText(/Any client connected to Kebab/i)).toBeInTheDocument();
+      expect(screen.getByText(/Any client connected to Doggybrain/i)).toBeInTheDocument();
     });
   });
 
@@ -302,7 +302,7 @@ describe("SkillsTab", () => {
     });
   });
 
-  it("offers the Kebab House skill download with install steps (contract 3)", async () => {
+  it("offers the Doggybrain skill download with install steps (contract 3)", async () => {
     render(<SkillsTab />);
 
     fireEvent.click(
@@ -310,7 +310,7 @@ describe("SkillsTab", () => {
     );
     await waitFor(() => {
       expect(
-        screen.getByRole("button", { name: "Download the Kebab House skill (.zip)" })
+        screen.getByRole("button", { name: "Download the Doggybrain skill (.zip)" })
       ).toBeInTheDocument();
     });
     expect(screen.getByText("claude.ai and Claude Desktop:")).toBeInTheDocument();

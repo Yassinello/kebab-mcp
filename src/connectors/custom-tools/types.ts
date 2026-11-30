@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 /**
- * Custom Tools — declarative composition of existing Kebab MCP tools.
+ * Custom Tools — declarative composition of existing Doggybrain tools.
  *
  * A Custom Tool is a JSON-defined sequence of steps that calls existing
  * internal tools (vault_*, slack_*, etc.) and shapes data with strict
@@ -14,7 +14,7 @@ import { z } from "zod";
  *  - API Tools (a single outbound HTTP call to a third-party API)
  *
  * A Custom Tool is an *internal* orchestration: each step either invokes
- * another Kebab tool by name or applies a Mustache transform to the
+ * another Doggybrain tool by name or applies a Mustache transform to the
  * accumulating context object.
  */
 
@@ -48,7 +48,7 @@ export type CustomToolInput = z.infer<typeof customToolInputSchema>;
 // ── Steps ─────────────────────────────────────────────────────────────
 
 /**
- * `tool` step — invoke an existing Kebab MCP tool. `args` is a JSON object
+ * `tool` step — invoke an existing Doggybrain tool. `args` is a JSON object
  * whose string leaves are Mustache-expanded against the current context
  * (inputs + prior `saveAs` results). Non-string leaves pass through
  * unchanged.

@@ -64,7 +64,7 @@ device KV entry (`devices:<tokenId>.connectors`, tenant-scoped). This lets an
 operator hand a token to an autonomous agent or a teammate that only exposes
 "team" connectors (e.g. Apify, Unipile) while keeping personal connectors
 (Google Workspace, Gmail, Drive, Calendar) private — the motivating use case
-being wiring Kebab into a per-agent MCP config on a platform like Multica,
+being wiring Doggybrain into a per-agent MCP config on a platform like Multica,
 which injects a distinct `Authorization: Bearer <token>` per agent.
 
 Semantics (opt-in, **fail-open** — see `src/core/token-scope.ts`):
@@ -106,7 +106,7 @@ full access.
 
 ## Durable bootstrap pattern
 
-Kebab MCP runs on Vercel serverless lambdas, which means any in-memory
+Doggybrain runs on Vercel serverless lambdas, which means any in-memory
 state (`MCP_AUTH_TOKEN`, signing secret, first-run mode flag) is lost on
 cold start. The framework persists this state to Upstash KV and
 rehydrates on-demand at every auth-gated entry point.

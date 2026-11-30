@@ -1,7 +1,7 @@
 /**
  * Kebab House phase 0 / BRD-04 — the MCP `serverInfo` announced in the
- * `initialize` response carries the product display name "Kebab House"
- * (not the technical "Kebab MCP" name kept for logs and the repo).
+ * `initialize` response carries the product display name "Doggybrain"
+ * (not the technical "Doggybrain" name kept for logs and the repo).
  *
  * Same fake-mcp-server harness as transport-output-schema.test.ts: we
  * capture the options object the route hands to createMcpHandler
@@ -91,8 +91,8 @@ describe("transport — MCP serverInfo (BRD-04)", () => {
     );
   });
 
-  it('announces the server as "Kebab House"', () => {
-    expect(capturedServerOptions?.serverInfo?.name).toBe("Kebab House");
+  it('announces the server as "Doggybrain"', () => {
+    expect(capturedServerOptions?.serverInfo?.name).toBe("Doggybrain");
   });
 
   it("keeps reporting the package version", () => {

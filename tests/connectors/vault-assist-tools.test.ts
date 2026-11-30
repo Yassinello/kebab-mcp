@@ -262,7 +262,7 @@ describe("AGT-05 follow-up — redirects the code can see", () => {
     );
     await expect(
       handleSaveArticle({ url: "https://short.example/redirect", folder: "Inbox" })
-    ).rejects.toThrow(/redirects to this Kebab House instance/);
+    ).rejects.toThrow(/redirects to this Doggybrain instance/);
     expect([...vaultKv.current.store.keys()].some((k) => k.startsWith("vault:note:"))).toBe(false);
   });
 
@@ -270,13 +270,13 @@ describe("AGT-05 follow-up — redirects the code can see", () => {
     process.env.KEBAB_PUBLIC_URL = "https://house.example.com";
     const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
     expect(() => assertLandedOutsideInstance("https://house.example.com/approve/x?sig=1")).toThrow(
-      /redirected to this Kebab House instance/
+      /redirected to this Doggybrain instance/
     );
     expect(() => assertLandedOutsideInstance("https://elsewhere.example/a")).not.toThrow();
     expect(() => assertLandedOutsideInstance("about:blank")).not.toThrow();
     runWithCallerMeta(AGENT, () => assertLandedOutsideInstance("https://landed.example/p?q=1"));
     expect(log.mock.calls.map((c) => String(c[0]))).toEqual([
-      "[Kebab MCP] egress dev_toolsuite landed.example",
+      "[Doggybrain] egress dev_toolsuite landed.example",
     ]);
   });
 });

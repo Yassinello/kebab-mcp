@@ -243,8 +243,8 @@ describe("AGT-14 — egress at assist", () => {
     });
     const lines = log.mock.calls.map((c) => String(c[0]));
     expect(lines).toEqual([
-      "[Kebab MCP] egress dev_guards1 exfil.example.com",
-      "[Kebab MCP] egress dev_guards1 second.example",
+      "[Doggybrain] egress dev_guards1 exfil.example.com",
+      "[Doggybrain] egress dev_guards1 second.example",
     ]);
     for (const l of lines) expect(l).not.toMatch(/secret|private|path|q=/);
   });

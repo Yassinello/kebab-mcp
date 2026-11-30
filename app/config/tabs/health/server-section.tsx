@@ -5,6 +5,7 @@ import type { ToolLog } from "@/core/logging";
 import { ConnectorHealthWidget } from "../connector-health";
 import { toMsg } from "@/core/error-utils";
 import { formatRelativeTime } from "@/core/relative-time";
+import { PRODUCT } from "@/core/constants/brand";
 
 type RemoteUpdateMode = "github-api" | "release-sync";
 
@@ -346,7 +347,7 @@ export function ServerSection({
               className={`text-xs flex-1 transition-colors ${justRefreshed ? "text-green" : "text-text-dim"}`}
             >
               {update.mode === "release-sync" && update.installedVersion
-                ? `Up to date with Kebab House v${update.installedVersion}`
+                ? `Up to date with Doggybrain v${update.installedVersion}`
                 : "Up to date with upstream"}
               {update.checkedAt && ` — checked ${formatRelativeTime(update.checkedAt)}`}
               {justRefreshed && " ✓"}
@@ -384,7 +385,7 @@ export function ServerSection({
       {update.state === "no-token" && update.available && update.latestVersion && (
         <div className="border border-orange/30 bg-orange/5 rounded-lg p-4 space-y-2">
           <p className="text-sm font-semibold text-orange-dark">
-            Kebab House v{update.latestVersion} available
+            Doggybrain v{update.latestVersion} available
           </p>
           <p className="text-xs text-text-dim">
             You run v{update.installedVersion}. To install updates from here in one click, add a
@@ -434,7 +435,7 @@ export function ServerSection({
                 <div className="flex items-center gap-2">
                   <p className="text-sm font-semibold text-orange-dark">
                     {update.mode === "release-sync"
-                      ? `Kebab House v${update.latestVersion} available`
+                      ? `Doggybrain v${update.latestVersion} available`
                       : update.mode === "github-api"
                         ? `${update.behind_by} ${(update.behind_by ?? 0) === 1 ? "update" : "updates"} available`
                         : `${update.behind} ${(update.behind ?? 0) === 1 ? "update" : "updates"} available`}
@@ -524,7 +525,7 @@ export function ServerSection({
                     Possible breaking changes (heuristic)
                   </p>
                   <a
-                    href="https://github.com/Yassinello/kebab-mcp/releases"
+                    href={`${PRODUCT.repoUrl}/releases`}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="text-[10px] text-accent hover:underline"
@@ -547,7 +548,7 @@ export function ServerSection({
         <div className="border border-accent/30 bg-accent/5 rounded-lg p-4">
           <p className="text-sm font-semibold text-accent">
             {result.version
-              ? `Synced Kebab House v${result.version} — deploying...`
+              ? `Synced Doggybrain v${result.version} — deploying...`
               : `Synced ${result.pulled} commit${result.pulled === 1 ? "" : "s"} — deploying...`}
           </p>
           <p className="text-xs text-text-dim mt-0.5">

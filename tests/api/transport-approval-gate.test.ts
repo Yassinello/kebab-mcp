@@ -191,7 +191,7 @@ describe("AGT-02 — the transport's approval gate for an assist device", () => 
       "title",
       "when",
     ]);
-    expect(assist.description).toMatch(/Kebab House → Inbox/);
+    expect(assist.description).toMatch(/Doggybrain → Inbox/);
     // full: the schema and description are unchanged.
     const full = (await listTools(TOKENS.full)).find((t) => t.name === "pb_invite")!;
     expect(Object.keys(full.inputSchema.properties ?? {}).sort()).toEqual(["title", "when"]);
@@ -208,7 +208,7 @@ describe("AGT-02 — the transport's approval gate for an assist device", () => 
     expect(r.body.preview_id).toMatch(/^[a-f0-9]{32}$/);
     expect(r.body).not.toHaveProperty("approval_url");
     expect(r.text).not.toMatch(/\/approve\//);
-    expect(String(r.body.next_step)).toMatch(/Kebab House → Inbox/);
+    expect(String(r.body.next_step)).toMatch(/Doggybrain → Inbox/);
     expect(ran).toEqual([]);
     // The stored record pins the exact arguments and the requesting device.
     const rec = (await approvals.getPreview(String(r.body.preview_id)))!;

@@ -42,7 +42,7 @@ function errorResult(code: string, message: string): ToolResult {
 
 /** Where the owner reviews proposals. Named, never linked (spec: no URL). */
 const WHERE =
-  "Nothing is saved until the owner accepts it in their Kebab House dashboard, Inbox. Tell them to open it there; do not send them a link.";
+  "Nothing is saved until the owner accepts it in their Doggybrain dashboard, Inbox. Tell them to open it there; do not send them a link.";
 
 /** The calling device as the author of a proposal. */
 export function callerAuthor(): ProposalAuthor {

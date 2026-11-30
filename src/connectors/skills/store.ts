@@ -261,7 +261,7 @@ export async function primeSkillsCache(): Promise<void> {
     _skillsCache.set(cacheKey(), await readRaw());
   } catch (err) {
     // Q-01: keep the last good snapshot on transient failures.
-    console.error(`[Kebab MCP] skills cache refresh failed: ${toMsg(err)}`);
+    console.error(`[Doggybrain] skills cache refresh failed: ${toMsg(err)}`);
     if (!_skillsCache.has(cacheKey())) _skillsCache.set(cacheKey(), []);
   }
 }

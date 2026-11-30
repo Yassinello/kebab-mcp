@@ -87,7 +87,7 @@ async function loadBootstrapFromKv(): Promise<BootstrapPayload | null> {
     // delete KV key + clear in-memory state).
     return parsed;
   } catch (err) {
-    console.info(`[Kebab MCP first-run] KV load skipped: ${toMsg(err)}`);
+    console.info(`[Doggybrain first-run] KV load skipped: ${toMsg(err)}`);
     return null;
   }
 }
@@ -100,7 +100,7 @@ async function deleteBootstrapFromKv(): Promise<void> {
     // SEC-07: a reset must also release the persisted first-run claim.
     await kv.delete(KV_CLAIM_KEY);
   } catch (err) {
-    console.info(`[Kebab MCP first-run] KV delete skipped: ${toMsg(err)}`);
+    console.info(`[Doggybrain first-run] KV delete skipped: ${toMsg(err)}`);
   }
 }
 
@@ -198,7 +198,7 @@ export async function rotateBootstrapToken(): Promise<{
   } catch {
     // Read-only filesystem — KV remains authoritative.
   }
-  console.info("[Kebab MCP first-run] bootstrap token rotated");
+  console.info("[Doggybrain first-run] bootstrap token rotated");
   return { oldToken, newToken: next.token };
 }
 
@@ -261,7 +261,7 @@ export async function getOrCreateClaim(request: Request): Promise<ClaimResult> {
     }
   }
   claims.set(claimId, { createdAt: Date.now() });
-  console.info(`[Kebab MCP first-run] new claim minted (id=${claimId.slice(0, 8)}…)`);
+  console.info(`[Doggybrain first-run] new claim minted (id=${claimId.slice(0, 8)}…)`);
   return {
     claimId,
     isNewClaim: true,
@@ -281,7 +281,7 @@ async function readPersistedClaimId(): Promise<PersistedClaim> {
     const raw = await getKVStore().get(KV_CLAIM_KEY);
     return raw ? { kind: "present", claimId: raw } : { kind: "absent" };
   } catch (err) {
-    console.error(`[Kebab MCP first-run] claim store read failed: ${toMsg(err)}`);
+    console.error(`[Doggybrain first-run] claim store read failed: ${toMsg(err)}`);
     return { kind: "error" };
   }
 }
@@ -375,7 +375,7 @@ export function bootstrapToken(claimId: string): { token: string } {
   // forget call here added nothing and reliably lost the race.
 
   console.info(
-    `[Kebab MCP first-run] bootstrap token minted (claim=${claimId.slice(0, 8)}…, persisted=${persisted})`
+    `[Doggybrain first-run] bootstrap token minted (claim=${claimId.slice(0, 8)}…, persisted=${persisted})`
   );
   return { token };
 }
@@ -499,7 +499,7 @@ export function forceReset(): void {
   }
   // fire-and-forget OK: recovery cleanup of KV bootstrap key; caller does not depend on KV ack
   void deleteBootstrapFromKv();
-  console.info("[Kebab MCP first-run] forceReset() called — bootstrap state cleared");
+  console.info("[Doggybrain first-run] forceReset() called — bootstrap state cleared");
 }
 
 /** Re-hydrate bootstrap state from /tmp on cold start. */
@@ -520,10 +520,10 @@ export function rehydrateBootstrapFromTmp(): void {
     // longer verify.
     // fire-and-forget OK: recovery reset; signing-secret rotation is idempotent and safe to retry
     void rotateSigningSecret().catch((err: unknown) => {
-      console.info(`[Kebab MCP first-run] rotateSigningSecret skipped: ${toMsg(err)}`);
+      console.info(`[Doggybrain first-run] rotateSigningSecret skipped: ${toMsg(err)}`);
     });
     console.warn(
-      "[Kebab MCP first-run] KEBAB_RECOVERY_RESET=1 detected — bootstrap reset and signing secret rotated. Remove the env var after recovery."
+      "[Doggybrain first-run] KEBAB_RECOVERY_RESET=1 detected — bootstrap reset and signing secret rotated. Remove the env var after recovery."
     );
     return;
   }
@@ -541,7 +541,7 @@ export function rehydrateBootstrapFromTmp(): void {
       bootstrapAuthTokenCache = parsed.token;
     }
     console.info(
-      `[Kebab MCP first-run] re-hydrated bootstrap from /tmp (claim=${parsed.claimId.slice(0, 8)}…, age=${Math.round((Date.now() - parsed.createdAt) / 1000)}s)`
+      `[Doggybrain first-run] re-hydrated bootstrap from /tmp (claim=${parsed.claimId.slice(0, 8)}…, age=${Math.round((Date.now() - parsed.createdAt) / 1000)}s)`
     );
   } catch {
     // Treat malformed /tmp as missing — caller falls through to KV.
@@ -621,7 +621,7 @@ export async function _rehydrateBootstrapAsyncImpl(): Promise<void> {
     // Read-only filesystem — KV remains authoritative.
   }
   console.info(
-    `[Kebab MCP first-run] re-hydrated bootstrap from KV (claim=${fromKv.claimId.slice(0, 8)}…)`
+    `[Doggybrain first-run] re-hydrated bootstrap from KV (claim=${fromKv.claimId.slice(0, 8)}…)`
   );
   // fire-and-forget OK: observability metadata write; losing a sample does not affect correctness of the rehydrate
   void recordRehydrateSuccess();

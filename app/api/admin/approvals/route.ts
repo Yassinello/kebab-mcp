@@ -22,7 +22,7 @@
  * apart from the other approvals:
  *   - `profileName`: the requester's profile (as it was at request time,
  *     else the profile its client uses now), or null;
- *   - `clientLabel`: the client's name in Kebab (its label), or null;
+ *   - `clientLabel`: the client's name in Doggybrain (its label), or null;
  *   - `clientName`: the app it said it was (OAuth client name, clientInfo
  *     or User-Agent), or null;
  *   - `toolTitle`: the tool's human title (as the permission grid shows

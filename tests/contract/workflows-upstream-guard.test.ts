@@ -1,6 +1,6 @@
 /**
  * CI-10 (docs/specs/cdc-instances-testeurs.md): every GitHub Actions job
- * runs only in upstream. Each Kebab House instance is a copy of this repo
+ * runs only in upstream. Each Doggybrain instance is a copy of this repo
  * (Deploy Button copy or fork); an unguarded job would run on the owner's
  * Actions minutes and mail them on each failure.
  */
@@ -9,7 +9,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const DIR = join(process.cwd(), ".github", "workflows");
-const GUARD = "if: github.repository == 'Yassinello/kebab-mcp'";
+const GUARD =
+  "if: github.repository == 'Yassinello/doggybrain' || github.repository == 'Yassinello/kebab-mcp'";
 
 /** Job ids and their body: two-space-indented keys under `jobs:`. */
 function jobs(yaml: string): Array<{ id: string; body: string }> {
@@ -24,7 +25,7 @@ function jobs(yaml: string): Array<{ id: string; body: string }> {
   return out;
 }
 
-describe("CI-10: workflows run only in Yassinello/kebab-mcp", () => {
+describe("CI-10: workflows run only in Yassinello/doggybrain", () => {
   const files = readdirSync(DIR).filter((f) => /\.ya?ml$/.test(f));
 
   it("finds the workflows", () => {

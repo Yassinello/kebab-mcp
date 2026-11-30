@@ -5,7 +5,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: `${PRODUCT.name} — Dashboard`,
-  description: PRODUCT.tagline,
+  description: PRODUCT.description,
 };
 
 /**

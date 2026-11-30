@@ -4,7 +4,7 @@ description: >-
   Use when the user says "hand this off", "continue in Cursor", "continue in ChatGPT",
   "continue in Claude Code", "save where we are", or later "pick up where I left off",
   "resume the handoff". Writes a short handoff note (goal, decisions, current state, next
-  steps, links and files) to their notes so another AI client connected to Kebab House can
+  steps, links and files) to their notes so another AI client connected to Doggybrain can
   continue the work, and loads a saved handoff when asked to resume.
 metadata:
   title: Hand off
@@ -16,7 +16,7 @@ metadata:
 
 # Hand off
 
-Let the user stop in one AI client and continue in another without re-explaining anything. Every client connected to Kebab House reads the same notes.
+Let the user stop in one AI client and continue in another without re-explaining anything. Every client connected to Doggybrain reads the same notes.
 
 ## Save a handoff ("hand this off", "save where we are", "continue in …")
 
@@ -50,4 +50,4 @@ Never put passwords, tokens or API keys in a handoff note, even if they appeared
 
 - No `vault_write`: give the handoff in the chat as one block and tell the user to paste it in the other client. Never claim it was saved.
 - No `vault_recent` or `vault_search` when resuming: ask the user for the note path, or to paste the handoff.
-- No vault tools at all: say that handoffs need the notes vault, which can be turned on in the Kebab House dashboard.
+- No vault tools at all: say that handoffs need the notes vault, which can be turned on in the Doggybrain dashboard.

@@ -1,4 +1,4 @@
-# Troubleshooting — Kebab MCP
+# Troubleshooting — Doggybrain
 
 Case studies from the 2026-04-20 durability session (17 bugs) and the
 2026-04-21 security hotfix (Phase 37b, 4 exploitable findings +
@@ -29,7 +29,7 @@ is the authoritative source.
 - **Root cause**: The form crammed the whole URL into `?token=`,
   URL-encoded it, and middleware compared the encoded URL against
   `MCP_AUTH_TOKEN` — mismatch, 401.
-- **Fix commit**: [`4e6fa0c`](https://github.com/Yassinello/kebab-mcp/commit/4e6fa0c)
+- **Fix commit**: [`4e6fa0c`](https://github.com/Yassinello/doggybrain/commit/4e6fa0c)
 - **Regression test**: [`tests/regression/welcome-flow.test.ts` — BUG-01](../tests/regression/welcome-flow.test.ts)
 
 ### BUG-02 — "Already initialized" screen had no paste-token form
@@ -40,7 +40,7 @@ is the authoritative source.
 - **Root cause**: The branch rendered a bare link to `/config` with
   no way to pass a token. Middleware had no cookie/bearer to check
   against.
-- **Fix commit**: [`bc31b69`](https://github.com/Yassinello/kebab-mcp/commit/bc31b69)
+- **Fix commit**: [`bc31b69`](https://github.com/Yassinello/doggybrain/commit/bc31b69)
 - **Regression test**: [`tests/regression/welcome-flow.test.ts` — BUG-02](../tests/regression/welcome-flow.test.ts) plus E2E visual cover in [`tests/e2e/welcome.spec.ts`](../tests/e2e/welcome.spec.ts)
 
 ### BUG-03 — Welcome handoff landed on 401
@@ -51,7 +51,7 @@ is the authoritative source.
 - **Root cause**: The CTA linked to bare `/config`; middleware
   passed `?token=` through, leaving it in the URL, Referer header,
   and browser history.
-- **Fix commit**: [`83b5a8e`](https://github.com/Yassinello/kebab-mcp/commit/83b5a8e)
+- **Fix commit**: [`83b5a8e`](https://github.com/Yassinello/doggybrain/commit/83b5a8e)
 - **Regression test**: [`tests/regression/welcome-flow.test.ts` — BUG-03](../tests/regression/welcome-flow.test.ts)
 
 ### BUG-04 — Step-3 Test MCP stuck on durable-no-auto-magic deploys
@@ -64,7 +64,7 @@ is the authoritative source.
   `initialized && !isBootstrap`). Freshly-minted bootstrap stays
   `isBootstrap` for ~15 min, so `permanent=false` even on a durable
   KV backend.
-- **Fix commit**: [`f818e01`](https://github.com/Yassinello/kebab-mcp/commit/f818e01)
+- **Fix commit**: [`f818e01`](https://github.com/Yassinello/doggybrain/commit/f818e01)
 - **Regression test**: [`tests/regression/welcome-flow.test.ts` — BUG-04](../tests/regression/welcome-flow.test.ts)
 
 ### BUG-05 — `KEBAB_RECOVERY_RESET=1` silently wiped tokens on every cold lambda
@@ -77,7 +77,7 @@ is the authoritative source.
   when `KEBAB_RECOVERY_RESET=1` — every cold lambda deleted `/tmp`
   and the KV bootstrap on boot. Init minted a token that the next
   cold lambda erased.
-- **Fix commit**: [`5273add`](https://github.com/Yassinello/kebab-mcp/commit/5273add)
+- **Fix commit**: [`5273add`](https://github.com/Yassinello/doggybrain/commit/5273add)
 - **Regression test**: [`tests/regression/welcome-flow.test.ts` — BUG-05](../tests/regression/welcome-flow.test.ts) plus a middleware cross-check in [`tests/regression/env-handling.test.ts`](../tests/regression/env-handling.test.ts)
 
 ### BUG-06 — Init silently succeeded while KV persist failed
@@ -88,7 +88,7 @@ is the authoritative source.
   `try/catch` that only logged. The init handler awaited a promise
   that never rejected, returned `{ ok: true, token }`, and you saved
   a doomed credential.
-- **Fix commit**: [`1460841`](https://github.com/Yassinello/kebab-mcp/commit/1460841)
+- **Fix commit**: [`1460841`](https://github.com/Yassinello/doggybrain/commit/1460841)
 - **Regression test**: [`tests/regression/welcome-flow.test.ts` — BUG-06](../tests/regression/welcome-flow.test.ts)
 
 ### BUG-07 — Fire-and-forget KV SET lost to Vercel reap
@@ -100,7 +100,7 @@ is the authoritative source.
   persistBootstrapToKv(activeBootstrap)` and returned synchronously.
   Vercel reaped the lambda after the response; the in-flight Upstash
   SET was cancelled mid-write.
-- **Fix commit**: [`95f0df7`](https://github.com/Yassinello/kebab-mcp/commit/95f0df7) (part 1/2)
+- **Fix commit**: [`95f0df7`](https://github.com/Yassinello/doggybrain/commit/95f0df7) (part 1/2)
 - **Regression test**: [`tests/regression/kv-durability.test.ts` — BUG-07](../tests/regression/kv-durability.test.ts) plus integration scenario A+B in [`tests/integration/welcome-durability.test.ts`](../tests/integration/welcome-durability.test.ts)
 - **Related**: Phase 37 (DUR-04) deleted the fire-and-forget helper entirely; awaited `flushBootstrapToKv()` is the authoritative path.
 
@@ -113,7 +113,7 @@ is the authoritative source.
   path). Writer used `POST /` with `["GET", key]` JSON body. Some
   Upstash gateway revisions URL-encoded the literal colons in the
   key differently, yielding 404.
-- **Fix commit**: [`95f0df7`](https://github.com/Yassinello/kebab-mcp/commit/95f0df7) (part 2/2)
+- **Fix commit**: [`95f0df7`](https://github.com/Yassinello/doggybrain/commit/95f0df7) (part 2/2)
 - **Regression test**: [`tests/regression/kv-durability.test.ts` — BUG-08](../tests/regression/kv-durability.test.ts)
 
 ### BUG-09 — Middleware didn't read `KV_REST_API_URL`
@@ -125,7 +125,7 @@ is the authoritative source.
 - **Root cause**: `ensureBootstrapRehydratedFromUpstash()` only read
   the `UPSTASH_REDIS_REST_*` names. The Marketplace integration
   injects `KV_REST_API_*`.
-- **Fix commit**: [`7f6ec80`](https://github.com/Yassinello/kebab-mcp/commit/7f6ec80)
+- **Fix commit**: [`7f6ec80`](https://github.com/Yassinello/doggybrain/commit/7f6ec80)
 - **Regression test**: [`tests/regression/env-handling.test.ts` — BUG-09](../tests/regression/env-handling.test.ts)
 - **Related**: Phase 37 (DUR-06) unified the read behind `getUpstashCreds()` so no other callsite can repeat the divergence.
 
@@ -136,7 +136,7 @@ is the authoritative source.
   "Generate my token" button 409'd with "Already initialized".
 - **Root cause**: `proxy.ts` read `process.env.MCP_AUTH_TOKEN`
   directly. No rehydrate path in middleware.
-- **Fix commit**: [`7325aa8`](https://github.com/Yassinello/kebab-mcp/commit/7325aa8)
+- **Fix commit**: [`7325aa8`](https://github.com/Yassinello/doggybrain/commit/7325aa8)
 - **Regression test**: [`tests/regression/bootstrap-rehydrate.test.ts` — BUG-10](../tests/regression/bootstrap-rehydrate.test.ts) plus behavioral assertions in [`tests/core/proxy-async-rehydrate.test.ts`](../tests/core/proxy-async-rehydrate.test.ts) (TEST-04).
 
 ### BUG-11 — MCP transport handler never rehydrated
@@ -146,7 +146,7 @@ is the authoritative source.
   initialized" — even after welcome completed.
 - **Root cause**: Transport handler checked `isFirstRunMode()` but
   never called `rehydrateBootstrapAsync`.
-- **Fix commit**: [`100e0b9`](https://github.com/Yassinello/kebab-mcp/commit/100e0b9)
+- **Fix commit**: [`100e0b9`](https://github.com/Yassinello/doggybrain/commit/100e0b9)
 - **Regression test**: [`tests/regression/bootstrap-rehydrate.test.ts` — BUG-11](../tests/regression/bootstrap-rehydrate.test.ts)
 - **Related**: Phase 37 (DUR-01) replaced the inline call with `withBootstrapRehydrate` HOC on all auth-gated routes.
 
@@ -158,7 +158,7 @@ is the authoritative source.
 - **Root cause**: Wizard step order was "token → storage". The
   15-30 min window between mint and storage setup was a
   lock-out-your-own-instance trap.
-- **Fix commit**: [`ccdaa3d`](https://github.com/Yassinello/kebab-mcp/commit/ccdaa3d)
+- **Fix commit**: [`ccdaa3d`](https://github.com/Yassinello/doggybrain/commit/ccdaa3d)
 - **Regression test**: [`tests/regression/storage-ux.test.ts` — BUG-12](../tests/regression/storage-ux.test.ts)
 
 ### BUG-13 — Storage step gave three equal-weight options
@@ -169,7 +169,7 @@ is the authoritative source.
   despite the warning banner.
 - **Root cause**: Detection and choice rendered at the same visual
   weight with no dominant signal.
-- **Fix commit**: [`c339fc7`](https://github.com/Yassinello/kebab-mcp/commit/c339fc7)
+- **Fix commit**: [`c339fc7`](https://github.com/Yassinello/doggybrain/commit/c339fc7)
 - **Regression test**: [`tests/regression/storage-ux.test.ts` — BUG-13](../tests/regression/storage-ux.test.ts)
 
 ### BUG-14 — `/api/storage/status` 401'd during bootstrap
@@ -180,7 +180,7 @@ is the authoritative source.
 - **Root cause**: The route gated on `process.env.MCP_AUTH_TOKEN` —
   once the token was minted it demanded admin auth, but the welcome
   client only had the claim cookie.
-- **Fix commit**: [`ab47f8d`](https://github.com/Yassinello/kebab-mcp/commit/ab47f8d)
+- **Fix commit**: [`ab47f8d`](https://github.com/Yassinello/doggybrain/commit/ab47f8d)
 - **Regression test**: [`tests/regression/kv-durability.test.ts` — BUG-14](../tests/regression/kv-durability.test.ts)
 
 ### BUG-15 — `isClaimer` required in-memory match across cold lambdas
@@ -191,7 +191,7 @@ is the authoritative source.
   match an in-memory `claims` Map entry. Both the Map and `/tmp`
   are lambda-local; claim and init routinely landed on different
   lambdas.
-- **Fix commit**: [`748161d`](https://github.com/Yassinello/kebab-mcp/commit/748161d)
+- **Fix commit**: [`748161d`](https://github.com/Yassinello/doggybrain/commit/748161d)
 - **Regression test**: [`tests/regression/kv-durability.test.ts` — BUG-15](../tests/regression/kv-durability.test.ts) plus integration scenario C in [`tests/integration/welcome-durability.test.ts`](../tests/integration/welcome-durability.test.ts)
 
 ### BUG-16 — Welcome step 2 stuck on "Detecting your storage…"
@@ -203,18 +203,18 @@ is the authoritative source.
 - **Root cause**: (a) `/api/storage/status` didn't call
   `rehydrateBootstrapAsync` before auth, so cold lambdas 401'd. (b)
   Client didn't retry.
-- **Fix commit**: [`0b5c737`](https://github.com/Yassinello/kebab-mcp/commit/0b5c737)
+- **Fix commit**: [`0b5c737`](https://github.com/Yassinello/doggybrain/commit/0b5c737)
 - **Regression test**: [`tests/regression/storage-ux.test.ts` — BUG-16](../tests/regression/storage-ux.test.ts)
 
 ### BUG-17 — Showcase mode locked behind first-run gate
 
-- **Symptom**: Public showcase deploy (`kebab-mcp.vercel.app`) had
+- **Symptom**: Public showcase deploy (`doggybrain.vercel.app`) had
   `INSTANCE_MODE=showcase` set but no `MCP_AUTH_TOKEN`. Middleware
   treated it as a fresh install and force-redirected `/` →
   `/welcome`. Landing page was unreachable.
 - **Root cause**: `proxy.ts` checked `!MCP_AUTH_TOKEN → first-run`
   before checking `INSTANCE_MODE === "showcase"`.
-- **Fix commit**: [`d747a1f`](https://github.com/Yassinello/kebab-mcp/commit/d747a1f)
+- **Fix commit**: [`d747a1f`](https://github.com/Yassinello/doggybrain/commit/d747a1f)
 - **Regression test**: [`tests/regression/env-handling.test.ts` — BUG-17](../tests/regression/env-handling.test.ts)
 
 ---
@@ -288,7 +288,7 @@ recipe stays as the human-in-the-loop gate before tagging a release.
 
 ### Prerequisites
 
-- A Vercel fork of `Yassinello/kebab-mcp` deployed to a known URL
+- A Vercel fork of `Yassinello/doggybrain` deployed to a known URL
 - Admin token for the fork's `/config` dashboard
 - A GitHub PAT with `public_repo` (or `repo` for private forks) scope
 
@@ -355,7 +355,7 @@ open `/api/health` and look for `kv.reachable: true`. If it's false,
 add the Upstash integration (Vercel Marketplace or manual) and
 redeploy.
 
-### "I set `UPSTASH_REDIS_REST_URL` but Kebab MCP still complains about KV"
+### "I set `UPSTASH_REDIS_REST_URL` but Doggybrain still complains about KV"
 
 Your Vercel Marketplace integration probably injected
 `KV_REST_API_URL` / `KV_REST_API_TOKEN` instead. Both variants are

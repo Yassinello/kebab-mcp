@@ -19,7 +19,7 @@ import { overviewDeviceName } from "@/core/device-label";
 
 /**
  * 2026-11 audit (C1.1) — GET /api/config/hub: the state behind the
- * Overview's "Your Kebab House" card and "Getting started" checklist.
+ * Overview's "Your Doggybrain" card and "Getting started" checklist.
  *
  * Every part is computed independently: one failing source (vault
  * unreachable, devices unreadable…) leaves its field `null` and adds a
@@ -30,7 +30,7 @@ import { overviewDeviceName } from "@/core/device-label";
 const ADMIN_TOKEN_MCP_LAST_KEY = "security:admin-token-mcp-last";
 
 /**
- * When the owner added the Kebab House skill (contract 3). Written by the
+ * When the owner added the Doggybrain skill (contract 3). Written by the
  * dashboard when they download it, or when they tick "I did it" (it may
  * have been added from another device or unzipped by hand). The download
  * route itself stays free of side effects.
@@ -78,9 +78,9 @@ interface HubSummary {
   week: Record<BrainArea, BrainChange> | null;
   /** ISO time an AI client last used the admin key (contract 2), else null. */
   adminKeyUsedAt: string | null;
-  /** Conversational onboarding ("Set up my Kebab House"), default profile. */
+  /** Conversational onboarding ("Set up my Doggybrain"), default profile. */
   setup: { step: string; updatedAt: string | null } | null;
-  /** ISO time the owner added the Kebab House skill, else null. */
+  /** ISO time the owner added the Doggybrain skill, else null. */
   kebabSkillAddedAt: string | null;
   errors: string[];
 }
@@ -296,7 +296,7 @@ async function getHandler(): Promise<Response> {
       settle("notes", errors, notesPart),
       settle("admin key", errors, adminKeyPart),
       settle("setup", errors, setupPart),
-      settle("Kebab House skill", errors, kebabSkillPart),
+      settle("Doggybrain skill", errors, kebabSkillPart),
     ]);
   const [facts, week] = await Promise.all([
     settle("facts", errors, factsPart),
@@ -319,7 +319,7 @@ async function getHandler(): Promise<Response> {
 
 /**
  * POST /api/config/hub {"mark": "kebab-skill"} — records that the owner
- * added the Kebab House skill (checklist item). Idempotent: the first
+ * added the Doggybrain skill (checklist item). Idempotent: the first
  * time is kept.
  */
 async function postHandler(ctx: PipelineContext): Promise<Response> {

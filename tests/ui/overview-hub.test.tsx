@@ -1,10 +1,10 @@
 /**
  * 2026-11 audit (C1.1): the Overview is about the user's hub — "Your
- * Kebab House" card, one next action, the Getting started checklist and
+ * Doggybrain" card, one next action, the Getting started checklist and
  * the admin-key warning (contract 2).
  *
  * "Set it all up from Claude": the checklist is connect a client → say the
- * setup phrase → add the Kebab House skill → a second client. Since the
+ * setup phrase → add the Doggybrain skill → a second client. Since the
  * 2026-11 simplification, connecting a client has one entry point: the
  * AI clients page's chooser (header button and the first step).
  */
@@ -84,8 +84,8 @@ describe("hub-state", () => {
     expect(steps.map((s) => s.id)).toEqual(["client", "setup", "kebab-skill", "second-client"]);
     expect(steps.map((s) => s.label)).toEqual([
       "Connect an AI client",
-      "Say “Set up my Kebab House”",
-      "Add the Kebab House skill",
+      "Say “Set up my Doggybrain”",
+      "Add the Doggybrain skill",
       "Connect a second AI client",
     ]);
     expect(steps.map((s) => s.done)).toEqual([false, false, false, false]);
@@ -116,14 +116,14 @@ describe("hub-state", () => {
     const connected = hub({ clients: ONE_CLIENT });
     // The phrase is said in the AI client: a text to copy, not a link.
     expect(nextAction(connected)).toMatchObject({
-      label: "Say “Set up my Kebab House”",
-      copy: "Set up my Kebab House",
+      label: "Say “Set up my Doggybrain”",
+      copy: "Set up my Doggybrain",
     });
     expect(nextAction(connected).href).toBeUndefined();
 
     const setUp = hub({ clients: ONE_CLIENT, setup: { step: "done", updatedAt: null } });
     expect(nextAction(setUp)).toMatchObject({
-      label: "Add the Kebab House skill",
+      label: "Add the Doggybrain skill",
       href: "/config?tab=skills&panel=kebab-skill",
     });
 
@@ -177,11 +177,11 @@ describe("<HubSection />", () => {
     stubHub(hub());
     render(<HubSection />);
     expect(await screen.findByText("Getting started")).toBeInTheDocument();
-    expect(screen.getByText("Your Kebab House")).toBeInTheDocument();
+    expect(screen.getByText("Your Doggybrain")).toBeInTheDocument();
     // One next-action button (the checklist repeats the step as a plain link).
     const links = screen.getAllByRole("link", { name: "Connect an AI client" });
     expect(links.filter((l) => l.classList.contains("bg-accent"))).toHaveLength(1);
-    expect(screen.getByText("Add the Kebab House skill")).toHaveAttribute(
+    expect(screen.getByText("Add the Doggybrain skill")).toHaveAttribute(
       "href",
       "/config?tab=skills&panel=kebab-skill"
     );
@@ -190,7 +190,7 @@ describe("<HubSection />", () => {
       "/config?tab=devices"
     );
     // The setup phrase is not a dashboard link.
-    expect(screen.getByText("Say “Set up my Kebab House”").tagName).toBe("P");
+    expect(screen.getByText("Say “Set up my Doggybrain”").tagName).toBe("P");
     expect(screen.getByText("Empty")).toBeInTheDocument();
     expect(screen.getByText("0 of 5 rituals installed")).toBeInTheDocument();
     expect(screen.queryByRole("alert")).toBeNull();
@@ -203,7 +203,7 @@ describe("<HubSection />", () => {
     const item = (id: string) => document.querySelector(`li[data-step="${id}"]`) as HTMLElement;
     expect(within(item("client")).getByText("Connect an AI client")).toHaveClass("line-through");
     expect(within(item("client")).getByText(/Done\./)).toBeInTheDocument();
-    expect(within(item("setup")).getByText("Say “Set up my Kebab House”")).toHaveClass(
+    expect(within(item("setup")).getByText("Say “Set up my Doggybrain”")).toHaveClass(
       "line-through"
     );
     expect(within(item("setup")).queryByRole("button")).toBeNull();
@@ -211,7 +211,7 @@ describe("<HubSection />", () => {
     expect(within(item("kebab-skill")).getByText(/To do\./)).toBeInTheDocument();
     // Next action is the skill.
     const next = screen
-      .getAllByRole("link", { name: "Add the Kebab House skill" })
+      .getAllByRole("link", { name: "Add the Doggybrain skill" })
       .filter((l) => l.classList.contains("bg-accent"));
     expect(next).toHaveLength(1);
   });
@@ -222,15 +222,15 @@ describe("<HubSection />", () => {
     stubHub(hub({ clients: ONE_CLIENT }));
     render(<HubSection />);
     await screen.findByText("Getting started");
-    expect(screen.getByText(/Say “Set up my Kebab House” in Claude\./)).toBeInTheDocument();
+    expect(screen.getByText(/Say “Set up my Doggybrain” in Claude\./)).toBeInTheDocument();
     const buttons = screen.getAllByRole("button", { name: "Copy the phrase" });
     expect(buttons).toHaveLength(2);
     fireEvent.click(buttons[0]!);
-    await waitFor(() => expect(writeText).toHaveBeenCalledWith("Set up my Kebab House"));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith("Set up my Doggybrain"));
     expect(await screen.findByText("Copied ✓")).toBeInTheDocument();
   });
 
-  it("“I did it” records the Kebab House skill and ticks the item", async () => {
+  it("“I did it” records the Doggybrain skill and ticks the item", async () => {
     const fetchMock = stubHub(
       hub({ clients: ONE_CLIENT, setup: { step: "done", updatedAt: null } })
     );
@@ -239,7 +239,7 @@ describe("<HubSection />", () => {
     await waitFor(() =>
       expect(
         within(document.querySelector('li[data-step="kebab-skill"]') as HTMLElement).getByText(
-          "Add the Kebab House skill"
+          "Add the Doggybrain skill"
         )
       ).toHaveClass("line-through")
     );

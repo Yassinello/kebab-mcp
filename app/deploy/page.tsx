@@ -2,19 +2,24 @@ import type { Metadata } from "next";
 import LandingHeader from "../landing/header";
 import LandingFooter from "../landing/footer";
 import {
-  REPO_URL,
   GITHUB_FORK_URL,
   VERCEL_IMPORT_URL,
   VERCEL_DEPLOY_BUTTON_URL,
   SHOWCASE_URL,
 } from "../landing/deploy-url";
+import { PRODUCT, UPSTREAM_FULL_NAME, UPSTREAM_REPO_SLUG } from "@/core/constants/brand";
+
+const REPO_URL = PRODUCT.repoUrl;
+/** The name the Deploy Button suggests for the new repo and project. */
+const DEFAULT_PROJECT_NAME =
+  new URL(VERCEL_DEPLOY_BUTTON_URL).searchParams.get("project-name") ?? UPSTREAM_REPO_SLUG;
 
 export const metadata: Metadata = {
-  title: "Deploy Kebab House — Choose your path",
+  title: "Deploy Doggybrain — Choose your path",
   description:
-    "Deploy Kebab House on Vercel in one click: your own GitHub copy, a Vercel project and a free Upstash database. Fork + Import, Docker and CLI options are available too.",
+    "Deploy Doggybrain on Vercel in one click: your own GitHub copy, a Vercel project and a free Upstash database. Fork + Import, Docker and CLI options are available too.",
   openGraph: {
-    title: "Deploy Kebab House",
+    title: "Deploy Doggybrain",
     description:
       "One click on Vercel creates your repo, your project and a free Upstash database. Or roll your own with a fork, Docker or the CLI installer.",
   },
@@ -42,7 +47,7 @@ function PageIntro() {
   return (
     <header className="text-center mb-12 sm:mb-14">
       <p className="text-xs font-mono text-amber-400 mb-3 tracking-widest uppercase">
-        Deploy Kebab House
+        Deploy Doggybrain
       </p>
       <h1 className="text-3xl sm:text-5xl font-bold text-white leading-tight tracking-tight mb-4">
         Choose how to run your AI backend.
@@ -88,7 +93,7 @@ function RecommendedCard() {
           <p className="text-slate-400 leading-relaxed mb-6">
             Sign in to Vercel with GitHub, pick a name (or keep{" "}
             <code className="font-mono text-xs bg-slate-800/80 text-slate-300 rounded px-1.5 py-0.5">
-              kebab-house
+              {DEFAULT_PROJECT_NAME}
             </code>
             ), accept the free Upstash database, and click <strong>Deploy</strong>. When the build
             is done, open your instance: the welcome page mints your token and connects your first
@@ -123,7 +128,7 @@ function RecommendedCard() {
                   <strong className="text-slate-200">A copy of the code</strong> in your GitHub
                   account (
                   <code className="font-mono text-xs bg-slate-800/80 text-slate-300 rounded px-1 py-0.5">
-                    kebab-house
+                    {DEFAULT_PROJECT_NAME}
                   </code>
                   ). It&apos;s yours and it is not a fork, so it can stay private; Vercel redeploys
                   on every push.
@@ -194,7 +199,7 @@ function ForkAlternativeCard() {
           <p className="text-sm text-slate-400 leading-relaxed mb-4">
             Want to send pull requests to{" "}
             <code className="font-mono text-xs bg-slate-800/80 text-slate-300 rounded px-1.5 py-0.5">
-              Yassinello/kebab-mcp
+              {UPSTREAM_FULL_NAME}
             </code>
             ? A real GitHub fork keeps the shared git history, GitHub&apos;s <em>Sync fork</em>{" "}
             button works, and the dashboard updates through GitHub&apos;s merge-upstream. You attach
@@ -240,7 +245,7 @@ function ForkAlternativeCard() {
               <StepBadge n={1} />
               <span>
                 Click <strong>Fork on GitHub</strong>, keep the source as{" "}
-                <code className="font-mono text-xs">Yassinello/kebab-mcp</code>, confirm.
+                <code className="font-mono text-xs">{UPSTREAM_FULL_NAME}</code>, confirm.
               </span>
             </li>
             <li className="flex gap-3">
@@ -349,8 +354,8 @@ function SecondaryGrid() {
             </>
           }
           command={[
-            "git clone https://github.com/Yassinello/kebab-mcp.git",
-            "cd kebab-mcp",
+            `git clone ${REPO_URL}.git`,
+            `cd ${UPSTREAM_REPO_SLUG}`,
             "cp .env.example .env",
             "docker compose up",
           ].join("\n")}

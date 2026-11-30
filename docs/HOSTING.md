@@ -1,6 +1,6 @@
-# Kebab MCP — Hosting Guide
+# Doggybrain — Hosting Guide
 
-Kebab MCP is host-agnostic. What changes between hosts is the **state
+Doggybrain is host-agnostic. What changes between hosts is the **state
 layer**: where `mymcp:*` keys live, how many processes share them, and
 how graceful the shutdown story is. The matrix below picks a safe
 combination for your target. Default to **Vercel + Upstash** or
@@ -37,7 +37,7 @@ repo to be public, so an instance deployed from a fork lives in a public repo
 (docs/specs/cdc-instances-testeurs.md, DEP-10).
 
 Copies of the repo do not run upstream's GitHub Actions: every job is guarded
-by `github.repository == 'Yassinello/kebab-mcp'` (CI-10). Release sync never
+by `github.repository == 'Yassinello/doggybrain'` (CI-10; the old `kebab-mcp` name is accepted until the repo is renamed). Release sync never
 writes `.github/workflows/`, so copies made before that guard keep their old
 workflow files until the owner updates them by hand.
 
@@ -51,7 +51,7 @@ account owner has to create by hand (phase 2 spec, DEP-05). Until then, users cl
 
 ## Persistence modes
 
-Kebab MCP detects the state backend at boot from env vars alone. See
+Doggybrain detects the state backend at boot from env vars alone. See
 `src/core/kv-store.ts` for the selection logic.
 
 - **Filesystem KV** (`./data/kv.json`) — durable on any persistent disk.

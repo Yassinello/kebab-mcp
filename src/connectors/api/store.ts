@@ -197,7 +197,7 @@ async function readConnectionsRaw(): Promise<ApiConnection[]> {
   }
   if (dropped > 0) {
     console.warn(
-      `[Kebab MCP] API connections: ${dropped} stored row(s) failed validation and were skipped`
+      `[Doggybrain] API connections: ${dropped} stored row(s) failed validation and were skipped`
     );
   }
   return out;
@@ -231,7 +231,7 @@ async function readToolsRaw(): Promise<ApiTool[]> {
   }
   if (dropped > 0) {
     console.warn(
-      `[Kebab MCP] API tools: ${dropped} stored row(s) failed validation and were skipped`
+      `[Doggybrain] API tools: ${dropped} stored row(s) failed validation and were skipped`
     );
   }
   return out;
@@ -355,7 +355,7 @@ export async function primeApiToolsCache(): Promise<void> {
     _syncCache.set(await readToolsRaw());
   } catch (err) {
     // Q-01: keep the last good snapshot on transient failures.
-    console.error(`[Kebab MCP] API tools cache refresh failed: ${toMsg(err)}`);
+    console.error(`[Doggybrain] API tools cache refresh failed: ${toMsg(err)}`);
     if (_syncCache.get() === undefined) _syncCache.set([]);
   }
 }

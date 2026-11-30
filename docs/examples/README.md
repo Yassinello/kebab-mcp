@@ -1,4 +1,4 @@
-# Kebab MCP — Deployment Examples
+# Doggybrain — Deployment Examples
 
 Two compose files, one decision: **do you need to scale horizontally?**
 
@@ -10,7 +10,7 @@ have copied `../../.env.example` to `./.env` inside this directory
 (the compose files read env vars from that file via interpolation).
 
 For an always-on **chief of staff** (Claude Code on Telegram, with your
-Kebab House as its brain), see [`chief-of-staff/`](chief-of-staff/README.md).
+Doggybrain as its brain), see [`chief-of-staff/`](chief-of-staff/README.md).
 
 For the full host matrix (Vercel / Docker / Fly / Render / Cloud Run /
 bare-metal), see [`../HOSTING.md`](../HOSTING.md).

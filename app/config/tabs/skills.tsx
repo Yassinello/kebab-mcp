@@ -561,7 +561,7 @@ function SkillsListView({
           id="skills-every-client"
           icon="devices"
           title="Use your skills in every AI client"
-          text="The Kebab House skill for Claude and ChatGPT, native copies, per-client tags."
+          text="The Doggybrain skill for Claude and ChatGPT, native copies, per-client tags."
           open={clientsOpen}
           onToggle={() => setClientsOpen((o) => !o)}
         >
@@ -696,14 +696,14 @@ function SkillsHelp({ open, onToggle }: { open: boolean; onToggle: () => void })
             How clients see it
           </h3>
           <p>
-            Every client connected to Kebab gets your catalogue (name + description) and loads a
-            skill on demand with <code className="text-text">skill_load</code> — so 50 skills cost 3
-            tools, not 50. Skills also appear as prompts (slash commands) and <code>skill://</code>{" "}
-            resources, and clients that support MCP skills (Claude, Claude Code, VS Code) list and
-            load them natively. Older skills, or ones you opt in, additionally keep a dedicated{" "}
-            <code className="text-text">skill_&lt;name&gt;</code> tool. The{" "}
-            <strong>description</strong> is what the model reads to decide when to use a skill, so
-            make it precise.
+            Every client connected to Doggybrain gets your catalogue (name + description) and loads
+            a skill on demand with <code className="text-text">skill_load</code> — so 50 skills cost
+            3 tools, not 50. Skills also appear as prompts (slash commands) and{" "}
+            <code>skill://</code> resources, and clients that support MCP skills (Claude, Claude
+            Code, VS Code) list and load them natively. Older skills, or ones you opt in,
+            additionally keep a dedicated <code className="text-text">skill_&lt;name&gt;</code>{" "}
+            tool. The <strong>description</strong> is what the model reads to decide when to use a
+            skill, so make it precise.
           </p>
         </div>
         <div>
@@ -951,7 +951,7 @@ function SkillRow({
                   role="menuitem"
                   onClick={run(onDownloadRelay)}
                   className={menuItem}
-                  title="Tiny native skill that loads this one from Kebab — install once in claude.ai / ChatGPT, never re-upload"
+                  title="Tiny native skill that loads this one from Doggybrain — install once in claude.ai / ChatGPT, never re-upload"
                 >
                   Download relay .zip
                 </button>

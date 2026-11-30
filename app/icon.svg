@@ -1,14 +1,16 @@
-<svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
-  <defs>
-    <linearGradient id="kebab-favicon-grad" x1="16" y1="6" x2="16" y2="24" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#fbbf24" />
-      <stop offset="55%" stop-color="#f97316" />
-      <stop offset="100%" stop-color="#dc2626" />
-    </linearGradient>
-  </defs>
-  <line x1="16" y1="2" x2="16" y2="30" stroke="#475569" stroke-width="1.6" stroke-linecap="round" opacity="0.85" />
-  <circle cx="16" cy="3.2" r="1.4" fill="#475569" />
-  <path d="M8 7 Q16 5 24 7 L17.5 23.5 Q16 24.5 14.5 23.5 Z" fill="url(#kebab-favicon-grad)" />
-  <line x1="16" y1="6.5" x2="16" y2="23.5" stroke="#dc2626" stroke-width="0.5" opacity="0.4" />
-  <path d="M13 27 Q14.5 24 16 26 Q17.5 23 19 26 Q19.5 28.5 16 29.5 Q12.5 28.5 13 27 Z" fill="#f59e0b" opacity="0.9" />
+<svg width="32" height="32" viewBox="-6 0 112 112" xmlns="http://www.w3.org/2000/svg">
+  <!-- Doggybrain mark (static copy of src/core/constants/brand-mark.ts). -->
+  <style>.ring{stroke:#17171C}@media (prefers-color-scheme: dark){.ring{stroke:#FAF9F7}}</style>
+  <defs><clipPath id="mk"><circle cx="50" cy="62" r="44.5"/></clipPath></defs>
+  <circle class="ring" cx="50" cy="11" r="7.5" fill="none" stroke-width="4"/>
+  <circle cx="50" cy="62" r="47" fill="#FF6B2C"/>
+  <circle cx="50" cy="23" r="4.5" fill="#FAF9F7"/>
+  <g clip-path="url(#mk)">
+    <svg x="5" y="28" width="96" height="67" viewBox="150 22 124 86" fill="none" stroke="#17171C" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+      <path fill="#fff" d="M226 168 C232 168 232 160 224 158 L214 156 C210 136 206 118 204 100 C214 98 226 94 232 86 C244 88 258 84 260 74 C262 66 252 62 244 62 C238 50 226 38 208 38 C196 30 180 36 180 52 C180 70 190 84 198 78 C202 70 198 58 192 54 C176 60 166 76 162 92 C140 104 126 126 126 150 C126 160 132 166 142 168 Z"/>
+      <path fill="#17171C" d="M208 38 C196 30 180 36 180 52 C180 70 190 84 198 78 C202 70 198 58 192 54 C196 46 202 41 208 38 Z"/>
+      <circle cx="226" cy="58" r="4.4" fill="#17171C" stroke="none"/>
+      <circle cx="257" cy="69" r="5" fill="#17171C" stroke="none"/>
+    </svg>
+  </g>
 </svg>

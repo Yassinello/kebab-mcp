@@ -20,7 +20,7 @@ async function getHandler(): Promise<Response> {
     status: 200,
     headers: {
       "Content-Type": "application/zip",
-      "Content-Disposition": `attachment; filename="kebab-house-export-${day}.zip"`,
+      "Content-Disposition": `attachment; filename="doggybrain-export-${day}.zip"`,
       "Cache-Control": "no-store",
       "X-Kebab-Export": JSON.stringify({
         profiles: report.profiles,

@@ -63,7 +63,7 @@ function verifySkillSignature(body: string, headers: Headers): { ok: boolean; er
     // refuse rather than silently accept, so the operator notices.
     if (!weakSecretWarned) {
       console.error(
-        `[Kebab MCP Security] KEBAB_SKILLS_HMAC_SECRET is shorter than ${MIN_HMAC_SECRET_LEN} chars. ` +
+        `[Doggybrain Security] KEBAB_SKILLS_HMAC_SECRET is shorter than ${MIN_HMAC_SECRET_LEN} chars. ` +
           `Generate a strong secret (e.g. \`openssl rand -hex 32\`) and re-deploy. ` +
           `Skill fetches are blocked until this is fixed.`
       );
@@ -150,7 +150,7 @@ export async function fetchRemote(url: string): Promise<FetchRemoteResult> {
           signal: controller.signal,
           redirect: "manual",
           headers: {
-            "User-Agent": "Kebab MCP-Skills/1.0",
+            "User-Agent": "Doggybrain-Skills/1.0",
             Range: `bytes=0-${MAX_BYTES - 1}`,
           },
         },

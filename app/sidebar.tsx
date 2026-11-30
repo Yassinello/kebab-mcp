@@ -4,7 +4,7 @@ import { PRODUCT } from "@/core/constants/brand";
 import { useEffect, useId, useRef, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import pkg from "../package.json";
-import { KebabLogo } from "./components/kebab-logo";
+import { DoggybrainLogo } from "./components/doggybrain-logo";
 import { StorageModeBadge } from "./components/storage-mode-badge";
 import { OutlineIcon } from "./components/outline-icon";
 import { resolveTab } from "./config/tab-aliases";
@@ -231,8 +231,8 @@ export function Sidebar({
         title="Instance settings"
         className={`hidden md:flex items-center gap-2.5 rounded-lg px-2 py-2 mb-4 hover:bg-bg-nav-hover transition-colors ${FOCUS_RING}`}
       >
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-logo-bg text-logo-fg">
-          <KebabLogo size={20} className="text-amber-400" />
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center text-text">
+          <DoggybrainLogo size={32} />
         </span>
         <span className="flex-1 min-w-0">
           <span className="block text-sm font-medium text-text truncate">{serverName}</span>
@@ -365,12 +365,7 @@ function UserChip({ displayName }: { displayName: string }) {
             <OutlineIcon name="database" size={16} />
             Storage
           </a>
-          <a
-            href="https://github.com/Yassinello/kebab-mcp"
-            target="_blank"
-            rel="noopener"
-            className={itemClass}
-          >
+          <a href={PRODUCT.repoUrl} target="_blank" rel="noopener" className={itemClass}>
             <OutlineIcon name="github" size={16} />
             <span className="flex-1">GitHub repository</span>
             <OutlineIcon name="external" size={14} />
@@ -414,8 +409,8 @@ function TopBar({
         href="/config"
         className={`md:hidden flex items-center gap-2 min-w-0 rounded-md ${FOCUS_RING}`}
       >
-        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-logo-bg text-logo-fg">
-          <KebabLogo size={16} className="text-amber-400" />
+        <span className="flex h-7 w-7 shrink-0 items-center justify-center text-text">
+          <DoggybrainLogo size={26} />
         </span>
         <span className="text-sm font-semibold text-text truncate">{serverName}</span>
       </a>

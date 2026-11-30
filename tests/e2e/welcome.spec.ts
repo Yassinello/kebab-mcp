@@ -74,7 +74,7 @@ test.describe("TEST-02 Welcome flow — E2E", () => {
     const bodyText = await page.locator("body").innerText();
     const lower = bodyText.toLowerCase();
     const looksHealthy =
-      lower.includes("kebab") ||
+      lower.includes("doggybrain") ||
       lower.includes("welcome") ||
       lower.includes("dashboard") ||
       lower.includes("token");

@@ -280,7 +280,7 @@ describe("PRF-04 — the matrix at the transport: listing and calling agree", ()
           const props = Object.keys(listed.get(name)!.inputSchema.properties ?? {});
           if (expected.approval) {
             expect(props, where).toContain("preview_id");
-            expect(listed.get(name)!.description, where).toMatch(/Kebab House → Inbox/);
+            expect(listed.get(name)!.description, where).toMatch(/Doggybrain → Inbox/);
             expect(r.body.approval_required, where).toBe(true);
             expect(ran, where).toEqual([]);
           } else {
@@ -318,7 +318,7 @@ describe("Review — a hidden tool is refused with the gate's reason, not 'not f
     const r = await call(TOKENS.full, "t_draft", { title: "x" });
     expect(r.isError).toBe(true);
     expect(r.body.error).toBe(
-      'Tool "t_draft" is blocked by this client\'s profile "Captain". The owner can change it in Kebab House → Profiles.'
+      'Tool "t_draft" is blocked by this client\'s profile "Captain". The owner can change it in Doggybrain → Profiles.'
     );
     expect(r.text).not.toMatch(/not found/);
     expect(ran).toEqual([]);
@@ -331,7 +331,7 @@ describe("Review — a hidden tool is refused with the gate's reason, not 'not f
     const r = await call(token, "vault_write", { title: "x" });
     expect(r.isError).toBe(true);
     expect(r.body.error).toBe(
-      'Tool "vault_write" changes things, and this client\'s profile "Reader" (Read only) can only read. The owner can change it in Kebab House → Profiles.'
+      'Tool "vault_write" changes things, and this client\'s profile "Reader" (Read only) can only read. The owner can change it in Doggybrain → Profiles.'
     );
     expect(ran).toEqual([]);
   });
@@ -368,7 +368,7 @@ describe("PRF-05 — Needs approval for a full caller", () => {
     // An interactive client gets the link too (the owner's browser decides).
     expect(String(r.body.approval_url)).toMatch(/\/approve\//);
     expect(String(r.body.next_step)).toMatch(
-      /Ask the owner to approve it in Kebab House → Inbox .*call t_draft again with preview_id/
+      /Ask the owner to approve it in Doggybrain → Inbox .*call t_draft again with preview_id/
     );
     expect(ran).toEqual([]);
     const rec = (await approvals.getPreview(String(r.body.preview_id)))!;

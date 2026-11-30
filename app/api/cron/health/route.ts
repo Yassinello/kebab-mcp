@@ -81,7 +81,7 @@ async function cronHealthHandler(_ctx: PipelineContext): Promise<Response> {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
-              text: `[Kebab MCP Health] ${toAlert.length} pack(s) degraded: ${toAlert.map((d) => `${d.pack}: ${d.message}`).join("; ")}`,
+              text: `[Doggybrain Health] ${toAlert.length} pack(s) degraded: ${toAlert.map((d) => `${d.pack}: ${d.message}`).join("; ")}`,
               packs: toAlert,
             }),
           });

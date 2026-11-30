@@ -217,7 +217,7 @@ describe("recent", () => {
 
     const all = await vault.recent(10);
     expect(all.map((n) => n.path)).toEqual(["c.md", "Journal/b.md", "a.md"]);
-    expect(all[0]).toMatchObject({ message: "Update via Kebab MCP", author: "Kebab House" });
+    expect(all[0]).toMatchObject({ message: "Update via Doggybrain", author: "Doggybrain" });
     expect(all[1]!.message).toBe("B");
     expect((await vault.recent(1)).map((n) => n.path)).toEqual(["c.md"]);
     expect((await vault.recent(10, { folder: "Journal/" })).map((n) => n.path)).toEqual([

@@ -1,7 +1,7 @@
 /**
  * AGT-05 (personal brain spec §7.5 rule 5) — the instance's own origins.
  *
- * A tool that loads a URL chosen by the model must never load this Kebab
+ * A tool that loads a URL chosen by the model must never load this Doggybrain
  * House itself: an agent could otherwise open its own approval link, or any
  * dashboard page, through the browser or an HTTP tool. Every fetch started
  * by a tool passes `toolUrlSafety()` to the SSRF guard, which then refuses
@@ -78,7 +78,7 @@ function instanceIdentity(): { hostnames: Set<string>; loopbackPorts: Set<string
   return { hostnames, loopbackPorts };
 }
 
-/** True when a URL points at this Kebab House instance. */
+/** True when a URL points at this Doggybrain instance. */
 export function isInstanceUrl(url: URL | string): boolean {
   let parsed: URL;
   try {

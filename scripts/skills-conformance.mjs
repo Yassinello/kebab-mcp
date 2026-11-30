@@ -3,7 +3,7 @@
  * scripts/skills-conformance.mjs — SKX-05
  *
  * Runs the official MCP conformance suite for the skills extension
- * (io.modelcontextprotocol/skills, SEP-2640) against a REAL running Kebab
+ * (io.modelcontextprotocol/skills, SEP-2640) against a REAL running Doggybrain
  * House server, and fails unless every check passes.
  *
  * Why a script and not a bare `npx conformance …`: the suite exits 0 with

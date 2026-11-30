@@ -18,7 +18,7 @@ describe("clientInfo.name → owner-facing name", () => {
     ["inspector-client", "MCP Inspector", "app"],
     ["mcpc", "mcpc", "cli"],
     ["gemini-cli-mcp-client", "Gemini CLI", "cli"],
-    ["kebab-mcp-welcome-test", "Kebab House setup test", "app"],
+    ["kebab-mcp-welcome-test", "Doggybrain setup test", "app"],
   ])("%s → %s", (raw, name, kind) => {
     expect(clientFromInfoName(raw)).toEqual({ name, kind });
   });

@@ -30,7 +30,7 @@ export class TabErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorB
 
   override componentDidCatch(error: Error, info: React.ErrorInfo): void {
     console.error(
-      `[Kebab MCP] Error in ${this.props.section ?? "tab"}:`,
+      `[Doggybrain] Error in ${this.props.section ?? "tab"}:`,
       error,
       info.componentStack
     );

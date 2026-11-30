@@ -28,7 +28,7 @@
  * Maintain three fork repos under your account (or one configurable
  * fork at a known commit offset — see GITHUB_TEST_FORK_AHEAD note):
  *
- *   1. GITHUB_TEST_FORK_BEHIND — fork of Yassinello/kebab-mcp at a
+ *   1. GITHUB_TEST_FORK_BEHIND — fork of Yassinello/doggybrain at a
  *      commit older than the current main (e.g., reset to a tag from
  *      v0.10). GitHub Compare with BASE=upstream:main HEAD=fork:main
  *      MUST return status="behind" + behind_by > 0.
@@ -43,13 +43,13 @@
  *      If unset, the identical case is skipped — non-fatal.
  *
  * Re-create offsets:
- *   git remote add upstream https://github.com/Yassinello/kebab-mcp.git
+ *   git remote add upstream https://github.com/Yassinello/doggybrain.git
  *   git fetch upstream
  *   git reset --hard <known-offset-sha>     # for BEHIND fork
  *   git push --force origin main
  */
 import { describe, it, expect } from "vitest";
-import { UPSTREAM_OWNER, UPSTREAM_REPO_SLUG } from "../../app/landing/deploy-url";
+import { UPSTREAM_OWNER, UPSTREAM_REPO_SLUG } from "../../src/core/constants/brand";
 
 const FIXTURE_TOKEN = process.env.GITHUB_TEST_TOKEN;
 const FIXTURE_OWNER = process.env.GITHUB_TEST_FORK_OWNER;

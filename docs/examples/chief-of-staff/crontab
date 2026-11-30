@@ -1,4 +1,4 @@
-# Kebab House chief of staff — unattended rituals (COS-03, COS-04).
+# Doggybrain chief of staff — unattended rituals (COS-03, COS-04).
 # Installed for the `cos` user by start.sh. Times are in the container's
 # time zone: start.sh sets it from $TZ (default Europe/Paris).
 SHELL=/bin/bash

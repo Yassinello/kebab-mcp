@@ -1,6 +1,6 @@
 # Set it up from Claude
 
-After you deploy Kebab House, you connect Claude once and say one sentence. Claude does the rest with you, in the conversation.
+After you deploy Doggybrain, you connect Claude once and say one sentence. Claude does the rest with you, in the conversation.
 
 Three things stay in your browser, on purpose:
 
@@ -14,30 +14,30 @@ Everything else (your profile, your rituals, which connectors to plug in) happen
 
 ## 1. Deploy
 
-Use the **Deploy Kebab House** button on [the website](https://kebab-mcp.vercel.app/deploy). It creates your copy of the code on GitHub, a Vercel project and a free database, then deploys. You need a GitHub account and a free Vercel account.
+Use the **Deploy Doggybrain** button on [the website](https://doggybrain.vercel.app/deploy). It creates your copy of the code on GitHub, a Vercel project and a free database, then deploys. You need a GitHub account and a free Vercel account.
 
 When the build is done, open your new address. The welcome page asks you to create your **admin key**: save it in your password manager. It opens your dashboard. Do not paste it into AI clients.
 
 The last welcome screen is **Connect Claude**. The same card stays at the top of your dashboard (Overview) until an AI client has connected.
 
-Your Kebab House URL is your address followed by `/api/mcp`, for example `https://my-kebab-house.vercel.app/api/mcp`.
+Your Doggybrain URL is your address followed by `/api/mcp`, for example `https://my-doggybrain.vercel.app/api/mcp`.
 
 ## 2. Connect Claude
 
 This works for Claude on the web, the desktop app and the mobile app (add it once on the web or desktop, it then shows up everywhere you use your Claude account).
 
 1. **Add the connector.** Click **Connect Claude** on the welcome page or the dashboard. Claude opens with your URL already filled in: click **Add**, then **Connect**.
-   By hand: in Claude, open **Settings → Connectors → Add custom connector**, give it a name (for example _Kebab House_), paste your Kebab House URL, then **Add** and **Connect**.
-2. **Authorise.** Claude sends you to your Kebab House page. If it asks you to sign in, use your admin key.
+   By hand: in Claude, open **Settings → Connectors → Add custom connector**, give it a name (for example _Doggybrain_), paste your Doggybrain URL, then **Add** and **Connect**.
+2. **Authorise.** Claude sends you to your Doggybrain page. If it asks you to sign in, use your admin key.
 3. **Choose its profile.** Pick the profile Claude connects with (your main profile is preselected), then **Allow**. You can move it to another profile later in your dashboard, under **AI clients**.
 
-You are back in Claude and Kebab House shows as connected.
+You are back in Claude and Doggybrain shows as connected.
 
 ## 3. Say the phrase
 
 In a new conversation, say:
 
-> Set up my Kebab House
+> Set up my Doggybrain
 
 That is all you need to remember.
 
@@ -60,11 +60,11 @@ Claude never asks you to paste a password, token or API key in the conversation.
 
 Gmail, Calendar, Drive, Slack and Notion often exist as Claude's own connectors: Claude tells you when that is the simpler choice.
 
-## 6. The Kebab House skill
+## 6. The Doggybrain skill
 
-Claude uses your skills when you ask for them. Add the **Kebab House skill** and Claude uses your profile, your skills and the Kebab House rules on its own, without you asking.
+Claude uses your skills when you ask for them. Add the **Doggybrain skill** and Claude uses your profile, your skills and the Doggybrain rules on its own, without you asking.
 
-In your dashboard, open **Skills → Add the Kebab House skill to Claude** and download the `.zip`. Then:
+In your dashboard, open **Skills → Add the Doggybrain skill to Claude** and download the `.zip`. Then:
 
 - **claude.ai and Claude Desktop:** Settings → Capabilities → Skills → Upload skill, and pick the `.zip`.
 - **Claude Code:** unzip it into `~/.claude/skills/` (you get `~/.claude/skills/kebab-house/`).
@@ -74,7 +74,7 @@ Download it again when you add, rename or remove many skills. Edits to a skill a
 
 ## 7. Confirming changes to your settings
 
-Claude can propose changes to your settings: an access level, turning a tool on or off, a setting of your Kebab House. It does this with the `kebab_config` tool.
+Claude can propose changes to your settings: an access level, turning a tool on or off, a setting of your Doggybrain. It does this with the `kebab_config` tool.
 
 Nothing changes when Claude proposes. Claude gives you a link: open it, read what will change, and confirm. Only then is the change applied. If you do nothing, nothing changes. The link works for 15 minutes.
 
@@ -85,15 +85,15 @@ Outgoing messages (an email, a Slack or LinkedIn message) work the same way: Cla
 Every client you connect shares the same profile, skills and notes. The welcome page and the dashboard list them under **Other AI clients**.
 
 - **Cursor:** click **Add to Cursor**, then sign in from Cursor.
-- **Claude Code:** run `claude mcp add --transport http kebab-house <your Kebab House URL>`, then sign in when Claude Code asks.
-- **ChatGPT:** on the web, Settings → Apps & Connectors → turn on Developer mode, then create a connector with your Kebab House URL. You sign in the same way as for Claude.
+- **Claude Code:** run `claude mcp add --transport http doggybrain <your Doggybrain URL>`, then sign in when Claude Code asks.
+- **ChatGPT:** on the web, Settings → Apps & Connectors → turn on Developer mode, then create a connector with your Doggybrain URL. You sign in the same way as for Claude.
 - **Clients that cannot sign in:** give each one its own token in your dashboard, under **Devices → Add device**. Never use your admin key in an AI client.
 
 More details per client: [CLIENTS.md](CLIENTS.md).
 
 ## 9. Troubleshooting
 
-**Kebab House does not show up in Claude.**
+**Doggybrain does not show up in Claude.**
 Check **Settings → Connectors** in Claude: the connector must be there and connected. If it says _Connect_, click it and approve again. In a conversation, make sure the connector is turned on in the tools menu. Connectors added on the web can take a minute to appear in the desktop and mobile apps.
 
 **I chose "Read only" by mistake.**
@@ -106,7 +106,7 @@ Confirmation links work for 15 minutes. Ask Claude to propose the change again: 
 Do not paste it. Ask Claude for the dashboard link to that connector instead, and enter it there.
 
 **I lost my admin key.**
-Look in your password manager first, or for `MCP_AUTH_TOKEN` in your hosting's environment variables. If it is truly gone, open `/welcome` on your Kebab House and use **Locked out? Recover access**.
+Look in your password manager first, or for `MCP_AUTH_TOKEN` in your hosting's environment variables. If it is truly gone, open `/welcome` on your Doggybrain and use **Locked out? Recover access**.
 
 **I want to start the setup over.**
-Say "Set up my Kebab House" again, and tell Claude which step to revisit, or ask it to start over.
+Say "Set up my Doggybrain" again, and tell Claude which step to revisit, or ask it to start over.

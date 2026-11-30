@@ -1,3 +1,34 @@
+# Kebab House → Doggybrain rename — manual steps
+
+The code-level rename is done (brand constants, UI, MCP server name and
+instructions, tool descriptions, logs, docs, package name). Kept on
+purpose: env vars `KEBAB_*`, the `kebab_admin_token` cookie, KV keys, the
+OTel prefix, MCP tool ids `kebab_*`, the `kebab-house` native skill and
+`ui://kebab-house/*` URIs, the `create-kebab-mcp` npm package and the
+Docker service names (list in `src/core/constants/brand.ts`).
+
+Left for the owner:
+
+1. **Rename the GitHub repo** `Yassinello/kebab-mcp` → `Yassinello/doggybrain`
+   (GitHub redirects the old URL). The code already points at the new
+   name (`PRODUCT.repoUrl`); until the rename, update checks against
+   upstream find nothing. Forks keep updating: their parent is matched
+   under either name.
+2. **CI guards**: `.github/workflows/*.yml` accept both repo names. Drop
+   `'Yassinello/kebab-mcp'` once the rename is done (and update
+   `tests/contract/workflows-upstream-guard.test.ts` + `skills-conformance.test.ts`).
+3. **Domain**: buy `doggybrain.ai`, point it at the showcase
+   Vercel project; optionally rename the Vercel projects.
+4. **Landing deploy URLs**: `app/landing/deploy-url.ts` (`REPO_URL`,
+   `SHOWCASE_URL`, Deploy Button `project-name`) still says kebab-mcp /
+   kebab-house; switch it to `PRODUCT.repoUrl` / `PRODUCT.siteUrl` with the
+   landing rebuild, then update the two Deploy Button links in README.md
+   (`tests/landing/deploy-url.test.ts` checks they match).
+5. **npm**: publishing a `create-doggybrain` installer is optional; the
+   existing `@yassinello/create-kebab-mcp` keeps working through the redirect.
+
+---
+
 # MyMCP → Kebab MCP rename — status & remaining steps
 
 ## Done (automated)

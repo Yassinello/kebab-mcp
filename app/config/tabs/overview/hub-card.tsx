@@ -22,7 +22,7 @@ const COLLAPSE_KEY = "kebab.overview.gettingStartedCollapsed";
 
 /**
  * 2026-11 audit (C1.1) — the Overview's brain part: the admin-key warning,
- * the "Your Kebab House" card (profile, facts, skills, notes, clients, what
+ * the "Your Doggybrain" card (profile, facts, skills, notes, clients, what
  * changed this week and who changed it, one next action) and the "Getting
  * started" checklist. Simplification 2026-11: connecting a client has one
  * entry point — the header's "Connect an AI client" and the checklist's
@@ -47,7 +47,7 @@ export function HubSection({
   const [collapsed, setCollapsed] = useState(false);
   const [markError, setMarkError] = useState(false);
 
-  // "I did it" on the Kebab House skill step (nothing can detect an upload in Claude).
+  // "I did it" on the Doggybrain skill step (nothing can detect an upload in Claude).
   const markSkillAdded = async () => {
     setMarkError(false);
     try {
@@ -114,7 +114,7 @@ export function HubSection({
   if (failed) {
     return (
       <section className="border border-border rounded-lg bg-bg-card p-5">
-        <h2 className="text-base font-semibold">Your Kebab House</h2>
+        <h2 className="text-base font-semibold">Your Doggybrain</h2>
         <p className="text-sm text-text-dim mt-1">
           Could not load the state of your hub. Reload the page to try again.
         </p>
@@ -124,7 +124,7 @@ export function HubSection({
   if (!hub) {
     return (
       <section className="border border-border rounded-lg bg-bg-card p-5" aria-busy="true">
-        <h2 className="text-base font-semibold">Your Kebab House</h2>
+        <h2 className="text-base font-semibold">Your Doggybrain</h2>
         <p className="text-sm text-text-muted mt-1">Loading…</p>
       </section>
     );
@@ -150,7 +150,7 @@ export function HubSection({
         <div className="flex flex-col sm:flex-row sm:items-start gap-3 sm:gap-6 mb-4">
           <div className="flex-1">
             <h2 id="hub-title" className="text-base font-semibold">
-              Your Kebab House
+              Your Doggybrain
             </h2>
             <p className="text-sm text-text-dim mt-0.5">
               Your brain: what every AI client and assistant knows about you.{" "}
@@ -453,7 +453,7 @@ function ProfileTile({ hub }: { hub: HubData }) {
       detail = "Your profile is a note in your memory";
     } else if (!p.filled) {
       value = "Empty";
-      detail = "Say “Set up my Kebab House” in your AI client";
+      detail = "Say “Set up my Doggybrain” in your AI client";
     } else {
       value = "Filled";
       const when = p.updatedAt ? `updated ${formatRelativeTime(p.updatedAt)}` : "";

@@ -616,7 +616,7 @@ async function runStep(
     // approval. A tool this client may only run once approved is refused.
     if (decision.approval) {
       throw new Error(
-        `tool "${step.toolName}" needs the owner's approval for this client (its profile sets it to Needs approval), and a Custom Tool step cannot wait for an approval. Call ${step.toolName} directly: the owner approves it in Kebab House → Inbox.`
+        `tool "${step.toolName}" needs the owner's approval for this client (its profile sets it to Needs approval), and a Custom Tool step cannot wait for an approval. Call ${step.toolName} directly: the owner approves it in Doggybrain → Inbox.`
       );
     }
   }

@@ -2,7 +2,7 @@
  * Profiles v3 (docs/specs/profiles-cdc.md §1.4, §1.5) — one rule per tool.
  *
  * A profile may carry a rule for any tool: "allow" (Always allow),
- * "approval" (Needs approval: the owner approves each call in Kebab) or
+ * "approval" (Needs approval: the owner approves each call in Doggybrain) or
  * "blocked". Without a rule, the tool gets its mode's default, decided by
  * the access gate (src/core/tool-access.ts).
  *

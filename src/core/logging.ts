@@ -182,7 +182,7 @@ export function logToolCall(log: ToolLog) {
   const errorSuffix = log.error
     ? ` — ${log.errorCode ? `[${log.errorCode}] ` : ""}${log.error}`
     : "";
-  console.log(`[Kebab MCP] ${emoji} ${log.tool} (${log.durationMs}ms)${errorSuffix}`);
+  console.log(`[Doggybrain] ${emoji} ${log.tool} (${log.durationMs}ms)${errorSuffix}`);
 
   // Write to the pluggable log store if durable logging is enabled.
   // Fire-and-forget: a failing log write must never surface to the
@@ -200,7 +200,7 @@ export function logToolCall(log: ToolLog) {
       // REL-05: keep the lambda alive until the write lands.
       runAfterResponse(() => store.append(entry), "Durable log write");
     } catch (err) {
-      console.error("[Kebab MCP] Durable log store unavailable:", toMsg(err));
+      console.error("[Doggybrain] Durable log store unavailable:", toMsg(err));
     }
   }
 
@@ -215,7 +215,7 @@ export function logToolCall(log: ToolLog) {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
-              text: `[Kebab MCP] Tool error: ${log.tool} — ${log.error} (${log.durationMs}ms)`,
+              text: `[Doggybrain] Tool error: ${log.tool} — ${log.error} (${log.durationMs}ms)`,
               tool: log.tool,
               error: log.error,
               errorCode: log.errorCode,
@@ -487,7 +487,7 @@ export function withLogging<TParams>(
         // Log the detailed internalRecovery server-side (contains env var
         // names etc.), but only surface the generic recovery to the client.
         if (error.internalRecovery) {
-          console.log(`[Kebab MCP] Recovery detail (${toolName}): ${error.internalRecovery}`);
+          console.log(`[Doggybrain] Recovery detail (${toolName}): ${error.internalRecovery}`);
         }
         logToolCall({
           tool: toolName,

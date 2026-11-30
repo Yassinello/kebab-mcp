@@ -58,7 +58,7 @@ interface DeviceRow {
   connectors: string[] | null;
   /** Skills v2 — skill tag scope. null = every skill. */
   skillTags?: string[] | null;
-  /** Kebab House — profile served by my_context. null = default. */
+  /** Doggybrain — profile served by my_context. null = default. */
   profile?: string | null;
   /** PRP-06 — profiles served in order (composed). null = `profile` applies. */
   profiles?: string[] | null;
@@ -620,7 +620,7 @@ export function DevicesTab({
       <ListSection
         id="devices-title"
         title="Keys and sign-ins"
-        description="How your AI clients reach your Kebab House, which clients use each key, and the profile each one uses. Open a row to change its profile, rotate or revoke it."
+        description="How your AI clients reach your Doggybrain, which clients use each key, and the profile each one uses. Open a row to change its profile, rotate or revoke it."
         actions={
           <button
             type="button"
@@ -668,7 +668,7 @@ export function DevicesTab({
         {rows && rows.length === 0 && (
           <p className="border-t border-b border-border py-8 text-sm text-text-dim">
             No AI client yet. Use <strong>Connect a client</strong>: Claude and ChatGPT sign in with
-            your Kebab URL, other tools get their own key.
+            your Doggybrain URL, other tools get their own key.
           </p>
         )}
         {keys.length > 0 && (
@@ -682,7 +682,7 @@ export function DevicesTab({
         {signedIn.length > 0 && (
           <section aria-labelledby="signed-in-title" className="mb-8">
             <h3 id="signed-in-title" className="mb-2 text-sm font-semibold text-text-dim">
-              Signed in with your Kebab URL
+              Signed in with your Doggybrain URL
             </h3>
             <RowList>{signedIn.map(renderRow)}</RowList>
           </section>
@@ -775,7 +775,7 @@ function ScopeEditor({
   const [selected, setSelected] = useState<Set<string>>(new Set(row.connectors ?? []));
   // Skills v2: "" = every skill (no tag scope).
   const [skillTagsDraft, setSkillTagsDraft] = useState((row.skillTags ?? []).join(", "));
-  // Kebab House: profile served by my_context ("" = default).
+  // Doggybrain: profile served by my_context ("" = default).
   const [profileDraft, setProfileDraft] = useState(row.profile ?? "");
   const [profileNames, setProfileNames] = useState<string[]>([]);
   // PRP-06: composed profiles, in order ([] = the single profile applies).

@@ -157,6 +157,75 @@ export class FakeGitHub {
     return false;
   }
 
+  /** Head commit of a branch (default: the default branch). */
+  private head(repo: FakeRepo, branch?: string): string | undefined {
+    return repo.refs.get(`heads/${branch ?? repo.meta.default_branch}`);
+  }
+
+  /**
+   * Commit changes on top of the default branch, as a push from outside
+   * would (Obsidian, the web editor): path → new content, or null to delete.
+   */
+  edit(repoName: string, changes: Record<string, string | null>, message = "edit"): string {
+    const repo = this.repo(repoName);
+    const head = this.head(repo);
+    const current = head ? this.files(repoName, head) : {};
+    for (const [p, c] of Object.entries(changes)) {
+      if (c === null) delete current[p];
+      else current[p] = c;
+    }
+    const sha = this.commit(repoName, current, message, head);
+    this.setRef(repoName, `heads/${repo.meta.default_branch}`, sha);
+    return sha;
+  }
+
+  /** The Contents API on the default branch (or `?ref=`): GET, PUT, DELETE. */
+  private contents(
+    repo: FakeRepo,
+    method: string,
+    path: string,
+    url: URL,
+    body: Record<string, unknown> | undefined
+  ): Response {
+    const refName = url.searchParams.get("ref") ?? repo.meta.default_branch;
+    const sha = repo.commits.has(refName) ? refName : repo.refs.get(`heads/${refName}`);
+    const tree = sha ? repo.trees.get(repo.commits.get(sha)!.tree) : undefined;
+    const entry = tree?.get(path);
+    const repoName = [...this.repos.entries()].find(([, r]) => r === repo)![0];
+    if (method === "GET") {
+      if (!entry) return json({ message: "Not Found" }, 404);
+      const blob = repo.blobs.get(entry.sha)!;
+      return json({
+        path,
+        name: path.split("/").pop(),
+        sha: entry.sha,
+        size: blob.length,
+        type: "file",
+        encoding: "base64",
+        content: blob.toString("base64"),
+      });
+    }
+    if (method === "PUT") {
+      if (entry && body?.sha !== entry.sha) {
+        return json(
+          { message: entry && body?.sha ? "conflict" : "sha missing" },
+          entry && body?.sha ? 409 : 422
+        );
+      }
+      const content = Buffer.from(String(body!.content), "base64").toString("utf8");
+      this.edit(repoName, { [path]: content }, String(body!.message ?? "put"));
+      const newEntry = repo.trees.get(repo.commits.get(this.head(repo)!)!.tree)!.get(path)!;
+      return json({ content: { path, sha: newEntry.sha } }, entry ? 200 : 201);
+    }
+    if (method === "DELETE") {
+      if (!entry) return json({ message: "Not Found" }, 404);
+      if (body?.sha !== entry.sha) return json({ message: "conflict" }, 409);
+      this.edit(repoName, { [path]: null }, String(body!.message ?? "delete"));
+      return json({ commit: {} });
+    }
+    return json({ message: "fake: unhandled contents method" }, 405);
+  }
+
   fetch = async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
     const url = new URL(
       typeof input === "string" ? input : input instanceof URL ? input.href : input.url
@@ -205,13 +274,12 @@ export class FakeGitHub {
         parents: c.parents.map((sha) => ({ sha })),
       });
     }
-    if (method === "GET" && rest === "/contents/package.json") {
-      const refName = url.searchParams.get("ref") ?? repo.meta.default_branch;
-      const sha = repo.commits.has(refName) ? refName : repo.refs.get(`heads/${refName}`);
-      const tree = sha ? repo.trees.get(repo.commits.get(sha)!.tree) : undefined;
-      const entry = tree?.get("package.json");
-      if (!entry) return json({ message: "Not Found" }, 404);
-      return json({ encoding: "base64", content: repo.blobs.get(entry.sha)!.toString("base64") });
+    if ((mm = rest.match(/^\/contents\/(.+)$/))) {
+      return this.contents(repo, method, decodeURIComponent(mm[1]!), url, body);
+    }
+    if (method === "GET" && rest === "/search/code") {
+      // A repository GitHub code search does not answer for (the owner's case).
+      return json({ total_count: 0, items: [] });
     }
     if (method === "GET" && rest === "/commits") {
       // First-parent history, newest first, paginated like GitHub.
@@ -245,11 +313,13 @@ export class FakeGitHub {
     if (method === "GET" && (mm = rest.match(/^\/compare\/(\w+)\.\.\.(\w+)$/))) {
       return this.compare(repoName, repo, mm[1]!, mm[2]!);
     }
-    if (method === "GET" && (mm = rest.match(/^\/git\/trees\/(\w+)$/))) {
-      const tree = repo.trees.get(mm[1]!);
+    if (method === "GET" && (mm = rest.match(/^\/git\/trees\/([\w.-]+)$/))) {
+      const head = repo.refs.get(`heads/${mm[1]!}`);
+      const treeSha = head ? repo.commits.get(head)!.tree : mm[1]!;
+      const tree = repo.trees.get(treeSha);
       if (!tree) return json({ message: "Not Found" }, 404);
       return json({
-        sha: mm[1],
+        sha: treeSha,
         truncated: false,
         tree: [...tree].map(([path, e]) => ({
           path,

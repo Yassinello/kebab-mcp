@@ -4,7 +4,7 @@ import { withAdminAuth } from "@/core/with-admin-auth";
 import type { PipelineContext } from "@/core/pipeline";
 
 /**
- * Kebab House RIT-02 — ritual templates for the dashboard Skills tab.
+ * Doggybrain RIT-02 — ritual templates for the dashboard Skills tab.
  *
  * GET  → { ok, templates: [{ id, name, skillId, title, description, icon, tags, status, installed }] }
  * POST { id } → { ok, id, name, action: created | updated | unchanged }

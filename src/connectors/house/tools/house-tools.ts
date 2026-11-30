@@ -222,8 +222,8 @@ export async function handleKebabStatus(): Promise<ToolResult> {
   };
   const activity = view.full ? "" : " by this client";
   const lines = [
-    "# Kebab House",
-    `- Profile: **${profile.name}**${profile.preview ? "" : " (empty — say “Set up my Kebab House”)"}`,
+    "# Doggybrain",
+    `- Profile: **${profile.name}**${profile.preview ? "" : " (empty — say “Set up my Doggybrain”)"}`,
     `- Skills: ${skillNames.length}${skillNames.length ? ` (${skillNames.slice(0, 8).join(", ")}${skillNames.length > 8 ? ", …" : ""})` : ""}`,
     `- Connectors: ${connectors.length ? connectors.join(", ") : "none beyond the built-ins"}`,
     `- This week (${week.week}): ${plural(week.total, "tool call")}${activity}${vault ? `, ${plural(week.notes, "note")} added` : ""}`,

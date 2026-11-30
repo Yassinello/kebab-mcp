@@ -23,7 +23,7 @@
  *      the files.
  *   4. Blobs are copied into the user's repo one by one (sequenced calls),
  *      a tree is built on top of the user's current tree, a commit
- *      "chore: sync Kebab House vX.Y.Z" (with the `Kebab-Upstream-Commit`
+ *      "chore: sync Doggybrain vX.Y.Z" (with the `Kebab-Upstream-Commit`
  *      trailer naming the target commit) is created with the user's HEAD as
  *      parent, and only then is `refs/heads/<default branch>` moved
  *      (fast-forward only). A failure anywhere before that last call leaves
@@ -36,9 +36,12 @@
  * CI files are not needed for the instance to run.
  */
 
-// `@/*` maps to `./src/*` only — `app/landing/deploy-url` lives outside
-// the alias and must be imported relatively from src/core.
-import { UPSTREAM_OWNER, UPSTREAM_REPO_SLUG } from "../../app/landing/deploy-url";
+import {
+  LEGACY_PRODUCT_NAMES,
+  PRODUCT,
+  UPSTREAM_OWNER,
+  UPSTREAM_REPO_SLUG,
+} from "./constants/brand";
 import {
   computeUpdateStatus,
   detectBreaking,
@@ -384,7 +387,10 @@ function commitBase(commitSha: string, treeSha: string, source: SyncBase["source
 }
 
 const TRAILER_RE = new RegExp(`^${UPSTREAM_COMMIT_TRAILER}:\\s*([0-9a-f]{7,40})\\s*$`, "m");
-const LEGACY_SYNC_RE = /^chore: sync Kebab House v(\S+)/;
+/** Sync commits written before the trailer existed, under any product name. */
+const LEGACY_SYNC_RE = new RegExp(
+  `^chore: sync (?:${[PRODUCT.name, ...LEGACY_PRODUCT_NAMES].join("|")}) v(\\S+)`
+);
 
 /**
  * D3 (2026-11 audit): find the upstream commit the user's repo was created
@@ -395,7 +401,7 @@ const LEGACY_SYNC_RE = /^chore: sync Kebab House v(\S+)/;
  *
  *   1. The newest `Kebab-Upstream-Commit:` trailer in the user's recent
  *      history (written by every sync). A legacy sync commit without the
- *      trailer ("chore: sync Kebab House vX.Y.Z") means the tag vX.Y.Z.
+ *      trailer ("chore: sync Doggybrain vX.Y.Z") means the tag vX.Y.Z.
  *   2. The user's root commit (a clone is one initial commit): the upstream
  *      commit, among the ~300 most recent on the default branch, with the
  *      same tree.
@@ -888,7 +894,7 @@ async function applyReleaseSyncInner(
       method: "POST",
       body: {
         message:
-          `chore: sync Kebab House v${toVersion}\n\n` +
+          `chore: sync ${PRODUCT.name} v${toVersion}\n\n` +
           `Release sync from ${UPSTREAM_FULL} ${from.label} → v${toVersion}.\n` +
           `Upstream changes: ${cmp.html_url}\n\n` +
           `${UPSTREAM_COMMIT_TRAILER}: ${to.commitSha}`,

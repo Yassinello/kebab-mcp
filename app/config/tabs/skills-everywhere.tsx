@@ -33,8 +33,8 @@ function CopyLine({ text }: { text: string }) {
 
 /**
  * Pull → prune → unzip. The prune step deletes only the folders listed in
- * the PREVIOUS `.kebab-skills.json` (i.e. skills Kebab installed), so skills
- * removed from Kebab disappear locally and hand-made skills are untouched.
+ * the PREVIOUS `.kebab-skills.json` (i.e. skills Doggybrain installed), so skills
+ * removed from Doggybrain disappear locally and hand-made skills are untouched.
  */
 export function nativeSyncCommand(origin: string, dir: string): string {
   const prune =
@@ -48,7 +48,7 @@ export function nativeSyncCommand(origin: string, dir: string): string {
   ].join("\n");
 }
 
-/** Contract 3: dashboard deep link to the Kebab House skill panel. */
+/** Contract 3: dashboard deep link to the Doggybrain skill panel. */
 export const KEBAB_SKILL_PANEL = "kebab-skill";
 
 const KEBAB_SKILL_STEPS: { client: string; text: string }[] = [
@@ -67,9 +67,9 @@ const KEBAB_SKILL_STEPS: { client: string; text: string }[] = [
 ];
 
 /**
- * Contract 3 — "the Kebab House skill": one native skill (`kebab-house`)
+ * Contract 3 — "the Doggybrain skill": one native skill (`kebab-house`)
  * to add to Claude once. It makes Claude use the owner's profile, skills
- * and Kebab House rules on its own. Formerly "Master relay".
+ * and Doggybrain rules on its own. Formerly "Master relay".
  *
  * `focus` (from `/config?tab=skills&panel=kebab-skill`) scrolls the panel
  * into view and highlights it briefly. Downloading records the step on the
@@ -121,10 +121,10 @@ export function KebabSkillPanel({
       }`}
     >
       <h2 id="kebab-skill-title" className="text-base font-semibold text-text">
-        Add the Kebab House skill to Claude
+        Add the Doggybrain skill to Claude
       </h2>
       <p className="text-sm text-text-dim mt-1 leading-relaxed max-w-2xl">
-        One small skill that makes Claude use your profile, your skills and the Kebab House rules on
+        One small skill that makes Claude use your profile, your skills and the Doggybrain rules on
         its own, without you asking. Add it once per Claude account.
       </p>
       <div className="flex flex-wrap items-center gap-2 mt-3">
@@ -133,7 +133,7 @@ export function KebabSkillPanel({
           onClick={onDownload}
           className={`${primary ? BUTTON.primary : BUTTON.secondary} whitespace-nowrap`}
         >
-          Download the Kebab House skill (.zip)
+          Download the Doggybrain skill (.zip)
         </button>
         {tags.length > 0 && (
           <label className="flex items-center gap-1.5 text-xs text-text-muted">
@@ -142,7 +142,7 @@ export function KebabSkillPanel({
               value={tag}
               onChange={(e) => setTag(e.target.value)}
               className="text-xs bg-bg border border-border rounded-md px-2 py-1 text-text"
-              aria-label="Limit the Kebab House skill to one tag"
+              aria-label="Limit the Doggybrain skill to one tag"
             >
               <option value="">all skills</option>
               {tags.map((t) => (
@@ -222,10 +222,10 @@ function SkillsChannels({ origin }: { origin: string }) {
     <div className="text-sm text-text-dim divide-y divide-border [&>div]:py-4">
       <div>
         <h3 className="text-xs font-semibold uppercase tracking-wide text-text-muted mb-1">
-          1 · Any client connected to Kebab — nothing to install
+          1 · Any client connected to Doggybrain — nothing to install
         </h3>
         <p>
-          Clients see your catalogue in Kebab&apos;s server instructions and load a skill with{" "}
+          Clients see your catalogue in Doggybrain&apos;s server instructions and load a skill with{" "}
           <code>skill_load</code> when a request matches (plus <code>skills_list</code> and{" "}
           <code>skill_read_file</code>). Edits are live everywhere instantly. Tip: if a client
           doesn&apos;t pick a skill on its own, say &quot;use my <em>name</em> skill&quot;.
@@ -233,12 +233,12 @@ function SkillsChannels({ origin }: { origin: string }) {
       </div>
       <div>
         <h3 className="text-xs font-semibold uppercase tracking-wide text-text-muted mb-1">
-          2 · claude.ai, Claude Desktop, ChatGPT — the Kebab House skill
+          2 · claude.ai, Claude Desktop, ChatGPT — the Doggybrain skill
         </h3>
         <p>
-          Add the Kebab House skill once (see{" "}
+          Add the Doggybrain skill once (see{" "}
           <a href={`#${KEBAB_SKILL_PANEL}`} className="text-accent underline underline-offset-2">
-            Add the Kebab House skill to Claude
+            Add the Doggybrain skill to Claude
           </a>
           ): its description lists your skills, so the app reads your profile (
           <code>my_context</code>), finds the skill (<code>skills_list</code>) and loads it (
@@ -252,8 +252,8 @@ function SkillsChannels({ origin }: { origin: string }) {
         <p>
           For a skill you want the app to trigger on its own exact description, download its{" "}
           <strong>relay .zip</strong> (skill → Actions) and upload it the same way. It only carries
-          the description and tells the model to <code>skill_load</code> the real skill from Kebab,
-          so you never have to re-upload after editing.
+          the description and tells the model to <code>skill_load</code> the real skill from
+          Doggybrain, so you never have to re-upload after editing.
         </p>
       </div>
       <div>

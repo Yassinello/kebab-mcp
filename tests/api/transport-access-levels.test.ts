@@ -164,7 +164,7 @@ describe("transport — access levels", () => {
     for (const t of [...FULL_ONLY, ...ADMIN_ONLY]) {
       const res = (await handlerMap[t]!({})) as { isError?: boolean; content: { text: string }[] };
       expect(res.isError, t).toBe(true);
-      expect(res.content[0]!.text).toMatch(/Kebab House → AI clients/);
+      expect(res.content[0]!.text).toMatch(/Doggybrain → AI clients/);
     }
     access = "read";
     for (const t of MEMORY_TOOLS) {

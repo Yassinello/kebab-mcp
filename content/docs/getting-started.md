@@ -1,10 +1,10 @@
 ---
 title: Getting started
-summary: Deploy your Kebab House in about 10 minutes
+summary: Deploy your Doggybrain in about 10 minutes
 order: 10
 ---
 
-## What Kebab House gives you
+## What Doggybrain gives you
 
 One deploy on your own Vercel account gives every AI client you use the same profile, the same skills and the same memory, behind one MCP endpoint. On top: the tools your clients don't ship (LinkedIn, WhatsApp, a real browser, paywalled articles, any HTTP API as a tool), and guardrails that keep outgoing messages and write access under your control.
 
@@ -12,17 +12,17 @@ You need a GitHub account and a free Vercel account; about 10 minutes, no code.
 
 ## Deploy
 
-The recommended path is the **Deploy with Vercel** button on [/deploy](https://kebab-mcp.vercel.app/deploy).
+The recommended path is the **Deploy with Vercel** button on [/deploy](https://doggybrain.vercel.app/deploy).
 
 1. **Deploy with Vercel.** One click creates a copy of the repo in your GitHub account, a Vercel project and a free Upstash Redis database, then deploys. No env vars required.
 2. When the build is done, open the new Vercel URL. You'll land on `/welcome` (Upstash is already attached, so the storage step is skipped).
-3. Click **Initialize this instance.** Kebab House mints your **admin key** (stored as `MCP_AUTH_TOKEN` in your database). It opens this dashboard — keep it somewhere safe, and do not paste it into AI clients.
+3. Click **Initialize this instance.** Doggybrain mints your **admin key** (stored as `MCP_AUTH_TOKEN` in your database). It opens this dashboard — keep it somewhere safe, and do not paste it into AI clients.
 4. Connect your clients. Claude, ChatGPT, Cursor and Claude Code: add the instance URL and sign in, then pick its profile on the consent page (your main profile is preselected). Other clients: **AI clients → Connect a client** gives each one its own key.
-5. In your AI client, say **“Set up my Kebab House”**: a short interview writes your profile and installs the rituals you pick.
+5. In your AI client, say **“Set up my Doggybrain”**: a short interview writes your profile and installs the rituals you pick.
 
 > **Keep your repository private.** The copy the button creates is not a fork, so it can be private (GitHub → your repo → *Settings* → *Change visibility*). Your secrets live in Vercel and Upstash either way, never in the repo.
 >
-> **Contributing to Kebab House?** Fork [Yassinello/kebab-mcp](https://github.com/Yassinello/kebab-mcp) on GitHub, import the fork at [vercel.com/new](https://vercel.com/new), then attach *Upstash for Redis* from the project's *Storage* tab. Note that **a fork of a public repo is always public**: GitHub doesn't let you change its visibility. Use a fork for contributions, the button for a personal instance. Both paths get one-click updates (below).
+> **Contributing to Doggybrain?** Fork [Yassinello/doggybrain](https://github.com/Yassinello/doggybrain) on GitHub, import the fork at [vercel.com/new](https://vercel.com/new), then attach *Upstash for Redis* from the project's *Storage* tab. Note that **a fork of a public repo is always public**: GitHub doesn't let you change its visibility. Use a fork for contributions, the button for a personal instance. Both paths get one-click updates (below).
 
 ## Adding connectors
 
@@ -32,7 +32,7 @@ If you set up storage credentials directly in Vercel env vars instead, they take
 
 ## Configuring updates (Vercel)
 
-If you deployed on Vercel, you can pull upstream Kebab House (`Yassinello/kebab-mcp`) releases directly from the dashboard — no terminal required.
+If you deployed on Vercel, you can pull upstream Doggybrain (`Yassinello/doggybrain`) releases directly from the dashboard — no terminal required.
 
 Without any setup, the **Overview** tab tells you when a new release is out (it reads the public upstream repository, no token needed). Installing it in one click needs a token:
 
@@ -54,13 +54,13 @@ Without any setup, the **Overview** tab tells you when a new release is out (it 
 
 **Disable entirely:** set `KEBAB_DISABLE_UPDATE_API=1` in your Vercel env vars.
 
-**Local dev / Docker:** updates work differently — `npm run dev` auto-pulls upstream on start, and `npm run update` is the manual equivalent. See the [README "Updates & durability"](https://github.com/Yassinello/kebab-mcp#updates--durability) section for the full matrix.
+**Local dev / Docker:** updates work differently — `npm run dev` auto-pulls upstream on start, and `npm run update` is the manual equivalent. See the [README "Updates & durability"](https://github.com/Yassinello/doggybrain#updates--durability) section for the full matrix.
 
 ## Local development
 
 ```
-git clone https://github.com/Yassinello/kebab-mcp
-cd kebab-mcp
+git clone https://github.com/Yassinello/doggybrain
+cd doggybrain
 npm install
 cp .env.example .env.local
 # fill in MCP_AUTH_TOKEN at minimum (generate one: openssl rand -hex 32)

@@ -119,7 +119,7 @@ async function measureOne(iter: number): Promise<Sample> {
     const repoRoot = path.resolve(__dirname, "..");
     const scriptPath = writeChildScript(repoRoot);
     // On Windows we use `shell: true` so `npx` resolves via PATHEXT.
-    // Spaces in the path (e.g. "Kebab MCP") must be quoted explicitly
+    // Spaces in the path (e.g. "Doggybrain") must be quoted explicitly
     // because child_process.spawn does NOT quote for shell-mode.
     const isWindows = process.platform === "win32";
     const quotedScript = isWindows ? `"${scriptPath}"` : scriptPath;

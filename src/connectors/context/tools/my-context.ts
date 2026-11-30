@@ -37,8 +37,8 @@ function text(t: string): ToolResult {
 
 const EMPTY_HELP =
   "No About you yet (the owner's personal context). Call kebab_setup to run the guided setup (a short interview, then " +
-  "a draft the user validates, saved with my_context_update). The user can also write it in the Kebab House dashboard " +
-  "(Kebab House → About you).";
+  "a draft the user validates, saved with my_context_update). The user can also write it in the Doggybrain dashboard " +
+  "(Doggybrain → About you).";
 
 /**
  * The profiles bound to the caller, in order: the device's `profiles` list

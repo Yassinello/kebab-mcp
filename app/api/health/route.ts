@@ -177,7 +177,7 @@ export async function GET(request: Request) {
   // fire-and-forget OK: deep-health sample is best-effort telemetry; caller returns the live response regardless
   void kv
     .set(`health:sample:${sampleTs}`, JSON.stringify(sample), HEALTH_SAMPLE_TTL_SECONDS)
-    .catch((err: Error) => console.error("[Kebab MCP] Health sample write failed:", err.message));
+    .catch((err: Error) => console.error("[Doggybrain] Health sample write failed:", err.message));
 
   return Response.json({
     ok: degraded.length === 0,

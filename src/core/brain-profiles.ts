@@ -919,7 +919,7 @@ export const ASSIST_CONTEXT_DOCS: readonly string[] = ["default", "cos-rules"];
 async function ensureCosRulesDoc(): Promise<void> {
   const { profileExists, saveProfile } = await import("./profiles");
   if (!(await profileExists("cos-rules"))) {
-    await saveProfile("cos-rules", "", { by: "Kebab House" });
+    await saveProfile("cos-rules", "", { by: "Doggybrain" });
   }
 }
 

@@ -437,7 +437,7 @@ async function consumeBudget(deviceId: string, budget: ProposalBudget, now: Date
     );
   }
   throw new ProposalError(
-    `This client reached its limit of ${budget.limit} proposals today (UTC). The owner can raise it in Kebab House → Profiles.`,
+    `This client reached its limit of ${budget.limit} proposals today (UTC). The owner can raise it in Doggybrain → Profiles.`,
     "budget"
   );
 }
@@ -499,7 +499,7 @@ export async function createProposal<P extends Proposal>(
   ) {
     refuse(
       new ProposalError(
-        `This client already has ${MAX_PENDING_PER_DEVICE} proposals waiting for the owner. Ask them to review the Inbox of Kebab House before proposing more.`,
+        `This client already has ${MAX_PENDING_PER_DEVICE} proposals waiting for the owner. Ask them to review the Inbox of Doggybrain before proposing more.`,
         "device_cap"
       )
     );
@@ -507,7 +507,7 @@ export async function createProposal<P extends Proposal>(
   if (pending.length >= MAX_PENDING_PER_INSTANCE) {
     refuse(
       new ProposalError(
-        `${MAX_PENDING_PER_INSTANCE} proposals are already waiting for the owner. Ask them to review the Inbox of Kebab House before proposing more.`,
+        `${MAX_PENDING_PER_INSTANCE} proposals are already waiting for the owner. Ask them to review the Inbox of Doggybrain before proposing more.`,
         "instance_cap"
       )
     );

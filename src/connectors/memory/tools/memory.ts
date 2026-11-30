@@ -297,7 +297,7 @@ async function proposeFact(input: {
           type: "text",
           text:
             `Proposed ${input.replaces ? `a replacement of fact ${input.replaces}` : "a new fact"} on "${input.subject}": proposal ${p.id}. ` +
-            "Nothing is saved until the owner accepts it in their Kebab House dashboard, Inbox. Tell them to open it there; do not send them a link. Follow it with brain_proposals." +
+            "Nothing is saved until the owner accepts it in their Doggybrain dashboard, Inbox. Tell them to open it there; do not send them a link. Follow it with brain_proposals." +
             (input.nearby.length
               ? `\nNearby facts already known:\n${input.nearby.map((f) => `- ${f.id} [${f.category}] ${f.fact}`).join("\n")}`
               : ""),

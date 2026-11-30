@@ -113,7 +113,7 @@ describe("kebab_setup", () => {
     );
     expect(t(await handleKebabSetup({ action: "complete" }))).toMatch(/STEP 4\/5 — Connectors/);
     expect(t(await handleKebabSetup({ action: "complete" }))).toMatch(
-      /STEP 5\/5 — The Kebab House skill/
+      /STEP 5\/5 — The Doggybrain skill/
     );
     expect(t(await handleKebabSetup({ action: "complete" }))).toMatch(/Setup is complete/);
     expect((await readSetupState()).step).toBe("done");
@@ -282,7 +282,7 @@ describe("kebab_setup — connectors step", () => {
     expect(next).toMatch(
       /^Newly connected since the last check[^\n]*"Google Workspace is connected ✓"/
     );
-    expect(next).toMatch(/STEP 5\/5 — The Kebab House skill/);
+    expect(next).toMatch(/STEP 5\/5 — The Doggybrain skill/);
     expect(next).not.toContain("Memory Vault is connected");
     // Already reported: not again.
     expect(t(await handleKebabSetup({}))).not.toMatch(/connected ✓/);
@@ -312,7 +312,7 @@ describe("kebab_setup — skill step", () => {
   it("comes after connectors, can be skipped, and links the skill download", async () => {
     await handleKebabSetup({ action: "goto", step: "connectors" });
     const text = t(await handleKebabSetup({ action: "complete", step: "connectors" }));
-    expect(text).toMatch(/STEP 5\/5 — The Kebab House skill \(optional, can be skipped\)/);
+    expect(text).toMatch(/STEP 5\/5 — The Doggybrain skill \(optional, can be skipped\)/);
     expect(text).toContain("https://configured.example/config?tab=skills&panel=kebab-skill");
     expect(text).toMatch(/complete" and step "skill"/);
     expect(t(await handleKebabSetup({ action: "complete", step: "skill" }))).toMatch(

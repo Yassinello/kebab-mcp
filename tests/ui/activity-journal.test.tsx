@@ -161,7 +161,7 @@ describe("Activity — one journal across clients", () => {
     render(<ActivityTab />);
     expect(
       await screen.findByText(
-        "Nothing yet: every call an AI client makes to your Kebab House will show up here."
+        "Nothing yet: every call an AI client makes to your Doggybrain will show up here."
       )
     ).toBeTruthy();
     expect(screen.queryByLabelText("Client")).toBeNull();

@@ -168,14 +168,14 @@ describe("AGT-05 — refused on every redirect hop", () => {
       configure();
       const opts = { urlSafety: toolUrlSafety({ allowLoopback: true }) };
       await expect(safeFetch(own, {}, opts)).rejects.toThrow(
-        /URL rejected: Access to this Kebab House/
+        /URL rejected: Access to this Doggybrain/
       );
       expect(hops).toEqual([]);
 
       routes["https://public.example.net/a"] = redirect("https://public.example.net/b");
       routes["https://public.example.net/b"] = redirect(own);
       await expect(safeFetch("https://public.example.net/a", {}, opts)).rejects.toThrow(
-        /Redirect target rejected: Access to this Kebab House/
+        /Redirect target rejected: Access to this Doggybrain/
       );
       // Both public hops were fetched; the instance never was.
       expect(hops).toEqual(["https://public.example.net/a", "https://public.example.net/b"]);
@@ -195,20 +195,20 @@ describe("AGT-05 — refused on every redirect hop", () => {
   it("AGT-05 — the article reader refuses the instance directly and after a redirect", async () => {
     await expect(
       fetchHtmlWithCookie("https://house.example.com/approve/x", "sid=1")
-    ).rejects.toThrow(/this Kebab House instance/);
+    ).rejects.toThrow(/this Doggybrain instance/);
     expect(hops).toEqual([]);
     routes["https://medium.example.net/post"] = redirect(
       "https://house.example.com/approve/x?sig=1"
     );
     await expect(fetchHtmlWithCookie("https://medium.example.net/post", "sid=1")).rejects.toThrow(
-      /this Kebab House instance/
+      /this Doggybrain instance/
     );
     expect(hops).toEqual(["https://medium.example.net/post"]);
   });
 
   it("AGT-05 — the browser tools refuse the instance", async () => {
     await expect(validatePublicUrl("https://house.example.com/approve/x?sig=1")).rejects.toThrow(
-      /this Kebab House instance/
+      /this Doggybrain instance/
     );
     await expect(validatePublicUrl("https://example.com/")).resolves.toBeUndefined();
   });
@@ -248,13 +248,13 @@ describe("AGT-05 — refused on every redirect hop", () => {
       "http://127.0.0.1:4321",
     ]) {
       await expect(invokeApiTool(conn(base), tool, {}), base).rejects.toThrow(
-        /this Kebab House instance/
+        /this Doggybrain instance/
       );
     }
     expect(hops).toEqual([]);
     routes["https://api.example.net/approve/x"] = redirect("http://localhost:4321/approve/x");
     await expect(invokeApiTool(conn("https://api.example.net"), tool, {})).rejects.toThrow(
-      /Redirect target rejected: Access to this Kebab House/
+      /Redirect target rejected: Access to this Doggybrain/
     );
     expect(hops).toEqual(["https://api.example.net/approve/x"]);
   });
@@ -269,7 +269,7 @@ describe("AGT-05 — refused on every redirect hop", () => {
   it("AGT-05 — save_article refuses the instance before calling the reader", async () => {
     await expect(
       handleSaveArticle({ url: "https://house.example.com/approve/x?sig=1" })
-    ).rejects.toThrow(/this Kebab House instance/);
+    ).rejects.toThrow(/this Doggybrain instance/);
     expect(hops).toEqual([]);
   });
 });

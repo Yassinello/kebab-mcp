@@ -1,18 +1,18 @@
 ---
 title: FAQ
-summary: Common questions about Kebab House
+summary: Common questions about Doggybrain
 order: 50
 ---
 
 ## Is this multi-user?
 
-No. Kebab House is intentionally a personal tool. One deployment, one user, one set of credentials. Multi-user / RBAC is explicitly out of scope — see PROJECT.md.
+No. Doggybrain is intentionally a personal tool. One deployment, one user, one set of credentials. Multi-user / RBAC is explicitly out of scope — see PROJECT.md.
 
-## Can I run multiple Kebab House instances against the same Vercel account?
+## Can I run multiple Doggybrain instances against the same Vercel account?
 
 Yes. Each instance is a separate Vercel project with its own URL, env vars, and `MCP_AUTH_TOKEN`. Use one per persona (work, side projects, family) if you want hard separation.
 
-## Does Kebab House store my credentials?
+## Does Doggybrain store my credentials?
 
 Two valid storage paths:
 
@@ -25,13 +25,13 @@ Skill content and personal context always live in KV (Upstash if configured, fil
 
 In-memory state (recent logs, runtime caches) is wiped. Persistent state (skills, context, KV-saved credentials, env vars) survives because it lives in Upstash KV and the Vercel env var system. The instance bootstrap token is rehydrated from KV on every cold start so the dashboard never asks you to log in again.
 
-## Can I run Kebab House without Vercel?
+## Can I run Doggybrain without Vercel?
 
 Yes — Docker is supported. `docker build -t kebab-house .` and run with env vars passed via `-e` or `--env-file`. Set both `MCP_AUTH_TOKEN` and `ADMIN_AUTH_TOKEN` (each `openssl rand -hex 32`), or `KEBAB_ADMIN_TOKEN_FALLBACK=1`: Docker runs in production mode, where the dashboard refuses the MCP token on its own. Local dev (`npm run dev`) works the same.
 
-## Is Kebab House open source?
+## Is Doggybrain open source?
 
-Yes — AGPL-3.0 licensed, see [github.com/Yassinello/kebab-mcp](https://github.com/Yassinello/kebab-mcp). Forks and PRs welcome.
+Yes — AGPL-3.0 licensed, see [github.com/Yassinello/doggybrain](https://github.com/Yassinello/doggybrain). Forks and PRs welcome.
 
 ## How do I add a new connector?
 

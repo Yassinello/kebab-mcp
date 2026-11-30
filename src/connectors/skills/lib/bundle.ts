@@ -2,7 +2,7 @@
  * Agent Skills bundle helpers (spec skills-library-v2 §4, §7, §9).
  *
  * Pure functions — no KV, no network:
- *  - name mapping between Kebab ids (`meeting_prep`) and Agent Skills names (`meeting-prep`);
+ *  - name mapping between Doggybrain ids (`meeting_prep`) and Agent Skills names (`meeting-prep`);
  *  - bundled-file path validation + size limits;
  *  - SKILL.md serialization / parsing (frontmatter via js-yaml);
  *  - zip build / parse (fflate) with zip-bomb guards;
@@ -62,12 +62,12 @@ const TEXT_EXTENSIONS = new Set([
 
 // ── Names ───────────────────────────────────────────────────────────────
 
-/** Kebab id (`[a-z0-9_]`) → Agent Skills name (`[a-z0-9-]`). */
+/** Doggybrain id (`[a-z0-9_]`) → Agent Skills name (`[a-z0-9-]`). */
 export function toAgentName(id: string): string {
   return id.replace(/_/g, "-");
 }
 
-/** Agent Skills name or Kebab id → Kebab id. */
+/** Agent Skills name or Doggybrain id → Doggybrain id. */
 export function toKebabId(name: string): string {
   return name.trim().toLowerCase().replace(/-/g, "_");
 }
@@ -78,7 +78,7 @@ export const MAX_AGENT_NAME_CHARS = 64;
 /**
  * SKX-04 — the Agent Skills naming rules: 1-64 characters, lowercase
  * letters and digits, single hyphens between them (none leading, trailing
- * or doubled). A Kebab id such as `a__b` or `_draft` maps to a name that
+ * or doubled). A Doggybrain id such as `a__b` or `_draft` maps to a name that
  * breaks them.
  */
 export function isAgentSkillName(name: string): boolean {
@@ -249,7 +249,7 @@ export function serializeSkillMd(doc: SkillDoc, options: SerializeSkillMdOptions
 
 export interface ParsedSkillMd {
   name: string | null;
-  /** Kebab display title round-tripped via `metadata.title`. */
+  /** Doggybrain display title round-tripped via `metadata.title`. */
   title: string | null;
   description: string;
   body: string;
@@ -315,11 +315,11 @@ export function relaySkillMd(name: string, description: string): string {
     tags: [],
     arguments: [],
     body: [
-      `This skill is stored in Kebab MCP so it stays identical across all your AI clients.`,
+      `This skill is stored in Doggybrain so it stays identical across all your AI clients.`,
       ``,
-      `Before doing anything else, call the \`skill_load\` tool of the Kebab MCP connector with name "${name}" and follow the returned instructions exactly (they replace this text).`,
+      `Before doing anything else, call the \`skill_load\` tool of the Doggybrain connector with name "${name}" and follow the returned instructions exactly (they replace this text).`,
       `If the skill mentions bundled files, fetch them with \`skill_read_file\`.`,
-      `If the Kebab MCP connector is not available in this conversation, tell the user and stop.`,
+      `If the Doggybrain connector is not available in this conversation, tell the user and stop.`,
     ].join("\n"),
   });
 }
@@ -339,7 +339,7 @@ export function masterRelayDescription(skillNames: string[], tag: string | null 
   const intro =
     `Use for any personal or recurring task where the user's own way of working matters ` +
     `(routines, notes, profile, projects, preferences) or when they mention one of their skills. ` +
-    `Kebab House holds the user's profile and personal skills library${scope}.`;
+    `Doggybrain holds the user's profile and personal skills library${scope}.`;
   if (skillNames.length === 0) {
     return `${intro} No skills yet: call skills_list to check.`;
   }
@@ -362,9 +362,9 @@ export function masterRelayDescription(skillNames: string[], tag: string | null 
 }
 
 /**
- * The native "Kebab House skill" for clients that support skills: it
- * routes every matching request to the Kebab House library (instead of one
- * relay per skill) and is a short guide to using Kebab House well.
+ * The native "Doggybrain skill" for clients that support skills: it
+ * routes every matching request to the Doggybrain library (instead of one
+ * relay per skill) and is a short guide to using Doggybrain well.
  */
 export function masterRelaySkillMd(skillNames: string[], tag: string | null = null): string {
   const listArgs = tag ? ` with \`tag: "${tag}"\`` : "";
@@ -375,18 +375,18 @@ export function masterRelaySkillMd(skillNames: string[], tag: string | null = nu
     arguments: [],
     metadata: { source: "kebab-mcp", kind: "master-relay", ...(tag ? { tag } : {}) },
     body: [
-      `# Kebab House`,
+      `# Doggybrain`,
       ``,
-      `Kebab House (an MCP connector) holds the user's profile, personal skills and notes, the same in every AI client. How to use it:`,
+      `Doggybrain (an MCP connector) holds the user's profile, personal skills and notes, the same in every AI client. How to use it:`,
       ``,
       `1. Call \`my_context\` first to load the user's profile (who they are, projects, preferences).`,
       `2. Call \`skills_list\`${listArgs} to see their skills. Pick the one that matches the request and call \`skill_load\` with its name, then follow the returned instructions exactly (they replace this text). If none fits, answer normally, using the profile.`,
       `3. Before saving anything to the profile or the notes, show what you would save and wait for the user's yes. Never save passwords, keys or other secrets.`,
       `4. Outgoing messages (email, chat, LinkedIn…) always need the user's confirmation on the link the send tool returns. Never say a message was sent before they confirmed it.`,
-      `5. Settings changes go through \`kebab_config\`: it returns a link and the user confirms the change in their browser. Connector passwords and keys are entered only in the Kebab House dashboard, never in the chat.`,
+      `5. Settings changes go through \`kebab_config\`: it returns a link and the user confirms the change in their browser. Connector passwords and keys are entered only in the Doggybrain dashboard, never in the chat.`,
       `6. When the user says "${SETUP_PHRASE}", call \`kebab_setup\` and follow its steps.`,
       ``,
-      `If the Kebab House connector (tools \`my_context\`, \`skills_list\`, \`skill_load\`) is not available in this conversation, say so and stop.`,
+      `If the Doggybrain connector (tools \`my_context\`, \`skills_list\`, \`skill_load\`) is not available in this conversation, say so and stop.`,
     ].join("\n"),
   });
 }

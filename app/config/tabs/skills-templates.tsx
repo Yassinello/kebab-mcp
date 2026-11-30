@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { StatusDot } from "../../components/list-rows";
 
 /**
- * Kebab House RIT-02 — ritual templates, listed in the Skills page's
+ * Doggybrain RIT-02 — ritual templates, listed in the Skills page's
  * "Add a skill" chooser (simplification 2026-11). Install goes
  * through POST /api/config/skills/templates (regular import path:
  * versioning, update instead of duplicate).

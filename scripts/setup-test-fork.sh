@@ -25,7 +25,7 @@ if [ -z "$USER" ] || [ -z "$TOKEN" ]; then
   exit 1
 fi
 
-UPSTREAM="Yassinello/kebab-mcp"
+UPSTREAM="Yassinello/doggybrain"
 FORK="$USER/kebab-mcp-test-fixture"
 API="https://api.github.com"
 

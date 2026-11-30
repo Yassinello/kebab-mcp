@@ -39,7 +39,7 @@ export async function getConfigRevision(): Promise<string> {
     readCache.set(key, { at: now, rev });
     return rev;
   } catch (err) {
-    console.warn(`[Kebab MCP] config revision read failed: ${toMsg(err)}`);
+    console.warn(`[Doggybrain] config revision read failed: ${toMsg(err)}`);
     return cached?.rev ?? "0";
   }
 }
@@ -56,6 +56,6 @@ export async function bumpConfigRevision(): Promise<void> {
       await kv.set(CONFIG_REV_KEY, `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
     }
   } catch (err) {
-    console.warn(`[Kebab MCP] config revision bump failed: ${toMsg(err)}`);
+    console.warn(`[Doggybrain] config revision bump failed: ${toMsg(err)}`);
   }
 }

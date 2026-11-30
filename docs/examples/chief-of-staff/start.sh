@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Kebab House chief of staff — container entry point (COS-03).
+# Doggybrain chief of staff — container entry point (COS-03).
 #
 # Runs as root, once per container start:
 #   1. prepares the persistent volume: /data/home (HOME: Claude Code config,
 #      login, Telegram pairing) and /data/cos (the agent's working folder);
 #   2. copies the kit's config into /data/cos (the image is the source of
 #      truth: an edit made by the agent there is undone at the next start);
-#   3. builds CLAUDE.md from CLAUDE.template.md and the Kebab House
+#   3. builds CLAUDE.md from CLAUDE.template.md and the Doggybrain
 #      projection of the device (GET /api/projections/claude-md);
 #   4. starts cron (brief and weekly review) and Claude Code with the
 #      Telegram channel in tmux, as the unprivileged `cos` user;
@@ -96,13 +96,13 @@ if printf 'header = "Authorization: Bearer %s"\n' "$KEBAB_TOKEN" |
     $0 == "{{KEBAB_PROJECTION}}" { while ((getline line < file) > 0) print line; next }
     { print }
   ' "$KIT/CLAUDE.template.md" >"$WORK/CLAUDE.md"
-  log "CLAUDE.md built from the Kebab House projection."
+  log "CLAUDE.md built from the Doggybrain projection."
 elif [ -s "$WORK/CLAUDE.md" ]; then
-  log "Kebab House projection unavailable: keeping the previous CLAUDE.md."
+  log "Doggybrain projection unavailable: keeping the previous CLAUDE.md."
 else
-  sed 's/^{{KEBAB_PROJECTION}}$/Kebab House could not be reached at start. Call my_context first, and do not act before it answers./' \
+  sed 's/^{{KEBAB_PROJECTION}}$/Doggybrain could not be reached at start. Call my_context first, and do not act before it answers./' \
     "$KIT/CLAUDE.template.md" >"$WORK/CLAUDE.md"
-  log "Kebab House projection unavailable: CLAUDE.md built without it."
+  log "Doggybrain projection unavailable: CLAUDE.md built without it."
 fi
 rm -f "$PROJECTION"
 

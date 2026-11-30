@@ -12,9 +12,12 @@
  * cron route can share the exact same KV shape + freshness window.
  */
 
-// `@/*` maps to `./src/*` only — `app/landing/deploy-url` lives outside
-// the alias and must be imported relatively from src/core.
-import { UPSTREAM_OWNER, UPSTREAM_REPO_SLUG } from "../../app/landing/deploy-url";
+import {
+  LEGACY_UPSTREAM_FULL_NAMES,
+  UPSTREAM_FULL_NAME,
+  UPSTREAM_OWNER,
+  UPSTREAM_REPO_SLUG,
+} from "./constants/brand";
 import { getConfig } from "./config-facade";
 import { getCredential } from "./request-context";
 
@@ -153,7 +156,12 @@ export interface RepoMetadata {
  * (see src/core/release-sync.ts).
  */
 export function isUpstreamFork(repo: RepoMetadata): boolean {
-  return repo.fork === true && repo.parent?.full_name === `${UPSTREAM_OWNER}/${UPSTREAM_REPO_SLUG}`;
+  if (repo.fork !== true || !repo.parent) return false;
+  const parent = repo.parent.full_name.toLowerCase();
+  // A fork made before the repo rename may still report the old name.
+  return [UPSTREAM_FULL_NAME, ...LEGACY_UPSTREAM_FULL_NAMES].some(
+    (n) => n.toLowerCase() === parent
+  );
 }
 
 /**

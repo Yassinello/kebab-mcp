@@ -29,7 +29,7 @@ const read = (rel: string) => readFileSync(join(KIT, rel), "utf8");
 const SECRET_PATTERNS: [string, RegExp][] = [
   ["Anthropic key", /sk-ant-[A-Za-z0-9_-]{8,}/],
   ["sk- key", /\bsk-[A-Za-z0-9_-]{16,}/],
-  ["Kebab managed token", /\bkbm_[A-Za-z0-9]{8,}/],
+  ["Doggybrain managed token", /\bkbm_[A-Za-z0-9]{8,}/],
   ["Claude Code OAuth token", /sk-ant-oat[0-9]{2}-/],
   ["GitHub token", /\b(ghp|gho|ghu|ghs|github_pat)_[A-Za-z0-9_]{16,}/],
   ["Slack token", /\bxox[abprs]-[A-Za-z0-9-]{10,}/],
@@ -116,7 +116,7 @@ describe("COS-03 — chief-of-staff kit", () => {
     expect(defaultMode).toBe("dontAsk");
     expect(allow).toContain("mcp__kebab__*");
     for (const rule of allow) {
-      // Every allow is a Kebab/channel MCP tool or a path under /data/cos.
+      // Every allow is a Doggybrain/channel MCP tool or a path under /data/cos.
       expect(rule, rule).toMatch(
         /^(mcp__kebab__\*|mcp__plugin_telegram_telegram__\*|Read\(\/\/data\/cos\/\*\*\)|Edit\(\/\/data\/cos\/[a-z]+\/\*\*\))$/
       );

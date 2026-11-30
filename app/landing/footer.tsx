@@ -1,16 +1,14 @@
-import { KebabLogo } from "../components/kebab-logo";
+import { DoggybrainLogo } from "../components/doggybrain-logo";
 import { PRODUCT } from "@/core/constants/brand";
 import { REPO_URL } from "./deploy-url";
 import packageJson from "../../package.json";
 
-/** Sections of the landing, linked from the footer's "Product" column. */
+/** Stops of the landing walk, linked from the footer's "Product" column. */
 const LANDING_SECTIONS = [
+  { label: "Why", id: "why" },
   { label: "How it works", id: "how-it-works" },
-  { label: "Ingredients", id: "ingredients" },
-  { label: "Clients", id: "clients" },
-  { label: "Dashboard", id: "product" },
-  { label: "Guardrails", id: "guardrails" },
-  { label: "FAQ", id: "faq" },
+  { label: "A day", id: "day" },
+  { label: "Control", id: "control" },
 ];
 
 const OTHER_COLUMNS = [
@@ -57,7 +55,7 @@ export default function LandingFooter({ landingUrl = "" }: { landingUrl?: string
         <div className="grid grid-cols-3 sm:grid-cols-4 gap-x-4 gap-y-8 sm:gap-10 mb-8">
           <div className="col-span-3 sm:col-span-1">
             <div className="flex items-center gap-2 mb-3">
-              <KebabLogo size={22} className="text-amber-400" />
+              <DoggybrainLogo size={22} className="text-amber-400" />
               <p className="font-mono text-white font-semibold">{PRODUCT.name}</p>
             </div>
             <p className="text-xs text-slate-500 leading-relaxed max-w-xs">{PRODUCT.tagline}</p>

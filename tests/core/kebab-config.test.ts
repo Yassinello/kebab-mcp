@@ -15,7 +15,7 @@ const kvStore = new Map<string, string>();
 let envVars: Record<string, string> = {};
 let currentTenantId: string | null = null;
 
-const instance = { displayName: "Kebab House", timezone: "Europe/Paris", locale: "fr-FR" };
+const instance = { displayName: "Doggybrain", timezone: "Europe/Paris", locale: "fr-FR" };
 type Dev = {
   tokenId: string;
   label: string;
@@ -196,7 +196,7 @@ beforeEach(() => {
   currentTenantId = null;
   caller.meta = null;
   Object.assign(instance, {
-    displayName: "Kebab House",
+    displayName: "Doggybrain",
     timezone: "Europe/Paris",
     locale: "fr-FR",
   });
@@ -288,7 +288,7 @@ describe("kebab_config get", () => {
   it("returns the owner's settings, every client, turned-off tools and connector status", async () => {
     const r = out(await call({ action: "get" }));
     expect(r.instance).toEqual({
-      displayName: "Kebab House",
+      displayName: "Doggybrain",
       timezone: "Europe/Paris",
       locale: "fr-FR",
     });

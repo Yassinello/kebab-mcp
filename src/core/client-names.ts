@@ -26,7 +26,7 @@
  *   | VS Code (Copilot)              | `Visual Studio Code`         | `node`                           |
  *   | MCP Inspector                  | `mcp-inspector` (older `inspector-client`) | `node`             |
  *   | mcpc (Apify CLI)               | `mcpc`                       | `mcpc/<v>`                       |
- *   | Kebab's own setup test         | `kebab-mcp-welcome-test`     | —                                |
+ *   | Doggybrain's own setup test    | `kebab-mcp-welcome-test`     | —                                |
  *
  * Assumptions, documented because they decide what the owner reads:
  *   - Every Claude remote connector (web, Desktop "custom connector",
@@ -91,7 +91,7 @@ const NAME_RULES: readonly Rule[] = [
   { re: /^goose\b/i, name: "Goose", kind: "cli" },
   { re: /^cline\b/i, name: "Cline", kind: "app" },
   { re: /^le[- ]?chat|^mistral/i, name: "Le Chat", kind: "app" },
-  { re: /^kebab-mcp-welcome-test$/i, name: "Kebab House setup test", kind: "app" },
+  { re: /^kebab-mcp-welcome-test$/i, name: "Doggybrain setup test", kind: "app" },
 ];
 
 /** User-Agent → owner-facing name, when no clientInfo was sent. */

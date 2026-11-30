@@ -38,7 +38,7 @@ import {
   type UpstreamRelease,
 } from "@/core/upstream-release";
 import { VERSION } from "@/core/version";
-import { UPSTREAM_OWNER, UPSTREAM_REPO_SLUG } from "../../../landing/deploy-url";
+import { UPSTREAM_OWNER, UPSTREAM_REPO_SLUG } from "@/core/constants/brand";
 
 const updateCheckLogger = getLogger("config.update.cache");
 

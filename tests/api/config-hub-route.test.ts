@@ -1,6 +1,6 @@
 /**
  * 2026-11 audit (C1.1): /api/config/hub — the state behind the Overview's
- * "Your Kebab House" card, checklist and admin-key warning (contract 2).
+ * "Your Doggybrain" card, checklist and admin-key warning (contract 2).
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { promises as fs } from "node:fs";
@@ -110,7 +110,7 @@ describe("GET/POST /api/config/hub — setup checklist items", () => {
     kebabSkillAddedAt: string | null;
   }
 
-  it("a fresh hub: onboarding not started, Kebab House skill not added", async () => {
+  it("a fresh hub: onboarding not started, Doggybrain skill not added", async () => {
     const hub = (await (await GET(req())).json()) as Items;
     expect(hub.setup).toEqual({ step: "interview", updatedAt: null });
     expect(hub.kebabSkillAddedAt).toBeNull();
@@ -135,7 +135,7 @@ describe("GET/POST /api/config/hub — setup checklist items", () => {
     expect(hub.setup).toEqual({ step: "done", updatedAt: "2026-11-18T10:00:00.000Z" });
   });
 
-  it("records the Kebab House skill once, and keeps the first time", async () => {
+  it("records the Doggybrain skill once, and keeps the first time", async () => {
     const first = await POST(post({ mark: "kebab-skill" }));
     expect(first.status).toBe(200);
     const { kebabSkillAddedAt: at } = (await first.json()) as { kebabSkillAddedAt: string };

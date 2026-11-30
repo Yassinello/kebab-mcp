@@ -1,4 +1,4 @@
-import { KebabLogo } from "../components/kebab-logo";
+import { DoggybrainLogo } from "../components/doggybrain-logo";
 import { PRODUCT } from "@/core/constants/brand";
 import OpenInstanceButton from "./open-instance-button";
 
@@ -10,14 +10,14 @@ export default function LandingHeader() {
           href="/"
           className="flex items-center gap-2.5 shrink-0 text-white hover:opacity-90 transition-opacity"
         >
-          <KebabLogo size={26} className="text-amber-400" />
+          <DoggybrainLogo size={26} className="text-amber-400" />
           <span className="font-mono text-lg font-bold tracking-tight whitespace-nowrap">
             {PRODUCT.name}
           </span>
         </a>
         <nav className="flex items-center gap-4 sm:gap-6">
           <a
-            href="https://github.com/Yassinello/kebab-mcp"
+            href={PRODUCT.repoUrl}
             target="_blank"
             rel="noopener noreferrer"
             className="hidden sm:inline text-sm text-slate-400 hover:text-white transition-colors"

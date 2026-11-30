@@ -30,7 +30,7 @@ function libraryTools(): ToolDefinition[] {
       name: "skills_list",
       title: "List skills",
       description:
-        "List the user's personal skills (reusable instructions/playbooks stored in Kebab). " +
+        "List the user's personal skills (reusable instructions/playbooks stored in Doggybrain). " +
         "Returns {count, skills:[{name, title, description, tags, files, arguments}]}. Optional query / tag filters. " +
         "Then call skill_load with a name to get the full instructions.",
       destructive: false,
@@ -269,12 +269,12 @@ export const skillsConnector: ConnectorManifest = {
           });
         } catch (err) {
           console.info(
-            `[Kebab MCP] Skipping prompt registration for skill "${skill.id}": ${toMsg(err)}`
+            `[Doggybrain] Skipping prompt registration for skill "${skill.id}": ${toMsg(err)}`
           );
         }
       }
     } catch (err) {
-      console.info(`[Kebab MCP] Skills prompt registration unavailable: ${toMsg(err)}`);
+      console.info(`[Doggybrain] Skills prompt registration unavailable: ${toMsg(err)}`);
     }
   },
 };

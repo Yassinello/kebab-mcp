@@ -160,7 +160,7 @@ describe("PRF-06 — Slack, Notion, Google (resolveConnectorAccount)", () => {
       const text = textOf(r.result);
       expect(text).toContain(`does not allow this ${label} account`);
       expect(text).toContain("one of: Beta");
-      expect(text).toContain("Kebab House → Profiles");
+      expect(text).toContain("Doggybrain → Profiles");
     }
     const ok = await runWithCallerMeta(m, () => resolveSlackTokens());
     expect(ok).toEqual({ ok: true, tokens: { TOKEN: "slack-beta" } });

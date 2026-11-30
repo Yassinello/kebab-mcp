@@ -20,7 +20,7 @@
  *   {{!comment}}           — no comments (use markdown around the block)
  *   anything else with $   — no JS, no helpers, no lambdas
  *
- * Why strict: a Custom Tool runs whatever sequence of internal Kebab
+ * Why strict: a Custom Tool runs whatever sequence of internal Doggybrain
  * tools the user composes — including write paths (vault_write,
  * slack_send, etc.). The expression engine is the only place user input
  * meets that orchestration. Anything more permissive than dot-access +

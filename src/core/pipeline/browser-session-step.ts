@@ -68,13 +68,13 @@ export const browserSessionStep: Step = async (ctx, next) => {
   if (req.headers.has("authorization") || hasQueryToken) {
     return refuse(
       "browser_session_required",
-      "This decision can only be made in your Kebab House dashboard, signed in in the browser. Keys sent by apps are not accepted here."
+      "This decision can only be made in your Doggybrain dashboard, signed in in the browser. Keys sent by apps are not accepted here."
     );
   }
   if (!isSameOriginBrowserRequest(req)) {
     return refuse(
       "same_origin_required",
-      "This decision can only be made from a page of your Kebab House, in the browser."
+      "This decision can only be made from a page of your Doggybrain, in the browser."
     );
   }
   return next();

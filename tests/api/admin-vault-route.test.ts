@@ -175,10 +175,10 @@ describe("POST /api/admin/vault import-github", () => {
   it("B2: keeps KV notes edited since the last import; overwrite: true replaces them", async () => {
     await POST(post({ action: "import-github" }));
     // Edited in the KV vault after the first import (e.g. by vault_append).
-    await kvVaultBackend.write("Notes/b.md", "B — edited in Kebab House");
+    await kvVaultBackend.write("Notes/b.md", "B — edited in Doggybrain");
     const kept = await (await POST(post({ action: "import-github" }))).json();
     expect(kept.report).toMatchObject({ copied: 0, overwritten: 0, keptCount: 1 });
-    expect((await kvVaultBackend.read("Notes/b.md")).content).toBe("B — edited in Kebab House");
+    expect((await kvVaultBackend.read("Notes/b.md")).content).toBe("B — edited in Doggybrain");
 
     const over = await (await POST(post({ action: "import-github", overwrite: true }))).json();
     expect(over.report).toMatchObject({

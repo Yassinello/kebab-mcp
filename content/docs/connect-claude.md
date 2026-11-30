@@ -12,15 +12,15 @@ Three things stay in your browser, on purpose: adding the connector in Claude, t
 
 The **Connect Claude** card is on the last welcome screen, and at the top of the [Overview](/config) until an AI client has connected. It works for Claude on the web, the desktop app and the mobile app.
 
-1. **Add the connector.** Click **Connect Claude**. Claude opens with your Kebab House URL already filled in: click **Add**, then **Connect**. By hand: in Claude, **Settings → Connectors → Add custom connector**, and paste your Kebab House URL (your address followed by `/api/mcp`).
-2. **Authorise.** Claude sends you to your Kebab House page. If it asks you to sign in, use your admin key.
+1. **Add the connector.** Click **Connect Claude**. Claude opens with your Doggybrain URL already filled in: click **Add**, then **Connect**. By hand: in Claude, **Settings → Connectors → Add custom connector**, and paste your Doggybrain URL (your address followed by `/api/mcp`).
+2. **Authorise.** Claude sends you to your Doggybrain page. If it asks you to sign in, use your admin key.
 3. **Choose its profile.** Pick the profile Claude connects with (your main profile is preselected), then **Allow**. You can move it to another profile later in [AI clients](/config?tab=devices).
 
 ## 2. Say the phrase
 
 In a new conversation with Claude, say:
 
-> Set up my Kebab House
+> Set up my Doggybrain
 
 Claude asks a few questions (your role and projects, the "hats" you wear, the tasks that come back every week, how you like answers), drafts your profile and saves it once you agree, then suggests rituals and installs the ones you accept. You can stop at any time: say the phrase again to pick up where you left off.
 
@@ -28,9 +28,9 @@ Claude asks a few questions (your role and projects, the "hats" you wear, the ta
 
 Claude never asks you to paste a password, token or API key in the conversation. When you want a connector, it gives you a link to that connector's card in [Connectors](/config?tab=connectors): the form is open and ready. Enter the details, save, then go back to Claude and say **"done"**.
 
-## 4. The Kebab House skill
+## 4. The Doggybrain skill
 
-Add it once and Claude uses your profile, your skills and the Kebab House rules on its own. Download it from [Skills → Add the Kebab House skill to Claude](/config?tab=skills&panel=kebab-skill), then:
+Add it once and Claude uses your profile, your skills and the Doggybrain rules on its own. Download it from [Skills → Add the Doggybrain skill to Claude](/config?tab=skills&panel=kebab-skill), then:
 
 - **claude.ai and Claude Desktop:** Settings → Capabilities → Skills → Upload skill, and pick the `.zip`.
 - **Claude Code:** unzip it into `~/.claude/skills/`.
@@ -45,6 +45,6 @@ Cursor, Claude Code and ChatGPT are under **Other AI clients** on the Connect Cl
 
 ## Troubleshooting
 
-- **Kebab House does not show up in Claude.** In Claude, check **Settings → Connectors**: if it says _Connect_, click it and approve again. In a conversation, make sure the connector is turned on in the tools menu.
+- **Doggybrain does not show up in Claude.** In Claude, check **Settings → Connectors**: if it says _Connect_, click it and approve again. In a conversation, make sure the connector is turned on in the tools menu.
 - **I chose "Read only" by mistake.** Claude cannot save your profile or install rituals. In [AI clients](/config?tab=devices), move Claude to a profile in **Notes only** or **Acts directly**, or remove the connector in Claude and add it again.
 - **The link has expired.** Confirmation links work for 15 minutes. Ask Claude to propose the change again.

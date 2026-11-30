@@ -298,7 +298,7 @@ describe("Bot — steps 2 and 3", () => {
       within(dialog)
         .getByRole("link", { name: /Open the kit recipe/ })
         .getAttribute("href")
-    ).toBe("https://github.com/Yassinello/kebab-mcp/blob/main/docs/CHIEF-OF-STAFF.md");
+    ).toBe("https://github.com/Yassinello/doggybrain/blob/main/docs/CHIEF-OF-STAFF.md");
     expect(
       within(dialog).getByText(/https:\/\/house\.example\.org\/api\/projections\/claude-md/)
     ).toBeTruthy();

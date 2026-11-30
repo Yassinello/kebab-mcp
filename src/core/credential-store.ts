@@ -194,11 +194,11 @@ export async function hydrateCredentialsFromKV(): Promise<void> {
     }
     if (keys.length > 0) {
       console.log(
-        `[Kebab MCP] Hydrated ${keys.length} credential(s) from KV (SEC-02 snapshot, tenant=${tenantKey})`
+        `[Doggybrain] Hydrated ${keys.length} credential(s) from KV (SEC-02 snapshot, tenant=${tenantKey})`
       );
     }
   })().catch((err: unknown) => {
-    console.warn("[Kebab MCP] Failed to hydrate credentials from KV:", toMsg(err));
+    console.warn("[Doggybrain] Failed to hydrate credentials from KV:", toMsg(err));
     // Drop the cached promise so the next call retries. Without this,
     // a transient KV blip would lock the lambda into "snapshot empty"
     // forever, surfacing as "missing env" for every connector whose

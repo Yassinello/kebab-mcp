@@ -113,6 +113,43 @@ export async function vaultRead(path: string): Promise<VaultFile> {
   return { path: data.path, name: data.name, sha: data.sha, content, size: data.size };
 }
 
+/**
+ * MSR-01: read a file by its git blob SHA (the search index reads the notes
+ * listed by the tree). Returns the rate-limit headers so a batch can stop
+ * before exhausting the token's quota.
+ */
+export async function vaultReadBlob(sha: string): Promise<{
+  content: string;
+  rateRemaining: number | null;
+  rateReset: number | null;
+}> {
+  if (!/^[0-9a-f]{40}$/i.test(sha)) throw new Error("Invalid blob SHA");
+  const { pat, repo } = getConfig();
+  const res = await fetchWithTimeout(
+    `${GITHUB_API}/repos/${repo}/git/blobs/${sha}`,
+    { headers: headers(pat) },
+    FETCH_TIMEOUT
+  );
+  const remaining = res.headers.get("x-ratelimit-remaining");
+  const reset = res.headers.get("x-ratelimit-reset");
+  const rateRemaining = remaining === null ? null : Number(remaining);
+  const rateReset = reset === null ? null : Number(reset) * 1000;
+  if (!res.ok) {
+    if (res.status === 404) throw new VaultNotFoundError(sha);
+    if (res.status === 401 || res.status === 403) {
+      throw new VaultAuthError(`GitHub API ${res.status} for blob ${sha}`);
+    }
+    throw new Error(`GitHub API error: ${res.status}`);
+  }
+  const data = (await res.json()) as { content?: string; encoding?: string };
+  const raw = data.content ?? "";
+  const content =
+    data.encoding === "base64"
+      ? Buffer.from(raw.replace(/\n/g, ""), "base64").toString("utf-8")
+      : raw;
+  return { content, rateRemaining, rateReset };
+}
+
 // --- Write (create or update) ---
 
 export async function vaultWrite(
@@ -138,7 +175,7 @@ export async function vaultWrite(
   }
 
   const body: Record<string, string> = {
-    message: message || "Update via Kebab MCP",
+    message: message || "Update via Doggybrain",
     content: Buffer.from(content, "utf-8").toString("base64"),
   };
   if (existingSha) {
@@ -199,7 +236,7 @@ export async function vaultDelete(
       method: "DELETE",
       headers: headers(pat),
       body: JSON.stringify({
-        message: message || `Delete ${path} via Kebab MCP`,
+        message: message || `Delete ${path} via Doggybrain`,
         sha,
       }),
     },

@@ -1,5 +1,7 @@
+import { PRODUCT } from "@/core/constants/brand";
+
 /**
- * Deploy-flow URLs for Kebab House (repo: Yassinello/kebab-mcp).
+ * Deploy-flow URLs for Doggybrain (repo: `PRODUCT.repoUrl`).
  *
  * Recommended path: the **Vercel Deploy Button** (`/new/clone`). One link
  * creates a copy of the repo in the user's GitHub account, a Vercel
@@ -30,13 +32,13 @@
  * Spec: https://vercel.com/docs/deploy-button
  * Upstash: integration slug `upstash`, product slug `upstash-kv`.
  */
-export const REPO_URL = "https://github.com/Yassinello/kebab-mcp";
+export const REPO_URL = PRODUCT.repoUrl;
 
 /** The public showcase (marketing landing). Pages other than the landing link back to it. */
-export const SHOWCASE_URL = "https://kebab-mcp.vercel.app";
+export const SHOWCASE_URL = PRODUCT.siteUrl;
 
 export const UPSTREAM_OWNER = REPO_URL.split("/").at(-2)!; // "Yassinello"
-export const UPSTREAM_REPO_SLUG = REPO_URL.split("/").at(-1)!; // "kebab-mcp"
+export const UPSTREAM_REPO_SLUG = REPO_URL.split("/").at(-1)!; // "doggybrain"
 
 /**
  * Vercel Deploy Button (recommended path). `stores` attaches a free
@@ -51,8 +53,8 @@ export const VERCEL_DEPLOY_BUTTON_URL =
   "https://vercel.com/new/clone?" +
   [
     `repository-url=${encodeURIComponent(REPO_URL)}`,
-    "project-name=kebab-house",
-    "repository-name=kebab-house",
+    "project-name=doggybrain",
+    "repository-name=doggybrain",
     `stores=${encodeURIComponent(JSON.stringify(VERCEL_DEPLOY_BUTTON_STORES))}`,
   ].join("&");
 

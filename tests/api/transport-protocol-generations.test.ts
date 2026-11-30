@@ -276,7 +276,7 @@ describe("PRO-02 — 2025-era client (initialize, stateless Streamable HTTP)", (
       capabilities: Record<string, unknown>;
     };
     expect(result.protocolVersion).toBe(LEGACY_VERSION);
-    expect(result.serverInfo.name).toBe("Kebab House");
+    expect(result.serverInfo.name).toBe("Doggybrain");
     expect(result.serverInfo.version).toBeTruthy();
     expect(result.instructions).toContain("Protocol generations test instructions.");
     expect(result.capabilities).toHaveProperty("tools");
@@ -296,7 +296,7 @@ describe("PRO-02 — 2025-era client (initialize, stateless Streamable HTTP)", (
         await legacy(30, "tools/call", { name: "echo_text", arguments: { text: "secret-arg" } })
       );
       const lines = info.mock.calls.map((c) => String(c[0]));
-      const rpc = lines.find((l) => l.includes("[Kebab MCP] rpc "));
+      const rpc = lines.find((l) => l.includes("[Doggybrain] rpc "));
       expect(rpc).toMatch(/rpc tools\/call echo_text \(/);
       expect(lines.join("\n")).not.toContain("secret-arg");
     } finally {
@@ -366,7 +366,7 @@ describe("PRO-02 — 2026-07-28 client (server/discover, per-request envelope)",
     expect(result.capabilities).toHaveProperty("tools");
     expect(result.capabilities).toHaveProperty("resources");
     expect(result.instructions).toContain("Protocol generations test instructions.");
-    expect(result._meta?.["io.modelcontextprotocol/serverInfo"]?.name).toBe("Kebab House");
+    expect(result._meta?.["io.modelcontextprotocol/serverInfo"]?.name).toBe("Doggybrain");
   });
 
   it("subscriptions/listen is acknowledged and closed at once (no stream held to the 90 s limit)", async () => {

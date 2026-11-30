@@ -1,6 +1,6 @@
-# Contributing to Kebab MCP
+# Contributing to Doggybrain
 
-Thank you for considering a contribution. Kebab MCP grows through community connectors — every new integration you add makes the tool more useful for every developer who deploys it.
+Thank you for considering a contribution. Doggybrain grows through community connectors — every new integration you add makes the tool more useful for every developer who deploys it.
 
 ## Code of Conduct
 
@@ -69,7 +69,7 @@ The following connectors are on the roadmap and would make great community contr
 | **Raindrop** | bookmarks, collections, search | [docs](https://developer.raindrop.io) |
 | **Readwise** | highlights, books, articles | [docs](https://readwise.io/api_deets) |
 
-Have an idea not on this list? Open a [New Connector](https://github.com/Yassinello/kebab-mcp/issues/new?template=new-connector.md) issue.
+Have an idea not on this list? Open a [New Connector](https://github.com/Yassinello/doggybrain/issues/new?template=new-connector.md) issue.
 
 ---
 
@@ -540,4 +540,4 @@ If you're not sure whether an idea is a good fit before writing code, open an is
 
 ---
 
-*Kebab MCP grows through community contributions. Every connector you add makes it more useful for every developer who deploys it.*
+*Doggybrain grows through community contributions. Every connector you add makes it more useful for every developer who deploys it.*

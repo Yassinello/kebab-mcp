@@ -6,15 +6,15 @@ order: 30
 
 ## What a skill is
 
-A **skill** is a reusable set of instructions in the open **Agent Skills** format: a `SKILL.md` (name, description, instructions) plus optional bundled files (`references/…`, `scripts/…`, templates). It is the same format Claude, ChatGPT, Codex and Claude Code use — so Kebab can be the **single library** for all your AI clients instead of copy-pasting skills into each one.
+A **skill** is a reusable set of instructions in the open **Agent Skills** format: a `SKILL.md` (name, description, instructions) plus optional bundled files (`references/…`, `scripts/…`, templates). It is the same format Claude, ChatGPT, Codex and Claude Code use — so Doggybrain can be the **single library** for all your AI clients instead of copy-pasting skills into each one.
 
 ## How clients use your skills
 
 | Channel                | Clients                                                                                    | What to do                                                                                                                                                                                                                                                                                                                                              |
 | ---------------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **On demand over MCP** | every client connected to Kebab                                                            | nothing — the catalogue is in Kebab's server instructions; the model calls `skill_load(name)` (and `skills_list`, `skill_read_file`)                                                                                                                                                                                                                    |
+| **On demand over MCP** | every client connected to Doggybrain                                                            | nothing — the catalogue is in Doggybrain's server instructions; the model calls `skill_load(name)` (and `skills_list`, `skill_read_file`)                                                                                                                                                                                                                    |
 | **Master relay**       | claude.ai, ChatGPT                                                                         | upload _Master relay (.zip)_ once per account (`/config → Skills → Use your skills in every AI client`). One native `kebab-house` skill whose description lists your skill names; it calls `my_context`, `skills_list`, then `skill_load`. Optional tag filter (one relay per account / hat). Re-download it when you add, rename or remove many skills |
-| **Relay skill**        | claude.ai, ChatGPT                                                                         | upload the skill's _relay .zip_ once (Skills → Upload). It triggers natively and loads the live version from Kebab — no re-upload after edits                                                                                                                                                                                                           |
+| **Relay skill**        | claude.ai, ChatGPT                                                                         | upload the skill's _relay .zip_ once (Skills → Upload). It triggers natively and loads the live version from Doggybrain — no re-upload after edits                                                                                                                                                                                                           |
 | **Native copy**        | Claude Code, Codex                                                                         | run the one-liner from `/config → Skills → Use your skills in every AI client` (pulls `/api/skills/bundle` with your MCP token, prunes removed skills, unzips into `~/.claude/skills` or `~/.codex/skills`)                                                                                                                                             |
 | **Native MCP skills**  | clients implementing the MCP skills extension (Claude web, Claude Code v2.1.331+, VS Code) | nothing — the client lists your skills (`skills/list`) and loads `skill://<name>/SKILL.md` and its files itself. Served to the 2026-07-28 protocol generation; see `docs/CLIENTS.md` → _Native skills_                                                                                                                                                  |
 | **Resources**          | any client that reads MCP resources                                                        | `skill://<name>/SKILL.md` and `skill://<name>/<file>`                                                                                                                                                                                                                                                                                                   |
@@ -56,12 +56,12 @@ Give skills tags (`perso`, `cadens`, …). In `/config → AI clients`, open a c
 
 ## Inline vs remote skills
 
-- **Inline**: source lives in Kebab House's KV store. Edit anytime from `/config → Skills`.
+- **Inline**: source lives in Doggybrain's KV store. Edit anytime from `/config → Skills`.
 - **Remote**: source is fetched from a URL on each invocation (with caching). Useful for sharing skills across deployments — point at a raw GitHub URL or a `skills.sh` skill page.
 
 ## Importing a skill from a URL
 
-`/config → Skills → Import from URL`. Paste a raw GitHub markdown URL or a `skills.sh` skill page. Kebab House fetches it (with byte cap and SSRF protection), parses the frontmatter into a skill definition, and shows a preview before saving.
+`/config → Skills → Import from URL`. Paste a raw GitHub markdown URL or a `skills.sh` skill page. Doggybrain fetches it (with byte cap and SSRF protection), parses the frontmatter into a skill definition, and shows a preview before saving.
 
 ## Skill Composer
 

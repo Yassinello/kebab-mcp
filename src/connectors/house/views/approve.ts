@@ -6,7 +6,7 @@ import { renderView } from "./bridge";
  * ui/open-link): the view never approves on its own, so a model that can
  * call tools cannot approve through it either.
  *
- * The view is rendered per request with the origins of this Kebab House
+ * The view is rendered per request with the origins of this Doggybrain
  * (`allowedOrigins`): it only offers to open an approval link on one of
  * them, and shows that origin so the user recognises their own page.
  * Preview fields that are objects or arrays (a WhatsApp chat, a LinkedIn
@@ -76,10 +76,10 @@ kh.onResult((res) => {
   root.append(card);
   const origin = originOf(d.approval_url);
   if (!origin || !ALLOWED_ORIGINS.includes(origin)) {
-    root.append(kh.el("p", "This approval link does not point to your Kebab House" + (origin ? " (" + origin + ")" : "") + ", so it is not offered here. Nothing was sent.", "muted"));
+    root.append(kh.el("p", "This approval link does not point to your Doggybrain" + (origin ? " (" + origin + ")" : "") + ", so it is not offered here. Nothing was sent.", "muted"));
     return;
   }
-  root.append(kh.el("p", "Nothing is sent until you approve it on your Kebab House: " + origin, "muted"));
+  root.append(kh.el("p", "Nothing is sent until you approve it on your Doggybrain: " + origin, "muted"));
   const b = kh.el("button", "Open the approval page", "primary");
   b.onclick = () => kh.openLink(d.approval_url).catch(() => {});
   root.append(b);

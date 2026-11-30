@@ -102,7 +102,7 @@ describe("google/lib/chat.ts", () => {
     it("POSTs the text and normalizes the response", async () => {
       googleFetchJSONMock.mockResolvedValueOnce({
         name: "spaces/AAA/messages/9",
-        sender: { name: "users/bot", displayName: "Kebab Bot" },
+        sender: { name: "users/bot", displayName: "Doggybrain Bot" },
         text: "sent",
         createTime: "2026-06-29T11:00:00Z",
       });
@@ -110,7 +110,7 @@ describe("google/lib/chat.ts", () => {
       const { createMessage } = await import("../chat");
       const msg = await createMessage(ctx, "spaces/AAA", "sent");
       expect(msg.text).toBe("sent");
-      expect(msg.sender.displayName).toBe("Kebab Bot");
+      expect(msg.sender.displayName).toBe("Doggybrain Bot");
 
       const [, , opts] = googleFetchJSONMock.mock.calls[0]! as [
         unknown,

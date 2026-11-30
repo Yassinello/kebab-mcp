@@ -5,6 +5,7 @@
  */
 
 import { SETUP_PHRASE } from "@/core/client-links";
+import { PRODUCT } from "@/core/constants/brand";
 
 export interface HubData {
   profile: {
@@ -32,7 +33,7 @@ export interface HubData {
   adminKeyUsedAt: string | null;
   /** Conversational onboarding state (`kebab_setup`); step "done" when finished. */
   setup: { step: string; updatedAt: string | null } | null;
-  /** When the owner added the Kebab House skill (download or "I did it"). */
+  /** When the owner added the Doggybrain skill (download or "I did it"). */
   kebabSkillAddedAt: string | null;
   errors: string[];
 }
@@ -93,7 +94,7 @@ export const LINKS = {
   kebabSkill: "/config?tab=skills&panel=kebab-skill",
   devices: "/config?tab=devices",
   memory: "/config?tab=memory",
-  chiefOfStaffKit: "https://github.com/Yassinello/kebab-mcp/blob/main/docs/CHIEF-OF-STAFF.md",
+  chiefOfStaffKit: `${PRODUCT.repoUrl}/blob/main/docs/CHIEF-OF-STAFF.md`,
 } as const;
 
 export interface HubStep {
@@ -119,7 +120,7 @@ export function gettingStartedSteps(hub: HubData): HubStep[] {
     {
       id: "client",
       label: "Connect an AI client",
-      hint: "Add Kebab House to Claude, or to ChatGPT, Cursor or another AI app.",
+      hint: "Add Doggybrain to Claude, or to ChatGPT, Cursor or another AI app.",
       href: LINKS.connectClient,
       done: connected >= 1,
     },
@@ -132,8 +133,8 @@ export function gettingStartedSteps(hub: HubData): HubStep[] {
     },
     {
       id: "kebab-skill",
-      label: "Add the Kebab House skill",
-      hint: "Claude then uses your profile, skills and Kebab House rules on its own.",
+      label: "Add the Doggybrain skill",
+      hint: "Claude then uses your profile, skills and Doggybrain rules on its own.",
       href: LINKS.kebabSkill,
       manual: true,
       done: hub.kebabSkillAddedAt !== null,

@@ -16,6 +16,8 @@ import { getConfig } from "@/core/config-facade";
 import type { VaultBackend, VaultBackendKind } from "./backend";
 import { githubVaultBackend } from "./github-backend";
 import { kvVaultBackend } from "./kv-backend";
+import { searchEngineFor, withSearchIndex } from "./search/vault-engine";
+import type { LexicalEngine } from "./search/lexical";
 
 export interface VaultBackendChoice {
   kind: VaultBackendKind;
@@ -39,7 +41,7 @@ export function resolveVaultBackendKind(): VaultBackendChoice {
   if (forced && !warnedInvalid.has(forced)) {
     warnedInvalid.add(forced);
     console.warn(
-      `[Kebab MCP] KEBAB_VAULT_BACKEND="${forced}" is not "github" or "kv" — ignored (auto-detect).`
+      `[Doggybrain] KEBAB_VAULT_BACKEND="${forced}" is not "github" or "kv" — ignored (auto-detect).`
     );
   }
   return githubConfigured
@@ -47,6 +49,20 @@ export function resolveVaultBackendKind(): VaultBackendChoice {
     : { kind: "kv", reason: "default", githubConfigured };
 }
 
-export function getVaultBackend(): VaultBackend {
+/** The storage backend itself, without index maintenance. */
+function rawVaultBackend(): VaultBackend {
   return resolveVaultBackendKind().kind === "github" ? githubVaultBackend : kvVaultBackend;
+}
+
+/**
+ * The vault for server code and (through `getCallerVaultBackend`) the tools.
+ * MSR-02: its writes, deletes and moves also update the search index.
+ */
+export function getVaultBackend(): VaultBackend {
+  return withSearchIndex(rawVaultBackend());
+}
+
+/** MSR-01: the search index of the current vault (tenant KV, current backend). */
+export function getVaultSearchEngine(): LexicalEngine {
+  return searchEngineFor(rawVaultBackend());
 }
