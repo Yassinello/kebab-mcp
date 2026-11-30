@@ -132,7 +132,7 @@ describe("SettingsTab — General", () => {
       "/config?tab=devices&connect=1"
     );
     expect(screen.queryByText(/Profile \(default\)/)).toBeNull();
-    expect(screen.getByRole("link", { name: "Profile" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "About you" })).toHaveAttribute(
       "href",
       "/config?tab=profile"
     );
@@ -151,7 +151,7 @@ describe("SettingsTab — General", () => {
 
   it("U29 — links inside the text are underlined, not told apart by colour only", () => {
     renderTab();
-    for (const name of ["Profile", "Memory"]) {
+    for (const name of ["About you", "Memory"]) {
       expect(screen.getByRole("link", { name }).className).toMatch(/(^|\s)underline(\s|$)/);
     }
   });

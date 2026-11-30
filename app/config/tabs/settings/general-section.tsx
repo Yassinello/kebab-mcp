@@ -167,12 +167,12 @@ export function GeneralSection({
             </div>
           ))}
           <p className="text-xs text-text-muted border-t border-border pt-4">
-            Your profile, the notes your AI clients keep and your backups now live on the{" "}
+            About you, the notes your AI clients keep and your backups now live on the{" "}
             <a
               href="/config?tab=profile"
               className="text-accent underline underline-offset-2 hover:no-underline"
             >
-              Profile
+              About you
             </a>{" "}
             and{" "}
             <a
