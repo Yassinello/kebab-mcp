@@ -7,6 +7,12 @@ import { getConfig } from "@/core/config-facade";
  * Initiates Google OAuth consent flow.
  * Redirects user to Google's consent page.
  * Admin auth required.
+ *
+ * Memory spec v2, lot 2 (MST-02): `?storage=full` asks for full Google
+ * Drive access (`drive`, instead of `drive.readonly`) so the notes can live
+ * in a Drive folder that Obsidian also writes to (Drive for desktop);
+ * `?storage=file` adds `drive.file` only — Doggybrain may then change only
+ * the files it created itself (a folder it created in Memory → Storage).
  */
 async function getHandler(ctx: PipelineContext) {
   const clientId = getConfig("GOOGLE_CLIENT_ID");
@@ -37,9 +43,21 @@ async function getHandler(ctx: PipelineContext) {
     "https://www.googleapis.com/auth/chat.messages.create",
   ];
 
+  const storage = new URL(ctx.request.url).searchParams.get("storage");
+  if (storage === "full") {
+    scopes.splice(scopes.indexOf("https://www.googleapis.com/auth/drive.readonly"), 1);
+    scopes.push("https://www.googleapis.com/auth/drive");
+  } else if (storage === "file") {
+    scopes.push("https://www.googleapis.com/auth/drive.file");
+  }
+
   const state = crypto.randomUUID();
   const codeVerifier = crypto.randomUUID() + crypto.randomUUID();
   const url = google.createAuthorizationURL(state, codeVerifier, scopes);
+  // A refresh token is only returned with offline access, and again on a
+  // re-consent (new scopes) only when the consent screen is shown.
+  url.searchParams.set("access_type", "offline");
+  url.searchParams.set("prompt", "consent");
 
   // Store state + verifier in a cookie (short-lived)
   const cookieValue = JSON.stringify({ state, codeVerifier });

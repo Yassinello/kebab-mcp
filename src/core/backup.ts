@@ -145,6 +145,8 @@ export const EPHEMERAL_KEY_PREFIXES: readonly string[] = [
   "proposals:",
   "audit:",
   "approvals:index:",
+  // Memory spec v2, lot 2 (MST-03): the copy between storages in progress.
+  "vstore:",
 ];
 
 /**

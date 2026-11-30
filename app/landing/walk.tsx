@@ -1,14 +1,20 @@
 import type { ReactNode } from "react";
 import s from "./walk.module.css";
-import { Dog, House, Hydrant, Lamp, Mark, Restaurant, Tree } from "./art";
-import { VERCEL_DEPLOY_BUTTON_URL } from "./deploy-url";
+import { Dog, House, Hydrant, Lamp, Restaurant, Tree } from "./art";
 import WalkEngine from "./walk-engine";
 import { LEASHES } from "./leashes";
+import { SiteHeader } from "./site-header";
+import { SiteFooter } from "./site-footer";
+import { ADOPT_HREF } from "./site-links";
+import { PRODUCT } from "@/core/constants/brand";
 
 /** The repository, linked as "Read the code first". */
-export const CODE_URL = "https://github.com/Yassinello/doggybrain";
-/** "Adopt him, free": the one-click deploy (Vercel clone + Upstash KV). */
-export const ADOPT_URL = VERCEL_DEPLOY_BUTTON_URL;
+export const CODE_URL = PRODUCT.repoUrl;
+/**
+ * "Adopt him, free": the set-up guide (/how-it-works#set-up), whose first
+ * step is the one-click Vercel deploy.
+ */
+export const ADOPT_URL = ADOPT_HREF;
 
 /** The stops on the walk, in order (the HUD under the street). */
 const STOPS = [
@@ -66,9 +72,12 @@ const BAG_TABS = [
 export function Walk({
   className,
   nonce,
+  stars = null,
 }: {
   className?: string | undefined;
   nonce?: string | undefined;
+  /** The repository's star count for the header (shown from 100 stars). */
+  stars?: number | null;
 }) {
   return (
     <div className={cx(s.root, className)} data-walk="" suppressHydrationWarning>
@@ -77,15 +86,8 @@ export function Walk({
         suppressHydrationWarning
         dangerouslySetInnerHTML={{ __html: liveScript(s.live ?? "") }}
       />
-      <header className={s.bar}>
-        <span className={s.mark}>
-          <Mark />
-          Doggybrain
-        </span>
-        <a className={s.btn} href={ADOPT_URL} data-w="hand">
-          Adopt him, free
-        </a>
-      </header>
+      {/* The header's CTA holds César's leash (data-w="hand"). */}
+      <SiteHeader page="home" stars={stars} variant="overlay" />
       <WalkEngine />
       <main data-w="walk">
         <div className={s.view} data-w="view">
@@ -499,6 +501,7 @@ export function Walk({
           </nav>
         </div>
       </main>
+      <SiteFooter />
     </div>
   );
 }

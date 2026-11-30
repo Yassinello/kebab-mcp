@@ -30,7 +30,7 @@ vi.mock("@/core/config-facade", async (orig) => ({
 }));
 
 vi.mock("@/connectors/vault/lib/search/credentials", () => ({
-  saveVectorCredentials: async (vars: Record<string, string>) => {
+  saveDashboardCredentials: async (vars: Record<string, string>) => {
     saved.push(vars);
     Object.assign(config, vars);
     return { ok: true, storage: "kv" };

@@ -10,7 +10,7 @@
 import { createHash } from "node:crypto";
 
 type Entry = { sha: string; mode: string };
-type Commit = { tree: string; parents: string[]; message: string };
+type Commit = { tree: string; parents: string[]; message: string; date?: string };
 
 interface FakeRepo {
   meta: {
@@ -58,6 +58,8 @@ export class FakeGitHub {
   onRequest: ((call: FakeCall) => Response | void | Promise<Response | void>) | null = null;
   /** Mimic GitHub's 300-file cap on compare. */
   compareFileCap = 300;
+  /** Logical clock of commit dates (advance it to date a commit). */
+  clock = Date.parse("2026-11-01T00:00:00Z");
 
   addRepo(fullName: string, meta: Partial<FakeRepo["meta"]> = {}): void {
     this.repos.set(fullName, {
@@ -101,7 +103,13 @@ export class FakeGitHub {
       entries.set(path, { sha, mode: modes[path] ?? "100644" });
     }
     const tree = this.putTree(repo, entries);
-    const c: Commit = { tree, parents: parent ? [parent] : [], message };
+    this.clock += 1000;
+    const c: Commit = {
+      tree,
+      parents: parent ? [parent] : [],
+      message,
+      date: new Date(this.clock).toISOString(),
+    };
     const sha = objSha("commit", { ...c, n: repo.commits.size });
     repo.commits.set(sha, c);
     return sha;
@@ -242,6 +250,16 @@ export class FakeGitHub {
   };
 
   private route(method: string, url: URL, body: Record<string, unknown> | undefined): Response {
+    if (method === "GET" && url.pathname === "/user/repos") {
+      return json(
+        [...this.repos.entries()].map(([full_name, r]) => ({
+          full_name,
+          private: r.meta.private,
+          default_branch: r.meta.default_branch,
+          permissions: { push: true },
+        }))
+      );
+    }
     const m = url.pathname.match(/^\/repos\/([^/]+\/[^/]+)(\/.*)?$/);
     if (!m) return json({ message: "Not Found" }, 404);
     const repoName = m[1]!;
@@ -249,7 +267,9 @@ export class FakeGitHub {
     const repo = this.repos.get(repoName);
     if (!repo) return json({ message: "Not Found" }, 404);
 
-    if (rest === "" && method === "GET") return json({ full_name: repoName, ...repo.meta });
+    if (rest === "" && method === "GET") {
+      return json({ full_name: repoName, ...repo.meta, permissions: { push: true } });
+    }
 
     let mm: RegExpMatchArray | null;
     if (method === "GET" && (mm = rest.match(/^\/git\/ref\/(heads|tags)\/(.+)$/))) {
@@ -288,16 +308,39 @@ export class FakeGitHub {
       if (!start) return json({ message: "Not Found" }, 404);
       const perPage = Number(url.searchParams.get("per_page") ?? 30);
       const page = Number(url.searchParams.get("page") ?? 1);
-      const shas: string[] = [];
+      let shas: string[] = [];
       for (let cur: string | undefined = start; cur; cur = repo.commits.get(cur)?.parents[0]) {
         shas.push(cur);
+      }
+      // `path`: only the commits that changed this file (or a file under this folder).
+      const filterPath = url.searchParams.get("path");
+      if (filterPath) {
+        const blobOf = (sha: string | undefined, p: string) =>
+          sha ? repo.trees.get(repo.commits.get(sha)!.tree)?.get(p)?.sha : undefined;
+        const pathsOf = (sha: string | undefined) =>
+          sha ? [...repo.trees.get(repo.commits.get(sha)!.tree)!.keys()] : [];
+        shas = shas.filter((sha) => {
+          const parent = repo.commits.get(sha)!.parents[0];
+          const touched = new Set([...pathsOf(sha), ...pathsOf(parent)]);
+          return [...touched].some(
+            (p) =>
+              (p === filterPath || p.startsWith(`${filterPath}/`)) &&
+              blobOf(sha, p) !== blobOf(parent, p)
+          );
+        });
       }
       return json(
         shas.slice((page - 1) * perPage, page * perPage).map((sha) => {
           const c = repo.commits.get(sha)!;
           return {
             sha,
-            commit: { message: c.message, tree: { sha: c.tree } },
+            commit: {
+              message: c.message,
+              tree: { sha: c.tree },
+              ...(c.date
+                ? { committer: { date: c.date }, author: { name: "Owner", date: c.date } }
+                : {}),
+            },
             parents: c.parents.map((p) => ({ sha: p })),
           };
         })

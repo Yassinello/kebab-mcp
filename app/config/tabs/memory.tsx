@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { formatRelativeTime } from "@/core/relative-time";
 import { MemorySearchSection } from "./memory-search";
+import { MemoryStorageSection } from "./memory-storage";
 
 /**
  * 2026-11 audit (C1.3) — the Memory page: browse the notes vault by folder,
@@ -22,6 +23,10 @@ import { MemorySearchSection } from "./memory-search";
  * Memory spec v2 (MSR-07): two sections — Notes (above) and Search (how
  * notes are searched, search by meaning, `./memory-search.tsx`). The
  * section is kept in `?section=search`.
+ *
+ * Memory spec v2, lot 2 (MST-02): a third section, Storage (where the notes
+ * are stored, moving them, Obsidian — `./memory-storage.tsx`),
+ * `?section=storage`.
  */
 
 type Provenance = "user" | "assistant" | "external";
@@ -549,13 +554,12 @@ function MemoryNotes() {
   );
 }
 
-type MemorySection = "notes" | "search";
+type MemorySection = "notes" | "search" | "storage";
 
 function initialSection(): MemorySection {
   if (typeof window === "undefined") return "notes";
-  return new URLSearchParams(window.location.search).get("section") === "search"
-    ? "search"
-    : "notes";
+  const s = new URLSearchParams(window.location.search).get("section");
+  return s === "search" || s === "storage" ? s : "notes";
 }
 
 export function MemoryTab() {
@@ -564,7 +568,7 @@ export function MemoryTab() {
     setSection(next);
     try {
       const url = new URL(window.location.href);
-      if (next === "search") url.searchParams.set("section", "search");
+      if (next !== "notes") url.searchParams.set("section", next);
       else url.searchParams.delete("section");
       window.history.replaceState(window.history.state, "", url.toString());
     } catch {
@@ -574,6 +578,7 @@ export function MemoryTab() {
   const tabs: Array<[MemorySection, string]> = [
     ["notes", "Notes"],
     ["search", "Search"],
+    ["storage", "Storage"],
   ];
   return (
     <div className="space-y-4">
@@ -602,7 +607,13 @@ export function MemoryTab() {
         ))}
       </div>
       <div role="tabpanel" id={`memory-panel-${section}`} aria-labelledby={`memory-tab-${section}`}>
-        {section === "search" ? <MemorySearchSection /> : <MemoryNotes />}
+        {section === "search" ? (
+          <MemorySearchSection />
+        ) : section === "storage" ? (
+          <MemoryStorageSection />
+        ) : (
+          <MemoryNotes />
+        )}
       </div>
     </div>
   );

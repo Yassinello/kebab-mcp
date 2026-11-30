@@ -20,12 +20,16 @@ import {
 } from "../credential-store";
 import { getConfigRevision } from "../config-revision";
 import { runWithCredentials } from "../request-context";
+import { refreshVaultStorageSettings } from "../vault-storage";
 
 export const hydrateCredentialsStep: Step = async (ctx, next) => {
   // REL-02: re-hydrate when another lambda changed credentials.
   const previous = getHydratedCredentialSnapshot();
-  invalidateCredentialsIfRevisionChanged(await getConfigRevision());
+  const rev = await getConfigRevision();
+  invalidateCredentialsIfRevisionChanged(rev);
   await hydrateCredentialsFromKV();
+  // MST-01: the storage chosen in Memory → Storage (read synchronously by the vault).
+  await refreshVaultStorageSettings(rev);
   let current = getHydratedCredentialSnapshot();
   // If the re-hydration failed (KV blip) or a concurrent invalidation left
   // an empty snapshot, serve the last good one rather than no credentials;
