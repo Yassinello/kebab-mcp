@@ -174,7 +174,10 @@ describe("Bot — step 1: name and profile", () => {
     profiles = [full("default", "Assistant"), assist("night", "Night shift")];
     const { dialog } = open();
     const group = await within(dialog).findByTestId("preset-profile");
-    expect((within(group).getByLabelText(/Night shift/) as HTMLInputElement).checked).toBe(true);
+    // The preselection lands once the profile list is in: wait for it.
+    await waitFor(() =>
+      expect((within(group).getByLabelText(/Night shift/) as HTMLInputElement).checked).toBe(true)
+    );
     expect(within(group).getByLabelText(/New profile “Captain”/)).toBeTruthy();
     expect(within(dialog).queryByLabelText("Work folder")).toBeNull();
     fireEvent.click(within(dialog).getByRole("button", { name: "Create" }));
@@ -199,7 +202,10 @@ describe("Bot — step 1: name and profile", () => {
     createStatus = 409;
     profiles = [assist("night", "Night shift")];
     const { dialog } = open();
-    await within(dialog).findByTestId("preset-profile");
+    const group = await within(dialog).findByTestId("preset-profile");
+    await waitFor(() =>
+      expect((within(group).getByLabelText(/Night shift/) as HTMLInputElement).checked).toBe(true)
+    );
     fireEvent.click(within(dialog).getByRole("button", { name: "Create" }));
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(
       "This key also opens the dashboard."

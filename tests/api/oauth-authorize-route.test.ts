@@ -46,6 +46,8 @@ vi.mock("@/core/config-facade", () => ({
 
 import { POST } from "../../app/api/oauth/authorize/route";
 import { exchangeCode, registerClient } from "@/core/oauth";
+import { findOAuthDeviceByClientId } from "@/core/devices";
+import { consentProfileOf, loadConsentProfiles } from "../../app/oauth/authorize/consent-profiles";
 
 const ADMIN = "admin-token-for-tests";
 const ORIGIN = "https://kebab.test";
@@ -54,8 +56,10 @@ const CB = "https://app.example/cb";
 const b64 = (b: Buffer) =>
   b.toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 
-async function authorizeQuery() {
-  const c = await registerClient({ client_name: "Claude", redirect_uris: [CB] });
+async function authorizeQuery(existingClientId?: string) {
+  const c = existingClientId
+    ? { client_id: existingClientId }
+    : await registerClient({ client_name: "Claude", redirect_uris: [CB] });
   const verifier = b64(randomBytes(32));
   const challenge = b64(createHash("sha256").update(verifier).digest());
   const q = new URLSearchParams({
@@ -206,6 +210,43 @@ describe("POST /api/oauth/authorize", () => {
       exchangeCode({ code, client_id: clientId, redirect_uri: CB, code_verifier: verifier })
     ).rejects.toThrow(/profile/);
     expect(devices()).toEqual([]);
+  });
+
+  it("PRF-11 — full sign-in: the page's profiles, the form's exact body, bound on exchange; a re-consent preselects and rebinds", async () => {
+    store.set("brainprofile:reader", JSON.stringify({ ...profile("reader"), mode: "read" }));
+    // What the consent page offers (page.tsx → loadConsentProfiles), default first.
+    const offered = await loadConsentProfiles();
+    expect(offered.map((p) => p.id)).toEqual(["default", "reader"]);
+
+    const exchange = async (query: string, clientId: string, verifier: string, pid: string) => {
+      // Exactly what authorize-form.tsx posts.
+      const res = await post({ query, decision: "approve", profileId: pid });
+      expect(res.status).toBe(200);
+      const code = new URL(((await res.json()) as { redirect: string }).redirect).searchParams.get(
+        "code"
+      )!;
+      await exchangeCode({ code, client_id: clientId, redirect_uri: CB, code_verifier: verifier });
+    };
+
+    const first = await authorizeQuery();
+    await exchange(first.query, first.clientId, first.verifier, offered[1]!.id);
+    const device = await findOAuthDeviceByClientId(first.clientId);
+    expect(device).not.toBeNull();
+    expect(JSON.parse(store.get(`devices:${device!.id}`)!)).toMatchObject({
+      access: "read",
+      profileId: "reader",
+    });
+    // The page preselects the client's profile on a re-consent.
+    expect(await consentProfileOf(device!.id)).toBe("reader");
+
+    const again = await authorizeQuery(first.clientId);
+    await exchange(again.query, first.clientId, again.verifier, "default");
+    expect(devices()).toHaveLength(1);
+    expect(JSON.parse(store.get(`devices:${device!.id}`)!)).toMatchObject({
+      access: "full",
+      profileId: "default",
+    });
+    expect(await consentProfileOf(device!.id)).toBe("default");
   });
 
   it("denies with access_denied and creates nothing", async () => {

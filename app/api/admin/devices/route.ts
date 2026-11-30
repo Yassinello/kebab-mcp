@@ -18,9 +18,13 @@
  *            | "set-access" | "set-write-allowed" | "set-tools" | "suspend" | "resume"
  *            | "set-expiry" | "set-vault-zones" | "invite" | "preset-settings"
  *            | "create-preset" | "create-key", ... }
- *          create-key: { label } — a full-access device key for a client that
- *            needs a key (Claude Code, Cursor, scripts) → { token, tokenId }
- *            (AI clients, 2026-11). The token is shown once.
+ *          create-key: { label, profileId? } — a device key for a client that
+ *            needs a key (Claude Code, Cursor, scripts) → { token, tokenId,
+ *            profileId } (AI clients, 2026-11). The token is shown once.
+ *            Without `profileId`: full access, no profile. With it (PRF-11):
+ *            the key is created at the profile's mode, then bound to it
+ *            (bindDeviceToProfile: AGT-05 check and mirror); a failed bind
+ *            revokes the key. Browser session only, like set-profile-id.
  *          rotate: also rotates the bootstrap main key (no MCP_AUTH_TOKEN).
  *          set-access: { tokenId, access: "read" | "memory" | "assist" | "full" }
  *            (audit 2026-11). `assist` is refused for a key that also opens
@@ -28,10 +32,14 @@
  *          preset-settings: { label, workFolder? } — the settings a "Chief
  *            of staff" device would get, nothing created (COS-01), and
  *            `existingFolder`: a top-level vault folder named like it, or null.
- *          create-preset: { label, tools?, workFolder? } — create it (managed,
- *            `assist`, Agents/<name>/ or `workFolder`, profiles default +
- *            cos-rules) → { token, tokenId, deviceId } (COS-01). `workFolder`
- *            follows the zone rules: never Memory/ or the profile note.
+ *          create-preset: { label, tools?, workFolder?, profileId? } — create
+ *            it (managed, `assist`, Agents/<name>/ or `workFolder`, profiles
+ *            default + cos-rules) → { token, tokenId, deviceId, profileId }
+ *            (COS-01). `workFolder` follows the zone rules: never Memory/ or
+ *            the profile note. With `profileId` (PRF-11), `tools` and
+ *            `workFolder` are ignored: the client is created at the
+ *            profile's mode and bound to it, the profile carrying the rest;
+ *            browser session only, a failed bind revokes it.
  *          set-connectors: { tokenId, connectors: string[] | null } — pin or
  *          clear a token's per-connector scope (v0.20). null = full access.
  *          set-tools: { tokenId, tools: string[] | null } — per-token tool list (AGT-04).
@@ -43,8 +51,11 @@
  *          set-vault-zones: { tokenId, vaultWrite?: string[] | null,
  *            vaultRead?: string[] | null } — vault folders (AGT-08). An
  *            `assist` device can never get Memory/ or the profile note.
- *          invite: { label, access? } — the invite carries the level of the
- *            device it will create (default "memory").
+ *          invite: { label, access?, profileId? } — the invite carries the
+ *            level of the device it will create (default "memory"). With
+ *            `profileId` (PRF-11, must exist), `access` is ignored: the
+ *            profile's mode is used and the claim binds the device to the
+ *            profile. Browser session only when `profileId` is given.
  *          set-profile-id: { id (or tokenId), profileId: string | null } —
  *            bind a client to a profile, its settings mirrored on the entry
  *            (PRF-02, spec §4.5). Browser session only (PRF-07: 403 with a
@@ -85,7 +96,12 @@ import {
   rateLimitStep,
   type PipelineContext,
 } from "@/core/pipeline";
-import { BrainProfileError, getBrainProfile } from "@/core/brain-profiles";
+import {
+  BrainProfileError,
+  bindDeviceToProfile,
+  getBrainProfile,
+  type BrainProfile,
+} from "@/core/brain-profiles";
 import { runBrainProfilesMigration } from "@/core/brain-profiles-migration";
 import { getCurrentTenantId } from "@/core/request-context";
 import {
@@ -573,9 +589,13 @@ async function handleInvite(body: PostBody): Promise<Response> {
   if (typeof label !== "string" || label.trim().length === 0 || label.length > 40) {
     return NextResponse.json({ error: "invalid_label" }, { status: 400 });
   }
+  // PRF-11: an invite for a profile — the device is bound to it on claim,
+  // and `access` is ignored: the profile's mode is used.
+  const profile = await requestedProfile(body);
+  if (profile instanceof Response) return profile;
   // AGT-04: the device an invite creates gets an explicit level, carried by
   // the invite itself. Default "memory" (read + profile and notes).
-  const access = body.access === undefined ? "memory" : body.access;
+  const access = profile ? profile.mode : body.access === undefined ? "memory" : body.access;
   if (!isSelectableAccessLevel(access)) {
     return NextResponse.json({ error: "invalid_access" }, { status: 400 });
   }
@@ -584,8 +604,15 @@ async function handleInvite(body: PostBody): Promise<Response> {
       tenantId: getCurrentTenantId(),
       label: label.trim(),
       access,
+      ...(profile ? { profileId: profile.id } : {}),
     });
-    return NextResponse.json({ url, nonce, expiresAt, access });
+    return NextResponse.json({
+      url,
+      nonce,
+      expiresAt,
+      access,
+      profileId: profile ? profile.id : null,
+    });
   } catch (err) {
     if (err instanceof SigningSecretUnavailableError) {
       return NextResponse.json(
@@ -598,6 +625,54 @@ async function handleInvite(body: PostBody): Promise<Response> {
       );
     }
     return NextResponse.json({ error: "invite_failed", message: toMsg(err) }, { status: 500 });
+  }
+}
+
+/**
+ * PRF-11 — the profile a new key is created for (`profileId` of create-key
+ * and create-preset): `null` when absent, a 400 when not a known profile.
+ */
+async function requestedProfile(body: PostBody): Promise<BrainProfile | null | Response> {
+  if (body.profileId === undefined || body.profileId === null) return null;
+  const profile =
+    typeof body.profileId === "string"
+      ? await getBrainProfile(body.profileId).catch(() => null)
+      : null;
+  return (
+    profile ??
+    NextResponse.json({ error: "invalid_profile", message: "Choose a profile." }, { status: 400 })
+  );
+}
+
+/** True when a create action names a profile: the write then needs the browser session. */
+function namesProfile(body: PostBody): boolean {
+  return body.profileId !== undefined && body.profileId !== null;
+}
+
+/**
+ * PRF-11 — bind a device just created to its profile (bindDeviceToProfile:
+ * AGT-05 check, then the mirror of §4.5). On failure the device is revoked,
+ * so no unbound key is left behind, and the refusal is returned.
+ */
+async function bindNewDevice(
+  created: { token: string; tokenId: string },
+  profile: BrainProfile
+): Promise<Response | null> {
+  try {
+    await bindDeviceToProfile(created.tokenId, profile.id);
+    return null;
+  } catch (err) {
+    await deleteDevice(created.tokenId, created.token).catch(() => undefined);
+    if (err instanceof BrainProfileError) {
+      return NextResponse.json({ error: err.code, message: err.message }, { status: err.status });
+    }
+    if (err instanceof AdminTokenAssistError) {
+      return NextResponse.json(
+        { error: "admin_token_assist", message: err.message },
+        { status: 409 }
+      );
+    }
+    return NextResponse.json({ error: "bind_failed", message: toMsg(err) }, { status: 500 });
   }
 }
 
@@ -704,6 +779,9 @@ async function handlePresetSettings(body: PostBody): Promise<Response> {
 async function handleCreatePreset(body: PostBody): Promise<Response> {
   const name = presetName(body);
   if (!name) return NextResponse.json({ error: "invalid_label" }, { status: 400 });
+  const profile = await requestedProfile(body);
+  if (profile instanceof Response) return profile;
+  if (profile) return createForProfile(name, profile, true);
   if (body.tools !== undefined && !Array.isArray(body.tools)) {
     return NextResponse.json({ error: "invalid_tools" }, { status: 400 });
   }
@@ -725,6 +803,7 @@ async function handleCreatePreset(body: PostBody): Promise<Response> {
       token: created.token,
       tokenId: created.tokenId,
       deviceId: created.deviceId,
+      profileId: null,
     });
   } catch (err) {
     if (err instanceof AdminTokenAssistError) {
@@ -744,16 +823,60 @@ async function handleCreatePreset(body: PostBody): Promise<Response> {
 }
 
 /**
- * AI clients (2026-11) — a full-access key for a client that cannot sign
- * in with the Kebab URL (Claude Code, Cursor, scripts). Managed: its entry
- * is written before the token works.
+ * PRF-11 — create-key / create-preset with a profile: a managed device with
+ * only what createManagedDevice needs (label, the profile's mode — so an
+ * `assist` profile meets the AGT-05 refusal before anything is created),
+ * then bound to the profile, which mirrors the rest of its settings.
+ */
+async function createForProfile(
+  name: string,
+  profile: BrainProfile,
+  preset: boolean
+): Promise<Response> {
+  let created: { token: string; tokenId: string; deviceId: string };
+  try {
+    created = await createManagedDevice({ label: name, access: profile.mode });
+  } catch (err) {
+    if (err instanceof AdminTokenAssistError) {
+      return NextResponse.json(
+        { error: "admin_token_assist", message: err.message },
+        { status: 409 }
+      );
+    }
+    const msg = toMsg(err);
+    if (/^Invalid/.test(msg)) {
+      return NextResponse.json({ error: "invalid_label", message: msg }, { status: 400 });
+    }
+    return NextResponse.json(
+      { error: preset ? "create_preset_failed" : "create_key_failed", message: msg },
+      { status: 500 }
+    );
+  }
+  const refusal = await bindNewDevice(created, profile);
+  if (refusal) return refusal;
+  return NextResponse.json({
+    token: created.token,
+    tokenId: created.tokenId,
+    ...(preset ? { deviceId: created.deviceId } : {}),
+    profileId: profile.id,
+  });
+}
+
+/**
+ * AI clients (2026-11) — a key for a client that cannot sign in with the
+ * Kebab URL (Claude Code, Cursor, scripts): full access, or bound to the
+ * profile named by `profileId` (PRF-11). Managed: its entry is written
+ * before the token works.
  */
 async function handleCreateKey(body: PostBody): Promise<Response> {
   const name = presetName(body);
   if (!name) return NextResponse.json({ error: "invalid_label" }, { status: 400 });
+  const profile = await requestedProfile(body);
+  if (profile instanceof Response) return profile;
+  if (profile) return createForProfile(name, profile, false);
   try {
     const created = await createManagedDevice({ label: name, access: "full" });
-    return NextResponse.json({ token: created.token, tokenId: created.tokenId });
+    return NextResponse.json({ token: created.token, tokenId: created.tokenId, profileId: null });
   } catch (err) {
     const msg = toMsg(err);
     if (/^Invalid/.test(msg)) {
@@ -883,13 +1006,20 @@ async function postHandler(ctx: PipelineContext): Promise<Response> {
     case "set-vault-zones":
       return handleSetVaultZones(body);
     case "invite":
-      return handleInvite(body);
+      return namesProfile(body)
+        ? browserSessionStep(ctx, () => handleInvite(body))
+        : handleInvite(body);
     case "preset-settings":
       return handlePresetSettings(body);
     case "create-preset":
-      return handleCreatePreset(body);
+      // PRF-07 (spec §4.1): binding a client to a profile is a browser-session write.
+      return namesProfile(body)
+        ? browserSessionStep(ctx, () => handleCreatePreset(body))
+        : handleCreatePreset(body);
     case "create-key":
-      return handleCreateKey(body);
+      return namesProfile(body)
+        ? browserSessionStep(ctx, () => handleCreateKey(body))
+        : handleCreateKey(body);
     default:
       return NextResponse.json({ error: "unknown_action" }, { status: 400 });
   }

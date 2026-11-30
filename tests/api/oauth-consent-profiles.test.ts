@@ -1,19 +1,34 @@
 /**
  * Profiles v3 (PRF-11) — the profiles the OAuth consent page offers
- * (app/oauth/authorize/consent-profiles.ts): read from the `brainprofile:`
- * records (spec §1.2), `default` first and synthesized when missing,
- * malformed records skipped; the profile of an existing OAuth device.
+ * (app/oauth/authorize/consent-profiles.ts): read through the profile store
+ * (listBrainProfiles, spec §1.2), `default` first and synthesized when
+ * missing, malformed records skipped; the profile of an existing OAuth
+ * device (getDeviceProfileId).
  */
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { getKVStore, resetKVStoreCache, flushKVWrites } from "@/core/kv-store";
+import { synthesizedDefaultProfile } from "@/core/brain-profiles";
 import {
   DEFAULT_CONSENT_PROFILE,
   consentProfileOf,
   loadConsentProfiles,
 } from "../../app/oauth/authorize/consent-profiles";
+
+/** A stored profile record, as the store writes it. */
+function record(id: string, name: string, mode: string, createdAt: string): string {
+  return JSON.stringify({
+    ...synthesizedDefaultProfile(),
+    id,
+    name,
+    mode,
+    origin: id === "default" ? "builtin" : "owner",
+    createdAt,
+    updatedAt: createdAt,
+  });
+}
 
 let tmp: string;
 const prevKv = process.env["MYMCP_KV_PATH"];
@@ -40,14 +55,14 @@ describe("loadConsentProfiles", () => {
 
   it("lists the stored profiles, default first, and skips what is not a profile", async () => {
     const kv = getKVStore();
-    await kv.set("brainprofile:work", JSON.stringify({ id: "work", name: "Work", mode: "memory" }));
+    await kv.set("brainprofile:work", record("work", "Work", "memory", "2026-11-03T00:00:00Z"));
     await kv.set(
       "brainprofile:default",
-      JSON.stringify({ id: "default", name: "Jarvis", mode: "full" })
+      record("default", "Jarvis", "full", "1970-01-01T00:00:00.000Z")
     );
     await kv.set(
       "brainprofile:captain",
-      JSON.stringify({ id: "captain", name: "Captain", mode: "assist" })
+      record("captain", "Captain", "assist", "2026-11-02T00:00:00Z")
     );
     await kv.set("brainprofile:broken", "{not json");
     await kv.set("brainprofile:badmode", JSON.stringify({ name: "X", mode: "everything" }));

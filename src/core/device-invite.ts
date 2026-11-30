@@ -9,6 +9,8 @@
  *     signatures from unrelated signing contexts — e.g. welcome claims)
  *   - the label (propagated to the invited device so the admin doesn't
  *     have to re-type it; covered by HMAC so a tamper flips verification)
+ *   - optionally the access level and the profile (PRF-11) of the device,
+ *     both covered by the HMAC
  *   - issuedAt / expiresAt (24h default TTL, overridable via
  *     KEBAB_DEVICE_INVITE_TTL_H)
  *
@@ -53,6 +55,12 @@ export interface DeviceInvitePayload {
    * existed: the claim then uses the default ("memory").
    */
   access?: AccessLevel;
+  /**
+   * PRF-11: the profile the created device is bound to on claim, covered by
+   * the HMAC like the label. When present, `access` is the profile's mode
+   * at mint time; the binding then mirrors the profile as it is at claim.
+   */
+  profileId?: string;
 }
 
 const NONCE_KEY_PREFIX = "devices:invite:";
@@ -115,6 +123,8 @@ export async function mintDeviceInvite(opts: {
   label: string;
   /** Level of the device the invite creates (AGT-04). */
   access?: AccessLevel | undefined;
+  /** Profile the device is bound to on claim (PRF-11). */
+  profileId?: string | undefined;
   ttlMsOverride?: number;
 }): Promise<{ url: string; nonce: string; expiresAt: number }> {
   const secret = await getSigningSecret();
@@ -131,6 +141,7 @@ export async function mintDeviceInvite(opts: {
     expiresAt,
     label: opts.label,
     ...(opts.access !== undefined ? { access: opts.access } : {}),
+    ...(opts.profileId !== undefined ? { profileId: opts.profileId } : {}),
   };
   const canonical = canonicalize(payload);
   const sig = hmacHex(secret, canonical);
