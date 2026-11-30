@@ -154,6 +154,18 @@ The "Test a search" box: the first 10 notes for the owner (no read zone) with `f
 
 `{ questions: [{ question, expected: path | path[] | null, lang?, kind?, category? }] }` (≤ 60; browser session). Returns, for `keywords` and (when on) `keywords + meaning`: R@1/5/10, MRR, by category, negatives answered with confidence (`falsePositives`) and with low confidence (`lowConfidence`), latency p50/p95, the rank of the expected note per question, and `suggestedMinSimilarity`. Metrics only; the questions are not stored, the summary is (`lastEval`).
 
+### GET|POST /api/admin/vault/storage
+
+Memory spec v2, lot 2 (MST-01..03): Memory → Storage. GET: `active` (`kind`: `kv` | `github` | `drive`, `reason`: `setting` | `forced` | `github-credentials` | `default`), `envOverride` (`{ variable: "KEBAB_VAULT_BACKEND" | "GITHUB_PAT", kind }` when the environment decides, else `null`), `setting` (`kind`, `updatedAt`, `github: { repo, branch, root, tokenSaved }` — never the token, `drive: { account, folderId, folderName } | null`), `configured` (per storage), `kv` (notes, bytes), `google.accounts` (`slug`, `name`), `job` (the copy in progress, below). POST (browser session) `{ action, … }`:
+
+- `github-repos { token? }` → `{ repos: [{ fullName, private, defaultBranch, canWrite }] }` — what GitHub returns for the pasted token (or the saved one); the token is not saved.
+- `github-save { token?, repo, root? }` — checks the repository with the token, saves the token as `KEBAB_VAULT_GITHUB_TOKEN` (credential store) and `{ repo, branch: <default branch>, root }` in the setting. `400 invalid_folder` for a folder with `..` or under `.git*`/`.github`.
+- `github-test` → `{ check: { ok, message, details } }` (reads the tree under the folder, checks push access).
+- `drive-folders { account, parent? }` → `{ parent: { id, name }, folders: [{ id, name }] }` (`root` = My Drive); `drive-create { account, parent?, name }` → `{ folder }`; `drive-save { account, folderId }` → saves the folder, returns `access`: `full` | `app-files` | `read-only` | `none` | `unknown` (from the token's scopes); `drive-test` → `{ check }`.
+- `use { kind }` — switches without copying, then starts a reindex (`409 env_override` when the environment decides, `400 not_configured`).
+- `move-report { from, to, switchAfter? = true }` → `{ job }` in phase `compare` or `ready` with `report` (`sourceNotes`, `targetNotes`, `toCopy`, `bytesToCopy`, `conflicts`, `toCompare`, `unchanged`, `skipped`, `tooLarge`, `samples`). Nothing is written. `409 busy` while a copy runs; `409 env_override` with `switchAfter` when the environment decides.
+- `move-start` → starts the copy and runs a first step; `move-step` → continues for ~40 s (phases `copy` → `switch` → `index` → `done`; `progress`: `done`, `total`, `copied`, `replaced`, `keptAside`, `unchanged`, `failed`; `failures` ≤ 50; `index` progress of the reindex); `move-cancel` → forgets the job (copied notes stay). Errors: `google_drive` (Google refused: reconnect with storage access), `github_token_invalid`, `github_forbidden`, `github_repo_not_found`.
+
 ### GET /api/admin/approvals
 
 - **Auth:** admin (`withAdminAuth`), root scope only.

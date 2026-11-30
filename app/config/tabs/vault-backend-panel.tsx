@@ -18,8 +18,8 @@ import { useCallback, useEffect, useState } from "react";
 
 interface VaultStatus {
   ok: boolean;
-  backend?: "github" | "kv";
-  reason?: "forced" | "github-credentials" | "default";
+  backend?: "github" | "kv" | "drive";
+  reason?: "forced" | "github-credentials" | "setting" | "default";
   githubConfigured?: boolean;
   kv?: { notes: number; totalBytes: number };
 }
@@ -41,6 +41,18 @@ interface ImportReport {
 }
 
 function describeBackend(s: VaultStatus): string {
+  if (s.reason === "setting") {
+    const where =
+      s.backend === "drive"
+        ? "a Google Drive folder"
+        : s.backend === "github"
+          ? "your GitHub repository"
+          : "this instance's KV store";
+    return `Notes live in ${where} (chosen in Memory → Storage).`;
+  }
+  if (s.backend === "drive") {
+    return "Notes live in a Google Drive folder (KEBAB_VAULT_BACKEND=drive).";
+  }
   if (s.backend === "github") {
     return s.reason === "forced"
       ? "Notes live in your GitHub repository (KEBAB_VAULT_BACKEND=github)."
@@ -127,6 +139,13 @@ export function VaultBackendPanel() {
         Where your notes live
       </p>
       <p className="text-sm">{describeBackend(status)}</p>
+      <p className="text-xs text-text-dim">
+        Choose where notes are stored, and move them, in{" "}
+        <a className="text-accent underline" href="/config?tab=memory&section=storage">
+          Memory → Storage
+        </a>
+        .
+      </p>
       <p className="text-xs text-text-dim">
         KV vault: {kvNotes} note{kvNotes === 1 ? "" : "s"}, {kvKB} KB.
       </p>

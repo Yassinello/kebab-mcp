@@ -66,10 +66,10 @@ import {
 import {
   computeStats,
   destinationExistsError,
+  type DatedVaultBackend,
   type MoveOptions,
   type SearchResult,
   type TreeFile,
-  type VaultBackend,
   type VaultFile,
   type VaultListEntry,
   type WriteOptions,
@@ -351,7 +351,7 @@ export interface ImportNotesResult {
   rejected: Array<{ path: string; reason: string }>;
 }
 
-export interface KvVaultBackend extends VaultBackend {
+export interface KvVaultBackend extends DatedVaultBackend {
   /** Rebuild `vault:index` from the note keys. Returns the number of notes indexed. */
   rebuildIndex(): Promise<{ notes: number; totalBytes: number }>;
   /** Compare the note keys with the index now and repair it. */
@@ -854,6 +854,11 @@ export function createKvVaultBackend(getKv: () => KVStore = getContextKVStore): 
           limits: KV_VAULT_LIMITS,
         },
       };
+    },
+
+    async modifiedAt(path: string) {
+      const index = await readIndex(getKv());
+      return index.notes[path]?.mtime ?? null;
     },
 
     async linkCandidates(path: string) {

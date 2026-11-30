@@ -14,7 +14,7 @@
  */
 import { isNotePath } from "../paths";
 import { vaultReadBlob, vaultTree } from "../github";
-import type { VaultBackend } from "../backend";
+import type { VaultBackend, VaultBackendKind, VaultFile } from "../backend";
 import type { IndexDoc } from "./types";
 
 export interface SourceEntry {
@@ -33,7 +33,7 @@ export interface SourceReadResult {
 }
 
 export interface NoteSource {
-  readonly kind: "github" | "kv";
+  readonly kind: VaultBackendKind;
   list(): Promise<SourceEntry[]>;
   read(entries: readonly SourceEntry[]): Promise<SourceReadResult>;
   /** Notes read per batch by the reindex. */
@@ -62,12 +62,18 @@ async function mapLimit<T, R>(
   return out;
 }
 
-export function githubNoteSource(): NoteSource {
+/**
+ * `run` runs a GitHub call against the vault's repository (MST-01: the
+ * Memory → Storage setting, or the environment).
+ */
+export function githubNoteSource(
+  run: <T>(fn: () => Promise<T>) => Promise<T> = (fn) => fn()
+): NoteSource {
   return {
     kind: "github",
     batchSize: 60,
     async list() {
-      const tree = await vaultTree();
+      const tree = await run(() => vaultTree());
       return tree
         .filter((f) => f.path.toLowerCase().endsWith(".md") && typeof f.sha === "string")
         .map((f) => ({ path: f.path, sha: f.sha! }));
@@ -84,7 +90,7 @@ export function githubNoteSource(): NoteSource {
           return;
         }
         try {
-          const r = await vaultReadBlob(e.sha);
+          const r = await run(() => vaultReadBlob(e.sha));
           docs.push({ path: e.path, sha: e.sha, content: r.content });
           if (r.rateRemaining !== null && r.rateRemaining < GITHUB_RATE_RESERVE) {
             stop = true;
@@ -99,11 +105,18 @@ export function githubNoteSource(): NoteSource {
   };
 }
 
-/** Any backend through its own interface (the KV backend: one KV read per note). */
-export function backendNoteSource(backend: VaultBackend): NoteSource {
+/**
+ * Any backend through its own interface (the KV backend: one KV read per
+ * note; Drive: `readMany`, one download per note by the ids of its tree).
+ */
+export function backendNoteSource(
+  backend: VaultBackend & {
+    readMany?: (paths: readonly string[]) => Promise<Array<VaultFile | Error>>;
+  }
+): NoteSource {
   return {
     kind: backend.kind,
-    batchSize: 200,
+    batchSize: backend.kind === "drive" ? 100 : 200,
     async list() {
       const tree = await backend.tree();
       return tree
@@ -113,6 +126,15 @@ export function backendNoteSource(backend: VaultBackend): NoteSource {
     async read(entries) {
       const docs: IndexDoc[] = [];
       const failed: string[] = [];
+      if (backend.readMany) {
+        const files = await backend.readMany(entries.map((e) => e.path));
+        files.forEach((f, i) => {
+          const e = entries[i]!;
+          if (f instanceof Error) failed.push(e.path);
+          else docs.push({ path: e.path, sha: f.sha, content: f.content });
+        });
+        return { docs, failed, skipped: [] };
+      }
       await mapLimit(entries, KV_CONCURRENCY, async (e) => {
         try {
           const f = await backend.read(e.path);

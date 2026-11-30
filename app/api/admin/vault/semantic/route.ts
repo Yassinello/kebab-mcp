@@ -47,7 +47,7 @@ import {
 } from "@/connectors/vault/lib/search/semantic";
 import { LEXICAL_MIN_COVERAGE } from "@/connectors/vault/lib/search/hybrid";
 import { readLastEval } from "@/connectors/vault/lib/search/eval-store";
-import { saveVectorCredentials } from "@/connectors/vault/lib/search/credentials";
+import { saveDashboardCredentials } from "@/connectors/vault/lib/search/credentials";
 
 export const maxDuration = 30;
 
@@ -185,7 +185,7 @@ async function postHandler(ctx: PipelineContext): Promise<Response> {
           return bad("invalid_url", "The Upstash Vector URL must start with https://");
         }
         if (Object.keys(clean).length === 0) return bad("empty", "Nothing to save.");
-        const saved = await saveVectorCredentials(clean);
+        const saved = await saveDashboardCredentials(clean);
         if (!saved.ok) return bad(saved.error, saved.message, saved.status);
         return Response.json(
           { ok: true, saved: Object.keys(clean), storage: saved.storage },

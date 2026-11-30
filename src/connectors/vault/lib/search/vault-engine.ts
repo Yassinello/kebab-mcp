@@ -31,9 +31,13 @@ import {
 } from "./semantic";
 import { backendNoteSource, githubNoteSource, type NoteSource } from "./sources";
 import { createVectorEngine, type VectorEngine } from "./vector";
+import type { GithubVaultBackend } from "../github-backend";
 
 function sourceFor(backend: VaultBackend): NoteSource {
-  return backend.kind === "github" ? githubNoteSource() : backendNoteSource(backend);
+  if (backend.kind !== "github") return backendNoteSource(backend);
+  // MST-01: a GitHub backend built from the Memory → Storage setting runs its calls in its repository.
+  const run = (backend as Partial<GithubVaultBackend>).run;
+  return githubNoteSource(run ? (fn) => run(fn) : undefined);
 }
 
 /** The lexical engine over `backend`'s notes, stored in the request's tenant KV. */

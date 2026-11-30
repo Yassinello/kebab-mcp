@@ -1,6 +1,6 @@
 /**
- * MSR-03 / MSR-07: saving the search-by-meaning credentials from the
- * Memory → Search screen, the same way the Connectors page saves a
+ * MSR-03 / MSR-07 / MST-02: saving credentials from the Memory screens
+ * (search by meaning, the GitHub token of Memory → Storage), the same way the Connectors page saves a
  * connector's (`/api/config/env`): into the KV credential store when the
  * instance has Upstash Redis (`cred:*`, never exported, never shown again),
  * into the `.env` file on a local or Docker instance, through the Vercel
@@ -18,7 +18,7 @@ export type SaveCredentialsResult =
   | { ok: true; storage: "kv" | "file" | "vercel-api" }
   | { ok: false; error: string; message: string; status: number };
 
-export async function saveVectorCredentials(
+export async function saveDashboardCredentials(
   vars: Record<string, string>
 ): Promise<SaveCredentialsResult> {
   const report = await detectStorageMode();
