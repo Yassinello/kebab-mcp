@@ -16,7 +16,12 @@ import { getConfig } from "@/core/config-facade";
 import type { VaultBackend, VaultBackendKind } from "./backend";
 import { githubVaultBackend } from "./github-backend";
 import { kvVaultBackend } from "./kv-backend";
-import { searchEngineFor, withSearchIndex } from "./search/vault-engine";
+import {
+  searchEngineFor,
+  semanticFor,
+  withSearchIndex,
+  type SemanticState,
+} from "./search/vault-engine";
 import type { LexicalEngine } from "./search/lexical";
 
 export interface VaultBackendChoice {
@@ -65,4 +70,9 @@ export function getVaultBackend(): VaultBackend {
 /** MSR-01: the search index of the current vault (tenant KV, current backend). */
 export function getVaultSearchEngine(): LexicalEngine {
   return searchEngineFor(rawVaultBackend());
+}
+
+/** MSR-03: search by meaning for the current vault (off, not configured, or its engine). */
+export function getVaultSemantic(): Promise<SemanticState> {
+  return semanticFor(rawVaultBackend());
 }

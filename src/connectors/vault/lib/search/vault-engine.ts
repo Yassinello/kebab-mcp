@@ -10,11 +10,27 @@
  * Notes changed elsewhere (Obsidian → GitHub, a KV import or restore) are
  * caught by the SHA comparison of `LexicalEngine.sync` (at most hourly,
  * started by a search).
+ *
+ * MSR-03: when search by meaning is on, the same changes reach the vector
+ * index after the response (`afterWrite`), and its progressive indexing
+ * (`VectorEngine.reindex`) catches up on anything missed.
  */
+import { AsyncResource } from "node:async_hooks";
 import { getContextKVStore } from "@/core/request-context";
+import { runAfterResponse } from "@/core/after-response";
+import { toMsg } from "@/core/error-utils";
 import type { MoveOptions, VaultBackend, WriteOptions } from "../backend";
 import { createLexicalEngine, type LexicalEngine } from "./lexical";
+import {
+  buildVectorIndex,
+  readSemanticSettings,
+  SemanticConfigError,
+  vectorDailyBudget,
+  vectorNamespace,
+  type SemanticSettings,
+} from "./semantic";
 import { backendNoteSource, githubNoteSource, type NoteSource } from "./sources";
+import { createVectorEngine, type VectorEngine } from "./vector";
 
 function sourceFor(backend: VaultBackend): NoteSource {
   return backend.kind === "github" ? githubNoteSource() : backendNoteSource(backend);
@@ -23,6 +39,59 @@ function sourceFor(backend: VaultBackend): NoteSource {
 /** The lexical engine over `backend`'s notes, stored in the request's tenant KV. */
 export function searchEngineFor(backend: VaultBackend): LexicalEngine {
   return createLexicalEngine({ kv: getContextKVStore, source: () => sourceFor(backend) });
+}
+
+export type SemanticState =
+  | { state: "off"; settings: SemanticSettings }
+  | { state: "not-configured"; settings: SemanticSettings; problem: string }
+  | { state: "on"; settings: SemanticSettings; engine: VectorEngine };
+
+/**
+ * MSR-03: the vector engine of `backend`'s notes when search by meaning is
+ * on and its credentials are set. Never throws (a KV failure reads as off).
+ */
+export async function semanticFor(backend: VaultBackend): Promise<SemanticState> {
+  let settings: SemanticSettings;
+  try {
+    settings = await readSemanticSettings(getContextKVStore());
+  } catch {
+    return { state: "off", settings: { enabled: false, provider: "upstash", acceptedAt: null } };
+  }
+  if (!settings.enabled) return { state: "off", settings };
+  try {
+    const index = buildVectorIndex(settings.provider);
+    const engine = createVectorEngine({
+      kv: getContextKVStore,
+      index,
+      namespace: vectorNamespace(),
+      source: () => sourceFor(backend),
+      dailyBudget: vectorDailyBudget(),
+    });
+    return { state: "on", settings, engine };
+  } catch (err) {
+    const problem = err instanceof SemanticConfigError ? err.message : toMsg(err);
+    return { state: "not-configured", settings, problem };
+  }
+}
+
+/**
+ * After the response (never delays nor fails a write): apply a note change
+ * to the vector index, when search by meaning is on.
+ */
+function afterWrite(
+  backend: VaultBackend,
+  fn: (e: VectorEngine) => Promise<void>,
+  label: string
+): void {
+  // fire-and-forget OK: the vector index catches up on its own (progressive indexing) if this fails
+  // Bound to the request's context: the tenant KV and the hydrated credentials.
+  runAfterResponse(
+    AsyncResource.bind(async () => {
+      const s = await semanticFor(backend);
+      if (s.state === "on") await fn(s.engine);
+    }),
+    label
+  );
 }
 
 /** One wrapper per backend, so `getVaultBackend()` keeps returning the same object. */
@@ -52,11 +121,17 @@ export function withSearchIndex<T extends VaultBackend>(inner: T): T {
     async write(path: string, content: string, opts?: WriteOptions) {
       const r = await inner.write(path, content, opts);
       await engine().index({ path: r.path, sha: r.sha, content });
+      afterWrite(
+        inner,
+        (v) => v.index({ path: r.path, sha: r.sha, content }),
+        "vault.vector.write"
+      );
       return r;
     },
     async delete(path: string, opts?: WriteOptions) {
       const r = await inner.delete(path, opts);
       await engine().remove(r.path);
+      afterWrite(inner, (v) => v.remove(r.path), "vault.vector.delete");
       return r;
     },
     async move(from: string, to: string, opts?: MoveOptions) {
@@ -73,6 +148,18 @@ export function withSearchIndex<T extends VaultBackend>(inner: T): T {
           await e.markStale().catch(() => undefined);
         }
       }
+      afterWrite(
+        inner,
+        async (v) => {
+          // The lexical index stored the passages of `to` (same version): move reuses them.
+          if (r.deleteError === undefined) await v.move(from, to);
+          else {
+            const f = await inner.read(to);
+            await v.index({ path: to, sha: f.sha, content: f.content });
+          }
+        },
+        "vault.vector.move"
+      );
       return r;
     },
   };

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { formatRelativeTime } from "@/core/relative-time";
+import { MemorySearchSection } from "./memory-search";
 
 /**
  * 2026-11 audit (C1.3) — the Memory page: browse the notes vault by folder,
@@ -17,6 +18,10 @@ import { formatRelativeTime } from "@/core/relative-time";
  * with its source and date (plain text), and opens the note on demand.
  * Notes under `Agents/` (an Asks first client's own folders) carry a
  * small "assistant" tag.
+ *
+ * Memory spec v2 (MSR-07): two sections — Notes (above) and Search (how
+ * notes are searched, search by meaning, `./memory-search.tsx`). The
+ * section is kept in `?section=search`.
  */
 
 type Provenance = "user" | "assistant" | "external";
@@ -118,7 +123,7 @@ async function getJson<T>(url: string): Promise<T> {
   return data;
 }
 
-export function MemoryTab() {
+function MemoryNotes() {
   const [overview, setOverview] = useState<{
     totalNotes: number;
     folders: FolderEntry[];
@@ -539,6 +544,65 @@ export function MemoryTab() {
             </div>
           )}
         </article>
+      </div>
+    </div>
+  );
+}
+
+type MemorySection = "notes" | "search";
+
+function initialSection(): MemorySection {
+  if (typeof window === "undefined") return "notes";
+  return new URLSearchParams(window.location.search).get("section") === "search"
+    ? "search"
+    : "notes";
+}
+
+export function MemoryTab() {
+  const [section, setSection] = useState<MemorySection>(initialSection);
+  const choose = (next: MemorySection) => {
+    setSection(next);
+    try {
+      const url = new URL(window.location.href);
+      if (next === "search") url.searchParams.set("section", "search");
+      else url.searchParams.delete("section");
+      window.history.replaceState(window.history.state, "", url.toString());
+    } catch {
+      // silent-swallow-ok: the URL only remembers the section; the page works without it.
+    }
+  };
+  const tabs: Array<[MemorySection, string]> = [
+    ["notes", "Notes"],
+    ["search", "Search"],
+  ];
+  return (
+    <div className="space-y-4">
+      <div
+        role="tablist"
+        aria-label="Memory sections"
+        className="flex gap-1 border-b border-border"
+      >
+        {tabs.map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            id={`memory-tab-${id}`}
+            aria-selected={section === id}
+            aria-controls={`memory-panel-${id}`}
+            onClick={() => choose(id)}
+            className={`-mb-px px-3 py-1.5 text-sm border-b-2 ${
+              section === id
+                ? "border-accent text-accent font-medium"
+                : "border-transparent text-text-dim hover:text-text"
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <div role="tabpanel" id={`memory-panel-${section}`} aria-labelledby={`memory-tab-${section}`}>
+        {section === "search" ? <MemorySearchSection /> : <MemoryNotes />}
       </div>
     </div>
   );

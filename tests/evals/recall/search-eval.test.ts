@@ -21,19 +21,29 @@ import {
   type SearchReport,
 } from "./search-eval";
 import { loadVaultDir } from "./eval";
+import { evaluateEngine, type EvalReport } from "@/connectors/vault/lib/search/evaluate";
 
 const questions = loadSearchQuestions();
 let engines: SampleEngines;
 let github: SearchReport;
 let kv: SearchReport;
 let index: SearchReport;
+let keywords: EvalReport;
+let fakeHybrid: EvalReport;
 
 beforeAll(async () => {
   engines = await sampleEngines();
   github = await evaluateSearch("legacy GitHub (tree grep)", questions, engines.legacyGithub);
   kv = await evaluateSearch("legacy KV", questions, engines.legacyKv);
   index = await evaluateSearch("index (BM25)", questions, engines.index);
+  keywords = await evaluateEngine("keywords + threshold", questions, engines.keywords);
+  fakeHybrid = await evaluateEngine("keywords + fake vectors", questions, engines.fakeHybrid);
   console.info(formatSearchReports([github, kv, index]));
+  for (const r of [keywords, fakeHybrid]) {
+    console.info(
+      `${r.engine}: R@5 ${(r.overall.r5 * 100).toFixed(1)} %, MRR ${r.overall.mrr.toFixed(2)}, negatives: ${r.falsePositives} confident, ${r.lowConfidence} low confidence, ${r.nothing} nothing relevant (of ${r.negatives})`
+    );
+  }
 }, 60_000);
 
 afterAll(() => engines?.restore());
@@ -92,5 +102,31 @@ describe("MSR-00 — vault_search evaluation (bilingual sample)", () => {
     expect(i.r5).toBeGreaterThanOrEqual(g.r5 + 0.15);
     expect(i.mrr).toBeGreaterThanOrEqual(g.mrr + 0.2);
     expect(i.r5).toBeGreaterThanOrEqual(0.95);
+  });
+
+  it("MSR-04: keywords only — negatives flagged low confidence, never empty, no loss of R@5", async () => {
+    // Owner's criterion: at most 1 negative answered with confidence.
+    expect(keywords.falsePositives).toBeLessThanOrEqual(1);
+    // Keywords only: below the threshold the results still come, flagged low confidence.
+    // "Nothing" only when no note shares a single word with the question.
+    let empty = 0;
+    for (const q of questions) {
+      if (q.expected === null && (await engines.index(q.question)).length === 0) empty++;
+    }
+    expect(keywords.nothing).toBe(empty);
+    expect(keywords.lowConfidence + keywords.falsePositives + empty).toBe(keywords.negatives);
+    // Weak leads count (the client sees them): the expected note is still within the first 5.
+    expect(keywords.overall.r5).toBeGreaterThanOrEqual(index.overall.r5 - 1e-9);
+    expect(keywords.overall.r10).toBeGreaterThanOrEqual(index.overall.r10 - 3 / 95);
+  });
+
+  it("MSR-03/04: fusion with a vector engine (fake embedder) keeps recall and the threshold", () => {
+    expect(fakeHybrid.falsePositives).toBeLessThanOrEqual(1);
+    // Meaning on: below the threshold, "Nothing relevant found." (weak leads only).
+    expect(fakeHybrid.lowConfidence).toBe(0);
+    expect(fakeHybrid.nothing + fakeHybrid.falsePositives).toBe(fakeHybrid.negatives);
+    const tol = 2 / Math.max(1, index.overall.n) + 1e-9;
+    expect(fakeHybrid.overall.r5).toBeGreaterThanOrEqual(index.overall.r5 - tol);
+    expect(fakeHybrid.overall.r10).toBeGreaterThanOrEqual(index.overall.r10 - tol);
   });
 });
