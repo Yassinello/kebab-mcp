@@ -63,6 +63,7 @@ export function ProfileEditor({ id }: { id: string }) {
 
   const [draft, setDraft] = useState<ProfilePatch>({});
   const [edits, setEdits] = useState<Record<string, ToolRule>>({});
+  const [groupEdits, setGroupEdits] = useState<Record<string, ToolRule>>({});
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
@@ -177,16 +178,28 @@ export function ProfileEditor({ id }: { id: string }) {
     setFlash(null);
   };
 
-  const dirty = Object.keys(draft).length > 0 || Object.keys(edits).length > 0;
+  /** A group selector also sets the group's rule, for tools the app adds later. */
+  const setGroupRule = (key: string, state: ToolRule) => {
+    setGroupEdits((e) => ({ ...e, [key]: state }));
+  };
+
+  const dirty =
+    Object.keys(draft).length > 0 ||
+    Object.keys(edits).length > 0 ||
+    Object.keys(groupEdits).length > 0;
 
   const buildPatch = (): ProfilePatch => ({
     ...draft,
     ...(Object.keys(edits).length > 0 && saved ? { rules: { ...saved.rules, ...edits } } : {}),
+    ...(Object.keys(groupEdits).length > 0 && saved
+      ? { groupRules: { ...(saved.groupRules ?? {}), ...groupEdits } }
+      : {}),
   });
 
   const discard = () => {
     setDraft({});
     setEdits({});
+    setGroupEdits({});
     setSaveError(null);
   };
 
@@ -197,6 +210,7 @@ export function ProfileEditor({ id }: { id: string }) {
       await api<{ profile: BrainProfile }>(profileUrl(id), { method: "PATCH", body: p });
       setDraft({});
       setEdits({});
+      setGroupEdits({});
       setPending(null);
       setModeChange(null);
       await load();
@@ -332,6 +346,7 @@ export function ProfileEditor({ id }: { id: string }) {
                 edits={edits}
                 isEnabled={isEnabled}
                 onRule={setRules}
+                onGroupRule={setGroupRule}
                 onToggle={toggleConnector}
                 noApproval={noApproval}
               />

@@ -514,6 +514,23 @@ describe("Profile editor — Permissions", () => {
     expect(screen.getAllByText("Changed")).toHaveLength(2);
   });
 
+  it("a group selector also saves the group's rule, for tools the app adds later", async () => {
+    const calls = stubApi();
+    await openEditor();
+    fireEvent.click(screen.getByRole("button", { name: /^Gmail/ }));
+    const write = screen.getByRole("button", { name: "All write tools of Gmail: Needs approval" });
+    fireEvent.click(write);
+    const panel = document.getElementById(write.getAttribute("aria-controls")!)!;
+    fireEvent.click(within(panel).getByRole("radio", { name: /Blocked/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(calls.some((c) => c.url.endsWith("/diff"))).toBe(true));
+    const patch = (
+      calls.find((c) => c.url.endsWith("/diff"))!.body as { patch: Record<string, unknown> }
+    ).patch;
+    expect(patch.groupRules).toEqual({ "gmail:write": "blocked" });
+    expect(patch.rules).toMatchObject({ gmail_send: "blocked" });
+  });
+
   it("disables the states a tool cannot take and shows why; a group skips those rows", async () => {
     stubApi();
     await openEditor();

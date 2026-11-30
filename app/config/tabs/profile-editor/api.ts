@@ -58,6 +58,8 @@ export interface BrainProfile {
   role?: string | undefined;
   mode: ProfileMode;
   rules: Record<string, ToolRule>;
+  /** Rules for a whole group (`<connector>:read` | `<connector>:write`), also for tools added later. */
+  groupRules?: Record<string, ToolRule> | null;
   tools: string[] | null;
   connectors: string[] | null;
   accounts: Record<string, string[]>;

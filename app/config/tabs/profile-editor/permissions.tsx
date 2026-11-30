@@ -44,6 +44,7 @@ export function PermissionGrid({
   edits,
   isEnabled,
   onRule,
+  onGroupRule,
   onToggle,
   noApproval,
 }: {
@@ -51,6 +52,8 @@ export function PermissionGrid({
   edits: Record<string, ToolRule>;
   isEnabled: (g: PermissionConnector) => boolean;
   onRule: (tools: string[], state: ToolRule) => void;
+  /** Sets the rule of a whole group (`<connector>:read|write`). */
+  onGroupRule?: (key: string, state: ToolRule) => void;
   onToggle: (g: PermissionConnector, on: boolean) => void;
   noApproval: boolean;
 }) {
@@ -102,6 +105,12 @@ export function PermissionGrid({
             enabled={isEnabled(g)}
             query={q}
             onRule={onRule}
+            {...(onGroupRule && g.id !== "brain"
+              ? {
+                  onGroupRule: (kind: "read" | "write", st: ToolRule) =>
+                    onGroupRule(`${g.id}:${kind}`, st),
+                }
+              : {})}
             onToggle={(on) => onToggle(g, on)}
             noApproval={noApproval}
           />
@@ -119,6 +128,7 @@ function ConnectorBlock({
   enabled,
   query,
   onRule,
+  onGroupRule,
   onToggle,
   noApproval,
 }: {
@@ -127,6 +137,7 @@ function ConnectorBlock({
   enabled: boolean;
   query: string;
   onRule: (tools: string[], state: ToolRule) => void;
+  onGroupRule?: (kind: "read" | "write", state: ToolRule) => void;
   onToggle: (on: boolean) => void;
   noApproval: boolean;
 }) {
@@ -175,6 +186,7 @@ function ConnectorBlock({
             edits={edits}
             query={query}
             onRule={onRule}
+            {...(onGroupRule ? { onGroup: (st: ToolRule) => onGroupRule("read", st) } : {})}
             noApproval={noApproval}
           />
           <ToolGroup
@@ -184,6 +196,7 @@ function ConnectorBlock({
             edits={edits}
             query={query}
             onRule={onRule}
+            {...(onGroupRule ? { onGroup: (st: ToolRule) => onGroupRule("write", st) } : {})}
             noApproval={noApproval}
           />
         </div>
@@ -229,6 +242,7 @@ function ToolGroup({
   edits,
   query,
   onRule,
+  onGroup,
   noApproval,
 }: {
   title: string;
@@ -237,6 +251,8 @@ function ToolGroup({
   edits: Record<string, ToolRule>;
   query: string;
   onRule: (tools: string[], state: ToolRule) => void;
+  /** Also stores the rule for the whole group (tools the app adds later). */
+  onGroup?: (state: ToolRule) => void;
   noApproval: boolean;
 }) {
   const headingId = useId();
@@ -268,12 +284,13 @@ function ToolGroup({
             label={`All ${title.toLowerCase()} of ${connector}`}
             noApproval={noApproval}
             unavailable={groupUnavailable}
-            onChange={(s) =>
+            onChange={(s) => {
               onRule(
                 changeable.filter((r) => !r.unavailable?.[s]).map((r) => r.name),
                 s
-              )
-            }
+              );
+              onGroup?.(s);
+            }}
           />
         )}
       </div>
