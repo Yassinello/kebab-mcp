@@ -27,6 +27,7 @@ const TABS = [
   "skills",
   "memory",
   "memory&section=search",
+  "memory&section=storage",
   "connectors",
   "profiles",
   "profiles&id=default",

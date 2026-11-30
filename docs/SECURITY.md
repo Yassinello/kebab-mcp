@@ -184,6 +184,27 @@ The keywords search index (`vsearch:*` keys in the instance KV) never leaves the
 - Turning it off stops every call to the providers; *Also delete the data stored* deletes the namespace and the local bookkeeping (`vsearch:vec:*`).
 - If a provider fails, `vault_search` answers from keywords only and says so; writes never wait for the vector index (it is updated after the response and caught up by the progressive indexing).
 
+### 3b-ter. Where notes are stored: GitHub and Google Drive (MST-01..03)
+
+The notes live in one of three storages, chosen in **Memory → Storage** (admin, browser session) unless the host's environment decides (`KEBAB_VAULT_BACKEND`, or `GITHUB_PAT` + `GITHUB_REPO`, which win and are shown as such):
+
+| Storage                  | What Doggybrain holds                                                                                                                                                        | What it can touch                                                                                                                                                                                                                                                          |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Doggybrain database (KV) | The notes themselves (`vault:note:*`)                                                                                                                                        | Only its own keys                                                                                                                                                                                                                                                          |
+| GitHub repository        | A fine-grained token (`KEBAB_VAULT_GITHUB_TOKEN`, credential store, never shown again, never exported); repository, branch and folder in the setting `settings:vaultStorage` | What the token allows. Give it **one repository** and **Contents: Read and write** only. Writes stay under the chosen folder; `.git*` and `.github/` are refused (SEC-14)                                                                                                  |
+| Google Drive             | Nothing new: the refresh token of the Google Workspace connector account (credential store); the folder id and name in the setting                                           | Technically, what the Google token allows (below); in practice Doggybrain only lists, reads, writes, renames and trashes files **inside the chosen folder** — every request names that folder or a file found under it. Deletes go to the Drive trash (restorable 30 days) |
+
+**Drive scope.** The Google connector asks for `drive.readonly` by default, which cannot store notes. Connecting Google from Memory → Storage asks for one of:
+
+- `https://www.googleapis.com/auth/drive` (full access, `/api/auth/google?storage=full`) — needed when Obsidian (Google Drive for desktop) also writes to the folder, since Doggybrain must be able to edit files it did not create. This scope lets the token read, change and delete **any** file of the Google account: the restriction to one folder is Doggybrain's code, not Google's. Anyone holding the admin token, or the refresh token, can reach the whole Drive.
+- `drive.readonly` + `https://www.googleapis.com/auth/drive.file` (`?storage=file`) — Google itself limits writes to the files Doggybrain created; notes added by another app stay read-only for Doggybrain. Prefer it when Obsidian is not used on that folder.
+
+The Drive scope applies to the Google account as a whole, so the Drive tools of the Google connector (`drive_search`, `drive_read`) can then read what the token allows, as before; they write nothing.
+
+**Copying between storages (MST-03)** never deletes or changes anything in the source; in the destination, a note that differs is never overwritten without keeping the other version under `Conflicts/<date>/`. The copy job (`vstore:*` keys) is agent state: never exported, never restored. Conflict copies are ordinary notes: delete them once checked.
+
+**Shared files with Obsidian.** Doggybrain and Obsidian then write the same files. Writes that carry a version (`expectedVersion`) are refused when the note changed since it was read (GitHub: server-side 409; Drive: the file's `md5Checksum` is compared just before the upload — a window of milliseconds, Drive v3 has no conditional update; KV: compared under the index lock).
+
 ### 3c. URLs at the `assist` level (AGT-14, AGT-15)
 
 - A tool that loads a URL or spends a paid quota is only available to an `assist` device when it is on its tool list. Each call counts against its daily `egress` budget (default 200), and the **hostname** of each URL the instance validates for it (first URL and every redirect hop the SSRF guard sees) is logged as `[Doggybrain] egress <deviceId> <hostname>` and recorded as an `egress` event of the device's audit (3d) — never the path or the query.

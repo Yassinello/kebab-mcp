@@ -56,12 +56,14 @@ export const vaultConnector: ConnectorManifest = {
     };
   },
   diagnose: async () => {
-    if (resolveVaultBackendKind().kind === "kv") {
+    // KV, Drive, or a GitHub repository chosen in Memory → Storage: the backend's own check.
+    const choice = resolveVaultBackendKind();
+    if (choice.kind !== "github" || !choice.githubConfigured) {
       try {
         const h = await getVaultBackend().health();
         return { ok: h.ok, message: h.message };
       } catch (err) {
-        return { ok: false, message: err instanceof Error ? err.message : "KV vault unavailable" };
+        return { ok: false, message: err instanceof Error ? err.message : "Vault unavailable" };
       }
     }
     try {

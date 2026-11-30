@@ -1,21 +1,32 @@
 /**
- * VLT-04 (Kebab House phase 2): which vault backend serves this request.
+ * VLT-04 (Kebab House phase 2) + MST-01 (Memory spec v2, lot 2): which
+ * vault backend serves this request.
  *
- *   1. `KEBAB_VAULT_BACKEND=github|kv` forces a backend (explicit choice —
- *      e.g. `kv` after importing a GitHub vault, to stop using GitHub
- *      without deleting the credentials).
+ *   1. `KEBAB_VAULT_BACKEND=github|kv|drive` forces a backend (explicit
+ *      choice of the host — e.g. `kv` after importing a GitHub vault).
  *   2. Otherwise `github` when both `GITHUB_PAT` and `GITHUB_REPO` are set
  *      (existing instances keep their vault, unchanged);
- *   3. otherwise `kv` — the vault lives in the instance's KV store.
+ *   3. otherwise the storage chosen in Memory → Storage (the instance
+ *      setting `settings:vaultStorage`, `@/core/vault-storage`);
+ *   4. otherwise `kv` — the vault lives in the instance's KV store.
  *
- * Resolved on every call (not cached): credentials saved from the dashboard
- * arrive through the request context, and an operator switching the env var
- * expects the next call to follow.
+ * The environment (1, 2) wins over the setting (3), and the Storage screen
+ * says so. Resolved on every call (not cached): credentials saved from the
+ * dashboard arrive through the request context, the setting through its
+ * per-request snapshot, and an operator switching the env var expects the
+ * next call to follow.
  */
 import { getConfig } from "@/core/config-facade";
-import type { VaultBackend, VaultBackendKind } from "./backend";
-import { githubVaultBackend } from "./github-backend";
+import {
+  currentVaultStorageSettings,
+  VAULT_GITHUB_TOKEN_ENV,
+  type VaultStorageSettings,
+} from "@/core/vault-storage";
+import type { DatedVaultBackend, VaultBackend, VaultBackendKind } from "./backend";
+import { createGithubVaultBackend, githubVaultBackend } from "./github-backend";
+import type { GithubTarget } from "./github-target";
 import { kvVaultBackend } from "./kv-backend";
+import { createDriveVaultBackend } from "./drive-backend";
 import {
   searchEngineFor,
   semanticFor,
@@ -26,37 +37,137 @@ import type { LexicalEngine } from "./search/lexical";
 
 export interface VaultBackendChoice {
   kind: VaultBackendKind;
-  /** Why this backend: forced by the env var, or detected from credentials. */
-  reason: "forced" | "github-credentials" | "default";
+  /**
+   * Why this backend: forced by the env var, detected from the GitHub
+   * credentials, chosen in Memory → Storage, or the default.
+   */
+  reason: "forced" | "github-credentials" | "setting" | "default";
   githubConfigured: boolean;
 }
 
+/** `GITHUB_PAT` and `GITHUB_REPO` are set (environment, or Connectors → Memory Vault). */
 export function githubVaultConfigured(): boolean {
   return Boolean(getConfig("GITHUB_PAT") && getConfig("GITHUB_REPO"));
 }
 
 const warnedInvalid = new Set<string>();
 
-export function resolveVaultBackendKind(): VaultBackendChoice {
-  const githubConfigured = githubVaultConfigured();
+/** `KEBAB_VAULT_BACKEND`, when it names a backend. */
+export function forcedVaultBackend(): VaultBackendKind | null {
   const forced = (getConfig("KEBAB_VAULT_BACKEND") ?? "").trim().toLowerCase();
-  if (forced === "github" || forced === "kv") {
-    return { kind: forced, reason: "forced", githubConfigured };
-  }
+  if (forced === "github" || forced === "kv" || forced === "drive") return forced;
   if (forced && !warnedInvalid.has(forced)) {
     warnedInvalid.add(forced);
     console.warn(
-      `[Doggybrain] KEBAB_VAULT_BACKEND="${forced}" is not "github" or "kv" — ignored (auto-detect).`
+      `[Doggybrain] KEBAB_VAULT_BACKEND="${forced}" is not "github", "kv" or "drive" — ignored (auto-detect).`
     );
   }
-  return githubConfigured
-    ? { kind: "github", reason: "github-credentials", githubConfigured }
-    : { kind: "kv", reason: "default", githubConfigured };
+  return null;
+}
+
+export function resolveVaultBackendKind(
+  setting: VaultStorageSettings | null = currentVaultStorageSettings()
+): VaultBackendChoice {
+  const githubConfigured = githubVaultConfigured();
+  const forced = forcedVaultBackend();
+  if (forced) return { kind: forced, reason: "forced", githubConfigured };
+  if (githubConfigured) return { kind: "github", reason: "github-credentials", githubConfigured };
+  if (setting) return { kind: setting.kind, reason: "setting", githubConfigured };
+  return { kind: "kv", reason: "default", githubConfigured };
+}
+
+// ── Backends built from the setting ──────────────────────────────────
+
+/**
+ * The repository of the GitHub vault: the environment when `GITHUB_PAT` and
+ * `GITHUB_REPO` are set, else the Memory → Storage setting with its token.
+ * Null when neither is complete.
+ */
+export function githubStorageTarget(
+  setting: VaultStorageSettings | null = currentVaultStorageSettings()
+): (GithubTarget & { source: "env" | "setting" }) | null {
+  if (githubVaultConfigured()) {
+    return {
+      pat: getConfig("GITHUB_PAT")!,
+      repo: getConfig("GITHUB_REPO")!,
+      branch: getConfig("GITHUB_BRANCH") || "main",
+      root: "",
+      source: "env",
+    };
+  }
+  const g = setting?.github;
+  const pat = getConfig(VAULT_GITHUB_TOKEN_ENV);
+  if (!g || !pat) return null;
+  return { pat, repo: g.repo, branch: g.branch, root: g.root, source: "setting" };
+}
+
+class StorageNotConfiguredError extends Error {}
+
+const githubBackends = new Map<string, DatedVaultBackend>();
+const driveBackends = new Map<string, DatedVaultBackend>();
+const MAX_CACHED = 16;
+
+function remember(
+  map: Map<string, DatedVaultBackend>,
+  key: string,
+  make: () => DatedVaultBackend
+): DatedVaultBackend {
+  let b = map.get(key);
+  if (!b) {
+    if (map.size >= MAX_CACHED) map.clear();
+    b = make();
+    map.set(key, b);
+  }
+  return b;
+}
+
+/**
+ * The storage backend of `kind`, without index maintenance (the copy
+ * between storages, MST-03, writes through it). One object per
+ * configuration, so the search wrapper and caches are reused.
+ */
+export function storageBackend(
+  kind: VaultBackendKind,
+  setting: VaultStorageSettings | null = currentVaultStorageSettings()
+): DatedVaultBackend {
+  if (kind === "kv") return kvVaultBackend;
+  if (kind === "github") {
+    if (githubVaultConfigured()) return githubVaultBackend;
+    const g = setting?.github;
+    if (!g) return githubVaultBackend; // reports "Missing GITHUB_PAT or GITHUB_REPO" on use
+    const key = `${g.repo}|${g.branch}|${g.root}`;
+    return remember(githubBackends, key, () =>
+      createGithubVaultBackend(() => {
+        const t = githubStorageTarget(setting);
+        if (!t) {
+          throw new StorageNotConfiguredError(
+            "The GitHub token of Memory → Storage is missing: paste it again in Memory → Storage."
+          );
+        }
+        return t;
+      })
+    );
+  }
+  const d = setting?.drive;
+  const key = d ? `${d.account}|${d.folderId}` : "";
+  return remember(driveBackends, key, () =>
+    createDriveVaultBackend({
+      config: () => {
+        if (!d) {
+          throw new StorageNotConfiguredError(
+            "No Google Drive folder is chosen: pick one in Memory → Storage."
+          );
+        }
+        return { account: d.account, folderId: d.folderId, folderName: d.folderName };
+      },
+    })
+  );
 }
 
 /** The storage backend itself, without index maintenance. */
 function rawVaultBackend(): VaultBackend {
-  return resolveVaultBackendKind().kind === "github" ? githubVaultBackend : kvVaultBackend;
+  const setting = currentVaultStorageSettings();
+  return storageBackend(resolveVaultBackendKind(setting).kind, setting);
 }
 
 /**

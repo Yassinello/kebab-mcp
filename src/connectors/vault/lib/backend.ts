@@ -2,11 +2,13 @@
  * VLT-01 (Kebab House phase 2): the storage interface behind the 13 vault
  * tools, the `vault://` resources and `my_context` in vault mode.
  *
- * Two implementations:
+ * Three implementations:
  *   - `github` (VLT-02) — the original GitHub Contents/Trees/Commits code
  *     (`./github.ts`) behind this interface. Tool outputs are unchanged.
  *   - `kv` (VLT-03) — notes in the tenant-scoped KV store (Upstash or the
  *     filesystem KV), one key per note plus an index (`./kv-backend.ts`).
+ *   - `drive` (Memory spec v2, lot 2) — Markdown files in a Google Drive
+ *     folder, sub-folders as paths (`./drive-backend.ts`).
  *
  * Selection (VLT-04) lives in `./select.ts`.
  *
@@ -22,15 +24,19 @@
  *     `vault_due` read a handful of notes instead of the whole vault; when
  *     absent (GitHub) the tools scan the tree exactly as before.
  */
+import { createHash } from "node:crypto";
 import { VaultNotFoundError } from "@/core/connector-errors";
 import type { Provenance } from "./provenance";
 
-export type VaultBackendKind = "github" | "kv";
+export type VaultBackendKind = "github" | "kv" | "drive";
 
 export interface VaultFile {
   path: string;
   name: string;
-  /** Version of the note: the git blob SHA on both backends. */
+  /**
+   * Version of the note: the git blob SHA on GitHub and KV, the MD5 of the
+   * content on Drive (`md5Checksum`) — see `versionOf`.
+   */
   sha: string;
   content: string;
   size: number;
@@ -46,8 +52,10 @@ export interface VaultListEntry {
 export interface TreeFile {
   path: string;
   size: number;
-  /** Git blob SHA when the backend knows it (used by the GitHub → KV import). */
+  /** Version (see `VaultFile.sha`) when the backend knows it (import, index sync, copy). */
   sha?: string;
+  /** Last change (ISO) when the backend knows it without another request (Drive). */
+  mtime?: string;
 }
 
 export interface SearchResult {
@@ -67,7 +75,7 @@ export interface SearchOptions {
 export interface SearchOutcome {
   results: SearchResult[];
   totalCount: number;
-  method: "github_search" | "tree_grep" | "kv_index";
+  method: "github_search" | "tree_grep" | "kv_index" | "drive_search";
   /** KV only: the content scan stopped at its cap; more matches may exist. */
   truncated?: boolean;
 }
@@ -151,6 +159,31 @@ export interface VaultBackend {
   linkCandidates?(path: string): Promise<string[]>;
   /** Paths of notes under `folder` that declare `resurface`. Absent → scan the tree. */
   dueCandidates?(folder?: string): Promise<string[]>;
+}
+
+/**
+ * MST-03: a backend that knows when a note last changed (ISO, null when
+ * unknown) — which copy of a conflict is newer. Kept out of `VaultBackend`:
+ * only the copy between storages uses it, on the raw backends.
+ */
+export interface DatedVaultBackend extends VaultBackend {
+  modifiedAt?(path: string): Promise<string | null>;
+}
+
+/**
+ * The version a backend gives to `content`: the git blob SHA (`git
+ * hash-object`) on GitHub and KV, the MD5 of the bytes on Drive. Lets two
+ * storages be compared without reading both (MST-03).
+ */
+export function versionOf(kind: VaultBackendKind, content: string): string {
+  const buf = Buffer.from(content, "utf8");
+  if (kind === "drive") return createHash("md5").update(buf).digest("hex");
+  return createHash("sha1").update(`blob ${buf.length}\0`).update(buf).digest("hex");
+}
+
+/** Two backends name versions the same way (same content → same `sha`). */
+export function sameVersionScheme(a: VaultBackendKind, b: VaultBackendKind): boolean {
+  return (a === "drive") === (b === "drive");
 }
 
 /**

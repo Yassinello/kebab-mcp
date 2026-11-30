@@ -111,6 +111,50 @@ If the badge flashes `KV unreachable ✗`, Doggybrain can reach the env vars but
 
 The dashboard refuses to save in this state by design. Fix the connectivity, click **Recheck**, and the mode flips back to `Upstash Redis ✓` without a restart.
 
+## Where your notes live (Memory → Storage)
+
+The storage modes above are about Doggybrain's own data. Your **notes** (the memory vault) can live in one of three places, chosen in **Memory → Storage**:
+
+| Storage                           | Good for                     | Obsidian                                         |
+| --------------------------------- | ---------------------------- | ------------------------------------------------ |
+| **Doggybrain database** (default) | Nothing to set up            | No                                               |
+| **GitHub repository**             | Full history of every change | Yes: clone the repository, plugin _Obsidian Git_ |
+| **Google Drive**                  | No GitHub account needed     | Yes: Google Drive for desktop                    |
+
+If your host sets `KEBAB_VAULT_BACKEND`, or `GITHUB_PAT` and `GITHUB_REPO`, that choice wins and the screen says so; remove the variables and redeploy to choose in the dashboard.
+
+### GitHub repository
+
+1. On GitHub, create a [fine-grained token](https://github.com/settings/personal-access-tokens/new) with access to **one repository** and the permission **Contents: Read and write**.
+2. In Memory → Storage → GitHub repository → **Set up**, paste it, click **Show my repositories**, pick the repository, and optionally a folder of it that holds the notes.
+3. **Save** (the token is stored with your other credentials and never shown again), then **Test access**.
+
+### Google Drive
+
+Doggybrain uses the Google account of the Google Workspace connector, which only has read access to Drive by default.
+
+1. Connect Google with storage access: Memory → Storage → Google Drive → **connect Google with storage access** (or open `/api/auth/google?storage=full`). Google asks you to agree to "See, edit, create and delete all of your Google Drive files". If your Google Cloud app is in testing mode, add the Drive API to the project and your address as a test user.
+2. Copy the refresh token shown at the end and paste it in **Connectors → Google Workspace** (edit your account; the client ID and secret stay the same).
+3. Back in Memory → Storage → Google Drive, **Choose a folder** (or create one), then **Use “…”**. **Test access** says what Doggybrain may do.
+
+Prefer narrower access? `/api/auth/google?storage=file` lets Doggybrain change only the files it created itself. That is enough for a folder only Doggybrain writes to; notes Obsidian adds would stay read-only for Doggybrain.
+
+Doggybrain only touches the chosen folder: sub-folders become note folders (`Projects/acme.md`), deleted notes go to the Drive trash, Google Docs in the folder are ignored.
+
+### Moving your notes
+
+**Move your notes** copies them from one storage to another, in any direction:
+
+1. **Check what will be copied**: a report of new notes, notes that differ in both, identical notes, and files that are not notes. Nothing is written yet.
+2. **Copy my notes**: the copy runs while the page is open and continues when you come back. Nothing is ever deleted or changed in the source. When a note differs in both, both versions are kept: the newer one at its place, the other in `Conflicts/<date>/` in the destination.
+3. With **Use it once copied** (the default), Doggybrain then switches to the new storage and rebuilds its search index from it.
+
+**Use without copying** switches directly; the notes already in the old storage stay there.
+
+### With Obsidian
+
+Doggybrain and Obsidian then write the same files. Doggybrain never overwrites a note that changed since it last read it (it checks the version and asks your AI client to read the note again), and it notices notes changed in Obsidian at the next search (at most once an hour) or right away with Memory → Search → **Reindex**. Let the sync finish before editing a note your assistant is working on.
+
 ## What if my saves disappeared?
 
 Most likely you were in `Filesystem (temporary)` mode on Vercel and a cold start wiped `/tmp`. Recovery:

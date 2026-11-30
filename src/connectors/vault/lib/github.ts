@@ -12,18 +12,26 @@ import {
   type Searchable,
 } from "./search-rank";
 import type { RecentNote, SearchResult, TreeFile, VaultFile, VaultListEntry } from "./backend";
+import { currentGithubTarget, fromRepoPath, toRepoPath, type GithubTarget } from "./github-target";
 
 const GITHUB_API = "https://api.github.com";
 // Phase 44 SCM-05b: 10s default preserved from prior local helper.
 const FETCH_TIMEOUT = 10_000;
 
-function getConfig() {
+/**
+ * MST-01: the repository of the current call — the Memory → Storage setting
+ * when a backend built from it runs the call (`withGithubTarget`), else the
+ * environment, as before.
+ */
+function getConfig(): GithubTarget {
+  const target = currentGithubTarget();
+  if (target) return target;
   const pat = readConfig("GITHUB_PAT");
   const repo = readConfig("GITHUB_REPO");
   if (!pat || !repo) {
     throw new Error("Missing GITHUB_PAT or GITHUB_REPO env vars");
   }
-  return { pat, repo };
+  return { pat, repo, branch: readConfig("GITHUB_BRANCH") || "main", root: "" };
 }
 
 function headers(pat: string): HeadersInit {
@@ -93,9 +101,10 @@ export function sanitizeSearchQuery(query: string): string {
 
 export async function vaultRead(path: string): Promise<VaultFile> {
   validateVaultPath(path);
-  const { pat, repo } = getConfig();
+  const t = getConfig();
+  const { pat, repo } = t;
   const res = await fetchWithTimeout(
-    `${GITHUB_API}/repos/${repo}/contents/${encodeURIPath(path)}`,
+    `${GITHUB_API}/repos/${repo}/contents/${encodeURIPath(toRepoPath(t, path))}`,
     { headers: headers(pat) },
     FETCH_TIMEOUT
   );
@@ -110,7 +119,13 @@ export async function vaultRead(path: string): Promise<VaultFile> {
   const data = (await res.json()) as GitHubContentResponse;
   const content = Buffer.from(data.content, "base64").toString("utf-8");
 
-  return { path: data.path, name: data.name, sha: data.sha, content, size: data.size };
+  return {
+    path: fromRepoPath(t, data.path) ?? path,
+    name: data.name,
+    sha: data.sha,
+    content,
+    size: data.size,
+  };
 }
 
 /**
@@ -159,8 +174,9 @@ export async function vaultWrite(
   knownSha?: string
 ): Promise<{ path: string; sha: string; created: boolean }> {
   validateVaultWritePath(path);
-  const { pat, repo } = getConfig();
-  const url = `${GITHUB_API}/repos/${repo}/contents/${encodeURIPath(path)}`;
+  const t = getConfig();
+  const { pat, repo } = t;
+  const url = `${GITHUB_API}/repos/${repo}/contents/${encodeURIPath(toRepoPath(t, path))}`;
 
   // Use known SHA if provided, otherwise fetch
   let existingSha = knownSha;
@@ -199,7 +215,7 @@ export async function vaultWrite(
 
   const result = await putRes.json();
   return {
-    path: result.content.path,
+    path: fromRepoPath(t, result.content.path) ?? path,
     sha: result.content.sha,
     created: !existingSha,
   };
@@ -213,8 +229,9 @@ export async function vaultDelete(
   knownSha?: string
 ): Promise<{ path: string }> {
   validateVaultWritePath(path);
-  const { pat, repo } = getConfig();
-  const url = `${GITHUB_API}/repos/${repo}/contents/${encodeURIPath(path)}`;
+  const t = getConfig();
+  const { pat, repo } = t;
+  const url = `${GITHUB_API}/repos/${repo}/contents/${encodeURIPath(toRepoPath(t, path))}`;
 
   // Use known SHA if provided, otherwise fetch
   let sha = knownSha;
@@ -255,8 +272,10 @@ export async function vaultDelete(
 
 export async function vaultList(folder?: string): Promise<VaultListEntry[]> {
   if (folder) validateVaultPath(folder);
-  const { pat, repo } = getConfig();
-  const pathSegment = folder ? `/${encodeURIPath(folder)}` : "";
+  const t = getConfig();
+  const { pat, repo } = t;
+  const repoFolder = toRepoPath(t, (folder ?? "").replace(/\/+$/, ""));
+  const pathSegment = repoFolder ? `/${encodeURIPath(repoFolder)}` : "";
   const res = await fetchWithTimeout(
     `${GITHUB_API}/repos/${repo}/contents${pathSegment}`,
     { headers: headers(pat) },
@@ -277,7 +296,7 @@ export async function vaultList(folder?: string): Promise<VaultListEntry[]> {
 
   return data.map((item) => ({
     name: item.name,
-    path: item.path,
+    path: fromRepoPath(t, item.path) ?? item.path,
     type: item.type === "dir" ? ("dir" as const) : ("file" as const),
     size: item.size || 0,
   }));
@@ -323,12 +342,14 @@ async function tryCodeSearch(
   limit: number,
   page: number
 ): Promise<{ results: SearchResult[]; totalCount: number }> {
-  const { pat, repo } = getConfig();
+  const t = getConfig();
+  const { pat, repo } = t;
 
   const cleanQuery = sanitizeSearchQuery(query);
   if (!cleanQuery) throw new Error("Search query is empty after removing GitHub qualifiers");
   let q = `${cleanQuery} repo:${repo}`;
-  if (folder) q += ` path:${folder}`;
+  const scope = toRepoPath(t, (folder ?? "").replace(/\/+$/, ""));
+  if (scope) q += ` path:${scope}`;
 
   const res = await fetchWithTimeout(
     `${GITHUB_API}/search/code?q=${encodeURIComponent(q)}&per_page=${limit}&page=${page}`,
@@ -344,14 +365,17 @@ async function tryCodeSearch(
   if (!res.ok) return { results: [], totalCount: 0 };
 
   const data = (await res.json()) as GitHubSearchResponse;
-  return {
-    totalCount: data.total_count,
-    results: (data.items || []).map((item) => ({
+  const results: SearchResult[] = [];
+  for (const item of data.items || []) {
+    const path = fromRepoPath(t, item.path);
+    if (path === null) continue;
+    results.push({
       name: item.name,
-      path: item.path,
+      path,
       textMatches: (item.text_matches || []).map((m) => m.fragment),
-    })),
-  };
+    });
+  }
+  return { totalCount: t.root ? results.length : data.total_count, results };
 }
 
 async function treeGrep(
@@ -360,11 +384,12 @@ async function treeGrep(
   limit: number,
   page: number
 ): Promise<{ results: SearchResult[]; totalCount: number }> {
-  const { pat, repo } = getConfig();
+  const target = getConfig();
+  const { pat, repo } = target;
 
   // Get full file tree
   const treeRes = await fetchWithTimeout(
-    `${GITHUB_API}/repos/${repo}/git/trees/${readConfig("GITHUB_BRANCH") || "main"}?recursive=1`,
+    `${GITHUB_API}/repos/${repo}/git/trees/${target.branch}?recursive=1`,
     { headers: headers(pat) },
     FETCH_TIMEOUT
   );
@@ -373,8 +398,13 @@ async function treeGrep(
 
   const tree = (await treeRes.json()) as GitTreeResponse;
 
-  // Filter to markdown files in target folder
-  let mdFiles = tree.tree.filter((t) => t.type === "blob" && t.path.endsWith(".md"));
+  // Filter to markdown files in target folder (vault paths: under the root folder)
+  let mdFiles: GitTreeEntry[] = [];
+  for (const t of tree.tree) {
+    if (t.type !== "blob" || !t.path.endsWith(".md")) continue;
+    const path = fromRepoPath(target, t.path);
+    if (path !== null) mdFiles.push({ ...t, path });
+  }
   if (folder) {
     const prefix = folder.replace(/\/$/, "");
     mdFiles = mdFiles.filter((t) => t.path.startsWith(prefix + "/") || t.path === prefix);
@@ -428,7 +458,7 @@ async function treeGrep(
           : null;
       try {
         const res = await fetchWithTimeout(
-          `${GITHUB_API}/repos/${repo}/contents/${encodeURIPath(file.path)}`,
+          `${GITHUB_API}/repos/${repo}/contents/${encodeURIPath(toRepoPath(target, file.path))}`,
           { headers: headers(pat) },
           FETCH_TIMEOUT
         );
@@ -488,12 +518,14 @@ export async function vaultRecentCommits(
   since?: string
 ): Promise<RecentNote[]> {
   if (folder) validateVaultPath(folder);
-  const { pat, repo } = getConfig();
+  const t = getConfig();
+  const { pat, repo } = t;
 
   // Use commits API with path filter — returns commits that touch files in folder
   let url = `${GITHUB_API}/repos/${repo}/commits?per_page=100`;
-  if (folder) {
-    url += `&path=${encodeURIComponent(folder.replace(/\/$/, ""))}`;
+  const scope = toRepoPath(t, (folder ?? "").replace(/\/$/, ""));
+  if (scope) {
+    url += `&path=${encodeURIComponent(scope)}`;
   }
   if (since) {
     // Ensure ISO format for GitHub API
@@ -534,13 +566,15 @@ export async function vaultRecentCommits(
 
     for (const file of detail.files || []) {
       if (results.length >= limit) break;
-      if (!file.filename.endsWith(".md")) continue;
-      if (folder && !file.filename.startsWith(folder.replace(/\/$/, "") + "/")) continue;
-      if (seen.has(file.filename)) continue;
+      const filename = fromRepoPath(t, file.filename);
+      if (filename === null) continue;
+      if (!filename.endsWith(".md")) continue;
+      if (folder && !filename.startsWith(folder.replace(/\/$/, "") + "/")) continue;
+      if (seen.has(filename)) continue;
 
-      seen.add(file.filename);
+      seen.add(filename);
       results.push({
-        path: file.filename,
+        path: filename,
         message: commit.commit.message.split("\n")[0] ?? "",
         date: commit.commit.author.date,
         author: commit.commit.author.name,
@@ -551,14 +585,35 @@ export async function vaultRecentCommits(
   return results;
 }
 
+// --- Last change of one note (MST-03: which copy is newer) ---
+
+/** Date of the last commit that touched `path`, or null when unknown. */
+export async function vaultLastModified(path: string): Promise<string | null> {
+  validateVaultPath(path);
+  const t = getConfig();
+  const res = await fetchWithTimeout(
+    `${GITHUB_API}/repos/${t.repo}/commits?per_page=1&sha=${encodeURIComponent(t.branch)}` +
+      `&path=${encodeURIComponent(toRepoPath(t, path))}`,
+    { headers: headers(t.pat) },
+    FETCH_TIMEOUT
+  );
+  if (!res.ok) return null;
+  const commits = (await res.json()) as Array<{
+    commit?: { committer?: { date?: string }; author?: { date?: string } };
+  }>;
+  const c = commits[0]?.commit;
+  return c?.committer?.date ?? c?.author?.date ?? null;
+}
+
 // --- Tree listing (for stats) ---
 
 export async function vaultTree(folder?: string): Promise<TreeFile[]> {
   if (folder) validateVaultPath(folder);
-  const { pat, repo } = getConfig();
+  const target = getConfig();
+  const { pat, repo } = target;
 
   const res = await fetchWithTimeout(
-    `${GITHUB_API}/repos/${repo}/git/trees/${readConfig("GITHUB_BRANCH") || "main"}?recursive=1`,
+    `${GITHUB_API}/repos/${repo}/git/trees/${target.branch}?recursive=1`,
     { headers: headers(pat) },
     FETCH_TIMEOUT
   );
@@ -567,9 +622,12 @@ export async function vaultTree(folder?: string): Promise<TreeFile[]> {
 
   const tree = (await res.json()) as GitTreeResponse;
 
-  let files = tree.tree
-    .filter((t) => t.type === "blob")
-    .map((t) => ({ path: t.path, size: t.size || 0, sha: t.sha }));
+  let files: TreeFile[] = [];
+  for (const t of tree.tree) {
+    if (t.type !== "blob") continue;
+    const path = fromRepoPath(target, t.path);
+    if (path !== null) files.push({ path, size: t.size || 0, sha: t.sha });
+  }
 
   if (folder) {
     const prefix = folder.replace(/\/$/, "") + "/";

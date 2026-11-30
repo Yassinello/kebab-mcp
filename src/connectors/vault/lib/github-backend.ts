@@ -4,11 +4,17 @@
  * `VaultBackend` interface. Every method delegates to the same function the
  * tools used to call, with the same arguments, so tool outputs and GitHub
  * API traffic are identical to the pre-interface code.
+ *
+ * MST-01 / MST-02: `createGithubVaultBackend(target)` builds the same
+ * backend for the repository chosen in Memory → Storage (its token, branch
+ * and root folder): every call runs inside `withGithubTarget`. Without a
+ * target (`githubVaultBackend`) the functions read the environment.
  */
 import { toMsg } from "@/core/error-utils";
 import {
   checkVaultHealth,
   vaultDelete,
+  vaultLastModified,
   vaultList,
   vaultRead,
   vaultRecentCommits,
@@ -16,65 +22,85 @@ import {
   vaultTree,
   vaultWrite,
 } from "./github";
+import { withGithubTarget, type GithubTarget } from "./github-target";
 import { VaultNotFoundError } from "@/core/connector-errors";
-import { computeStats, destinationExistsError, type VaultBackend } from "./backend";
+import { computeStats, destinationExistsError, type DatedVaultBackend } from "./backend";
 
-export const githubVaultBackend: VaultBackend = {
-  kind: "github",
+export interface GithubVaultBackend extends DatedVaultBackend {
+  readonly kind: "github";
+  /** Run `fn` against this backend's repository (the index reads blobs through it). */
+  run<T>(fn: () => Promise<T>): Promise<T>;
+}
 
-  read: (path) => vaultRead(path),
+export function createGithubVaultBackend(target?: () => GithubTarget): GithubVaultBackend {
+  const run = <T>(fn: () => Promise<T>): Promise<T> =>
+    target ? withGithubTarget(target(), fn) : fn();
 
-  write: (path, content, opts) => vaultWrite(path, content, opts?.message, opts?.expectedVersion),
+  return {
+    kind: "github",
+    run,
 
-  delete: (path, opts) => vaultDelete(path, opts?.message, opts?.expectedVersion),
+    read: (path) => run(() => vaultRead(path)),
 
-  async move(from, to, opts) {
-    if (from === to) throw new Error("Source and destination are the same path");
-    // Read (content + SHA), write the copy, delete the original with the
-    // known SHA (saves one GET).
-    const source = await vaultRead(from);
-    // B2 (2026-11 audit): refuse to replace an existing destination unless
-    // asked. The destination SHA found here is reused by the write.
-    let destSha: string | undefined;
-    try {
-      destSha = (await vaultRead(to)).sha;
-    } catch (error) {
-      if (!(error instanceof VaultNotFoundError)) throw error;
-    }
-    if (destSha && !opts?.overwrite) throw destinationExistsError(to);
-    await vaultWrite(to, source.content, opts?.message, destSha);
-    try {
-      await vaultDelete(from, opts?.message, source.sha);
-    } catch (error) {
-      return { from, to, deleteError: toMsg(error) };
-    }
-    return { from, to };
-  },
+    write: (path, content, opts) =>
+      run(() => vaultWrite(path, content, opts?.message, opts?.expectedVersion)),
 
-  list: (folder) => vaultList(folder),
+    delete: (path, opts) => run(() => vaultDelete(path, opts?.message, opts?.expectedVersion)),
 
-  tree: (folder) => vaultTree(folder),
+    move: (from, to, opts) =>
+      run(async () => {
+        if (from === to) throw new Error("Source and destination are the same path");
+        // Read (content + SHA), write the copy, delete the original with the
+        // known SHA (saves one GET).
+        const source = await vaultRead(from);
+        // B2 (2026-11 audit): refuse to replace an existing destination unless
+        // asked. The destination SHA found here is reused by the write.
+        let destSha: string | undefined;
+        try {
+          destSha = (await vaultRead(to)).sha;
+        } catch (error) {
+          if (!(error instanceof VaultNotFoundError)) throw error;
+        }
+        if (destSha && !opts?.overwrite) throw destinationExistsError(to);
+        await vaultWrite(to, source.content, opts?.message, destSha);
+        try {
+          await vaultDelete(from, opts?.message, source.sha);
+        } catch (error) {
+          return { from, to, deleteError: toMsg(error) };
+        }
+        return { from, to };
+      }),
 
-  search: (query, opts) => vaultSearch(query, opts.folder, opts.limit, opts.page),
+    list: (folder) => run(() => vaultList(folder)),
 
-  recent: (limit, opts) => vaultRecentCommits(limit, opts?.folder, opts?.since),
+    tree: (folder) => run(() => vaultTree(folder)),
 
-  async stats(folder) {
-    return computeStats(await vaultTree(folder));
-  },
+    search: (query, opts) => run(() => vaultSearch(query, opts.folder, opts.limit, opts.page)),
 
-  async health() {
-    let h: Awaited<ReturnType<typeof checkVaultHealth>>;
-    try {
-      h = await checkVaultHealth();
-    } catch (error) {
-      return { ok: false, backend: "github", message: toMsg(error) };
-    }
-    return {
-      ok: h.ok,
-      backend: "github",
-      message: h.ok ? "GitHub repository reachable" : `GitHub API error ${h.error ?? ""}`.trim(),
-      details: { patValid: h.patValid, repoAccessible: h.repoAccessible, rateLimit: h.rateLimit },
-    };
-  },
-};
+    recent: (limit, opts) => run(() => vaultRecentCommits(limit, opts?.folder, opts?.since)),
+
+    async stats(folder) {
+      return computeStats(await run(() => vaultTree(folder)));
+    },
+
+    modifiedAt: (path) => run(() => vaultLastModified(path)),
+
+    async health() {
+      let h: Awaited<ReturnType<typeof checkVaultHealth>>;
+      try {
+        h = await run(() => checkVaultHealth());
+      } catch (error) {
+        return { ok: false, backend: "github", message: toMsg(error) };
+      }
+      return {
+        ok: h.ok,
+        backend: "github",
+        message: h.ok ? "GitHub repository reachable" : `GitHub API error ${h.error ?? ""}`.trim(),
+        details: { patValid: h.patValid, repoAccessible: h.repoAccessible, rateLimit: h.rateLimit },
+      };
+    },
+  };
+}
+
+/** The GitHub vault of the environment (`GITHUB_PAT`, `GITHUB_REPO`). */
+export const githubVaultBackend: GithubVaultBackend = createGithubVaultBackend();
