@@ -461,7 +461,7 @@ function ProfileTile({ hub }: { hub: HubData }) {
       detail = [formatBytes(p.bytes), when ? `${when}${by}` : ""].filter(Boolean).join(" · ");
     }
   }
-  return <Tile title="Profile" href={LINKS.profile} value={value} detail={detail} />;
+  return <Tile title="About you" href={LINKS.profile} value={value} detail={detail} />;
 }
 
 function ClientsTile({ hub }: { hub: HubData }) {

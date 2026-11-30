@@ -49,10 +49,16 @@ const SettingsTab = dynamic(
   () => import("./tabs/settings").then((m) => ({ default: m.SettingsTab })),
   { ssr: true, loading: () => <TabLoadingSkeleton label="Settings" /> }
 );
-// C1.2 / C1.3: the brain pages — Profile, Memory — and AI clients.
+// C1.2 / C1.3: the brain pages — About you, Memory — and AI clients.
 const ProfileTab = dynamic(
   () => import("./tabs/profile").then((m) => ({ default: m.ProfileTab })),
-  { ssr: true, loading: () => <TabLoadingSkeleton label="Profile" /> }
+  { ssr: true, loading: () => <TabLoadingSkeleton label="About you" /> }
+);
+// Profiles v3 (PRF-10): the list, and one profile (`&id=`) in its editor.
+const ProfilesTab = dynamic(
+  () => import("./tabs/profiles").then((m) => ({ default: m.ProfilesTab })),
+  // ssr: false — fetched and edited client-side from the admin routes.
+  { ssr: false, loading: () => <TabLoadingSkeleton label="Profiles" /> }
 );
 const MemoryTab = dynamic(
   () => import("./tabs/memory").then((m) => ({ default: m.MemoryTab })),
@@ -179,8 +185,12 @@ export function ConfigTabs({
       section = "AI clients";
       tab = <DevicesTab tenantId={tenantId} baseUrl={baseUrl} connectors={connectors} />;
       break;
+    case "profiles":
+      section = "Profiles";
+      tab = <ProfilesTab />;
+      break;
     case "profile":
-      section = "Profile";
+      section = "About you";
       tab = <ProfileTab vaultEnabled={vaultEnabled} initialPath={config.contextPath} />;
       break;
     case "memory":

@@ -18,7 +18,7 @@
  */
 import { chromium } from "@playwright/test";
 
-// Simplification 2026-11: the nine sidebar pages, every Settings section
+// Simplification 2026-11: the sidebar pages (Profiles v3: and one profile), every Settings section
 // (developer sections included), and the legacy ids that land elsewhere.
 const TABS = [
   "overview",
@@ -27,6 +27,8 @@ const TABS = [
   "skills",
   "memory",
   "connectors",
+  "profiles",
+  "profiles&id=default",
   "devices",
   "activity",
   "settings",

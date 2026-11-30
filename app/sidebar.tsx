@@ -25,7 +25,7 @@ interface NavGroup {
 }
 
 // Simplification 2026-11 ("Il y a bcp d'options dans l'UI, ça fait limite
-// peur"): nine entries. Overview and Inbox, the brain (what every AI client
+// peur"): nine entries, ten with Profiles (v3). Overview and Inbox, the brain (what every AI client
 // shares), the connections (services and AI clients), Activity, and
 // Settings pinned at the bottom. Tools, Playground, Health, Storage,
 // Documentation and the technical logs are sections of Settings; their old
@@ -43,7 +43,7 @@ export const NAV_GROUPS: NavGroup[] = [
   {
     label: "Your brain",
     items: [
-      { href: "/config?tab=profile", tab: "profile", label: "Profile", icon: "user" },
+      { href: "/config?tab=profile", tab: "profile", label: "About you", icon: "user" },
       { href: "/config?tab=skills", tab: "skills", label: "Skills", icon: "sparkles" },
       { href: "/config?tab=memory", tab: "memory", label: "Memory", icon: "notebook" },
     ],
@@ -52,6 +52,7 @@ export const NAV_GROUPS: NavGroup[] = [
     label: "Connections",
     items: [
       { href: "/config?tab=connectors", tab: "connectors", label: "Connectors", icon: "package" },
+      { href: "/config?tab=profiles", tab: "profiles", label: "Profiles", icon: "id-card" },
       // The URL keeps its old id; ?tab=clients is an alias.
       { href: "/config?tab=devices", tab: "devices", label: "AI clients", icon: "devices" },
     ],
