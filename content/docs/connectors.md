@@ -80,6 +80,17 @@ Selection: `github` when both `GITHUB_PAT` and `GITHUB_REPO` are set, otherwise 
 
 **Index consistency (KV)**: each write updates the note, then the index. Writes on one instance are serialised; two instances writing at the same instant can lose an index entry (never the note). The index is rebuilt from the notes automatically when it is missing, when a write meets a note the index does not know, and when the health check sees a mismatch — or by hand with **Rebuild index** on the connector card.
 
+**Search** (`vault_search`): Doggybrain keeps its own search index of every note, whatever the storage (Memory → Search shows it):
+
+- **Keywords** (always on, nothing leaves the instance): every note cut into passages (by heading, ≤ ~400 words), ranked with BM25, accents and French/English word endings ignored. Kept in sync on every write, and with notes edited elsewhere (Obsidian → GitHub) at most once an hour; **Reindex** rebuilds it.
+- **Keywords + meaning** (opt-in): passages are also turned into vectors in an [Upstash Vector](https://upstash.com/docs/vector) database you create, so a question finds notes that say the same thing in other words or in another language. The two rankings are fused (Reciprocal Rank Fusion). Turn it on in **Memory → Search**: choose a provider, paste the connection, read the notice (which service receives the text, when, what it keeps), accept.
+  - **Upstash (recommended)**: in the Upstash console, *Vector → Create index*, type **Dense**, embedding model **openai/text-embedding-3-small** (dimension 1536, cosine are set for you), the region closest to your Vercel functions. Copy `UPSTASH_VECTOR_REST_URL` and `UPSTASH_VECTOR_REST_TOKEN` from the index page into the form (or set them as environment variables).
+  - **Cloudflare Workers AI (bge-m3)**: an Upstash Vector index **without** embedding model, dimension **1024**, metric **cosine**; plus a Cloudflare account ID and an API token with the *Workers AI* permission (`WORKERS_AI_ACCOUNT_ID`, `WORKERS_AI_API_TOKEN`).
+  - The first indexing runs in steps while Memory → Search is open (and after searches), and respects the free plan: at most 9,000 vector updates a day (`KEBAB_VECTOR_DAILY_UPDATES`); the screen shows progress and the time left. Searches use what is already indexed. A provider failure never blocks a write or a search: the answer then comes from keywords only and says so.
+- **Nothing relevant**: when no note is close enough to the question, `vault_search` answers `"Nothing relevant found."` with at most 3 notes labelled as weak leads (`weakLeads`, each `weak: true`) instead of a list of results.
+- Each result has its best passage (`passage`, `heading`) and the engines that found it (`foundBy`: `keywords`, `meaning`). A profile's read folders apply to both engines.
+- **Measure**: Memory → Search → *Measure on your own questions* gives recall and wrong answers on questions you paste (numbers only). To compare providers locally: `npm run eval:bakeoff -- --questions <file> --vault <folder|github>` (see `tests/evals/recall/README.md`).
+
 Notes carry a `provenance` in their frontmatter: `save_article` writes `provenance: external` (plus `source: <url>`), `vault_write` / `vault_append` add `provenance: assistant` when the note has none, and notes without the field count as `user`. An existing value is never overwritten. `vault_search` shows the provenance of each result; `vault_list` does not.
 
 ## Facts (memory)

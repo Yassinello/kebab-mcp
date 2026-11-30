@@ -308,6 +308,46 @@ function chunkedOf(path: string, doc: StoredDoc): ChunkedNote {
   };
 }
 
+/**
+ * MSR-03: the passages the lexical index stored for these note versions
+ * (content-addressed by blob SHA), or null when a version is not stored.
+ * The vector index embeds the same passages without reading the notes again.
+ */
+export async function readIndexedNotes(
+  kv: KVStore,
+  entries: ReadonlyArray<{ path: string; sha: string }>
+): Promise<Array<IndexedNote | null>> {
+  const values = await getMany(
+    kv,
+    entries.map((e) => docKey(e.sha))
+  );
+  return entries.map((e, i) => {
+    const doc = parse<StoredDoc>(values[i]);
+    if (!doc || !Array.isArray(doc.ps)) return null;
+    return {
+      note: chunkedOf(e.path, doc),
+      ...(doc.v ? { prov: doc.v } : {}),
+      ...(doc.a ? { agent: 1 as const } : {}),
+    };
+  });
+}
+
+export interface IndexedNote {
+  note: ChunkedNote;
+  prov?: "assistant" | "external";
+  agent?: 1;
+}
+
+/** A note's passages and flags, from its content (same cut as the lexical index). */
+export function indexedNoteOf(path: string, content: string): IndexedNote {
+  const doc = storedDocOf(path, content);
+  return {
+    note: chunkedOf(path, doc),
+    ...(doc.v ? { prov: doc.v } : {}),
+    ...(doc.a ? { agent: 1 as const } : {}),
+  };
+}
+
 /** A note's row and the term frequencies of each of its passages. */
 function analyzeNote(
   path: string,
@@ -984,6 +1024,8 @@ export function createLexicalEngine(deps: LexicalEngineDeps): LexicalEngine {
     const pscore = new Map<number, number>();
     /** IDF of each query term (its exact form): weights the title boost. */
     const idf = new Map<string, number>();
+    /** MSR-04: the query terms (index in `terms`) each note matches, exactly or by prefix. */
+    const matched = new Map<number, Set<number>>();
     variants.forEach((vs, qi) => {
       const best = new Map<number, number>();
       for (const { term, w: weight } of vs) {
@@ -1009,6 +1051,9 @@ export function createLexicalEngine(deps: LexicalEngineDeps): LexicalEngine {
             (weight * w * tf * (BM25_K1 + 1)) /
             (tf + BM25_K1 * (1 - BM25_B + (BM25_B * dl) / avgdl));
           if (s > (best.get(pid) ?? 0)) best.set(pid, s);
+          let m = matched.get(nid);
+          if (!m) matched.set(nid, (m = new Set()));
+          m.add(qi);
         }
       }
       for (const [pid, s] of best) pscore.set(pid, (pscore.get(pid) ?? 0) + s);
@@ -1034,6 +1079,31 @@ export function createLexicalEngine(deps: LexicalEngineDeps): LexicalEngine {
     }
     let idfSum = 0;
     for (const w of idf.values()) idfSum += w;
+    // MSR-04: coverage weighs each distinct query term by its IDF; a term the
+    // vault does not contain at all gets the highest IDF (it is the most
+    // telling word of the question, and no note has it).
+    const maxIdf = Math.log(1 + (n + 0.5) / 0.5);
+    const termIdf = terms.map((t) => idf.get(t) ?? maxIdf);
+    const seenTerms = new Set<string>();
+    let coverageTotal = 0;
+    terms.forEach((t, qi) => {
+      if (seenTerms.has(t)) return;
+      seenTerms.add(t);
+      coverageTotal += termIdf[qi]!;
+    });
+    const coverageOf = (nid: number): number => {
+      const m = matched.get(nid);
+      if (!m || coverageTotal <= 0) return 0;
+      const counted = new Set<string>();
+      let got = 0;
+      for (const qi of m) {
+        const t = terms[qi]!;
+        if (counted.has(t)) continue;
+        counted.add(t);
+        got += termIdf[qi]!;
+      }
+      return Math.min(1, got / coverageTotal);
+    };
     for (const h of notes.values()) {
       const row = rowOf(h.nid)!;
       const named = analyze(`${row.t} ${row.p.replace(/\.md$/i, "")}`);
@@ -1076,6 +1146,7 @@ export function createLexicalEngine(deps: LexicalEngineDeps): LexicalEngine {
         passage,
         provenance: row.v ?? "user",
         agent: row.a === 1,
+        coverage: coverageOf(h.nid),
       };
     });
     return { hits, total: ranked.length };

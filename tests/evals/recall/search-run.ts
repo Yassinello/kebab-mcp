@@ -3,6 +3,7 @@
  * bilingual sample, for the legacy engines and the index. Prints the table
  * recorded in tests/evals/recall/README.md and the questions each engine misses.
  */
+import { evaluateEngine } from "@/connectors/vault/lib/search/evaluate";
 import {
   evaluateSearch,
   formatSearchReports,
@@ -20,6 +21,17 @@ async function main() {
       await evaluateSearch("index (BM25)", questions, engines.index),
     ];
     console.log(formatSearchReports(reports));
+    // MSR-04: with the "nothing relevant" threshold (weak leads count in the recall figures).
+    for (const [name, f] of [
+      ["keywords + threshold", engines.keywords],
+      ["keywords + fake vectors (CI plumbing only)", engines.fakeHybrid],
+    ] as const) {
+      const r = await evaluateEngine(name, questions, f);
+      const pct = (x: number) => `${(x * 100).toFixed(0)} %`;
+      console.log(
+        `\n${name}: R@1 ${pct(r.overall.r1)}, R@5 ${pct(r.overall.r5)}, R@10 ${pct(r.overall.r10)}, MRR ${r.overall.mrr.toFixed(2)}; negatives answered ${r.falsePositives}/${r.negatives}; "nothing relevant" on ${r.signals.filter((x) => !x.relevant).length} questions`
+      );
+    }
     if (process.argv.includes("--misses")) {
       for (const r of reports) {
         console.log(`\n## ${r.engine} — misses at 5 (${r.misses.length})`);

@@ -1,0 +1,935 @@
+"use client";
+
+/**
+ * Memory spec v2 (MSR-03, MSR-04, MSR-07, MSR-08): Memory → Search.
+ *
+ * - Which search is active (Keywords, or Keywords + meaning), its provider,
+ *   what is indexed (notes, passages, last sync), indexing progress with an
+ *   estimated time left, and the Reindex buttons.
+ * - Search by meaning is opt-in (owner decision 2): the credentials form
+ *   (secrets are never shown again), the index check, and the notice that
+ *   says which service receives the text, when, and what it keeps — the
+ *   switch only turns on once it is accepted.
+ * - "Test a search": the first results and which engine found each one, or
+ *   "Nothing relevant found" with the weak leads.
+ * - "Measure on your own questions": metrics only (MSR-08).
+ *
+ * APIs: /api/admin/vault/semantic, /api/admin/vault/reindex,
+ * /api/admin/vault/vector-reindex, /api/admin/vault/search-test,
+ * /api/admin/vault/search-eval.
+ */
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { formatRelativeTime } from "@/core/relative-time";
+
+type Provider = "upstash" | "workers-ai";
+
+interface Progress {
+  phase: string;
+  done: number;
+  total: number;
+  finished: boolean;
+  pausedUntil?: number;
+}
+
+interface LexicalStatus {
+  state: "empty" | "building" | "ready";
+  ready: boolean;
+  notes: number;
+  passages: number;
+  syncedAt: string | null;
+  builtAt: string | null;
+  job: Progress | null;
+}
+
+interface VectorStatus extends LexicalStatus {
+  provider: string;
+  model: string;
+  etaMs: number | null;
+  quota: { used: number; budget: number; day: string };
+  lastError: string | null;
+}
+
+interface EvalMetrics {
+  n: number;
+  r1: number;
+  r5: number;
+  r10: number;
+  mrr: number;
+}
+
+interface EvalEngine {
+  engine: string;
+  overall: EvalMetrics;
+  negatives: number;
+  falsePositives: number;
+  latency: { p50: number; p95: number };
+}
+
+interface StoredEval {
+  at: string;
+  questions: number;
+  engines: EvalEngine[];
+  suggestedMinSimilarity: number | null;
+}
+
+interface SemanticState {
+  ok: boolean;
+  settings: { enabled: boolean; provider: Provider; acceptedAt: string | null };
+  credentials: { upstash: boolean; workersAi: boolean };
+  index: {
+    ok: boolean;
+    problem: string | null;
+    model: string | null;
+    dimension: number | null;
+  } | null;
+  configProblem: string | null;
+  lexical: LexicalStatus;
+  vector: VectorStatus | null;
+  thresholds: { minCoverage: number; minSimilarity: number };
+  lastEval: StoredEval | null;
+}
+
+interface TestRow {
+  path: string;
+  title: string;
+  heading: string | null;
+  passage: string | null;
+  foundBy: Array<"keywords" | "meaning">;
+}
+
+interface TestResult {
+  relevant: boolean;
+  engine: string;
+  vector: "on" | "off" | "failed";
+  vectorError: string | null;
+  ms: number;
+  results: TestRow[];
+  weakLeads: TestRow[];
+}
+
+const PROVIDERS: Record<
+  Provider,
+  { name: string; short: string; who: string; when: string; keeps: string }
+> = {
+  upstash: {
+    name: "Upstash (recommended)",
+    short: "Upstash · OpenAI text-embedding-3-small",
+    who: "Upstash, which stores the search data in your own Upstash Vector database, and OpenAI, which Upstash asks to compute the meaning (model text-embedding-3-small).",
+    when: "Each passage of your notes when it is indexed (once, and again when the note changes), and the words of every search you or your AI clients make.",
+    keeps:
+      "OpenAI does not train on this text and keeps it up to 30 days for abuse monitoring. Upstash keeps the passages, their paths and section titles in your database until you delete them (Turn off → delete stored data).",
+  },
+  "workers-ai": {
+    name: "Cloudflare Workers AI (bge-m3)",
+    short: "Cloudflare Workers AI · bge-m3",
+    who: "Cloudflare Workers AI, which computes the meaning (model bge-m3), and Upstash, which stores the result in your own Upstash Vector database.",
+    when: "Each passage of your notes when it is indexed (once, and again when the note changes), and the words of every search you or your AI clients make.",
+    keeps:
+      "Cloudflare states that it keeps neither the text nor the results and does not train on them. Upstash keeps only numbers, note paths and section titles, until you delete them.",
+  },
+};
+
+async function call<T>(url: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(url, {
+    credentials: "include",
+    ...init,
+    ...(init?.body ? { headers: { "Content-Type": "application/json" } } : {}),
+  });
+  const data = (await res.json().catch(() => ({}))) as T & { message?: string; error?: string };
+  if (!res.ok) throw new Error(data.message || data.error || `Request failed (${res.status})`);
+  return data;
+}
+
+function when(iso: string | null): string {
+  return iso ? formatRelativeTime(iso) : "never";
+}
+
+/** "about 3 minutes", "about 2 days". */
+export function formatEta(ms: number | null): string | null {
+  if (ms === null || ms <= 0) return null;
+  const min = Math.ceil(ms / 60_000);
+  if (min < 2) return "about a minute";
+  if (min < 90) return `about ${min} minutes`;
+  const h = Math.round(min / 60);
+  if (h < 36) return `about ${h} hours`;
+  return `about ${Math.round(h / 24)} days`;
+}
+
+const pct = (x: number) => `${Math.round(x * 100)} %`;
+
+function Badge({ children, tone }: { children: React.ReactNode; tone: "accent" | "muted" }) {
+  return (
+    <span
+      className={`inline-block rounded-full border px-1.5 py-px text-[11px] font-medium ${
+        tone === "accent"
+          ? "border-accent/30 bg-accent/5 text-accent"
+          : "border-border bg-bg-muted text-text-dim"
+      }`}
+    >
+      {children}
+    </span>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-[11px] text-text-muted">{label}</dt>
+      <dd className="text-sm text-text break-words">{value}</dd>
+    </div>
+  );
+}
+
+function ProgressBar({ done, total, label }: { done: number; total: number; label: string }) {
+  const value = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
+  return (
+    <div>
+      <div
+        role="progressbar"
+        aria-label={label}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={value}
+        className="h-2 w-full overflow-hidden rounded-full bg-bg-muted"
+      >
+        <div className="h-full bg-accent" style={{ width: `${value}%` }} />
+      </div>
+      <p className="mt-1 text-xs text-text-dim">
+        {done} of {total} notes · {value} %
+      </p>
+    </div>
+  );
+}
+
+export function MemorySearchSection() {
+  const [state, setState] = useState<SemanticState | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [provider, setProvider] = useState<Provider>("upstash");
+  const [creds, setCreds] = useState({ url: "", token: "", cfAccount: "", cfToken: "" });
+  const [accepted, setAccepted] = useState(false);
+  const [forget, setForget] = useState(false);
+  const [query, setQuery] = useState("");
+  const [test, setTest] = useState<TestResult | null>(null);
+  const [questions, setQuestions] = useState("");
+  const indexing = useRef(false);
+  const mounted = useRef(true);
+
+  const load = useCallback(async () => {
+    try {
+      const d = await call<SemanticState>("/api/admin/vault/semantic");
+      if (!mounted.current) return null;
+      setState(d);
+      setLoadError(null);
+      return d;
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : "Could not load the search settings.");
+      return null;
+    }
+  }, []);
+
+  /** Run indexing steps of the meaning index while this page is open. */
+  const continueIndexing = useCallback(
+    async (restart = false) => {
+      if (indexing.current) return;
+      indexing.current = true;
+      setBusy("vector");
+      try {
+        for (let i = 0; i < 40 && mounted.current; i++) {
+          const r = await call<{ progress: Progress & { pausedUntil?: number } }>(
+            "/api/admin/vault/vector-reindex",
+            { method: "POST", body: JSON.stringify({ restart: restart && i === 0 }) }
+          );
+          await load();
+          if (r.progress.finished || r.progress.pausedUntil) break;
+        }
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Indexing stopped.");
+      } finally {
+        indexing.current = false;
+        if (mounted.current) setBusy(null);
+      }
+    },
+    [load]
+  );
+
+  useEffect(() => {
+    mounted.current = true;
+    // fire-and-forget OK: errors are shown in the section.
+    void (async () => {
+      const d = await load();
+      if (d) setProvider(d.settings.provider);
+      const v = d?.vector;
+      if (v && v.state !== "ready" && !v.job?.pausedUntil) await continueIndexing();
+    })();
+    return () => {
+      mounted.current = false;
+    };
+  }, [load, continueIndexing]);
+
+  const post = async (body: unknown, label: string, done: string) => {
+    setBusy(label);
+    setError(null);
+    setInfo(null);
+    try {
+      await call("/api/admin/vault/semantic", { method: "POST", body: JSON.stringify(body) });
+      setInfo(done);
+      return true;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Something went wrong.");
+      return false;
+    } finally {
+      setBusy(null);
+      await load();
+    }
+  };
+
+  const saveCredentials = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const vars: Record<string, string> = {};
+    if (creds.url.trim()) vars.UPSTASH_VECTOR_REST_URL = creds.url.trim();
+    if (creds.token.trim()) vars.UPSTASH_VECTOR_REST_TOKEN = creds.token.trim();
+    if (provider === "workers-ai") {
+      if (creds.cfAccount.trim()) vars.WORKERS_AI_ACCOUNT_ID = creds.cfAccount.trim();
+      if (creds.cfToken.trim()) vars.WORKERS_AI_API_TOKEN = creds.cfToken.trim();
+    }
+    if (Object.keys(vars).length === 0) {
+      setError("Fill in at least one field.");
+      return;
+    }
+    const ok = await post({ action: "credentials", vars }, "credentials", "Saved.");
+    if (ok) setCreds({ url: "", token: "", cfAccount: "", cfToken: "" });
+  };
+
+  const enable = async () => {
+    const ok = await post(
+      { action: "enable", provider, accept: true },
+      "enable",
+      "Search by meaning is on. Your notes are being indexed."
+    );
+    if (ok) {
+      setAccepted(false);
+      await continueIndexing();
+    }
+  };
+
+  const disable = async () => {
+    await post(
+      { action: "disable", forget },
+      "disable",
+      forget
+        ? "Search by meaning is off and its stored data was deleted."
+        : "Search by meaning is off."
+    );
+  };
+
+  const reindexKeywords = async () => {
+    setBusy("lexical");
+    setError(null);
+    setInfo(null);
+    try {
+      for (let i = 0; i < 40 && mounted.current; i++) {
+        const r = await call<{ progress: Progress }>("/api/admin/vault/reindex", {
+          method: "POST",
+          body: JSON.stringify({ restart: i === 0 }),
+        });
+        await load();
+        if (r.progress.finished) {
+          setInfo("The keywords index is up to date.");
+          break;
+        }
+        if (r.progress.pausedUntil) {
+          setInfo("Paused by the GitHub rate limit; it resumes on its own.");
+          break;
+        }
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Reindex failed.");
+    } finally {
+      if (mounted.current) setBusy(null);
+    }
+  };
+
+  const runTest = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!query.trim()) return;
+    setBusy("test");
+    setError(null);
+    try {
+      setTest(
+        await call<TestResult>(`/api/admin/vault/search-test?q=${encodeURIComponent(query.trim())}`)
+      );
+    } catch (err) {
+      setTest(null);
+      setError(err instanceof Error ? err.message : "Search failed.");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const runEval = async (e: React.FormEvent) => {
+    e.preventDefault();
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(questions);
+    } catch {
+      setError("The questions are not valid JSON.");
+      return;
+    }
+    setBusy("eval");
+    setError(null);
+    setInfo(null);
+    try {
+      await call("/api/admin/vault/search-eval", {
+        method: "POST",
+        body: JSON.stringify({ questions: parsed }),
+      });
+      setInfo("Measured. The numbers are below.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "The measurement failed.");
+    } finally {
+      setBusy(null);
+      await load();
+    }
+  };
+
+  if (loadError && !state) {
+    return (
+      <p className="text-sm text-text-dim" role="alert">
+        {loadError}
+      </p>
+    );
+  }
+  if (!state) return <p className="text-sm text-text-muted">Loading…</p>;
+
+  const { settings, lexical, vector, credentials } = state;
+  const on = settings.enabled;
+  const p = PROVIDERS[provider];
+  const needsCf = provider === "workers-ai";
+  const credsReady = credentials.upstash && (!needsCf || credentials.workersAi);
+  const indexProblem =
+    state.index && !state.index.ok && settings.provider === provider ? state.index.problem : null;
+  const eta = formatEta(vector?.etaMs ?? null);
+  const paused = vector?.job?.pausedUntil;
+
+  return (
+    <div className="space-y-4" data-testid="memory-search">
+      {error && (
+        <p className="text-xs text-red" role="alert">
+          {error}
+        </p>
+      )}
+      {info && (
+        <p className="text-xs text-green" role="status">
+          {info}
+        </p>
+      )}
+
+      {/* What is active */}
+      <section
+        aria-labelledby="search-active"
+        className="border border-border rounded-lg p-4 space-y-3"
+      >
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 id="search-active" className="text-base font-semibold">
+            How your notes are searched
+          </h2>
+          <Badge tone="accent">{on && vector ? "Keywords + meaning" : "Keywords"}</Badge>
+        </div>
+        <p className="text-sm text-text-dim">
+          {on && vector
+            ? "Your AI clients find notes by their words and by their meaning, so a question in English also finds a note written in French."
+            : "Your AI clients find notes by their words. Turn on search by meaning below to also find notes that say the same thing in other words or in another language."}
+        </p>
+        {on && settings.acceptedAt && (
+          <p className="text-xs text-text-muted">
+            Provider: {PROVIDERS[settings.provider].short}. Turned on {when(settings.acceptedAt)}.
+          </p>
+        )}
+        {state.configProblem && on && (
+          <p className="text-xs text-orange-dark" role="status">
+            Search by meaning is on but cannot work: {state.configProblem} Searches use keywords
+            only until this is fixed.
+          </p>
+        )}
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="rounded-md border border-border p-3 space-y-2 min-w-0">
+            <h3 className="text-sm font-medium">Keywords index</h3>
+            <dl className="grid grid-cols-2 gap-2">
+              <Stat label="Notes" value={String(lexical.notes)} />
+              <Stat label="Passages" value={String(lexical.passages)} />
+              <Stat label="Last sync" value={when(lexical.syncedAt ?? lexical.builtAt)} />
+              <Stat
+                label="State"
+                value={
+                  lexical.state === "ready"
+                    ? "Ready"
+                    : lexical.state === "building"
+                      ? "Building"
+                      : "Not built yet"
+                }
+              />
+            </dl>
+            {lexical.job && !lexical.job.finished && (
+              <ProgressBar
+                done={lexical.job.done}
+                total={lexical.job.total}
+                label="Keywords indexing"
+              />
+            )}
+            <button
+              type="button"
+              onClick={() => void reindexKeywords()}
+              disabled={busy !== null}
+              className="text-xs font-medium px-3 py-1.5 rounded-md border border-border hover:bg-bg-muted disabled:opacity-60"
+            >
+              {busy === "lexical" ? "Reindexing…" : "Reindex"}
+            </button>
+          </div>
+
+          <div className="rounded-md border border-border p-3 space-y-2 min-w-0">
+            <h3 className="text-sm font-medium">Meaning index</h3>
+            {!vector ? (
+              <p className="text-xs text-text-muted">Off.</p>
+            ) : (
+              <>
+                <dl className="grid grid-cols-2 gap-2">
+                  <Stat
+                    label="Notes"
+                    value={`${vector.notes} of ${Math.max(vector.notes, lexical.notes)}`}
+                  />
+                  <Stat label="Passages" value={String(vector.passages)} />
+                  <Stat label="Last sync" value={when(vector.syncedAt)} />
+                  <Stat
+                    label="Updates today"
+                    value={`${vector.quota.used} of ${vector.quota.budget}`}
+                  />
+                </dl>
+                {vector.state !== "ready" && (
+                  <>
+                    <ProgressBar
+                      done={vector.notes}
+                      total={Math.max(vector.notes, lexical.notes)}
+                      label="Meaning indexing"
+                    />
+                    <p className="text-xs text-text-dim">
+                      {paused
+                        ? `Paused for today (the free plan allows ${vector.quota.budget} updates a day); it continues on its own${eta ? `, ${eta} left` : ""}.`
+                        : eta
+                          ? `Indexing: ${eta} left while this page is open. Searches already use what is indexed.`
+                          : "Indexing…"}
+                    </p>
+                  </>
+                )}
+                {vector.lastError && (
+                  <p className="text-xs text-orange-dark break-words">
+                    Last problem: {vector.lastError}
+                  </p>
+                )}
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void continueIndexing(false)}
+                    disabled={busy !== null || Boolean(paused)}
+                    className="text-xs font-medium px-3 py-1.5 rounded-md border border-border hover:bg-bg-muted disabled:opacity-60"
+                  >
+                    {busy === "vector" ? "Indexing…" : "Continue indexing"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (
+                        window.confirm(
+                          "Delete the meaning index and build it again? This uses one update per passage."
+                        )
+                      ) {
+                        // fire-and-forget OK: errors are shown in the section.
+                        void continueIndexing(true);
+                      }
+                    }}
+                    disabled={busy !== null}
+                    className="text-xs font-medium px-3 py-1.5 rounded-md border border-border hover:bg-bg-muted disabled:opacity-60"
+                  >
+                    Reindex
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {/* Search by meaning: provider, credentials, notice */}
+      <section
+        aria-labelledby="search-meaning"
+        className="border border-border rounded-lg p-4 space-y-3"
+      >
+        <h2 id="search-meaning" className="text-base font-semibold">
+          Search by meaning
+        </h2>
+        {on ? (
+          <div className="space-y-2">
+            <p className="text-sm text-text-dim">
+              On, with {PROVIDERS[settings.provider].short}. {PROVIDERS[settings.provider].keeps}
+            </p>
+            <label className="flex items-start gap-2 text-xs text-text-dim">
+              <input
+                type="checkbox"
+                checked={forget}
+                onChange={(e) => setForget(e.target.checked)}
+                className="mt-0.5"
+              />
+              <span>Also delete the data stored in the vector database</span>
+            </label>
+            <button
+              type="button"
+              onClick={() => void disable()}
+              disabled={busy !== null}
+              className="text-xs font-medium px-3 py-1.5 rounded-md border border-border hover:bg-bg-muted disabled:opacity-60"
+            >
+              Turn off
+            </button>
+          </div>
+        ) : (
+          <>
+            <p className="text-sm text-text-dim">
+              Off. Your notes stay on this instance: only the keywords index is used.
+            </p>
+            <fieldset className="space-y-1">
+              <legend className="text-xs font-medium text-text-dim">Provider</legend>
+              {(Object.keys(PROVIDERS) as Provider[]).map((id) => (
+                <label key={id} className="flex items-start gap-2 text-sm">
+                  <input
+                    type="radio"
+                    name="search-provider"
+                    value={id}
+                    checked={provider === id}
+                    onChange={() => setProvider(id)}
+                    className="mt-1"
+                  />
+                  <span>{PROVIDERS[id].name}</span>
+                </label>
+              ))}
+            </fieldset>
+          </>
+        )}
+
+        <details className="rounded-md border border-border p-3" open={!on && !credsReady}>
+          <summary className="text-sm font-medium cursor-pointer">
+            Connection {credsReady ? "· saved" : "· needed"}
+          </summary>
+          <div className="mt-2 space-y-2 text-xs text-text-dim">
+            <p>
+              Create a free vector database at upstash.com (Vector → Create index). For{" "}
+              {provider === "upstash" ? (
+                <>
+                  Upstash, choose the embedding model <strong>openai/text-embedding-3-small</strong>{" "}
+                  (dense, cosine).
+                </>
+              ) : (
+                <>
+                  Cloudflare, choose <strong>no embedding model</strong>, dimension{" "}
+                  <strong>1024</strong>, metric <strong>cosine</strong>; then create a Cloudflare
+                  API token with the “Workers AI” permission.
+                </>
+              )}{" "}
+              Copy the REST URL and token from the index page. Saved values are never shown again.
+            </p>
+            {indexProblem && (
+              <p className="text-orange-dark" role="status">
+                {indexProblem}
+              </p>
+            )}
+            <form
+              onSubmit={(e) => void saveCredentials(e)}
+              className="grid grid-cols-1 gap-2 sm:grid-cols-2"
+            >
+              <label className="space-y-1 min-w-0">
+                <span className="block">
+                  Upstash Vector REST URL {credentials.upstash && "(saved)"}
+                </span>
+                <input
+                  type="url"
+                  value={creds.url}
+                  onChange={(e) => setCreds({ ...creds, url: e.target.value })}
+                  placeholder="https://…upstash.io"
+                  autoComplete="off"
+                  className="w-full bg-bg-muted border border-border rounded-md px-2 py-1.5 text-sm"
+                />
+              </label>
+              <label className="space-y-1 min-w-0">
+                <span className="block">
+                  Upstash Vector REST token {credentials.upstash && "(saved)"}
+                </span>
+                <input
+                  type="password"
+                  value={creds.token}
+                  onChange={(e) => setCreds({ ...creds, token: e.target.value })}
+                  autoComplete="new-password"
+                  className="w-full bg-bg-muted border border-border rounded-md px-2 py-1.5 text-sm"
+                />
+              </label>
+              {needsCf && (
+                <>
+                  <label className="space-y-1 min-w-0">
+                    <span className="block">
+                      Cloudflare account ID {credentials.workersAi && "(saved)"}
+                    </span>
+                    <input
+                      type="text"
+                      value={creds.cfAccount}
+                      onChange={(e) => setCreds({ ...creds, cfAccount: e.target.value })}
+                      autoComplete="off"
+                      className="w-full bg-bg-muted border border-border rounded-md px-2 py-1.5 text-sm"
+                    />
+                  </label>
+                  <label className="space-y-1 min-w-0">
+                    <span className="block">
+                      Cloudflare API token {credentials.workersAi && "(saved)"}
+                    </span>
+                    <input
+                      type="password"
+                      value={creds.cfToken}
+                      onChange={(e) => setCreds({ ...creds, cfToken: e.target.value })}
+                      autoComplete="new-password"
+                      className="w-full bg-bg-muted border border-border rounded-md px-2 py-1.5 text-sm"
+                    />
+                  </label>
+                </>
+              )}
+              <div className="sm:col-span-2">
+                <button
+                  type="submit"
+                  disabled={busy !== null}
+                  className="text-xs font-medium px-3 py-1.5 rounded-md border border-border hover:bg-bg-muted disabled:opacity-60"
+                >
+                  {busy === "credentials" ? "Saving…" : "Save"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </details>
+
+        {!on && (
+          <div
+            className="rounded-md border border-accent/30 bg-accent/5 p-3 space-y-2"
+            data-testid="semantic-notice"
+          >
+            <h3 className="text-sm font-medium">
+              Before you turn it on: what leaves this instance
+            </h3>
+            <dl className="space-y-1 text-xs text-text-dim">
+              <div>
+                <dt className="inline font-medium text-text">Who receives the text: </dt>
+                <dd className="inline">{p.who}</dd>
+              </div>
+              <div>
+                <dt className="inline font-medium text-text">When: </dt>
+                <dd className="inline">{p.when}</dd>
+              </div>
+              <div>
+                <dt className="inline font-medium text-text">What they keep: </dt>
+                <dd className="inline">{p.keeps}</dd>
+              </div>
+            </dl>
+            <label className="flex items-start gap-2 text-xs">
+              <input
+                type="checkbox"
+                checked={accepted}
+                onChange={(e) => setAccepted(e.target.checked)}
+                className="mt-0.5"
+              />
+              <span>
+                I understand that the text of my notes and searches is sent to these services.
+              </span>
+            </label>
+            <button
+              type="button"
+              onClick={() => void enable()}
+              disabled={!accepted || !credsReady || busy !== null}
+              className="bg-accent text-white text-sm font-medium px-4 py-2 rounded-md hover:bg-accent/90 disabled:opacity-60"
+            >
+              {busy === "enable" ? "Turning on…" : "Turn on search by meaning"}
+            </button>
+            {!credsReady && (
+              <p className="text-xs text-text-muted">Save the connection above first.</p>
+            )}
+          </div>
+        )}
+      </section>
+
+      {/* Test a search */}
+      <section
+        aria-labelledby="search-test"
+        className="border border-border rounded-lg p-4 space-y-3"
+      >
+        <h2 id="search-test" className="text-base font-semibold">
+          Test a search
+        </h2>
+        <form onSubmit={(e) => void runTest(e)} className="flex flex-wrap gap-2" role="search">
+          <label htmlFor="search-test-query" className="sr-only">
+            A question to test
+          </label>
+          <input
+            id="search-test-query"
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Ask what you would ask your AI client"
+            maxLength={300}
+            className="flex-1 min-w-0 bg-bg-muted border border-border rounded-md px-3 py-2 text-sm"
+          />
+          <button
+            type="submit"
+            disabled={!query.trim() || busy !== null}
+            className="bg-accent text-white text-sm font-medium px-4 py-2 rounded-md hover:bg-accent/90 disabled:opacity-60"
+          >
+            {busy === "test" ? "Searching…" : "Test"}
+          </button>
+        </form>
+        {test && (
+          <div className="space-y-2" data-testid="search-test-results">
+            <p className="text-xs text-text-muted">
+              {test.engine === "keywords+meaning" ? "Keywords + meaning" : "Keywords"} · {test.ms}{" "}
+              ms
+              {test.vector === "failed" && " · search by meaning failed, keywords only"}
+            </p>
+            {!test.relevant && (
+              <p className="text-sm font-medium">
+                Nothing relevant found.
+                {test.weakLeads.length > 0 && (
+                  <span className="font-normal text-text-dim">
+                    {" "}
+                    Weak leads, probably not the answer:
+                  </span>
+                )}
+              </p>
+            )}
+            <ol className="divide-y divide-border rounded-md border border-border">
+              {(test.relevant ? test.results : test.weakLeads).map((r) => (
+                <li key={r.path} className="px-3 py-2 min-w-0">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-sm text-text break-all">{r.path}</span>
+                    {!test.relevant && <Badge tone="muted">weak lead</Badge>}
+                    {r.foundBy.map((f) => (
+                      <Badge key={f} tone={f === "meaning" ? "accent" : "muted"}>
+                        {f === "meaning" ? "by meaning" : "by keywords"}
+                      </Badge>
+                    ))}
+                  </div>
+                  {r.heading && (
+                    <p className="text-[11px] text-text-muted break-words">{r.heading}</p>
+                  )}
+                  {r.passage && (
+                    <p className="text-xs text-text-dim line-clamp-2 break-words">{r.passage}</p>
+                  )}
+                </li>
+              ))}
+            </ol>
+          </div>
+        )}
+      </section>
+
+      {/* Measure */}
+      <section
+        aria-labelledby="search-eval"
+        className="border border-border rounded-lg p-4 space-y-3"
+      >
+        <h2 id="search-eval" className="text-base font-semibold">
+          Measure on your own questions
+        </h2>
+        <p className="text-xs text-text-dim">
+          Paste up to 60 questions with the note that answers each one (or null when the answer is
+          not in your notes). Only numbers come back; the questions are not kept. Example:{" "}
+          <code className="break-all">
+            [{"{"}&quot;question&quot;: &quot;When is the party?&quot;, &quot;expected&quot;:
+            &quot;Events/party.md&quot;{"}"}]
+          </code>
+        </p>
+        <form onSubmit={(e) => void runEval(e)} className="space-y-2">
+          <label htmlFor="search-eval-questions" className="sr-only">
+            Questions (JSON)
+          </label>
+          <textarea
+            id="search-eval-questions"
+            value={questions}
+            onChange={(e) => setQuestions(e.target.value)}
+            rows={4}
+            className="w-full bg-bg-muted border border-border rounded-md px-3 py-2 text-xs font-mono"
+          />
+          <button
+            type="submit"
+            disabled={!questions.trim() || busy !== null}
+            className="text-xs font-medium px-3 py-1.5 rounded-md border border-border hover:bg-bg-muted disabled:opacity-60"
+          >
+            {busy === "eval" ? "Measuring…" : "Measure"}
+          </button>
+        </form>
+        {state.lastEval && (
+          <div className="space-y-2" data-testid="search-last-eval">
+            <p className="text-xs text-text-muted">
+              Last measure {when(state.lastEval.at)} on {state.lastEval.questions} questions.
+            </p>
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs">
+                <thead>
+                  <tr className="text-left text-text-muted">
+                    <th className="py-1 pr-2 font-medium">Search</th>
+                    <th className="py-1 pr-2 font-medium">Found first</th>
+                    <th className="py-1 pr-2 font-medium">In top 5</th>
+                    <th className="py-1 pr-2 font-medium">Wrong answers</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {state.lastEval.engines.map((e) => (
+                    <tr key={e.engine} className="border-t border-border">
+                      <td className="py-1 pr-2">{e.engine}</td>
+                      <td className="py-1 pr-2">{pct(e.overall.r1)}</td>
+                      <td className="py-1 pr-2">{pct(e.overall.r5)}</td>
+                      <td className="py-1 pr-2">
+                        {e.falsePositives} of {e.negatives}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="text-[11px] text-text-muted">
+              “Wrong answers”: questions without an answer in your notes that still got results.
+            </p>
+            {on && state.lastEval.suggestedMinSimilarity !== null && (
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <span className="text-text-dim">
+                  Suggested strictness: {state.lastEval.suggestedMinSimilarity} (now{" "}
+                  {state.thresholds.minSimilarity}).
+                </span>
+                <button
+                  type="button"
+                  disabled={busy !== null}
+                  onClick={() =>
+                    // fire-and-forget OK: errors are shown in the section.
+                    void post(
+                      {
+                        action: "threshold",
+                        minSimilarity: state.lastEval!.suggestedMinSimilarity,
+                      },
+                      "threshold",
+                      "Strictness updated."
+                    )
+                  }
+                  className="font-medium px-2 py-1 rounded-md border border-border hover:bg-bg-muted disabled:opacity-60"
+                >
+                  Use it
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}

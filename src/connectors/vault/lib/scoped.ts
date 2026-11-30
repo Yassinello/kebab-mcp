@@ -145,11 +145,22 @@ export interface VaultReadFilter {
   visible(path: string): boolean;
   canRead(path: string): boolean;
   folder(folder: string | undefined): { arg: string | undefined; ok: boolean };
+  /**
+   * MSR-06: the folders the caller may read (with a trailing slash), or null
+   * when no read zone applies. A pre-filter for stores that filter on
+   * metadata (the vector index); `visible` stays the rule.
+   */
+  readPrefixes: string[] | null;
 }
 
 export function vaultReadFilter(scope: VaultCallerScope | null): VaultReadFilter {
   if (scope === null) {
-    return { visible: () => true, canRead: () => true, folder: (f) => ({ arg: f, ok: true }) };
+    return {
+      visible: () => true,
+      canRead: () => true,
+      folder: (f) => ({ arg: f, ok: true }),
+      readPrefixes: null,
+    };
   }
   const s = scope;
   const zonedWrites = s.access === "assist" || s.write !== null;
@@ -167,6 +178,7 @@ export function vaultReadFilter(scope: VaultCallerScope | null): VaultReadFilter
 
   return {
     canRead,
+    readPrefixes: zonedReads ? [...new Set([...(s.read ?? []), ...(s.write ?? [])])] : null,
     visible(path: string): boolean {
       // Legacy caller (no folder, not assist): only other agents' notes leave
       // the listings; stored paths are compared as they are.
