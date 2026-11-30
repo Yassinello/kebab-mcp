@@ -11,60 +11,40 @@ export const MANIFESTO_TITLE = "Your brain should stay home.";
 export const MANIFESTO: ManifestoBlock[] = [
   {
     kind: "p",
-    text: "I'm Yassine. I'm French, I'm a geek, and on a normal day I talk to more AIs than people.",
+    text: "I'm Yassine. On a normal day I talk to more AIs than people: Claude to think, ChatGPT because half my clients live in it, Codex and Claude Code when I build. Each one is brilliant. Not one of them has ever met me.",
   },
   {
     kind: "p",
-    text: "Claude to write and think. ChatGPT because half the people I work with live in it. Claude Code and Codex when I build. Then the same apps again at home, on another laptop and on my phone. Each one is brilliant. Not one of them has ever met me.",
+    text: "So I repeat myself. Who I am, what I'm working on, how I like things done. I reconnect the same mail and calendar in every app, and the skill I polished in one doesn't exist in the next.",
   },
   {
     kind: "p",
-    text: "So every week I do the same chores. I reconnect my mail, my calendar and my notes, one app at a time. I explain again who I am, what I'm working on, that I like short answers and no meetings before ten. I teach again how I prepare a meeting or write my weekly review, because the skill I polished in one app does not exist in the next. It feels like moving house every Monday and unpacking the same boxes.",
+    text: "That's the annoying part. The serious part is underneath. For twenty years, platforms learned what we click. Assistants learn what we think: our doubts, our projects, our health, the people we work with, the decisions we haven't made yet. It is the most intimate record of a person ever put together, and it is being put together inside a handful of companies.",
   },
   {
     kind: "p",
-    text: "Underneath, there is a quieter problem. Everything I tell these assistants ends up in their kitchen: my projects, my clients, the names of the people I work with. Terms change, settings move, and I'm supposed to trust that my data will only be used the way I would want. I don't want to trust. I want to hold it.",
+    text: "Memory is becoming their moat. The more an assistant knows you, the harder it is to leave, and the longer you stay, the more it knows. Terms change, ads arrive, models are retired, and your context follows their business, not yours. Now agents act in our name: they send the email, book the meeting, move the money. Who holds the keys is no longer an abstract question.",
   },
   {
     kind: "p",
-    text: "I'm not asking anyone to give up the AI labs. Their models are extraordinary and I use them every day. I'm asking for a fair split: they bring the intelligence, I keep the context. Who I am, what I know, how I work and the tools I've connected are mine. They should live on my account, and every AI I invite in should read from the same place.",
+    text: "I'm not giving up the AI labs. Their models are extraordinary and I use them every day. I want a fair split: they bring the intelligence, I keep the context. Who I am, what I know, how I work and the tools I've connected should live on my account, and every AI I invite in should read from the same place, on a leash I choose.",
   },
   {
     kind: "p",
-    text: "What convinced me was my own chief of staff, the assistant that sends me a morning brief and remembers what I promised. In one year it moved three times. It started on OpenClaw, then went to Hermes, and today it runs on Claude Code. Each move was a good one: better tools, better models. Each would have meant starting from zero, if its brain had lived inside the runtime.",
-  },
-  {
-    kind: "p",
-    text: "It didn't. It lived in Doggybrain. The runtime changed, the brain stayed.",
+    text: "My own chief of staff made the case for me. In one year it ran on OpenClaw, then Hermes, then Claude Code. Each move was a good one, and each would have meant starting from zero. It didn't: its brain lived in Doggybrain.",
   },
   { kind: "quote", text: "The runtime is a guest. The brain is home." },
   {
     kind: "p",
-    text: "Runtimes will keep changing every few months, and that's fine: that is what progress looks like. Your brain shouldn't have to pack its bags every time.",
+    text: "So Doggybrain is deliberately boring in the right places. Your account, free plans, ten minutes to set up. One link per AI, one leash each: some act, some ask first, some only read. Anything sent in your name waits for your OK. It's open source under the AGPL, because you should be able to read the code that holds your memory, and nobody, me included, should be able to quietly close it later.",
   },
   {
     kind: "p",
-    text: "So Doggybrain is deliberately boring in the right places. It runs on your own account, on free plans, set up in about ten minutes. It speaks MCP, the plug every serious AI client now understands. Claude, ChatGPT, Codex, Hermes, OpenClaw: one link each, and one leash each. Some act directly, some ask before every move, some only read. Anything sent in your name waits for your OK. Change your mind about one of them, revoke its key, and it's gone, without touching the others.",
+    text: "Owning your data shouldn't be a political statement or a weekend project. We already keep our papers in our own drawer, choose our bank, leave with our things. Our second brain deserves the same habit. And it's simply efficient: what I tell Claude on Tuesday, ChatGPT knows on Thursday.",
   },
   {
     kind: "p",
-    text: "It's open source, under the AGPL, because you should be able to read the code of the thing that holds your memory, and because nobody, me included, should be able to quietly close it later.",
-  },
-  {
-    kind: "p",
-    text: "A word on being European about it, minus the sermon. I don't think the answer to big platforms is a lecture or one more form to fill in. It's a habit we already have everywhere else: you keep your papers in your own drawer, you choose your bank, you can leave with your things. Owning your data shouldn't be a political statement or a weekend project. It should be the default, and it should take ten minutes.",
-  },
-  {
-    kind: "p",
-    text: "And it's simply more efficient. When every AI reads the same page about you, nobody asks who you are. When they all search the same notes, what I told Claude on Tuesday is there for ChatGPT on Thursday. When I improve a skill once, it's better everywhere. That isn't ideology. It's time back.",
-  },
-  {
-    kind: "p",
-    text: "Why a dog? Because that's what a good assistant is like. It fetches. It remembers where things are buried. It's glad to see you. It doesn't cross the road without you, and you decide how long the leash is. We named him César, after the chimp in Planet of the Apes who ends up smarter than everyone around him. Ours kept his manners. For now.",
-  },
-  {
-    kind: "p",
-    text: "Doggybrain isn't finished. Search will get sharper, more places to keep your notes are coming, and a Runner will let your assistant work while you sleep. The principle won't move: your brain is yours, it lives on your account, and it goes wherever you go.",
+    text: "Why a dog? It fetches, it remembers where things are buried, and it never crosses the road without you. You decide how long the leash is.",
   },
   { kind: "p", text: "Adopt him. Teach him once. Take him everywhere." },
 ];
