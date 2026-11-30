@@ -26,6 +26,11 @@ import { blobSha, createKvVaultBackend } from "@/connectors/vault/lib/kv-backend
 import { vaultSearch } from "@/connectors/vault/lib/github";
 import { createLexicalEngine } from "@/connectors/vault/lib/search/lexical";
 import type { NoteSource } from "@/connectors/vault/lib/search/sources";
+import { answerMode, answerPaths, hybridSearch } from "@/connectors/vault/lib/search/hybrid";
+import { createVectorEngine } from "@/connectors/vault/lib/search/vector";
+import { memoryVectorIndex, type VectorIndex } from "@/connectors/vault/lib/search/vector-index";
+import type { EvalAnswer } from "@/connectors/vault/lib/search/evaluate";
+import { fakeEmbedder } from "../../helpers/fake-embedder";
 
 export const SEARCH_SAMPLE_DIR = join(__dirname, "search", "vault");
 export const SEARCH_QUESTIONS = join(__dirname, "search", "questions.json");
@@ -110,10 +115,23 @@ export async function evaluateSearch(
 
 // ── The three engines over the sample ──────────────────────────────────
 
+export type AnswerSearcher = (query: string) => Promise<EvalAnswer>;
+
+/**
+ * MSR-04: the threshold for the CI fake embedder (bag of stems — no
+ * meaning). Calibrated on this sample like the real providers' are on the
+ * owner's questions (`npm run eval:bakeoff`).
+ */
+export const FAKE_MIN_SIMILARITY = 0.65;
+
 export interface SampleEngines {
   legacyGithub: Searcher;
   legacyKv: Searcher;
   index: Searcher;
+  /** The index with the "nothing relevant" threshold (MSR-04): relevant results or weak leads. */
+  keywords: AnswerSearcher;
+  /** Keywords + a vector engine (fake embedder, in memory), fused by RRF, with the threshold. */
+  fakeHybrid: AnswerSearcher;
   /** Restore what the GitHub engine changed (global fetch, env). */
   restore(): void;
 }
@@ -160,6 +178,39 @@ export async function sampleEngines(dir = SEARCH_SAMPLE_DIR): Promise<SampleEngi
   for (let i = 0; i < 20; i++)
     if ((await engine.reindex(undefined, { budgetMs: 60_000 })).finished) break;
 
+  const vectorIndex: VectorIndex = memoryVectorIndex(fakeEmbedder());
+  const vector = createVectorEngine({
+    kv: () => idxMem.kv as unknown as KVStore,
+    index: vectorIndex,
+    namespace: "eval",
+    source: () => source,
+    dailyBudget: 1_000_000,
+    dailyLimit: 1_000_000,
+  });
+  for (let i = 0; i < 20; i++)
+    if ((await vector.reindex(undefined, { budgetMs: 60_000 })).finished) break;
+
+  const answer =
+    (withVector: boolean): AnswerSearcher =>
+    async (q) => {
+      const r = await hybridSearch(
+        {
+          lexical: engine,
+          vector: withVector ? vector : null,
+          minSimilarity: FAKE_MIN_SIMILARITY,
+        },
+        q,
+        { k: 10 }
+      );
+      return {
+        paths: answerPaths(r),
+        mode: answerMode(r),
+        relevant: r.relevant,
+        similarity: r.signals.similarity,
+        coverage: r.signals.coverage,
+      };
+    };
+
   return {
     legacyGithub: async (q) => (await vaultSearch(q, undefined, 10, 1)).results.map((r) => r.path),
     legacyKv: async (q) => {
@@ -170,6 +221,8 @@ export async function sampleEngines(dir = SEARCH_SAMPLE_DIR): Promise<SampleEngi
       }
     },
     index: async (q) => (await engine.search(q, { k: 10 })).hits.map((h) => h.path),
+    keywords: answer(false),
+    fakeHybrid: answer(true),
     restore() {
       globalThis.fetch = savedFetch;
       if (savedEnv.pat === undefined) delete process.env.GITHUB_PAT;

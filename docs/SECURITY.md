@@ -170,6 +170,20 @@ A device may carry vault folders (`vaultWrite`, `vaultRead`; folders with a trai
 
 Not covered: `vault_move` of a note inside the zone does not add `agent:` to it (the note is not rewritten).
 
+### 3b-bis. Search by meaning: what leaves the instance (MSR-03)
+
+The keywords search index (`vsearch:*` keys in the instance KV) never leaves the instance. Search by meaning is **off by default**; the admin turns it on in Memory → Search after a notice that names the services, when they receive text and what they keep (owner decision, `docs/specs/memoire-cdc.md`). When it is on:
+
+| Provider | Receives | When | Keeps (per the provider's published policy, see `docs/research/2026-11-embeddings-benchmark.md`) |
+| --- | --- | --- | --- |
+| Upstash Vector, hosted `openai/text-embedding-3-small` (default) | Each passage of each note (title, section heading, ≤ ~400 words; all folders, `Raw/` included) and the text of every `vault_search` query | Indexing (once per note version), each search | Upstash stores the vectors, the passage text (`data` field of the hosted-model API), the note path, section heading and provenance flags in **your** index until you delete them; it forwards the text to OpenAI to embed it — OpenAI does not train on API data and keeps it up to 30 days for abuse monitoring |
+| Cloudflare Workers AI `@cf/baai/bge-m3` + Upstash Vector without model | Same text to Cloudflare; Upstash only gets vectors, path, heading, flags | Same | Cloudflare: no retention, no training (Workers AI data usage); Upstash: vectors and metadata until deleted |
+
+- Credentials (`UPSTASH_VECTOR_REST_URL` / `_TOKEN`, `WORKERS_AI_ACCOUNT_ID` / `WORKERS_AI_API_TOKEN`) come from the environment or the credential store (`cred:*`): never shown again in the dashboard, never exported. Only admin browser-session writes change them or the switch.
+- One namespace per tenant (`doggybrain-<tenant>`). A profile's read folders are applied twice to vector results: as a metadata filter on the path in the query, then again on every hit before ranking and counting; notes under `Agents/` stay hidden from other tokens. External and agent notes keep their framing.
+- Turning it off stops every call to the providers; *Also delete the data stored* deletes the namespace and the local bookkeeping (`vsearch:vec:*`).
+- If a provider fails, `vault_search` answers from keywords only and says so; writes never wait for the vector index (it is updated after the response and caught up by the progressive indexing).
+
 ### 3c. URLs at the `assist` level (AGT-14, AGT-15)
 
 - A tool that loads a URL or spends a paid quota is only available to an `assist` device when it is on its tool list. Each call counts against its daily `egress` budget (default 200), and the **hostname** of each URL the instance validates for it (first URL and every redirect hop the SSRF guard sees) is logged as `[Doggybrain] egress <deviceId> <hostname>` and recorded as an `egress` event of the device's audit (3d) — never the path or the query.

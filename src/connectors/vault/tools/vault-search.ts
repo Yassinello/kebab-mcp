@@ -6,8 +6,15 @@ import {
   vaultScopeOf,
   VaultZoneError,
 } from "../lib/scoped";
-import { getVaultSearchEngine } from "../lib/select";
+import { getVaultSearchEngine, getVaultSemantic } from "../lib/select";
 import { SearchIndexNotReadyError } from "../lib/search/lexical";
+import {
+  answerMode,
+  hybridSearch,
+  LOW_CONFIDENCE_NOTE,
+  type HybridHit,
+} from "../lib/search/hybrid";
+import { minSimilarityFor } from "../lib/search/semantic";
 import { noteProvenance, type Provenance } from "../lib/provenance";
 import { bestSnippet, queryTerms } from "../lib/search-rank";
 import { validateVaultPath } from "../lib/paths";
@@ -65,10 +72,32 @@ interface SearchParams {
 /** Why the index did not answer (the legacy search does). */
 type Fallback = { fallback: "building" | "unavailable" | "query" };
 
+/** What vault_search says about each note it returns (MSR-05, MSR-06 framing). */
+function resultOf(h: HybridHit, terms: ReturnType<typeof queryTerms>, weak = false) {
+  return {
+    name: h.path.split("/").pop() || h.path,
+    path: h.path,
+    provenance: h.provenance,
+    // AGT-08: a note written by an unattended agent is framed as untrusted.
+    ...(h.agent ? { agent: true } : {}),
+    ...(weak ? { weak: true } : {}),
+    matches: [h.passage ? bestSnippet(h.passage.text, terms) : `Title match: ${h.title}`],
+    // MSR-05 (additive): the best passage of the note and its section.
+    heading: h.passage?.heading ?? null,
+    passage: h.passage?.text ?? null,
+    // MSR-04 (additive): which engine found the note.
+    foundBy: h.foundBy,
+  };
+}
+
 /**
- * MSR-01 / MSR-05 / MSR-06: the search index. Returns a `Fallback` when the
- * index cannot answer (not built yet, unavailable, or a query of stopwords
- * only) — the caller then uses the legacy search.
+ * MSR-01 / MSR-03 / MSR-04 / MSR-05 / MSR-06: the search index — keywords,
+ * plus meaning when it is on — and the relevance threshold: below it,
+ * "Nothing relevant found." with ≤ 3 weak leads when meaning was searched
+ * too, or the results flagged `confidence: "low"` with keywords only.
+ * Returns a `Fallback` when the index cannot answer (not built yet,
+ * unavailable, or a query of stopwords only) — the caller then uses the
+ * legacy search.
  */
 async function searchIndex(params: SearchParams, limit: number, page: number) {
   const engine = getVaultSearchEngine();
@@ -91,36 +120,92 @@ async function searchIndex(params: SearchParams, limit: number, page: number) {
   if (!folder.ok) {
     return { totalCount: 0, page, count: 0, method: "index" as const, results: [] };
   }
+  const semantic = await getVaultSemantic();
+  const vector = semantic.state === "on" ? semantic.engine : null;
+  if (vector) {
+    try {
+      await vector.refreshIfDue();
+    } catch (err) {
+      console.warn(`[Doggybrain] vector index refresh skipped: ${toMsg(err)}`);
+    }
+  }
   let found;
   try {
-    found = await engine.search(params.query, {
-      k: limit,
-      offset: (page - 1) * limit,
-      folder: folder.arg,
-      readZones: filter.visible,
-    });
+    found = await hybridSearch(
+      {
+        lexical: engine,
+        vector,
+        minSimilarity: minSimilarityFor(semantic.settings),
+      },
+      params.query,
+      {
+        k: limit,
+        offset: (page - 1) * limit,
+        folder: folder.arg,
+        readZones: filter.visible,
+        readPrefixes: filter.readPrefixes,
+      }
+    );
   } catch (err) {
     if (err instanceof SearchIndexNotReadyError) return { fallback: "building" } satisfies Fallback;
     console.warn(`[Doggybrain] search index unavailable, legacy search used: ${toMsg(err)}`);
     return { fallback: "unavailable" } satisfies Fallback;
   }
+  if (found.vectorError) {
+    console.warn(`[Doggybrain] search by meaning failed, keywords only: ${found.vectorError}`);
+  }
   const terms = queryTerms(params.query);
+  const engineLabel = found.vector === "on" ? "keywords+meaning" : "keywords";
+  const note =
+    found.vector === "failed"
+      ? "Search by meaning is unavailable right now: these results come from keywords only."
+      : semantic.state === "not-configured"
+        ? "Search by meaning is on but not set up: these results come from keywords only."
+        : null;
+  const mode = answerMode(found);
+  if (mode === "low" && found.hits.length > 0) {
+    // Keywords only, below the threshold: the results anyway (never an empty
+    // answer when notes match), flagged low confidence.
+    return {
+      totalCount: found.total,
+      page,
+      count: found.hits.length,
+      method: "index" as const,
+      engine: engineLabel,
+      confidence: "low" as const,
+      note: note ? `${LOW_CONFIDENCE_NOTE} ${note}` : LOW_CONFIDENCE_NOTE,
+      results: found.hits.map((h) => resultOf(h, terms, true)),
+    };
+  }
+  if (mode === "nothing") {
+    return {
+      totalCount: 0,
+      page,
+      count: 0,
+      method: "index" as const,
+      engine: engineLabel,
+      ...(note ? { note } : {}),
+      relevant: false,
+      message: "Nothing relevant found.",
+      results: [],
+      // Owner decision 4: at most 3 weak leads, labelled as such.
+      ...(page === 1 && found.weakLeads.length
+        ? {
+            weakLeads: found.weakLeads.map((h) => resultOf(h, terms, true)),
+            weakLeadsNote:
+              "Weak leads: these notes share a few words or ideas with the question but probably do not answer it.",
+          }
+        : {}),
+    };
+  }
   return {
     totalCount: found.total,
     page,
     count: found.hits.length,
     method: "index" as const,
-    results: found.hits.map((h) => ({
-      name: h.path.split("/").pop() || h.path,
-      path: h.path,
-      provenance: h.provenance,
-      // AGT-08: a note written by an unattended agent is framed as untrusted.
-      ...(h.agent ? { agent: true } : {}),
-      matches: [h.passage ? bestSnippet(h.passage.text, terms) : `Title match: ${h.title}`],
-      // MSR-05 (additive): the best passage of the note and its section.
-      heading: h.passage?.heading ?? null,
-      passage: h.passage?.text ?? null,
-    })),
+    engine: engineLabel,
+    ...(note ? { note } : {}),
+    results: found.hits.map((h) => resultOf(h, terms)),
   };
 }
 

@@ -134,6 +134,26 @@ Root scope only (`403 root_only` with a tenant). Reads: admin (`withAdminAuth`).
 
 `POST /api/oauth/authorize` (the consent page) requires `profileId` to approve (`400 invalid_profile` when absent or unknown); the client is bound to that profile when the code is exchanged. The older `label`, `skillTags`, `profile` and `access` fields are ignored. MCP `kebab_config` never changes a client's profile (all levels refused), and backups never write nor delete `brainprofile:*` keys, the full import included.
 
+### GET|POST /api/admin/vault/reindex
+
+Memory spec v2 (MSR-01/02). GET: the keywords index status (state, notes, passages, built / synced, job). POST `{ restart? }` (browser session): runs or resumes a full reindex for ~40 s; call again until `progress.finished`.
+
+### GET|POST /api/admin/vault/semantic
+
+Search by meaning (MSR-03/07). GET: `settings` (`enabled`, `provider`: `upstash` | `workers-ai`, `acceptedAt`, `minSimilarity`), `credentials` (booleans only, never values), `index` (hosted model, dimension, `problem` in plain words when the index does not fit the provider), `lexical` and `vector` status (notes, passages, sync, progress, `etaMs`, today's `quota`), `thresholds`, `lastEval`. POST (browser session): `{ action: "enable", provider, accept: true }` (refused without credentials, with an unsuitable index, or without `accept`), `{ action: "disable", forget? }` (`forget` deletes this instance's vectors), `{ action: "credentials", vars }` (only `UPSTASH_VECTOR_REST_URL`, `UPSTASH_VECTOR_REST_TOKEN`, `WORKERS_AI_ACCOUNT_ID`, `WORKERS_AI_API_TOKEN`; saved like connector credentials), `{ action: "threshold", minSimilarity: number | null }`.
+
+### GET|POST /api/admin/vault/vector-reindex
+
+The vector equivalent of `/reindex`. GET: vector index status. POST `{ restart? }` (browser session): one step (~40 s) of the progressive indexing, within the daily budget of updates; `restart` deletes this instance's vectors first. 409 when search by meaning is off or not set up.
+
+### GET /api/admin/vault/search-test?q=
+
+The "Test a search" box: the first 10 notes for the owner (no read zone) with `foundBy`, section and a short passage, and `mode`: `relevant`, `nothing` (keywords + meaning below the threshold: show `weakLeads`) or `low` (keywords only below the threshold: the results, low confidence); the relevance `signals` and their thresholds. The query goes to the vector provider when search by meaning is on.
+
+### POST /api/admin/vault/search-eval
+
+`{ questions: [{ question, expected: path | path[] | null, lang?, kind?, category? }] }` (≤ 60; browser session). Returns, for `keywords` and (when on) `keywords + meaning`: R@1/5/10, MRR, by category, negatives answered with confidence (`falsePositives`) and with low confidence (`lowConfidence`), latency p50/p95, the rank of the expected note per question, and `suggestedMinSimilarity`. Metrics only; the questions are not stored, the summary is (`lastEval`).
+
 ### GET /api/admin/approvals
 
 - **Auth:** admin (`withAdminAuth`), root scope only.

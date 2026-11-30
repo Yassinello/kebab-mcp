@@ -46,6 +46,11 @@ export interface EngineSearchOptions {
   folder?: string | undefined;
   /** Only notes this predicate accepts; null/undefined = every note. */
   readZones?: PathFilter | null | undefined;
+  /**
+   * The folders `readZones` allows (trailing slash), when it is a read zone:
+   * a pre-filter for engines that filter on metadata. `readZones` stays the rule.
+   */
+  readPrefixes?: readonly string[] | null | undefined;
 }
 
 export interface EngineHit {
@@ -58,6 +63,17 @@ export interface EngineHit {
   provenance: Provenance;
   /** The note was written by an unattended agent (`agent:` frontmatter). */
   agent: boolean;
+  /**
+   * MSR-04, lexical engine: the share (0–1) of the query's words the note
+   * contains, each word weighted by its rarity (IDF). A relevance signal
+   * comparable across queries, unlike the BM25 score.
+   */
+  coverage?: number | undefined;
+  /**
+   * MSR-04, vector engine: the similarity (0–1, higher is closer) of the
+   * note's best passage to the query, as the vector store reports it.
+   */
+  similarity?: number | undefined;
 }
 
 export interface EngineSearchResult {
