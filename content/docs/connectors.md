@@ -13,7 +13,7 @@ There are two places those env vars can live:
 - **Vercel project env vars** (or `.env.local` for local dev) — frozen at the deploy boundary, take precedence on conflict.
 - **Upstash KV** (via the dashboard "Save" button) — persists instantly across cold starts, no redeploy. This is the default for credentials saved through `/config → Connectors`.
 
-The dashboard always reflects the merged view: a connector configured via either path shows as **Active**. If you save in the dashboard but the badge doesn't flip, check **Advanced → Storage** — if you're in `Filesystem (temporary)` mode, the credential vanishes on the next cold start. The fix is to provision Upstash (Vercel Marketplace one-clicks the integration).
+The dashboard always reflects the merged view: a connector configured via either path shows as **Active**. If you save in the dashboard but the badge doesn't flip, check **Settings → Storage** — if you're in `Filesystem (temporary)` mode, the credential vanishes on the next cold start. The fix is to provision Upstash (Vercel Marketplace one-clicks the integration).
 
 ## Google Workspace
 
@@ -101,7 +101,7 @@ Required: nothing. A core connector, always loaded, even when the Memory Vault c
 
 Provides 3 tools:
 
-- `memory_remember(subject, fact, category, source, tags?, replaces?)` adds one line to `Memory/<subject>.md` (the note is created when the subject is new), with its source and today's date: `- [preference] Prefers meetings in the morning #agenda (source: Telegram, 2026-11-29)`. An exact duplicate is not written. The answer lists up to 5 nearby facts on the subject; `replaces` substitutes one of them. Every write checks the version of the note it read. For an `assist` device it creates a `fact` proposal instead (Proposals page; new facts without conflict can be accepted together).
+- `memory_remember(subject, fact, category, source, tags?, replaces?)` adds one line to `Memory/<subject>.md` (the note is created when the subject is new), with its source and today's date: `- [preference] Prefers meetings in the morning #agenda (source: Telegram, 2026-11-29)`. An exact duplicate is not written. The answer lists up to 5 nearby facts on the subject; `replaces` substitutes one of them. Every write checks the version of the note it read. For an `assist` device it creates a `fact` proposal instead (Inbox; new facts without conflict can be accepted together).
 - `memory_recall(query?, subject?, k?)` ranks the facts of `Memory/` with the vault search ranking (accents and case ignored, stopwords dropped, the subject counting double), within the device's read folders. Each fact comes with its subject, category, source, date and id. Facts of a note written by an agent are framed as untrusted content.
 - `memory_forget(id)` deletes the line of one fact; the note is kept. `open` effect: full access only.
 
