@@ -2,6 +2,13 @@
 
 All notable changes to Kebab House (formerly Kebab MCP).
 
+## [0.1.24](https://github.com/Yassinello/kebab-mcp/compare/v0.1.23...v0.1.24) (2026-11-30)
+
+
+### Features
+
+* **profiles:** Profiles v3 — the profile carries every setting, one rule per tool, owner approval everywhere ([#103](https://github.com/Yassinello/kebab-mcp/issues/103)) ([a479352](https://github.com/Yassinello/kebab-mcp/commit/a47935227f44c5a632f8008693921916339eb3ff))
+
 ## [0.1.23](https://github.com/Yassinello/kebab-mcp/compare/v0.1.22...v0.1.23) (2026-11-29)
 
 
