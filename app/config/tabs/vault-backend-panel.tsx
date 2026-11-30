@@ -141,7 +141,7 @@ export function VaultBackendPanel() {
       <p className="text-sm">{describeBackend(status)}</p>
       <p className="text-xs text-text-dim">
         Choose where notes are stored, and move them, in{" "}
-        <a className="text-accent underline" href="/config?tab=memory&section=storage">
+        <a className="text-accent-ink underline" href="/config?tab=memory&section=storage">
           Memory → Storage
         </a>
         .

@@ -136,7 +136,7 @@ const INPUT = "w-full min-w-0 rounded-md border border-border bg-bg px-2 py-1.5 
 function Badge({ children, tone }: { children: React.ReactNode; tone: "accent" | "muted" | "ok" }) {
   const cls =
     tone === "accent"
-      ? "border-accent/30 bg-accent/5 text-accent"
+      ? "border-accent/30 bg-accent/5 text-accent-ink"
       : tone === "ok"
         ? "border-green/30 bg-green/5 text-green"
         : "border-border bg-bg-muted text-text-dim";
@@ -271,7 +271,7 @@ function GithubSetup({
         <li>
           On GitHub, create a{" "}
           <a
-            className="text-accent underline"
+            className="text-accent-ink underline"
             href="https://github.com/settings/personal-access-tokens/new"
             target="_blank"
             rel="noreferrer"
@@ -469,7 +469,7 @@ function DriveSetup({
       <p className="text-xs text-text-dim">
         Doggybrain uses the Google account of the Google Workspace connector. It needs access to
         Google Drive files, which the connector does not ask for by default:{" "}
-        <a className="text-accent underline" href="/api/auth/google?storage=full">
+        <a className="text-accent-ink underline" href="/api/auth/google?storage=full">
           connect Google with storage access
         </a>
         , then paste the new refresh token in Connectors → Google Workspace (edit the account).
@@ -477,7 +477,7 @@ function DriveSetup({
       </p>
       <p className="text-[11px] text-text-muted">
         Prefer narrower access?{" "}
-        <a className="text-accent underline" href="/api/auth/google?storage=file">
+        <a className="text-accent-ink underline" href="/api/auth/google?storage=file">
           Connect with access to Doggybrain&apos;s own files only
         </a>
         . Then create a new folder below: notes that Obsidian or another app adds to it stay
@@ -537,7 +537,7 @@ function DriveSetup({
               <nav aria-label="Folder path" className="flex flex-wrap items-center gap-1 text-xs">
                 <button
                   type="button"
-                  className="text-accent underline"
+                  className="text-accent-ink underline"
                   disabled={off}
                   onClick={() => void open([])}
                 >
@@ -548,7 +548,7 @@ function DriveSetup({
                     <span aria-hidden="true">/</span>
                     <button
                       type="button"
-                      className="text-accent underline break-all text-left"
+                      className="text-accent-ink underline break-all text-left"
                       disabled={off}
                       onClick={() => void open(path.slice(0, i + 1))}
                     >
