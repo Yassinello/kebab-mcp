@@ -2,6 +2,13 @@
 
 All notable changes to Kebab House (formerly Kebab MCP).
 
+## [0.1.32](https://github.com/Yassinello/doggybrain/compare/v0.1.31...v0.1.32) (2026-11-30)
+
+
+### Bug Fixes
+
+* **devices:** keep managed keys in KV only; let new keys use Asks first profiles ([#120](https://github.com/Yassinello/doggybrain/issues/120)) ([7343ab6](https://github.com/Yassinello/doggybrain/commit/7343ab6e8bc8ed990ad2113e2df7a6d6d73ab08f))
+
 ## [0.1.31](https://github.com/Yassinello/doggybrain/compare/v0.1.30...v0.1.31) (2026-11-30)
 
 
