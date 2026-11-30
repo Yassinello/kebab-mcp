@@ -16,7 +16,7 @@
 import { z } from "zod";
 import type { ToolResult } from "@/core/types";
 import { getMessagingProvider, type ProviderMessage } from "../provider";
-import { resolveAccountIdForType } from "../lib/account";
+import { chatAccountRefusal, resolveAccountIdForType } from "../lib/account";
 import { classifyUnipileError } from "../lib/errors";
 import { runRead } from "../lib/read-helpers";
 import { getLogger } from "@/core/logging";
@@ -98,9 +98,19 @@ async function readMessagesBody(args: ReadMessagesArgs): Promise<ToolResult> {
       count: 0,
       items: [],
       error: acct.error,
-      ...(acct.error === "error_account_id_required"
-        ? { available_accounts: acct.available_accounts }
-        : {}),
+      ...("available_accounts" in acct ? { available_accounts: acct.available_accounts } : {}),
+    });
+  }
+
+  // Profiles v3: the chat must belong to an account the profile allows.
+  const refused = await chatAccountRefusal(args.chat_id);
+  if (refused) {
+    return envelope({
+      chat_id: null,
+      count: 0,
+      items: [],
+      error: refused.error,
+      ...(refused.available_accounts ? { available_accounts: refused.available_accounts } : {}),
     });
   }
 

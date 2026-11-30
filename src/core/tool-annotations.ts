@@ -44,7 +44,7 @@ export function deriveToolTitle(name: string): string {
 }
 
 /** The display title of a tool (explicit `title`, else derived from the name). */
-export function toolTitle(tool: Pick<ToolDefinition, "name" | "title">): string {
+export function toolTitle(tool: { name: string; title?: string | undefined }): string {
   return tool.title?.trim() || deriveToolTitle(tool.name);
 }
 

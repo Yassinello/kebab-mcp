@@ -1,14 +1,14 @@
 ---
 name: chief-of-staff-brief
 description: >-
-  Use when an unattended assistant (a chief of staff started by a schedule, with no one
+  Use when a client whose profile is Asks first (a chief of staff started by a schedule, no one
   watching) runs the daily brief, or when the owner asks it for "the brief", "the 9am brief"
   or "what needs me today". Reads the agenda, recent mail, notes due to resurface, the
   agent's own state and what waits for the owner (proposals and approvals), then writes a
   short message for a phone chat. Writes nothing durable.
 metadata:
   title: Chief of staff brief
-  summary: "Your unattended assistant's daily message: today, what needs you, what waits for your approval."
+  summary: "Your chief of staff's daily message: today, what needs you, what waits for your approval."
   example: "Run the chief of staff brief"
   icon: "📨"
   tags: [rituals]

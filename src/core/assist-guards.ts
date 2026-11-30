@@ -55,22 +55,22 @@ export function assistParameterRefusal(
   if (toolName === "gmail_label") {
     const bad = labelsOf(a.add).filter((l) => GMAIL_FORBIDDEN_ADD.has(l));
     if (bad.length > 0) {
-      return `Tool "gmail_label" cannot add ${bad.join(" or ")} for an unattended assistant: it would delete or hide the email. Use gmail_label for other labels; only a client with full access can trash an email.`;
+      return `Tool "gmail_label" cannot add ${bad.join(" or ")} for a client whose profile is Asks first: it would delete or hide the email. Use gmail_label for other labels; only a client with full access can trash an email.`;
     }
   }
   if (toolName === "notion_update") {
     if (a.replace_content !== undefined) {
-      return `Tool "notion_update" cannot replace a page body (replace_content) for an unattended assistant: it deletes every existing block. Use append_content instead.`;
+      return `Tool "notion_update" cannot replace a page body (replace_content) for a client whose profile is Asks first: it deletes every existing block. Use append_content instead.`;
     }
     if (a.archive === true) {
-      return `Tool "notion_update" cannot archive a page for an unattended assistant. Only a client with full access can.`;
+      return `Tool "notion_update" cannot archive a page for a client whose profile is Asks first. Only a client with full access can.`;
     }
   }
   if (BROWSER_CONTEXT_TOOLS.has(toolName) && a.context_name !== undefined) {
-    return `Tool "${toolName}" cannot use context_name for an unattended assistant: browser contexts hold the owner's sessions. Call it again without context_name (a fresh, anonymous context).`;
+    return `Tool "${toolName}" cannot use context_name for a client whose profile is Asks first: browser contexts hold the owner's sessions. Call it again without context_name (a fresh, anonymous context).`;
   }
   if (OWNER_CONTEXT_TOOLS.has(toolName)) {
-    return `Tool "${toolName}" browses in the owner's logged-in context, which an unattended assistant can never use.`;
+    return `Tool "${toolName}" browses in the owner's logged-in context, which a client whose profile is Asks first can never use.`;
   }
   return null;
 }

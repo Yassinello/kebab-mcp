@@ -43,7 +43,7 @@ export interface ActivityRow {
   rest: string | null;
 }
 
-/** Tools that, for an unattended assistant, only create a proposal. */
+/** Tools that, for an Asks first client, only create a proposal. */
 const PROPOSING_TOOLS = new Set(["my_context_update", "skill_propose", "memory_remember"]);
 
 /** A legacy call and its proposal event are recorded within this window. */

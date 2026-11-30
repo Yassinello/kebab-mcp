@@ -5,8 +5,7 @@
  * AGT-01 / AGT-03 / AGT-04 / AGT-06a — dashboard pieces of lot A1:
  *   - Devices tab: Suspend / Resume without touching the settings; the
  *     `assist` level is shown for a device that has it but cannot be picked;
- *   - invite modal: an explicit level, preselected on "memory";
- *   - consent form: `assist` is not offered, only kept for a client that has it;
+ *   - invite modal: a profile, preselected on the default one (profiles v3);
  *   - API connections: a warning for tools whose method writes but that are
  *     stored as read-only.
  */
@@ -15,7 +14,6 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { DevicesTab } from "../../app/config/tabs/devices";
 import { DeviceInviteModal } from "../../app/config/tabs/device-invite-modal";
-import { AuthorizeForm } from "../../app/oauth/authorize/authorize-form";
 import { ApiConnectionsSection } from "../../app/config/tabs/api-connections-section";
 
 type Device = Record<string, unknown>;
@@ -96,7 +94,7 @@ describe("DevicesTab — AGT-01 the assist level is selectable since lot A3", ()
   it("AGT-01 — a device that is assist shows its level", async () => {
     devices = [{ ...base, access: "assist" }];
     render(<DevicesTab />);
-    expect(await screen.findByTestId("access-badge")).toHaveTextContent("Unattended assistant");
+    expect(await screen.findByTestId("access-badge")).toHaveTextContent("Asks first");
     fireEvent.click(screen.getByText("Agent"));
     const select = screen.getByLabelText("Change to") as HTMLSelectElement;
     // Its own level is not offered again; the others are.
@@ -111,7 +109,7 @@ describe("DevicesTab — AGT-01 the assist level is selectable since lot A3", ()
     expect([...select.options].map((o) => o.value)).toEqual(["", "read", "memory", "assist"]);
     fireEvent.change(select, { target: { value: "assist" } });
     fireEvent.click(screen.getByRole("button", { name: "Review the change" }));
-    fireEvent.click(screen.getByRole("button", { name: "Change to Unattended assistant" }));
+    fireEvent.click(screen.getByRole("button", { name: "Change to Asks first" }));
     await waitFor(() =>
       expect(posts()).toContainEqual({
         action: "set-access",
@@ -145,72 +143,59 @@ describe("DevicesTab — AGT-01 the assist level is selectable since lot A3", ()
     fireEvent.click(await screen.findByText("Agent"));
     fireEvent.change(screen.getByLabelText("Change to"), { target: { value: "full" } });
     fireEvent.click(screen.getByRole("button", { name: "Review the change" }));
-    fireEvent.click(screen.getByRole("button", { name: "Change to Everything" }));
+    fireEvent.click(screen.getByRole("button", { name: "Change to Acts directly" }));
     expect(await screen.findByText(/separate ADMIN_AUTH_TOKEN/)).toBeTruthy();
   });
 });
 
-describe("DeviceInviteModal — AGT-04 explicit level", () => {
+describe("DeviceInviteModal — profiles v3: the invite carries a profile", () => {
+  const list = {
+    profiles: [
+      { id: "default", name: "Assistant", mode: "full", custom: false, clients: [] },
+      { id: "notes", name: "Notes", mode: "memory", custom: false, clients: [] },
+    ],
+    approvalMode: "link",
+    defaultProfileId: "default",
+  };
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(globalThis.fetch).mockResolvedValue({
-      ok: true,
-      status: 200,
-      json: () =>
-        Promise.resolve({ url: "/welcome/device-claim?token=x", expiresAt: Date.now() + 1000 }),
-    } as unknown as Response);
+    vi.mocked(globalThis.fetch).mockImplementation(async (url) => {
+      const body = String(url).includes("/api/admin/profiles")
+        ? list
+        : { url: "/welcome/device-claim?token=x", expiresAt: Date.now() + 1000 };
+      return { ok: true, status: 200, json: () => Promise.resolve(body) } as unknown as Response;
+    });
   });
 
-  it("AGT-04 — the level is preselected on memory and sent with the invite", async () => {
+  it("preselects the default profile and sends it (with its mode) with the invite", async () => {
     render(<DeviceInviteModal baseUrl="https://kebab.test" onClose={() => undefined} />);
-    const select = screen.getByLabelText("What it can do") as HTMLSelectElement;
-    expect(select.value).toBe("memory");
-    // Lot A3: an invite may also create an unattended assistant.
-    expect([...select.options].map((o) => o.value)).toEqual(["read", "memory", "assist", "full"]);
-    fireEvent.change(screen.getByPlaceholderText(/Claude Code on laptop/), {
-      target: { value: "Laptop" },
-    });
+    const select = screen.getByLabelText("Profile") as HTMLSelectElement;
+    await waitFor(() => expect(select.value).toBe("default"));
+    expect([...select.options].map((o) => o.textContent)).toEqual([
+      "Assistant (Acts directly)",
+      "Notes (Notes only)",
+    ]);
+    fireEvent.change(screen.getByLabelText("Device label"), { target: { value: "Laptop" } });
     fireEvent.click(screen.getByText("Generate invite URL"));
     await waitFor(() =>
-      expect(posts()).toEqual([{ action: "invite", label: "Laptop", access: "memory" }])
+      expect(posts()).toEqual([
+        { action: "invite", label: "Laptop", profileId: "default", access: "full" },
+      ])
     );
   });
 
-  it("AGT-04 — the owner can pick another level", async () => {
+  it("the owner can pick another profile", async () => {
     render(<DeviceInviteModal baseUrl="https://kebab.test" onClose={() => undefined} />);
-    fireEvent.change(screen.getByLabelText("What it can do"), { target: { value: "read" } });
-    fireEvent.change(screen.getByPlaceholderText(/Claude Code on laptop/), {
-      target: { value: "Reader" },
-    });
+    const select = screen.getByLabelText("Profile") as HTMLSelectElement;
+    await waitFor(() => expect(select.value).toBe("default"));
+    fireEvent.change(select, { target: { value: "notes" } });
+    fireEvent.change(screen.getByLabelText("Device label"), { target: { value: "Reader" } });
     fireEvent.click(screen.getByText("Generate invite URL"));
     await waitFor(() =>
-      expect(posts()).toEqual([{ action: "invite", label: "Reader", access: "read" }])
+      expect(posts()).toEqual([
+        { action: "invite", label: "Reader", profileId: "notes", access: "memory" },
+      ])
     );
-  });
-});
-
-describe("AuthorizeForm — AGT-01 assist on the consent page", () => {
-  const props = {
-    query: "client_id=kc_x",
-    clientName: "Agent",
-    clientId: "kc_x",
-    clientKind: "dcr",
-    redirectTarget: "agent.example",
-    redirectIsApp: false,
-    profiles: ["default"],
-  };
-
-  it("AGT-01 — a client that already is assist keeps seeing its level", () => {
-    render(
-      <AuthorizeForm
-        {...props}
-        existing={{ label: "Agent", profile: null, skillTags: null, access: "assist" }}
-      />
-    );
-    const radios = screen.getAllByRole("radio") as HTMLInputElement[];
-    expect(radios.map((r) => r.value)).toEqual(["read", "memory", "assist", "full"]);
-    expect(radios.find((r) => r.checked)?.value).toBe("assist");
-    expect(screen.getByText("Unattended assistant")).toBeTruthy();
   });
 });
 

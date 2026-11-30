@@ -135,7 +135,7 @@ Details: [content/docs/skills.md](content/docs/skills.md).
 - **Stored in the dashboard** (Settings → Profile), or as a Markdown file in your vault if you prefer.
 - **One profile per hat**: create `perso`, `work`… and bind each client token to one in Devices. Your work laptop gets your work profile.
 - **Updated on request**: `my_context_update` lets a client add to your profile when you ask it to remember something about you.
-- **Proposed, never imposed**: a client may propose a new or changed skill with `skill_propose`, and an unattended assistant's profile updates become proposals too. You accept, edit or reject each one in the dashboard's **Proposals** page, shown as plain text with hidden characters made visible; `brain_proposals` lets the client follow its proposals.
+- **Proposed, never imposed**: a client may propose a new or changed skill with `skill_propose`, and the profile updates of a client whose profile is Asks first become proposals too. You accept, edit or reject each one in the dashboard's **Proposals** page, shown as plain text with hidden characters made visible; `brain_proposals` lets the client follow its proposals.
 - **Several hats at once**: a device can be served up to five profiles, in the order you choose in Devices.
 
 ### 🗄️ Memory vault
@@ -144,7 +144,7 @@ Long-term memory that every client can read and write: search, read, write, appe
 
 ### 📌 Facts
 
-`memory_remember` keeps one dated, sourced fact at a time (who someone is, what they prefer, what was decided), one Markdown note per subject under `Memory/` that Obsidian and Basic Memory read as is. Every client finds them again with `memory_recall`; an exact duplicate is never written twice, and a fact that changed replaces the old line. An unattended assistant only proposes facts: you accept them in **Proposals**, several new ones at once if you like. `memory_forget` deletes one fact (full access only). `npm run eval:recall` measures how well facts are found.
+`memory_remember` keeps one dated, sourced fact at a time (who someone is, what they prefer, what was decided), one Markdown note per subject under `Memory/` that Obsidian and Basic Memory read as is. Every client finds them again with `memory_recall`; an exact duplicate is never written twice, and a fact that changed replaces the old line. A client whose profile is Asks first only proposes facts: you accept them in **Proposals**, several new ones at once if you like. `memory_forget` deletes one fact (full access only). `npm run eval:recall` measures how well facts are found.
 
 ### 🧰 Long-tail tools
 
@@ -158,7 +158,7 @@ The things native connectors don't cover, or cover in only one client: **LinkedI
 
 ### 🔒 Security and ownership
 
-**Guardrails.** Content from outside (web pages, e-mails, messages, scraped data) reaches the model labelled as data, not instructions. Messages sent through Kebab House (e-mail via Gmail, Slack, Google Chat, LinkedIn, WhatsApp) wait for your approval on a signed page outside the chat. A client that signs in picks an access level: read only, read + my profile and notes, or everything. Every tool call is counted per client each week, and recent calls are kept with duration and status. Details: [docs/SECURITY.md](docs/SECURITY.md).
+**Guardrails.** Content from outside (web pages, e-mails, messages, scraped data) reaches the model labelled as data, not instructions. Messages sent through Kebab House (e-mail via Gmail, Slack, Google Chat, LinkedIn, WhatsApp) wait for your approval on a signed page outside the chat. A client that signs in gets the profile you pick: Acts directly, Asks first, Notes only or Read only, refined tool by tool. Every tool call is counted per client each week, and recent calls are kept with duration and status. Details: [docs/SECURITY.md](docs/SECURITY.md).
 
 Self-hosted by design: your credentials live in your own Upstash KV, with no telemetry and no server of ours in the loop. Timing-safe token comparison, multi-tenant auth, per-token rate limits, SSRF protection on browser tools, HMAC validation on webhooks, env-only configuration (no config files, `git pull` never conflicts), HttpOnly OAuth cookies with PKCE.
 
@@ -262,7 +262,7 @@ You can also ask Claude in a Claude Code conversation: _"Run `npx @yassinello/cr
 
 **Claude first.** The last welcome step (and the dashboard Overview, until a client connects) has a **Connect Claude** button: add the connector, approve it, then say “Set up my Kebab House”. Walkthrough: [docs/CONNECT-CLAUDE.md](docs/CONNECT-CLAUDE.md).
 
-**Sign-in first.** Claude, ChatGPT, Cursor and Claude Code connect with OAuth: give them the URL only (`https://your-app.vercel.app/api/mcp`). They open your instance's consent page, where you sign in with your admin key and choose the access level: _read only_, _read + my profile and notes_ (recommended) or _everything_. The client then appears in _Devices_, where you can bind a profile or revoke it.
+**Sign-in first.** Claude, ChatGPT, Cursor and Claude Code connect with OAuth: give them the URL only (`https://your-app.vercel.app/api/mcp`). They open your instance's consent page, where you sign in with your admin key and pick its profile (your main profile is preselected). The client then appears in _AI clients_, where you can move it to another profile or revoke it.
 
 **Device token for the others.** Codex, Windsurf, n8n and any client without sign-in get their own token: _AI clients → Connect an AI client_. Never paste your admin key into an AI client: it opens your dashboard. Details: [docs/CLIENTS.md](docs/CLIENTS.md).
 

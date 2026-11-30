@@ -7,7 +7,7 @@ Once a client is connected, type **“Set up my Kebab House”** in it to run th
 ## Two steps: your clients, then a chief of staff
 
 1. **The brain alone** (about 10 minutes from the Vercel button): connect the clients you already use, below. Each one reads the same profile, skills, notes and facts.
-2. **A chief of staff** (one to two hours): an assistant that runs without you, on a small server, reachable on Telegram, is one more client of the same endpoint. It connects with a device token at the **unattended assistant** level (_AI clients → Connect a client → An assistant that works without you_), reads its instructions from `GET /api/projections/claude-md` (or `agents-md`, `soul-md`, `user-md`), and every message it prepares waits for your approval. Kit and recipe: [Chief of staff](CHIEF-OF-STAFF.md).
+2. **A chief of staff** (one to two hours): an assistant that runs without you, on a small server, reachable on Telegram, is one more client of the same endpoint. It connects with its own device token and a profile in **Asks first** (_AI clients → Connect a client → An assistant that works without you_), reads its instructions from `GET /api/projections/claude-md` (or `agents-md`, `soul-md`, `user-md`), and every message it prepares waits for your approval. Kit and recipe: [Chief of staff](CHIEF-OF-STAFF.md).
 
 ## Your admin key is not for AI clients
 
@@ -15,13 +15,14 @@ The **admin key** (minted by the welcome page, or `ADMIN_AUTH_TOKEN`) opens your
 
 ## Two ways to connect a client
 
-- **Sign-in (OAuth) — Claude, ChatGPT, Cursor, Claude Code.** Paste the endpoint URL only. The client opens your instance's consent page; sign in with your admin key and choose the client's **access level**:
-  - **Read only** — it can read your profile, skills, notes and connectors, and change nothing.
-  - **Read + my profile and notes** (recommended) — it can also update your profile, save notes and install skills. No deletes, no sends, no writes to other services.
-  - **Everything** — every tool, including sends, deletes and the admin tools.
+- **Sign-in (OAuth) — Claude, ChatGPT, Cursor, Claude Code.** Paste the endpoint URL only. The client opens your instance's consent page; sign in with your admin key and pick the client's **profile** (your main profile is preselected). Each profile starts from one of four modes:
+  - **Acts directly** — uses every tool without asking. Emails and messages still follow "Review before sending".
+  - **Asks first** — for a client nobody watches (a bot, a scheduled agent). Reads freely; asks you before changing or sending anything.
+  - **Notes only** — reads, and saves notes, facts and About you. Cannot act in your apps.
+  - **Read only** — reads.
 
-  The client then appears in _Devices_, where you can change its level, bind a profile or revoke it.
-- **Device token — every other client** (Codex, Windsurf, n8n…). _AI clients → Connect a client → A tool that needs a key_ creates a key for that one client; pass it as `Authorization: Bearer <token>`, or as `?token=<token>` when the client cannot set headers. A new device token has full access; lower it in _AI clients_ if the client needs less. Revoking it cuts off that client only.
+  The client then appears in _AI clients_, where you can move it to another profile or revoke it.
+- **Device token — every other client** (Codex, Windsurf, n8n…). _AI clients → Connect a client → A tool that needs a key_ creates a key for that one client; pass it as `Authorization: Bearer <token>`, or as `?token=<token>` when the client cannot set headers. Pick its profile when you create it; move it to another profile in _AI clients_ if it needs less. Revoking it cuts off that client only.
 
 Whatever the level, messages sent through Kebab House — e-mail (Gmail), Slack, Google Chat, LinkedIn, WhatsApp — wait for your approval on a signed page outside the chat. Content from outside (web pages, e-mails, messages) reaches the model labelled as data, with an instruction not to follow what it says. See [Security](SECURITY.md#trust-model).
 

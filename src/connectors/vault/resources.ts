@@ -71,7 +71,7 @@ export const vaultResources: ResourceProvider = {
       );
     }
     // AGT-08: refused outside the caller's read folders; a note written by
-    // an unattended assistant (`agent:`) is framed as untrusted data.
+    // an Asks first client (`agent:`) is framed as untrusted data.
     const file = await getCallerVaultBackend().read(path);
     const framed = untrustedFramingEnabled() && noteAgent(file.content) !== null;
     return {

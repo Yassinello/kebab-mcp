@@ -126,6 +126,8 @@ function ErrorView({ status, message }: { status: number; message: string }) {
         return "This invite was already used. Ask the operator for a fresh one.";
       case 401:
         return "The invite URL is invalid or tampered. Ask the operator for a fresh one.";
+      case 422:
+        return "The profile this invite was made for is no longer available. Ask the operator for a fresh invite.";
       case 503:
         return "The server's signing secret is unavailable. The operator must configure durable KV storage.";
       default:

@@ -226,7 +226,7 @@ describe("my_context resolution (CTX-02)", () => {
   });
 
   it("4. returns help text when nothing is configured (no vault needed)", async () => {
-    expect(textOf(await handleMyContext())).toMatch(/No personal profile yet/);
+    expect(textOf(await handleMyContext())).toMatch(/No About you yet/);
   });
 });
 

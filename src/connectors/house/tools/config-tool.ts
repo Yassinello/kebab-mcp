@@ -56,10 +56,15 @@ export const kebabConfigSchema = {
   device: z
     .object({
       id: z.string().max(64).describe('Client id from action "get".'),
-      // AGT-10: "assist" (unattended assistant) is deliberately absent — it
+      // AGT-10: "assist" (Asks first client) is deliberately absent — it
       // is never proposable from a conversation, only set in the dashboard.
       access: z.enum(["read", "memory", "full"]).optional(),
-      profile: z.string().max(64).optional().describe("Profile this client uses."),
+      // PRF-07: kept so the refusal names the dashboard; never applied.
+      profile: z
+        .string()
+        .max(64)
+        .optional()
+        .describe("Not accepted: the profile of a client is only changed in the dashboard."),
       label: z.string().max(200).optional().describe("New name of the client."),
     })
     .optional()
@@ -157,7 +162,7 @@ async function handleGet(): Promise<ToolResult> {
         : {}),
     })),
     how_to_change:
-      'Call kebab_config with action "propose" and ONE of: instance {displayName?, timezone?, locale?}, device {id, access?, profile?, label?}, tool {name, enabled}. The owner confirms each change in the browser.',
+      'Call kebab_config with action "propose" and ONE of: instance {displayName?, timezone?, locale?}, device {id, access?, label?}, tool {name, enabled}. The owner confirms each change in the browser. The profile of a client is only changed in the dashboard.',
     connector_setup:
       "Connector credentials are entered only in the dashboard: give the owner the setup_link, never ask for a password, token or key in the conversation.",
     not_offered: NOT_OFFERED,

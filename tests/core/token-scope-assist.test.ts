@@ -34,6 +34,7 @@ vi.mock("@/core/request-context", () => ({
 }));
 
 import {
+  CallerMetaUnavailableError,
   getScopeExemptConnectorIds,
   resolveCallerMeta,
   resolveTokenAccess,
@@ -217,8 +218,9 @@ describe("AGT-04 — resolveCallerMeta feeds the access gate", () => {
     expect((await resolveCallerMeta(ID)).access).toBe("read");
     rootKV.clear();
     expect((await resolveCallerMeta(ID, { managed: true })).access).toBe("read");
+    // A KV error is no partial answer: the request is refused (503).
     kvDown = true;
-    expect(await resolveCallerMeta(ID)).toMatchObject({ access: "read", writeAllowed: false });
+    await expect(resolveCallerMeta(ID)).rejects.toBeInstanceOf(CallerMetaUnavailableError);
   });
 
   it("AGT-01 — an approval mode that cannot be determined is the restrictive one", async () => {

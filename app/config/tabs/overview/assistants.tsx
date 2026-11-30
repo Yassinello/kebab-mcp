@@ -2,11 +2,14 @@
 
 /**
  * UX audit 2026-11 (U20, Chantier 3) — top of the Overview: one card per
- * unattended assistant. Is it alive, what did it do today, what does it
+ * client whose profile is Asks first, named with its profile when known
+ * ("Captain · Railway bot", profiles v3). Is it alive, what did it do today, what does it
  * wait for from you, how much of today's budget is used. Without any
  * assistant, one sentence and the button that creates a chief of staff.
  */
+import Link from "next/link";
 import { formatRelativeTime } from "@/core/relative-time";
+import { profileHref } from "../profile-editor/api";
 import { StatusDot } from "../../../components/list-rows";
 import { BUDGETS_GLOSSARY, budgetLabel } from "../../../components/glossary";
 import { BUTTON } from "../../../components/buttons";
@@ -25,7 +28,10 @@ export function AssistantsSection({
   inboxAvailable,
   primary,
   onCreate,
+  profileOf,
 }: {
+  /** A device's profile (its id may be "" when unknown), when known. */
+  profileOf?: ((id: string) => { id: string; name: string } | null) | undefined;
   /** `null` while loading. */
   assistants: AssistantSummary[] | null;
   failed: boolean;
@@ -84,7 +90,12 @@ export function AssistantsSection({
       ) : (
         <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2">
           {assistants.map((a) => (
-            <AssistantCard key={a.id} assistant={a} inboxAvailable={inboxAvailable} />
+            <AssistantCard
+              key={a.id}
+              assistant={a}
+              inboxAvailable={inboxAvailable}
+              profile={profileOf?.(a.id) ?? null}
+            />
           ))}
         </ul>
       )}
@@ -95,9 +106,11 @@ export function AssistantsSection({
 function AssistantCard({
   assistant: a,
   inboxAvailable,
+  profile,
 }: {
   assistant: AssistantSummary;
   inboxAvailable: boolean;
+  profile: { id: string; name: string } | null;
 }) {
   const state = STATE_COPY[a.state];
   const waiting = waitingTotal(a);
@@ -112,11 +125,26 @@ function AssistantCard({
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <h3 id={titleId} className="text-[15px] font-semibold text-text truncate">
-            {a.name}
+            {profile ? `${profile.name} · ${a.name}` : a.name}
           </h3>
-          <p className="text-xs text-text-muted">
-            {a.lastCallAt ? `Last call ${formatRelativeTime(a.lastCallAt)}` : "No call yet"}
+          <p className="text-xs text-text-muted" data-testid="assistant-last-call">
+            {a.lastCallAt ? `Last call ${formatRelativeTime(a.lastCallAt)}` : "Not connected yet"}
           </p>
+          {profile && (
+            <p className="text-xs text-text-dim" data-testid="assistant-profile">
+              Uses the profile{" "}
+              {profile.id ? (
+                <Link
+                  href={profileHref(profile.id)}
+                  className="font-medium text-accent underline underline-offset-2 hover:no-underline"
+                >
+                  {profile.name}
+                </Link>
+              ) : (
+                <span className="font-medium text-text">{profile.name}</span>
+              )}
+            </p>
+          )}
         </div>
         <StatusDot tone={state.tone} label={state.label} />
       </div>

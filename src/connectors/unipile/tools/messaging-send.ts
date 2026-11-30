@@ -32,6 +32,7 @@ import {
   previewIdField,
 } from "../lib/common-schema";
 import { digitsOnly } from "../lib/text-match";
+import { allowedUnipileAccounts } from "../lib/account";
 import { envelope, runGuardedWrite, verifyOutbound, type PrepareResult } from "../lib/write-guard";
 import {
   getMessagingProvider,
@@ -118,6 +119,15 @@ async function checkChat(
       ok: false,
       error: "error_wrong_channel",
       detail: `Chat ${chatId} is a ${chat.accountType} conversation, not ${channel}.`,
+    };
+  }
+  // Profiles v3: under an account limit, a chat whose owning account the
+  // vendor does not report is refused (it may be another account's).
+  if (!chat.accountId && allowedUnipileAccounts() !== null) {
+    return {
+      ok: false,
+      error: "error_account_not_allowed",
+      detail: `Chat ${chatId} does not say which account it belongs to, and this client's profile only allows some accounts.`,
     };
   }
   if (chat.accountId && chat.accountId !== accountId) {

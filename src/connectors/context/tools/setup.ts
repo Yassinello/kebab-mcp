@@ -99,7 +99,7 @@ function text(t: string): ToolResult {
  * owner signs in as usual.
  */
 export function dashboardLink(
-  tab: "connectors" | "profile" | "devices" | "skills",
+  tab: "connectors" | "profile" | "profiles" | "devices" | "skills",
   extra: { connector?: string; panel?: string } = {}
 ): string {
   const origin = getRequestOrigin() ?? getPublicOrigin();
@@ -128,7 +128,7 @@ function readOnlyNote(what: string): string {
   return [
     `IMPORTANT: this client cannot ${what}: my_context_update and skill_template_install are not in its tools (it was connected with read-only access).`,
     "Do NOT say anything was saved or installed. Tell the user plainly, and how to allow it:",
-    `- reconnect this client to Kebab House and choose "Read + my profile and notes" on the approval page, or`,
+    `- reconnect this client to Kebab House and choose a profile that is Notes only or Acts directly on the approval page, or`,
     `- open Devices in their dashboard (${dashboardLink("devices")}) and change this client's access level.`,
   ].join("\n");
 }
@@ -154,7 +154,7 @@ async function profileGuidance(profileName: string): Promise<string> {
     'Keep it concise Markdown (under ~400 words) with the headings "Role", "Current projects", "Recurring tasks", "Preferences", "Never".',
     "Show the draft to the user and ask for corrections. Only once they approve it, save it with my_context_update (mode: replace).",
     `This client writes to the profile "${profileName}". Existing profiles: ${hats}.`,
-    `If the user wears several hats (e.g. personal and a company), tell them to add one profile per hat on the Profile page of their dashboard (${dashboardLink("profile")}) and to choose which profile each client uses in Devices. Do not try to create other profiles yourself.`,
+    `If the user wears several hats (e.g. personal and a company), tell them to add one profile per hat in Kebab House → Profiles (${dashboardLink("profiles")}) and to choose which profile each client uses in Kebab House → AI clients. Do not try to create other profiles yourself.`,
   ];
   if (!canWriteMemory()) {
     lines.push(
@@ -185,7 +185,7 @@ async function guidance(step: SetupStep, connectors: ConnectorStatus[] | null): 
     case "profile":
       return profileGuidance(profileName);
     case "rituals": {
-      // COS-04: the chief-of-staff rituals are for an unattended assistant.
+      // COS-04: the chief-of-staff rituals are for an Asks first client.
       const catalog = (await templateCatalog()).filter((t) => !isUnattendedTemplate(t.id));
       const lines = catalog.map(
         (t) => `- ${t.name} (${t.status}): ${t.summary} The user says: "${t.example}".`
@@ -308,7 +308,7 @@ export async function handleKebabSetup(args: {
       content: [
         {
           type: "text",
-          text: 'kebab_setup is not available to this client: it is an unattended assistant, and setting up Kebab House (profile, rituals) is done by the owner, from a client with at least "Read + profile and notes" access or in the dashboard. Nothing was changed.',
+          text: "kebab_setup is not available to this client: its profile is Asks first, and setting up Kebab House (profile, rituals) is done by the owner, from a client whose profile is at least Notes only, or in the dashboard. Nothing was changed.",
         },
       ],
       isError: true,

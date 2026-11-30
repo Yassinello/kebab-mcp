@@ -28,6 +28,7 @@ function libraryTools(): ToolDefinition[] {
   return [
     {
       name: "skills_list",
+      title: "List skills",
       description:
         "List the user's personal skills (reusable instructions/playbooks stored in Kebab). " +
         "Returns {count, skills:[{name, title, description, tags, files, arguments}]}. Optional query / tag filters. " +
@@ -46,6 +47,7 @@ function libraryTools(): ToolDefinition[] {
     },
     {
       name: "skill_load",
+      title: "Load a skill",
       description:
         "Load the full instructions of one of the user's skills (from skills_list or the server instructions) and follow them. " +
         "Pass `arguments` when the skill declares some. The result lists bundled files readable with skill_read_file.",
@@ -66,6 +68,7 @@ function libraryTools(): ToolDefinition[] {
     },
     {
       name: "skill_read_file",
+      title: "Read a skill file",
       description:
         "Read one bundled file of a skill (script, reference doc, template) listed by skill_load. Returns the raw text.",
       destructive: false,

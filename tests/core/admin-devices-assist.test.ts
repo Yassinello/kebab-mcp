@@ -175,9 +175,9 @@ describe("AGT-01 — set-access and the assist level", () => {
     // Every level can be picked, the current one included.
     expect(actual.accessLevelOptions("assist")).toEqual([
       { value: "read", label: "Read only", disabled: false },
-      { value: "memory", label: "Read + profile and notes", disabled: false },
-      { value: "assist", label: "Unattended assistant", disabled: false },
-      { value: "full", label: "Everything", disabled: false },
+      { value: "memory", label: "Notes only", disabled: false },
+      { value: "assist", label: "Asks first", disabled: false },
+      { value: "full", label: "Acts directly", disabled: false },
     ]);
     expect(actual.mostRestrictiveAccess(["full", "assist"])).toBe("assist");
     expect(actual.mostRestrictiveAccess(["assist", "memory"])).toBe("memory");

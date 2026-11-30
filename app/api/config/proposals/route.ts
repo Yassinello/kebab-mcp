@@ -2,7 +2,10 @@
  * PRP-04 — GET /api/config/proposals: the brain proposal queue for the
  * Proposals tab (admin).
  *
- * → { proposals: [{ proposal, decision, status, current?, conflict }], stats }
+ * → { proposals: [{ proposal, title, decision, status, current?, conflict }], stats }
+ *
+ * `title` is what the proposal changes, in one line ("Add to About you",
+ * "New fact on …", src/core/proposal-text.ts proposalTitle).
  *
  * `current` (pending proposals only) is the target as it is now — the diff
  * is computed against it, and `conflict` says it changed since the
@@ -19,6 +22,7 @@ import {
   type CurrentTarget,
 } from "@/core/brain-proposals";
 import { toMsg } from "@/core/error-utils";
+import { proposalTitle } from "@/core/proposal-text";
 
 async function getHandler(): Promise<Response> {
   const entries = await listProposalEntries();
@@ -36,6 +40,7 @@ async function getHandler(): Promise<Response> {
       }
       return {
         proposal: e.proposal,
+        title: proposalTitle(e.proposal),
         decision: e.decision,
         status,
         current,

@@ -267,7 +267,9 @@ describe("AGT-01 — defaults and refusal texts", () => {
     // The assist texts are distinct from each other and from the historical ones.
     expect(new Set(texts).size).toBe(texts.length);
     for (const r of reasons.filter((x) => x.startsWith("assist_"))) {
-      expect(accessRefusalText("t", r, "assist")).toMatch(/unattended assistant/);
+      // Profiles v3 (PRF-12): the mode's label, never "unattended assistant".
+      expect(accessRefusalText("t", r, "assist")).toMatch(/Asks first/);
+      expect(accessRefusalText("t", r, "assist")).not.toMatch(/unattended assistant/);
     }
     expect(accessRefusalText("t", "assist_external", "assist")).toMatch(/tool list/);
     expect(accessRefusalText("t", "assist_open", "assist")).toMatch(/full access/);
@@ -276,7 +278,7 @@ describe("AGT-01 — defaults and refusal texts", () => {
       'Tool "t" changes things and this client can only read. The owner can change this in Kebab House → AI clients.'
     );
     expect(accessRefusalText("t", "memory_only", "memory")).toMatch(
-      /can read and save to your profile, notes and skills only/
+      /can read and save to About you, notes and skills only/
     );
     expect(accessRefusalText("t", "admin_only", "memory")).toMatch(/owner tool/);
   });

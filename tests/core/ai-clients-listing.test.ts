@@ -138,7 +138,10 @@ function req(method: string, body?: unknown): Request {
   });
 }
 
-function seen(id: string, clients: { name: string; kind: string; calls: number }[]): void {
+function seen(
+  id: string,
+  clients: { name: string; kind: string; calls: number; starts?: number[] }[]
+): void {
   const now = Date.now();
   kvStore.set(
     `clients:seen:${id}`,
@@ -148,7 +151,7 @@ function seen(id: string, clients: { name: string; kind: string; calls: number }
         ...c,
         firstSeen: now - 86_400_000,
         lastSeen: now - i * 3_600_000,
-        starts: [now - 86_400_000],
+        starts: c.starts ?? [now - 86_400_000],
       })),
       ua: [],
     })
@@ -231,9 +234,19 @@ describe("AI clients listing", () => {
   });
 
   it("flags an assistant that seems to use the main key", async () => {
+    // A script's User-Agent alone is no signal (test clients send it too)…
     seen(tokenId(BOOT), [
       { name: "Claude Desktop", kind: "app", calls: 12 },
       { name: "Python script", kind: "unattended", calls: 30 },
+    ]);
+    const plain = (await (await GET(req("GET"))).json()) as { main: { unattended: unknown } };
+    expect(plain.main.unattended).toBeNull();
+    // …a script that starts at the same time on three days is.
+    const day = 86_400_000;
+    const t = Date.now() - 3 * day;
+    seen(tokenId(BOOT), [
+      { name: "Claude Desktop", kind: "app", calls: 12 },
+      { name: "Python script", kind: "unattended", calls: 30, starts: [t, t + day, t + 2 * day] },
     ]);
     const body = (await (await GET(req("GET"))).json()) as { main: { unattended: unknown } };
     expect(body.main.unattended).toEqual({ client: "Python script", reason: "server" });

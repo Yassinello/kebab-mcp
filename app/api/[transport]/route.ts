@@ -20,22 +20,22 @@ import {
   resolveCallerMeta,
   runWithCallerMeta,
   getCallerMeta,
+  CallerMetaUnavailableError,
+  callerMetaUnavailableResponse,
+  type CallerMeta,
 } from "@/core/token-scope";
-import {
-  accessRefusalText,
-  decideToolAccess,
-  isToolAllowedForAccess,
-  needsTransportApproval,
-} from "@/core/tool-access";
+import { accessRefusalText, decideToolAccess } from "@/core/tool-access";
 import { toolGateContext } from "@/core/tool-gate-context";
+import { refuseHiddenTools, type HiddenToolRefusal } from "@/core/hidden-tool-refusal";
 import { assistCallRefusal } from "@/core/assist-guards";
-import { proposalIdOf, runAssistToolCall } from "@/core/assist-transport";
+import { isGatedCall, proposalIdOf, runGatedToolCall } from "@/core/assist-transport";
 import { recordToolCallAudit } from "@/core/call-audit";
 import { identifyRequestClient, noteClientRequest, toolCallCount } from "@/core/client-seen";
 import { TRANSPORT_APPROVAL_HINT, transportPreviewIdField } from "@/core/approval-gate";
 import { deviceRefusalMessage } from "@/core/access-levels";
 import { addsNote, isFailedResult, recordToolCall, skillForUsage } from "@/core/usage";
 import { noteAdminTokenMcpUse } from "@/core/admin-token-use";
+import { profileRoleLine } from "@/core/profile-role";
 import {
   composeRequestPipeline,
   rehydrateStep,
@@ -197,9 +197,16 @@ async function buildHandler(
   // caller — level, tool list, approval mode — resolved once per request.
   // No caller meta (loopback, tests) = full access.
   const gate = toolGateContext(getCallerMeta(), { transport: true });
+  // PRF-13: the role line of the caller's profile (none without a role).
+  const roleLine = await profileRoleLine(getCallerMeta());
 
   return createMcpHandler(
     (server) => {
+      // Profiles v3 (§1.4): tools the gate hides from this caller. A call
+      // for one of them gets the gate's refusal (it names the profile and
+      // says why) instead of the SDK's "not found" — see below.
+      const hidden = new Map<string, HiddenToolRefusal>();
+      const registered = new Set<string>();
       for (const pack of enabledPacks) {
         // v0.20: connectors outside this token's scope are not registered —
         // their tools/prompts/resources never appear in tools/list. A `null`
@@ -209,7 +216,29 @@ async function buildHandler(
         for (const tool of pack.manifest.tools) {
           // TRU-05 / audit 2026-11 / AGT-01: a device only sees the tools the
           // gate allows (and is refused below if it calls another one).
-          if (!isToolAllowedForAccess(tool, gate, pack.manifest.id)) continue;
+          // Profiles v3: the profile's rules included.
+          const listing = decideToolAccess(tool, gate, pack.manifest.id);
+          if (!listing.allowed) {
+            const meta = getCallerMeta();
+            hidden.set(tool.name, {
+              text: accessRefusalText(
+                tool.name,
+                listing.reason,
+                gate.access,
+                meta?.profileName ?? meta?.profileId
+              ),
+              onRefused: (params) =>
+                recordToolCallAudit({
+                  meta: getCallerMeta(),
+                  tool,
+                  params,
+                  outcome: "refused",
+                  reason: listing.reason,
+                }),
+            });
+            continue;
+          }
+          registered.add(tool.name);
           const desc = tool.deprecated
             ? `[DEPRECATED: ${tool.deprecated}] ${tool.description}`
             : tool.description;
@@ -280,9 +309,11 @@ async function buildHandler(
               // AGT-02 / AGT-06b / AGT-07: an `assist` device goes through
               // its own path — gate, budgets, audit written before any
               // non-read tool runs, and the generic approval gate.
+              // Profiles v3 (§2): so does every call the gate puts under the
+              // owner's approval, at any level.
               let assistRaw: Awaited<ReturnType<typeof tool.handler>> | null = null;
-              if (callMeta?.access === "assist") {
-                const r = await runAssistToolCall({
+              if (callMeta && isGatedCall(callMeta, tool, callGate, pack.manifest.id)) {
+                const r = await runGatedToolCall({
                   tool,
                   connectorId: pack.manifest.id,
                   connectorLabel: pack.manifest.label,
@@ -303,7 +334,12 @@ async function buildHandler(
                       {
                         type: "text" as const,
                         text: JSON.stringify({
-                          error: accessRefusalText(tool.name, decision.reason, callGate.access),
+                          error: accessRefusalText(
+                            tool.name,
+                            decision.reason,
+                            callGate.access,
+                            callMeta?.profileName ?? callMeta?.profileId
+                          ),
                         }),
                       },
                     ],
@@ -387,10 +423,10 @@ async function buildHandler(
           // content[] while any JSON object validates. Only tools that
           // declare one (custom API tools) get it.
           const annotations = toolAnnotations(tool, pack.manifest);
-          // AGT-02: for an `assist` device only, a tool the transport puts
-          // under approval takes a `preview_id` (the manifest — and the
-          // contract snapshot — are unchanged).
-          const transportGated = needsTransportApproval(tool, gate.access);
+          // AGT-02 / Profiles v3 (§2.2): for this caller only, a tool the
+          // transport puts under approval takes a `preview_id` (the manifest
+          // — and the contract snapshot — are unchanged).
+          const transportGated = listing.approval;
           server.registerTool(
             tool.name,
             {
@@ -429,6 +465,12 @@ async function buildHandler(
           }
         }
       }
+
+      // Profiles v3 (§1.4): a hidden tool is "blocked by the profile" (or
+      // hidden by its mode), not "not found". A name another pack registered
+      // stays with that pack; unknown names keep the SDK's answer.
+      for (const name of registered) hidden.delete(name);
+      refuseHiddenTools(server, hidden);
 
       // Phase 50 / MCP-01: collect every enabled connector's optional
       // resources provider and wire up the resources/list + resources/read
@@ -495,6 +537,7 @@ async function buildHandler(
             // A broken contributor never blocks the transport.
           }
         }
+        if (roleLine) parts.unshift(roleLine);
         return parts.length ? { instructions: parts.join("\n\n") } : {};
       })(),
     }
@@ -609,12 +652,25 @@ async function serveTransport(ctx: PipelineContext, body: unknown): Promise<Resp
   // Skills v2 §6: resolve the token's skill tag scope once, and keep it
   // ambient for the whole request (tools getter, tool handlers, prompts,
   // resources and the instructions block all read it).
-  const [skillScope, callerMeta] = await Promise.all([
-    resolveTokenSkillScope(ctx.tokenId),
-    // Kebab House phase 0: the caller's bound profile (my_context) and
-    // device label (usage counters), resolved once per request.
-    resolveCallerMeta(ctx.tokenId, { managed }),
-  ]);
+  let skillScope: string[] | null;
+  let callerMeta: CallerMeta;
+  try {
+    [skillScope, callerMeta] = await Promise.all([
+      resolveTokenSkillScope(ctx.tokenId),
+      // Kebab House phase 0: the caller's bound profile (my_context) and
+      // device label (usage counters), resolved once per request.
+      resolveCallerMeta(ctx.tokenId, { managed }),
+    ]);
+  } catch (err) {
+    // Fail closed: settings that cannot be read are never replaced by
+    // partial ones (no profile rules, folders or account limits) — 503,
+    // like the auth step for an unreadable entry.
+    if (!(err instanceof CallerMetaUnavailableError)) throw err;
+    console.error(`[Kebab MCP] caller settings unreadable for ${ctx.tokenId}: ${err.message}`);
+    const res = callerMetaUnavailableResponse();
+    res.headers.set("x-request-id", ctx.requestId);
+    return res;
+  }
   // AGT-06b: once the level is known, an `assist` device is rate limited
   // per request even when the instance's limiter is off.
   if (callerMeta.access === "assist") {

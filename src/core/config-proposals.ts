@@ -13,8 +13,9 @@
  *      `kebab_config` action "status" can tell the model what happened.
  *
  * What can change: the instance display name, timezone and locale; one AI
- * client's access level, profile or label; one tool on or off. Never: the
- * approval mode, keys, tokens, credentials, deleting clients.
+ * client's access level or label; one tool on or off. Never: a client's
+ * profile (PRF-07), the approval mode, keys, tokens, credentials, deleting
+ * clients.
  */
 
 import { getContextKVStore, getCurrentTenantId } from "./request-context";
@@ -25,11 +26,9 @@ import {
   listDevices,
   setDeviceAccessLevel,
   setDeviceLabel,
-  setDeviceProfile,
   type AccessLevel,
   type DeviceRow,
 } from "./devices";
-import { DEFAULT_PROFILE, listProfiles } from "./profiles";
 import { getDisabledTools, setToolDisabled } from "./tool-toggles";
 import { resolveRegistryAsync } from "./registry";
 import { toMsg } from "./error-utils";
@@ -102,15 +101,19 @@ export interface ProposerScope {
 }
 
 const ACCESS_WORDS: Record<AccessLevel, string> = {
-  read: "read only",
-  memory: "read + profile and notes",
-  assist: "unattended assistant (sends only with approval, listed tools only)",
-  full: "full (can also send messages and change things)",
+  read: "Read only",
+  memory: "Notes only (reads, and saves notes, facts and About you)",
+  assist: "Asks first (reads freely; asks the owner before changing or sending anything)",
+  full: "Acts directly (uses every tool without asking)",
 };
 
 /** AGT-10: what an `assist` caller is told when it proposes to change a client or a tool. */
 export const ASSIST_NO_SELF_ELEVATION =
-  "This client is an unattended assistant: it cannot propose changes to AI clients (access, profile, name) or turn tools on or off. The owner makes these changes in the dashboard (Devices, Tools).";
+  "This client's profile is Asks first: it cannot propose changes to AI clients (access, profile, name) or turn tools on or off. The owner makes these changes in the dashboard (Devices, Tools).";
+
+/** PRF-07: what `kebab_config` answers to a profile change. */
+export const NO_PROFILE_CHANGE =
+  "The profile of an AI client is only changed by the owner, in the dashboard (Profiles, AI clients). It cannot be proposed from a conversation.";
 
 const DISPLAY_NAME_MAX = 60;
 const LABEL_MAX = 40;
@@ -227,7 +230,7 @@ async function validateDevice(
     // AGT-10: `assist` is never proposable from a conversation, whoever asks.
     if (!isAccessLevel(input.access) || input.access === "assist") {
       return fail(
-        'Access must be "read", "memory" or "full". The unattended assistant level is only set in the dashboard (Devices).'
+        'Access must be "read", "memory" or "full". The Asks first mode is only set in the dashboard (Profiles).'
       );
     }
     const from = device.access ?? "full";
@@ -236,17 +239,13 @@ async function validateDevice(
       lines.push({ field: "Access", from: ACCESS_WORDS[from], to: ACCESS_WORDS[input.access] });
     }
   }
-  if (input.profile !== undefined) {
-    const wanted = input.profile.trim().toLowerCase();
-    const names = (await listProfiles()).map((p) => p.name);
-    if (!names.includes(wanted)) {
-      return fail(`No profile "${input.profile}". Existing profiles: ${names.join(", ")}.`);
-    }
-    const from = device.profile ?? DEFAULT_PROFILE;
-    if (wanted !== from) {
-      change.profile = wanted;
-      lines.push({ field: "Profile", from, to: wanted });
-    }
+  // PRF-07 (profiles spec §4.2): no conversation changes what a client
+  // reads or may do through its profile — whoever asks.
+  if (input.profile !== undefined) return fail(NO_PROFILE_CHANGE);
+  if (input.access !== undefined && device.profileId) {
+    return fail(
+      `This client uses the profile "${device.profileId}": what it may do is set on the profile, in the dashboard (Profiles).`
+    );
   }
   if (input.label !== undefined) {
     const v = cleanText(input.label, LABEL_MAX);
@@ -376,9 +375,6 @@ async function writeChange(change: ConfigChange): Promise<void> {
   if ("device" in change) {
     const d = change.device;
     if (d.label !== undefined) await setDeviceLabel(d.id, d.label);
-    if (d.profile !== undefined) {
-      await setDeviceProfile(d.id, d.profile === DEFAULT_PROFILE ? null : d.profile);
-    }
     if (d.access !== undefined) await setDeviceAccessLevel(d.id, d.access);
     return;
   }

@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { ToolResult } from "@/core/types";
 import { getInstanceConfigAsync } from "@/core/config";
 import { getCallerMeta } from "@/core/token-scope";
+import { shouldPropose } from "@/core/tool-rules";
 import { toMsg } from "@/core/error-utils";
 import {
   DEFAULT_PROFILE,
@@ -35,9 +36,9 @@ function text(t: string): ToolResult {
 }
 
 const EMPTY_HELP =
-  "No personal profile yet. Call kebab_setup to run the guided setup (a short interview, then a profile the user " +
-  "validates, saved with my_context_update). The user can also write it in the Kebab House dashboard " +
-  "(/config → Settings → Profile).";
+  "No About you yet (the owner's personal context). Call kebab_setup to run the guided setup (a short interview, then " +
+  "a draft the user validates, saved with my_context_update). The user can also write it in the Kebab House dashboard " +
+  "(Kebab House → About you).";
 
 /**
  * The profiles bound to the caller, in order: the device's `profiles` list
@@ -192,7 +193,7 @@ export const myContextUpdateSchema = {
   source: sourceField
     .optional()
     .describe(
-      "Where this comes from (e.g. 'the user said so in this conversation'). Required when this client is an unattended assistant: its change becomes a proposal the owner reviews."
+      "Where this comes from (e.g. 'the user said so in this conversation'). Required when this client's profile is Asks first: its change becomes a proposal the owner reviews."
     ),
 };
 
@@ -226,9 +227,10 @@ export async function handleMyContextUpdate(args: {
     mode === "append" && current.trim()
       ? `${current.replace(/\s+$/, "")}\n\n${args.content}`
       : args.content;
-  // PRP-02: an unattended assistant never writes the profile; its change
-  // becomes a proposal the owner accepts in the dashboard.
-  const propose = getCallerMeta()?.access === "assist";
+  // PRP-02: a client whose profile asks first never writes the profile; its
+  // change becomes a proposal the owner accepts in the dashboard. Profiles
+  // v3: so does a client whose profile sets this tool to Needs approval.
+  const propose = shouldPropose("my_context_update", getCallerMeta());
 
   // The default profile may live in the vault: update the file there instead
   // of silently switching the profile back to inline mode.
@@ -260,7 +262,7 @@ export async function handleMyContextUpdate(args: {
       message: "Update profile (my_context_update)",
       expectedVersion: sha,
     });
-    return text(`Updated the profile file "${path}" in the vault (${mode}).`);
+    return text(`Updated About you, the note "${path}" in the vault (${mode}).`);
   }
 
   const current = (await getProfileContent(name)) ?? "";
@@ -282,7 +284,7 @@ export async function handleMyContextUpdate(args: {
     if (err instanceof ProfileError) return profileError(err);
     throw err;
   }
-  const where = name === DEFAULT_PROFILE ? "the default profile" : `profile "${name}"`;
+  const where = name === DEFAULT_PROFILE ? "About you" : `the instructions "${name}"`;
   return text(`Updated ${where} (${mode}, ${next.length} characters).`);
 }
 

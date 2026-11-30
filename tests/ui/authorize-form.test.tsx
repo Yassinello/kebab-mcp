@@ -2,14 +2,17 @@
  * @vitest-environment jsdom
  */
 /**
- * Audit 2026-11 (A1 / A3) — OAuth consent form: three access levels in plain
- * words (default "Read + my profile and notes"), renamed developer labels,
- * and a clear redirect target for native apps.
+ * OAuth consent form, profiles v3 (docs/specs/profiles-cdc.md §6.2,
+ * PRF-11): "Claude will connect to your brain with the profile [▾] — <mode
+ * label>", the mode's subtitle, Allow / Deny. No name, skill tags or access
+ * level any more; the POST carries `profileId`. Audit 2026-11 (A3): a clear
+ * redirect target for native apps.
  */
 import "../components/setup";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { AuthorizeForm } from "../../app/oauth/authorize/authorize-form";
+import { ACCESS_LEVEL_SUBTITLES } from "@/core/access-levels";
 
 const base = {
   query: "client_id=kc_x",
@@ -18,7 +21,10 @@ const base = {
   clientKind: "dcr",
   redirectTarget: "claude.ai",
   redirectIsApp: false,
-  profiles: ["default", "work"],
+  profiles: [
+    { id: "default", name: "Assistant", mode: "full" as const },
+    { id: "captain", name: "Captain", mode: "assist" as const },
+  ],
 };
 
 function sentBody(): Record<string, unknown> {
@@ -36,34 +42,60 @@ describe("AuthorizeForm", () => {
     } as unknown as Response);
   });
 
-  // Lot A3 (ASSIST_LEVEL_SELECTABLE on): the unattended assistant level is
-  // offered too; the default is unchanged.
-  it("offers the access levels, 'Read + my profile and notes' by default", async () => {
+  it("one sentence: the client, the profile (default preselected) and its mode", async () => {
     render(<AuthorizeForm {...base} />);
-    const radios = screen.getAllByRole("radio") as HTMLInputElement[];
-    expect(radios.map((r) => r.value)).toEqual(["read", "memory", "assist", "full"]);
-    expect(radios.find((r) => r.checked)?.value).toBe("memory");
-    expect(screen.getByText("Read only")).toBeTruthy();
-    expect(screen.getByText("Read + my profile and notes (recommended)")).toBeTruthy();
-    expect(screen.getByText("Everything")).toBeTruthy();
-    expect(screen.getByText(/Each message still needs your approval/)).toBeTruthy();
-    // Renamed labels.
-    expect(screen.getByText("Profile this client uses")).toBeTruthy();
-    expect(screen.getByText("Skills this client sees (tags, empty = all)")).toBeTruthy();
-    expect(screen.queryByText(/my_context/)).toBeNull();
+    const box = screen.getByTestId("consent-profile");
+    expect(box).toHaveTextContent(
+      "Claude will connect to your brain with the profile ProfileAssistantCaptain — Acts directly"
+    );
+    expect(screen.getByText(ACCESS_LEVEL_SUBTITLES.full)).toBeTruthy();
+    const select = screen.getByLabelText("Profile") as HTMLSelectElement;
+    expect(select.value).toBe("default");
+    expect(select).toHaveAttribute("aria-describedby");
+    // The old fields are gone.
+    expect(screen.queryAllByRole("radio")).toHaveLength(0);
+    expect(screen.queryByText(/Name in your Devices list/)).toBeNull();
+    expect(screen.queryByText(/Skills this client sees/)).toBeNull();
+    expect(screen.queryByText("Everything")).toBeNull();
 
     fireEvent.click(screen.getByText("Allow"));
     await waitFor(() => expect(globalThis.fetch).toHaveBeenCalledTimes(1));
-    expect(sentBody()).toMatchObject({ decision: "approve", access: "memory" });
-    expect(sentBody()).not.toHaveProperty("writeAllowed");
+    expect(sentBody()).toEqual({
+      query: "client_id=kc_x",
+      decision: "approve",
+      profileId: "default",
+    });
+    expect(await screen.findByRole("alert")).toHaveTextContent("stop here");
   });
 
-  it("sends the level the owner picks", async () => {
+  it("sends the profile the owner picks, and shows its mode and subtitle", async () => {
     render(<AuthorizeForm {...base} />);
-    fireEvent.click(screen.getByDisplayValue("read"));
-    fireEvent.click(screen.getByText("Allow"));
+    fireEvent.change(screen.getByLabelText("Profile"), { target: { value: "captain" } });
+    expect(screen.getByTestId("consent-mode")).toHaveTextContent("Asks first");
+    expect(screen.getByText(ACCESS_LEVEL_SUBTITLES.assist)).toBeTruthy();
+    fireEvent.click(screen.getByText("Deny"));
     await waitFor(() => expect(globalThis.fetch).toHaveBeenCalledTimes(1));
-    expect(sentBody()).toMatchObject({ access: "read" });
+    expect(sentBody()).toMatchObject({ decision: "deny", profileId: "captain" });
+  });
+
+  it("a Custom profile shows 'Custom · based on <mode>' and its summary, not the mode's subtitle", () => {
+    render(
+      <AuthorizeForm
+        {...base}
+        profiles={[
+          {
+            id: "default",
+            name: "Assistant",
+            mode: "full",
+            custom: true,
+            summary: "2 changes from Acts directly: 1 asks you · 1 blocked",
+          },
+        ]}
+      />
+    );
+    expect(screen.getByTestId("consent-mode")).toHaveTextContent("Custom · based on Acts directly");
+    expect(screen.getByText("2 changes from Acts directly: 1 asks you · 1 blocked")).toBeTruthy();
+    expect(screen.queryByText(ACCESS_LEVEL_SUBTITLES.full)).toBeNull();
   });
 
   it("shows the full redirect target of a native app", () => {
@@ -78,16 +110,9 @@ describe("AuthorizeForm", () => {
     expect(screen.getByText(/this app on your computer/)).toBeTruthy();
   });
 
-  it("starts from the existing device's settings on re-authorization", () => {
-    render(
-      <AuthorizeForm
-        {...base}
-        existing={{ label: "Claude perso", profile: "work", skillTags: ["perso"], access: "full" }}
-      />
-    );
-    expect((screen.getByDisplayValue("full") as HTMLInputElement).checked).toBe(true);
-    expect(screen.getByDisplayValue("Claude perso")).toBeTruthy();
-    expect(screen.getByDisplayValue("perso")).toBeTruthy();
-    expect(screen.getByText(/already in your Devices list/)).toBeTruthy();
+  it("preselects the client's own profile on re-authorization", () => {
+    render(<AuthorizeForm {...base} existing={{ label: "Claude perso", profileId: "captain" }} />);
+    expect((screen.getByLabelText("Profile") as HTMLSelectElement).value).toBe("captain");
+    expect(screen.getByText(/already in your AI clients as “Claude perso”/)).toBeTruthy();
   });
 });

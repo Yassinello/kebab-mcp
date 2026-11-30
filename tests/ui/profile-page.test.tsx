@@ -74,7 +74,7 @@ describe("<ProfileTab />", () => {
   it("explains the guided setup when the profile is empty", async () => {
     stubApi({ inline: "" });
     render(<ProfileTab vaultEnabled={true} initialPath="System/context.md" />);
-    expect(await screen.findByText("Your profile is empty.")).toBeInTheDocument();
+    expect(await screen.findByText("About you is empty.")).toBeInTheDocument();
     expect(screen.getByText(/Set up my Kebab House/)).toBeInTheDocument();
     // One Save button for the profile, disabled until something changes.
     const save = screen.getByRole("button", { name: "Save" });
@@ -91,7 +91,7 @@ describe("<ProfileTab />", () => {
     expect(await screen.findByTestId("profile-status")).toHaveTextContent(
       "4 B · updated 3h ago by Claude"
     );
-    fireEvent.change(screen.getByLabelText("Profile text"), { target: { value: "# Me\nmore" } });
+    fireEvent.change(screen.getByLabelText("About you text"), { target: { value: "# Me\nmore" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() =>
       expect(calls.some((c) => c.method === "PUT" && c.url === "/api/config/profiles")).toBe(true)
@@ -138,24 +138,75 @@ describe("<ProfileTab />", () => {
   });
 });
 
-describe("<ProfileTab /> tabs (redesign 2026-11)", () => {
-  it("splits the page into Your profile · Other profiles · Your data", async () => {
+describe("<ProfileTab /> tabs (redesign 2026-11, Profiles v3)", () => {
+  it("splits the page into About you · Your data (no Other profiles any more)", async () => {
     stubApi({ inline: "# Me" });
     render(<ProfileTab vaultEnabled={false} initialPath="System/context.md" />);
-    const mine = await screen.findByRole("tab", { name: "Your profile" });
+    const mine = await screen.findByRole("tab", { name: "About you" });
     expect(mine).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByLabelText("Profile text")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "About you" })).toBeInTheDocument();
+    expect(screen.getByLabelText("About you text")).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Other profiles" })).toBeNull();
     expect(screen.queryByRole("link", { name: "Export everything (.zip)" })).toBeNull();
 
     fireEvent.click(screen.getByRole("tab", { name: "Your data" }));
     expect(screen.getByRole("link", { name: "Export everything (.zip)" })).toBeInTheDocument();
-    expect(screen.queryByLabelText("Profile text")).toBeNull();
+    expect(screen.queryByLabelText("About you text")).toBeNull();
     expect(window.location.search).toContain("sub=data");
 
-    fireEvent.click(screen.getByRole("tab", { name: "Other profiles" }));
-    expect(screen.getByText("Other profiles (one per hat)")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("tab", { name: "Your profile" }));
+    fireEvent.click(screen.getByRole("tab", { name: "About you" }));
     expect(window.location.search).not.toContain("sub=");
+  });
+
+  it("lists the instruction docs no profile uses, read-only", async () => {
+    const fn = vi.fn((input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.startsWith("/api/config/context")) {
+        return Promise.resolve(json({ mode: "inline", inline: "# Me", vaultPath: "" }));
+      }
+      if (url === "/api/admin/profiles") {
+        return Promise.resolve(
+          json({
+            profiles: [{ id: "captain", name: "Captain", mode: "assist", clients: [] }],
+            approvalMode: "link",
+            defaultProfileId: "default",
+          })
+        );
+      }
+      if (url === "/api/admin/profiles/captain") {
+        return Promise.resolve(
+          json({ profile: { id: "captain", contextDocs: ["default", "captain"] }, clients: [] })
+        );
+      }
+      if (url === "/api/config/profiles") {
+        return Promise.resolve(
+          json({
+            profiles: [
+              { name: "default", bytes: 4, updatedAt: null },
+              { name: "captain", bytes: 100, updatedAt: null },
+              { name: "perso", bytes: 512, updatedAt: null },
+            ],
+          })
+        );
+      }
+      if (url === "/api/config/profiles?name=perso") {
+        return Promise.resolve(json({ name: "perso", content: "old hat text" }));
+      }
+      if (url.includes("history=1")) return Promise.resolve(json({ history: [] }));
+      return Promise.resolve(json({ name: "default", content: "# Me", bytes: 4 }));
+    });
+    vi.stubGlobal("fetch", fn);
+    render(<ProfileTab vaultEnabled={false} initialPath="System/context.md" />);
+    const list = await screen.findByRole("list", { name: "Unused instructions" });
+    expect(list).toHaveTextContent("perso");
+    expect(list).not.toHaveTextContent("captain");
+    fireEvent.click(screen.getByRole("button", { name: "Read perso" }));
+    expect(await screen.findByText("old hat text")).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: /perso/ })).toBeNull();
+    expect(screen.getByRole("link", { name: "Open Profiles" })).toHaveAttribute(
+      "href",
+      "/config?tab=profiles"
+    );
   });
 });
 

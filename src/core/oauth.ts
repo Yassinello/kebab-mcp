@@ -494,6 +494,8 @@ export interface PendingDevice {
   skillTags: string[] | null;
   profile: string | null;
   access: AccessLevel;
+  /** PRF-11: the profile chosen on the consent page (bound on exchange). */
+  profileId?: string;
 }
 
 interface CodeRecord {
@@ -602,11 +604,22 @@ export async function exchangeCode(p: {
     // Loaded lazily: devices.ts pulls the connector registry, which must not
     // load with the auth pipeline that imports this module.
     const { applyOAuthConsent } = await import("./devices");
-    deviceId = await applyOAuthConsent({
-      ...rec.device,
-      clientId: rec.client_id,
-      fallbackId: rec.deviceId,
-    });
+    try {
+      deviceId = await applyOAuthConsent({
+        ...rec.device,
+        clientId: rec.client_id,
+        fallbackId: rec.deviceId,
+      });
+    } catch (err) {
+      // PRF-11: the profile chosen on the consent page was deleted since.
+      if (/^profile_not_found/.test(err instanceof Error ? err.message : "")) {
+        throw new OAuthError(
+          "invalid_grant",
+          "the profile chosen for this client no longer exists"
+        );
+      }
+      throw err;
+    }
   }
   await markClientAuthorized(rec.client_id);
   return issueTokens(deviceId, rec.client_id, randomToken(12));

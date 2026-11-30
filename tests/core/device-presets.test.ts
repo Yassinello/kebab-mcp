@@ -308,3 +308,49 @@ describe("AGT-13 — chief-of-staff preset", () => {
     ).rejects.toThrow(/^Invalid work folder/);
   });
 });
+
+describe("Review — a new Asks first profile vs a legacy chief-of-staff device", () => {
+  // Same gate, two starting points: the legacy device (the materialized
+  // list) and a profile created today (no list, the preset's rules).
+  const common = {
+    access: "assist" as const,
+    approvalMode: "link" as const,
+    vaultWriteZone: true,
+    transportApproval: true,
+  };
+
+  it("the profile keeps every tool the device had, with the same approval", async () => {
+    const { getScopeExemptConnectorIds } = await import("@/core/token-scope");
+    const { presetRulesOverMode } = await import("@/core/device-presets");
+    const rules = presetRulesOverMode(CHIEF_OF_STAFF_PRESET, manifests);
+    expect(rules).toEqual({
+      gmail_draft: "allow",
+      notion_create: "allow",
+      save_article: "blocked",
+    });
+    const device: ToolGateContext = {
+      ...common,
+      tools: new Set(tools),
+      exemptConnectors: new Set(getScopeExemptConnectorIds()),
+    };
+    const profile: ToolGateContext = { ...common, tools: null, rules };
+    for (const m of manifests) {
+      for (const t of m.tools) {
+        const before = decideToolAccess(t, device, m.id);
+        const after = decideToolAccess(t, profile, m.id);
+        if (before.allowed) {
+          expect(after, `${m.id}:${t.name}`).toEqual(before);
+        } else if (after.allowed) {
+          // What the profile adds is the mode's own default: a read, or an
+          // outbound tool under the owner's approval — never an external
+          // write, an open tool or an egress one.
+          const { effect, egress } = assistClassOf(t);
+          expect(egress, t.name).toBe(false);
+          expect([null, "outbound", "memory"], t.name).toContain(effect);
+          if (effect === "outbound")
+            expect(after.approval || t.approval === "own", t.name).toBe(true);
+        }
+      }
+    }
+  });
+});

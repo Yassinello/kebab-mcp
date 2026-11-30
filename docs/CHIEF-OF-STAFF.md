@@ -5,7 +5,7 @@ Kebab House comes in two steps.
 1. **The brain alone** (about 10 minutes): deploy with the Vercel button, connect Claude, ChatGPT, Cursor or Claude Code, and say "Set up my Kebab House". Your profile, skills, notes and facts follow you in every client. See the [README](../README.md#quick-start).
 2. **The chief of staff** (one to two hours): an assistant that runs without you, on a small server, that you talk to on Telegram, and whose brain is that same Kebab House. It reads your mail, calendar and notes, prepares what should be sent and waits for your approval, proposes what it learns, and sends you a brief every morning.
 
-Kebab House itself stays passive: it never starts a conversation or a task. The assistant is a separate runtime (Claude Code here, Hermes as a second option) that calls Kebab House with its own device token, at the **unattended assistant** level (`assist`). What that level allows, and what it never does, is in [Security → Unattended assistants](SECURITY.md#3d-unattended-assistants-approval-budgets-audit-lot-a3).
+Kebab House itself stays passive: it never starts a conversation or a task. The assistant is a separate runtime (Claude Code here, Hermes as a second option) that calls Kebab House with its own device token, with a profile in **Asks first** (`assist`). What that mode allows, and what it never does, is in [Security → Asks first clients](SECURITY.md#3d-asks-first-clients-approval-budgets-audit-lot-a3).
 
 ## Deploy it
 

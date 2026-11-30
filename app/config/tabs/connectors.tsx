@@ -108,7 +108,7 @@ function AssistantLegend() {
   return (
     <details className="mb-4 text-xs text-text-dim" data-testid="assistant-legend">
       <summary className="cursor-pointer select-none font-medium text-text-dim hover:text-text rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
-        What can an unattended assistant do with a connector?
+        What can a client whose profile is Asks first do with a connector?
       </summary>
       <dl className="mt-2 grid grid-cols-1 sm:grid-cols-[14rem_1fr] gap-x-4 gap-y-1">
         {(["read", "approval", "none"] as const).map((k) => (
@@ -209,7 +209,7 @@ export function ConnectorsTab({ connectors }: { connectors: ConnectorSummary[] }
   const [recentlySavedId, setRecentlySavedId] = useState<string | null>(null);
 
   // U22/U24: one status per connector (shared with Health) and what an
-  // unattended assistant can do with it. Reloaded after a save or toggle.
+  // Asks first client can do with it. Reloaded after a save or toggle.
   const loadServerStatus = useCallback(() => {
     // fire-and-forget OK: without it the rows keep the registry state only
     void fetch("/api/admin/connector-status", { credentials: "include" })

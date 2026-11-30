@@ -30,7 +30,7 @@ import { z } from "zod";
 import type { ToolResult } from "@/core/types";
 import { getUnipileClient } from "../lib/client";
 import { withRetry } from "../lib/retry";
-import { resolveAccountId } from "../lib/account";
+import { chatAccountRefusal, resolveAccountId } from "../lib/account";
 import { resolveProviderId } from "../lib/identifiers";
 import { classifyUnipileError } from "../lib/errors";
 import { runRead } from "../lib/read-helpers";
@@ -136,15 +136,27 @@ async function readMessagesBody(args: ReadMessagesArgs): Promise<ToolResult> {
       count: 0,
       items: [],
       error: acct.error,
-      ...(acct.error === "error_account_id_required"
-        ? { available_accounts: acct.available_accounts }
-        : {}),
+      ...("available_accounts" in acct ? { available_accounts: acct.available_accounts } : {}),
     });
   }
   const accountId = acct.accountId;
 
   // === Resolve chat_id ===================================================
   let chatId = args.chat_id ?? null;
+  // Profiles v3: a chat_id must name a chat of an account the profile
+  // allows (a profile_url is resolved with the allowed account itself).
+  if (chatId) {
+    const refused = await chatAccountRefusal(chatId);
+    if (refused) {
+      return envelope({
+        chat_id: null,
+        count: 0,
+        items: [],
+        error: refused.error,
+        ...(refused.available_accounts ? { available_accounts: refused.available_accounts } : {}),
+      });
+    }
+  }
   if (!chatId && args.profile_url) {
     try {
       const { provider_id } = await resolveProviderId(args.profile_url, accountId);

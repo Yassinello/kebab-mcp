@@ -2,9 +2,10 @@
  * @vitest-environment jsdom
  */
 /**
- * Personal brain CDC §7.7 — non-regression of the OAuth consent page
- * (written BEFORE the `assist` level): "le consentement présélectionne
- * toujours memory", and an existing client starts from its own level.
+ * Personal brain CDC §7.7 — non-regression of the OAuth consent page,
+ * as profiles v3 redefines it (docs/specs/profiles-cdc.md §6.2): the
+ * consent no longer picks a level; it preselects the `default` profile for
+ * a new client, and an existing client starts from its own profile.
  */
 import "../components/setup";
 import { describe, it, expect } from "vitest";
@@ -18,38 +19,29 @@ const base = {
   clientKind: "dcr",
   redirectTarget: "claude.ai",
   redirectIsApp: false,
-  profiles: ["default"],
+  profiles: [
+    { id: "default", name: "Assistant", mode: "full" as const },
+    { id: "notes", name: "Notes", mode: "memory" as const },
+    { id: "reader", name: "Reader", mode: "read" as const },
+  ],
 };
 
-function checkedLevel(): string | undefined {
-  return (screen.getAllByRole("radio") as HTMLInputElement[]).find((r) => r.checked)?.value;
-}
+const selected = () => (screen.getByLabelText("Profile") as HTMLSelectElement).value;
 
-describe("personal brain §7.7 — OAuth consent", () => {
-  // §7.7 "le consentement présélectionne toujours memory" still holds. Lot
-  // A3 made `assist` selectable (AGT-01, ASSIST_LEVEL_SELECTABLE), so the
-  // list now has four levels: this test used to assert three.
-  it("preselects memory for a new client and offers read, memory, assist and full", () => {
+describe("personal brain §7.7 — OAuth consent (profiles v3)", () => {
+  it("preselects the default profile for a new client; no level to pick", () => {
     render(<AuthorizeForm {...base} />);
-    expect(checkedLevel()).toBe("memory");
-    expect((screen.getAllByRole("radio") as HTMLInputElement[]).map((r) => r.value)).toEqual([
-      "read",
-      "memory",
-      "assist",
-      "full",
-    ]);
+    expect(selected()).toBe("default");
+    expect(screen.queryAllByRole("radio")).toHaveLength(0);
   });
 
-  it.each(["read", "memory", "full"] as const)(
-    "an existing %s client starts from its own level",
-    (access) => {
-      render(
-        <AuthorizeForm
-          {...base}
-          existing={{ label: "Claude", profile: null, skillTags: null, access }}
-        />
-      );
-      expect(checkedLevel()).toBe(access);
-    }
-  );
+  it.each(["notes", "reader", "default"])("an existing client on %s starts from it", (id) => {
+    render(<AuthorizeForm {...base} existing={{ label: "Claude", profileId: id }} />);
+    expect(selected()).toBe(id);
+  });
+
+  it("an existing client with custom settings (or a deleted profile) starts from default", () => {
+    render(<AuthorizeForm {...base} existing={{ label: "Claude", profileId: "gone" }} />);
+    expect(selected()).toBe("default");
+  });
 });

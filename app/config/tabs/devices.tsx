@@ -9,11 +9,18 @@
  *   - a calm callout when an assistant that runs without its owner seems to
  *     use the main key, which opens the chief-of-staff flow;
  *   - then the dedicated keys and the OAuth sign-ins, each with the clients
- *     detected on it and its last call. Everything else (access level, tool
- *     list, zones — an assistant's work folder can be edited there — scope,
- *     suspend, rotate, revoke) is in the opened row;
+ *     detected on it, its profile (profiles v3, spec §6.2: a link to the
+ *     profile, its mode), its last call and its state. The opened row holds
+ *     the lifecycle (rename, suspend, rotate, revoke) and "Change profile":
+ *     what a client may do lives on its profile, not here;
+ *   - "Custom settings": the clients not on a profile yet (the migration left
+ *     them as they were). Only they keep the per-client settings of before
+ *     (access level, tool list, work folder, scope), with "Move to a
+ *     profile";
+ *   - the main key, and a key several clients share, say that its profile's
+ *     limits only stick with a connection of its own (spec §4.4);
  *   - one "Connect a client" button: a chooser in plain words
- *     (device-connect-chooser.tsx).
+ *     (device-connect-chooser.tsx), then "Which profile".
  *
  * Clients are detected by the server from what each request says about
  * itself (src/core/client-seen.ts): the owner creates nothing.
@@ -28,12 +35,19 @@ import { DeviceProfilesPicker } from "./device-profiles-picker";
 import { DeviceAgentSummary, type DeviceActivityView } from "./device-agent-summary";
 import { DevicePresetModal } from "./device-preset-modal";
 import { ConnectChooser } from "./device-connect-chooser";
-import { MainKeyCard } from "./device-main-key";
+import { MainKeyCard, mainKeyName } from "./device-main-key";
 import { usedByLine, type DetectedClient } from "./device-clients";
 import type { AccessLevel } from "@/core/access-levels";
 import { deviceDisplayName } from "@/core/device-name";
 import { AccessLevelBadge, AccessLevelEditor } from "./device-access";
 import { DeviceToolList, type ToolInfo } from "./device-tools";
+import {
+  ChangeProfile,
+  ProfileLine,
+  SharedKeyNote,
+  currentProfile,
+  useProfiles,
+} from "./device-profile";
 
 interface DeviceRow {
   tokenId: string;
@@ -71,6 +85,9 @@ interface DeviceRow {
   /** AI clients — the key the instance was set up with. */
   main?: boolean;
   source?: "env" | "bootstrap";
+  /** Profiles v3 — the profile it uses; null = custom settings (not migrated). */
+  profileId?: string | null;
+  profileName?: string | null;
 }
 
 interface UnattendedHint {
@@ -138,7 +155,7 @@ function RootOnly({ msg }: { msg: string }) {
   );
 }
 
-/** The calm callout: an assistant seems to use the main key. */
+/** The calm callout: a bot seems to use the main key. */
 function UnattendedCallout({ hint, onFix }: { hint: UnattendedHint; onFix: () => void }) {
   const why =
     hint.reason === "schedule"
@@ -154,7 +171,8 @@ function UnattendedCallout({ hint, onFix }: { hint: UnattendedHint; onFix: () =>
     >
       <p className="min-w-0 flex-1 basis-64 text-sm text-text">
         <strong className="font-medium">
-          An assistant seems to use your main key: it has full access. Give it its own key.
+          A bot seems to use your main key, which also opens your dashboard. Give it its own profile
+          and key.
         </strong>{" "}
         <span className="text-text-dim">
           {hint.client} looks like one ({why}).
@@ -191,6 +209,7 @@ export function DevicesTab({
   const [rotated, setRotated] = useState<{ label: string; token: string } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [scopeEditId, setScopeEditId] = useState<string | null>(null);
+  const profiles = useProfiles();
 
   // Connectors the operator can pick from. Scope-exempt core connectors
   // (skills) are always in scope, so they never appear in the picker.
@@ -223,6 +242,11 @@ export function DevicesTab({
   useEffect(() => {
     if (isRoot) void load();
   }, [isRoot, load]);
+
+  /** After a profile change: the rows and the profiles' client lists. */
+  const reloadAll = async () => {
+    await Promise.all([load(), profiles.reload()]);
+  };
 
   if (!isRoot) return <RootOnly msg="AI clients are managed by the root operator only." />;
   if (error === "root_only")
@@ -392,7 +416,7 @@ export function DevicesTab({
     setBusy(null);
   };
 
-  /** The work folder of an unattended assistant: its one vault write folder. */
+  /** The work folder of an Asks first client: its one vault write folder. */
   const saveWorkFolder = async (tokenId: string, folder: string) => {
     setBusy(tokenId);
     await mutate({
@@ -411,6 +435,8 @@ export function DevicesTab({
     const name = deviceDisplayName(r);
     const detailsId = `device-${r.tokenId}-details`;
     const toggle = () => setScopeEditId(open ? null : r.tokenId);
+    const current = currentProfile(r, profiles.profiles);
+    const shared = (r.clients?.length ?? 0) > 1;
     return (
       <li key={r.tokenId} className="border-b border-border">
         <div
@@ -445,14 +471,15 @@ export function DevicesTab({
             <p className="text-[13px] text-text-dim mt-0.5" data-testid="device-line">
               {typeOf(r)} · {usedByLine(r.clients, seen)}
             </p>
+            <ProfileLine current={current} />
           </div>
           <div
             className="ml-auto flex items-center gap-3 shrink-0"
             onClick={(e) => e.stopPropagation()}
             role="presentation"
           >
-            {/* U7: read-only here; changed in the opened row, after a confirmation. */}
-            <AccessLevelBadge level={r.access ?? "full"} name={name} />
+            {/* U7: a custom-settings client shows its level; the others, their profile. */}
+            {!current && <AccessLevelBadge level={r.access ?? "full"} name={name} />}
             <RowChevron open={open} onClick={toggle} label={name} controls={detailsId} />
           </div>
         </div>
@@ -471,7 +498,9 @@ export function DevicesTab({
               )}
             </p>
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[13px] text-text-dim mr-2">{scopeSummary(r)}</span>
+              {!current && (
+                <span className="text-[13px] text-text-dim mr-2">{scopeSummary(r)}</span>
+              )}
               <button
                 type="button"
                 disabled={busy === r.tokenId}
@@ -505,34 +534,59 @@ export function DevicesTab({
                 Revoke
               </button>
             </div>
-            <AccessLevelEditor
-              tokenId={r.tokenId}
-              name={name}
-              level={r.access ?? "full"}
-              busy={busy === r.tokenId}
-              onSave={(level) => saveAccess(r.tokenId, level)}
-            />
-            <DeviceAgentSummary
-              row={{
-                ...r,
-                lastSeenAt: seen,
-                activity: r.activity ? { ...r.activity, lastCallAt: seen } : r.activity,
-              }}
-              name={name}
-              busy={busy === r.tokenId}
-              onSaveWorkFolder={(folder) => saveWorkFolder(r.tokenId, folder)}
-            />
-            <ScopeEditor
-              row={r}
-              isEditing={open}
-              pickable={pickable}
-              busy={busy === r.tokenId}
-              onSave={saveScope}
-              onCancel={() => setScopeEditId(null)}
-              onSaveTools={(tools) => saveTools(r.tokenId, tools)}
-              name={name}
-              toolConnectors={connectors}
-            />
+            {shared && <SharedKeyNote main={false} onOwnConnection={() => setChooserOpen(true)} />}
+            {profiles.profiles && (
+              <ChangeProfile
+                clientId={r.tokenId}
+                clientName={name}
+                current={current}
+                profiles={profiles.profiles}
+                onChanged={() => void reloadAll()}
+                label={current ? undefined : "Move to a profile…"}
+              />
+            )}
+            {current ? (
+              <DeviceAgentSummary
+                row={{
+                  ...r,
+                  lastSeenAt: seen,
+                  activity: r.activity ? { ...r.activity, lastCallAt: seen } : r.activity,
+                }}
+                name={name}
+                settingsOnProfile
+              />
+            ) : (
+              <>
+                <AccessLevelEditor
+                  tokenId={r.tokenId}
+                  name={name}
+                  level={r.access ?? "full"}
+                  busy={busy === r.tokenId}
+                  onSave={(level) => saveAccess(r.tokenId, level)}
+                />
+                <DeviceAgentSummary
+                  row={{
+                    ...r,
+                    lastSeenAt: seen,
+                    activity: r.activity ? { ...r.activity, lastCallAt: seen } : r.activity,
+                  }}
+                  name={name}
+                  busy={busy === r.tokenId}
+                  onSaveWorkFolder={(folder) => saveWorkFolder(r.tokenId, folder)}
+                />
+                <ScopeEditor
+                  row={r}
+                  isEditing={open}
+                  pickable={pickable}
+                  busy={busy === r.tokenId}
+                  onSave={saveScope}
+                  onCancel={() => setScopeEditId(null)}
+                  onSaveTools={(tools) => saveTools(r.tokenId, tools)}
+                  name={name}
+                  toolConnectors={connectors}
+                />
+              </>
+            )}
           </div>
         )}
       </li>
@@ -540,8 +594,10 @@ export function DevicesTab({
   };
 
   const main = rows?.find((r) => r.main) ?? null;
-  const keys = (rows ?? []).filter((r) => !r.main && r.kind !== "oauth");
-  const signedIn = (rows ?? []).filter((r) => !r.main && r.kind === "oauth");
+  const others = (rows ?? []).filter((r) => !r.main);
+  const keys = others.filter((r) => r.profileId && r.kind !== "oauth");
+  const signedIn = others.filter((r) => r.profileId && r.kind === "oauth");
+  const custom = others.filter((r) => !r.profileId);
 
   const renameMain = async (label: string) => {
     if (!main) return;
@@ -564,7 +620,7 @@ export function DevicesTab({
       <ListSection
         id="devices-title"
         title="Keys and sign-ins"
-        description="How your AI clients reach your Kebab House, and which clients use each key. Open a row to choose what it may do, rotate or revoke it."
+        description="How your AI clients reach your Kebab House, which clients use each key, and the profile each one uses. Open a row to change its profile, rotate or revoke it."
         actions={
           <button
             type="button"
@@ -591,6 +647,22 @@ export function DevicesTab({
             busy={busy === main.tokenId}
             onRename={renameMain}
             onRotate={rotateMain}
+            profile={
+              <>
+                <ProfileLine current={currentProfile(main, profiles.profiles)} />
+                {profiles.profiles && (
+                  <ChangeProfile
+                    clientId={main.tokenId}
+                    clientName={mainKeyName(main)}
+                    current={currentProfile(main, profiles.profiles)}
+                    profiles={profiles.profiles}
+                    onChanged={() => void reloadAll()}
+                    label={main.profileId ? undefined : "Move to a profile…"}
+                  />
+                )}
+                <SharedKeyNote main onOwnConnection={() => setChooserOpen(true)} />
+              </>
+            }
           />
         )}
         {rows && rows.length === 0 && (
@@ -608,11 +680,23 @@ export function DevicesTab({
           </section>
         )}
         {signedIn.length > 0 && (
-          <section aria-labelledby="signed-in-title">
+          <section aria-labelledby="signed-in-title" className="mb-8">
             <h3 id="signed-in-title" className="mb-2 text-sm font-semibold text-text-dim">
               Signed in with your Kebab URL
             </h3>
             <RowList>{signedIn.map(renderRow)}</RowList>
+          </section>
+        )}
+        {custom.length > 0 && (
+          <section aria-labelledby="custom-title" data-testid="custom-settings">
+            <h3 id="custom-title" className="text-sm font-semibold text-text-dim">
+              Custom settings
+            </h3>
+            <p className="mt-0.5 mb-2 text-[13px] text-text-muted">
+              These clients still have settings of their own. Move each one to a profile to manage
+              what it may do on the Profiles page.
+            </p>
+            <RowList>{custom.map(renderRow)}</RowList>
           </section>
         )}
       </ListSection>
@@ -751,7 +835,7 @@ function ScopeEditor({
     return void onSave(row.tokenId, Array.from(selected), skillTags, profile, profiles);
   };
 
-  // U8: a device with a tool list, or an unattended assistant, never reads
+  // U8: a device with a tool list, or an Asks first client, never reads
   // "All connectors (full access)": its scope is its tools.
   const toolScoped = row.tools !== null && row.tools !== undefined;
   const assist = row.access === "assist";

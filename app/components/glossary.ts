@@ -1,7 +1,7 @@
 /**
  * UX audit 2026-11 (U13) — the one glossary of the dashboard: what the
- * owner reads for an access level, a tool effect, a budget, and what an
- * unattended assistant can do with a connector. Every screen that names
+ * owner reads for a mode (access level), a tool effect, a budget, and what
+ * a client whose profile is Asks first can do with a connector. Every screen that names
  * one of these (Devices, the chief-of-staff flow, Connectors, Overview)
  * reads it from here, so the words never drift apart.
  *
@@ -9,8 +9,12 @@
  * OAuth consent page and the refusals); this file adds the one-line
  * descriptions.
  */
-import { ACCESS_LEVEL_LABELS, type AccessLevel } from "@/core/access-levels";
-import type { AssistCapability, AssistToolClass, HealthReason } from "@/core/connector-status";
+import {
+  ACCESS_LEVEL_LABELS,
+  ACCESS_LEVEL_SUBTITLES,
+  type AccessLevel,
+} from "@/core/access-levels";
+import type { AssistCapability, HealthReason } from "@/core/connector-status";
 
 export interface GlossaryEntry {
   label: string;
@@ -18,23 +22,10 @@ export interface GlossaryEntry {
 }
 
 export const ACCESS_LEVELS_GLOSSARY: Record<AccessLevel, GlossaryEntry> = {
-  read: {
-    label: ACCESS_LEVEL_LABELS.read,
-    description: "Loads your skills and reads your profile and notes. Changes nothing.",
-  },
-  memory: {
-    label: ACCESS_LEVEL_LABELS.memory,
-    description: "Also saves to your profile, notes and skills. Nothing outside your hub.",
-  },
-  assist: {
-    label: ACCESS_LEVEL_LABELS.assist,
-    description:
-      "Runs without you: reads, writes only in its own folder, proposes changes and asks before sending anything.",
-  },
-  full: {
-    label: ACCESS_LEVEL_LABELS.full,
-    description: "Every tool, including sends and changes in your apps (sends still ask you).",
-  },
+  read: { label: ACCESS_LEVEL_LABELS.read, description: ACCESS_LEVEL_SUBTITLES.read },
+  memory: { label: ACCESS_LEVEL_LABELS.memory, description: ACCESS_LEVEL_SUBTITLES.memory },
+  assist: { label: ACCESS_LEVEL_LABELS.assist, description: ACCESS_LEVEL_SUBTITLES.assist },
+  full: { label: ACCESS_LEVEL_LABELS.full, description: ACCESS_LEVEL_SUBTITLES.full },
 };
 
 /** Tool effects (src/core/types.ts ToolEffect) plus `egress` and plain reads. */
@@ -56,7 +47,8 @@ export const EFFECTS_GLOSSARY: Record<EffectKey, GlossaryEntry> = {
   },
   open: {
     label: "Unlimited actions",
-    description: "Can delete or act without limits. Never available to an assistant.",
+    description:
+      "Can delete or act without limits. Never available to a client whose profile is Asks first.",
   },
   egress: {
     label: "Web & paid calls",
@@ -89,7 +81,7 @@ export function budgetLabel(kind: string): string {
   return BUDGETS_GLOSSARY[kind]?.label ?? kind;
 }
 
-/** U24: what an unattended assistant can do with a connector. */
+/** U24: what a client whose profile is Asks first can do with a connector. */
 export const ASSISTANT_CAPABILITY_GLOSSARY: Record<AssistCapability, GlossaryEntry> = {
   read: {
     label: "Read only",
@@ -101,30 +93,12 @@ export const ASSISTANT_CAPABILITY_GLOSSARY: Record<AssistCapability, GlossaryEnt
   },
   none: {
     label: "Not available to assistants",
-    description: "An unattended assistant cannot use it unless you list its tools.",
+    description: "A client whose profile is Asks first cannot use it unless you allow its tools.",
   },
-};
-
-/** One tool, for an assistant (preset flow). */
-export const ASSIST_TOOL_GLOSSARY: Record<AssistToolClass, GlossaryEntry> = {
-  read: { label: "Reads", description: "Always allowed." },
-  approval: {
-    label: "Asks you first",
-    description: "Waits for your approval, or becomes a proposal you decide on.",
-  },
-  "own-folder": {
-    label: "Own folder only",
-    description: "Writes notes only in the assistant's own folder.",
-  },
-  "list-only": {
-    label: "Only if listed",
-    description: "Runs without asking once it is on the assistant's tool list.",
-  },
-  never: { label: "Never", description: "Not available to an unattended assistant." },
 };
 
 /**
- * An unattended assistant's work folder (its vault write zone). Security
+ * An Asks first client's work folder (its vault write zone). Security
  * spec §7.5 rule 8 hides only the notes under `Agents/` from the other
  * clients' listings: `outsideAgents` says so where the owner picks a folder.
  */

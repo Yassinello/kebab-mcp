@@ -31,7 +31,7 @@ export const memoryConnector: ConnectorManifest = {
         "Remember one lasting fact about a person, a project or the user (a preference, a role, a decision, a date), " +
         "with where it comes from. One note per subject in Memory/, readable in Obsidian. An exact duplicate is not written. " +
         "Returns the fact id and up to 5 nearby facts on the same subject: if one is now wrong, call again with replaces=<its id>. " +
-        "For an unattended assistant the fact becomes a proposal the user accepts in their dashboard.",
+        "For a client whose profile is Asks first the fact becomes a proposal the user accepts in their dashboard.",
       schema: memoryRememberSchema,
       handler: async (args) => handleMemoryRemember(args),
       destructive: true,

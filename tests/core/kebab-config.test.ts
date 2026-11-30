@@ -25,6 +25,7 @@ type Dev = {
   skillTags: string[] | null;
   profile: string | null;
   access: "read" | "memory" | "full";
+  profileId?: string | null;
 };
 let devices: Dev[] = [];
 const disabledTools = new Set<string>();
@@ -379,7 +380,13 @@ describe("kebab_config propose", () => {
     expect(await err({ instance: { locale: "not a locale" } })).toMatch(/not a valid locale/);
     expect(await err({ instance: {} })).toMatch(/Say what to change/);
     expect(await err({ device: { id: "cccc3333", access: "full" } })).toMatch(/No AI client/);
-    expect(await err({ device: { id: "bbbb2222", profile: "nope" } })).toMatch(/No profile "nope"/);
+    // PRF-07: a client's profile is never proposable from a conversation.
+    expect(await err({ device: { id: "bbbb2222", profile: "nope" } })).toMatch(
+      /only changed by the owner, in the dashboard/
+    );
+    expect(await err({ device: { id: "bbbb2222", profile: "default" } })).toMatch(
+      /only changed by the owner, in the dashboard/
+    );
     expect(await err({ device: { id: "bbbb2222", access: "full" } })).toMatch(/Nothing to change/);
     expect(await err({ tool: { name: "made_up_tool", enabled: false } })).toMatch(/No tool/);
     expect(await err({ tool: { name: "vault_delete", enabled: false } })).toMatch(/already off/);
@@ -391,6 +398,14 @@ describe("kebab_config propose", () => {
     expect(kvStore.size).toBe(0);
   });
 
+  it("PRF-07 — a client bound to a profile gets no access proposal (the profile decides)", async () => {
+    devices[1]!.profileId = "captain";
+    const r = await call({ action: "propose", device: { id: "bbbb2222", access: "read" } });
+    expect(r.isError).toBe(true);
+    expect(String(out(r).error)).toMatch(/uses the profile "captain"/);
+    expect(kvStore.size).toBe(0);
+  });
+
   it("a restricted client may only propose changes to its own client", async () => {
     caller.meta = meta("aaaa1111", "read");
     const r = await call({ action: "propose", device: { id: "bbbb2222", access: "read" } });
@@ -399,7 +414,7 @@ describe("kebab_config propose", () => {
     const own = await propose({ device: { id: "aaaa1111", access: "full" } });
     const rec = await getPreview(own.preview_id);
     expect(rec?.summary.recipient).toBe('AI client "Claude"');
-    expect(rec?.summary.text).toMatch(/^Access: read only → full/);
+    expect(rec?.summary.text).toMatch(/^Access: Read only → Acts directly/);
     expect(rec?.requestedBy).toBe("Claude");
   });
 
@@ -439,10 +454,10 @@ describe("kebab_config — applied when the owner approves on /approve", () => {
 
   it("applies device and tool changes", async () => {
     const d = await propose({
-      device: { id: "bbbb2222", profile: "default", label: "Work laptop" },
+      device: { id: "bbbb2222", label: "Work laptop" },
     });
     expect((await decideInBrowser(d.confirmation_url, "approve")).status).toBe(200);
-    expect(devices[1]).toMatchObject({ profile: null, label: "Work laptop" });
+    expect(devices[1]).toMatchObject({ label: "Work laptop" });
 
     const t = await propose({ tool: { name: "vault_delete", enabled: true } });
     expect((await decideInBrowser(t.confirmation_url, "approve")).status).toBe(200);

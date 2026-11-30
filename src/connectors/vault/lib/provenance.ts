@@ -147,7 +147,7 @@ export function setFrontmatterFields(content: string, fields: Record<string, str
   return `---\n${yamlStr}\n---${body}`;
 }
 
-/** AGT-08: the `agent:` label of a note written by an unattended assistant, or `null`. */
+/** AGT-08: the `agent:` label of a note written by an Asks first client, or `null`. */
 export function noteAgent(content: string): string | null {
   const v = parseNoteFrontmatter(content)?.agent;
   return typeof v === "string" && v.trim() ? v : null;

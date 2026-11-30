@@ -123,7 +123,7 @@ function shouldFrame(toolName: string, result: ToolResult, optIn: boolean): bool
     // matches are JSON strings (newlines escaped), so their text cannot
     // trigger the match.
     //
-    // AGT-08 (spec §7.5 rule 6): a note written by an unattended assistant
+    // AGT-08 (spec §7.5 rule 6): a note written by an Asks first client
     // carries `agent:` in its frontmatter and is framed too; a search is
     // framed when a result lies under Agents/ (where agents' zones live).
     return result.content.some(

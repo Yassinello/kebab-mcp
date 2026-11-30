@@ -200,7 +200,7 @@ describe("kebab_setup — profile step", () => {
     const text = t(await handleKebabSetup({}));
     expect(text).toMatch(/this client cannot save the profile/);
     expect(text).toMatch(/Do NOT say anything was saved/);
-    expect(text).toMatch(/Read \+ my profile and notes/);
+    expect(text).toMatch(/a profile that is Notes only or Acts directly/);
     expect(text).toMatch(/\/config\?tab=devices/);
   });
 

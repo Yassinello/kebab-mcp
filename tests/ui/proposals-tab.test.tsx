@@ -121,7 +121,7 @@ describe("PRP-04 — proposals in the Inbox", () => {
   it("PRP-04 — lists pending proposals with type, author, date, the source claimed by the agent and the change first", async () => {
     const list = await renderTab();
     const card = within(list).getByRole("listitem", { name: "Proposal prp_0000000000000001" });
-    expect(card).toHaveTextContent('Add to profile "work"');
+    expect(card).toHaveTextContent('Add to the instructions "work"');
     expect(card).toHaveTextContent("Asked by Chief of staff");
     expect(card).toHaveTextContent("Why (source, claimed by the agent): the user said so");
     const diff = within(card).getByRole("region", { name: "Profile diff" });

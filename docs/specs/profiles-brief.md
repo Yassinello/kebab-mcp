@@ -1,6 +1,6 @@
 # Brief — Profiles : un cerveau, plusieurs façons de le servir
 
-> Statut : **brief de vision**. Rédigé le 29/11/2026 sur `main` @ v0.1.22. Le détail fait foi dans [`profiles-cdc.md`](./profiles-cdc.md) (v2).
+> Statut : **brief de vision**. Rédigé le 29/11/2026 sur `main` @ v0.1.22. Le détail fait foi dans [`profiles-cdc.md`](./profiles-cdc.md) (v3, 30/11/2026 : le profil porte tous les réglages, permission par outil façon Claude, page Profiles, profil par défaut modifiable).
 > Remplace `docs/specs/espaces-cdc.md` (même sujet, vocabulaire et modèle revus).
 > Vocabulaire produit en anglais : **You**, **Profile**, **AI client** (une connexion), **Workspace** (réservé à l'équipe, plus tard).
 

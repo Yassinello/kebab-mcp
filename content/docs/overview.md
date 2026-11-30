@@ -76,7 +76,7 @@ Less frequent, more technical:
 
 ### "I want to connect another AI client"
 
-1. Claude, ChatGPT, Cursor, Claude Code: add your instance URL (`https://<your-instance>/api/mcp`) and sign in. On the consent page, pick the access level: *read only*, *read + my profile and notes* (recommended) or *everything*.
+1. Claude, ChatGPT, Cursor, Claude Code: add your instance URL (`https://<your-instance>/api/mcp`) and sign in. On the consent page, pick its profile; each profile is *Acts directly*, *Asks first*, *Notes only* or *Read only*.
 2. Other clients: open **AI clients → Connect a client → A tool that needs a key** and paste the key into the client.
 
 ### "I want to add a tool"

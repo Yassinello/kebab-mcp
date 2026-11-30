@@ -196,7 +196,7 @@ export function scopedVaultBackend(
 
   function outside(what: string): VaultZoneError {
     return new VaultZoneError(
-      `${what} is outside this client's vault folders. The owner sets them in Kebab House → AI clients.`
+      `${what} is outside this client's vault folders. The owner sets them in Kebab House → Profiles (Accounts & data).`
     );
   }
 
@@ -212,13 +212,13 @@ export function scopedVaultBackend(
     const p = norm(path);
     if (!s.write || s.write.length === 0) {
       throw new VaultZoneError(
-        "This client has no vault write folder: it cannot write, move or delete notes. The owner can give it one (for example Agents/<name>/) in Kebab House → AI clients."
+        "This client has no vault write folder: it cannot write, move or delete notes. The owner can give it one (for example Agents/<name>/) in Kebab House → Profiles (Accounts & data)."
       );
     }
     if (!isInZone(p, s.write)) throw outside(`"${p}"`);
     if (isAssist && isReservedForAssist(p, await contextPath())) {
       throw new VaultZoneError(
-        `"${p}" is reserved (Memory/ and the profile note): an unattended assistant can never write it.`
+        `"${p}" is reserved (Memory/ and the profile note): a client whose profile is Asks first can never write it.`
       );
     }
     return p;

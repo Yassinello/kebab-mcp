@@ -1,7 +1,7 @@
 /**
  * Simplification 2026-11 ("Il y a bcp d'options dans l'UI, ça fait limite
- * peur"): nine sidebar entries — Overview, Inbox, "Your brain" (Profile,
- * Skills, Memory), "Connections" (Connectors, AI clients), Activity, and
+ * peur"): ten sidebar entries — Overview, Inbox, "Your brain" (About you,
+ * Skills, Memory), "Connections" (Connectors, Profiles, AI clients), Activity, and
  * Settings pinned at the bottom. No Logs entry, no "Advanced" group: those
  * pages are sections of Settings. Top bar: one "Connect an AI client"
  * link (the AI clients chooser), help and the account chip.
@@ -35,28 +35,29 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe("<Sidebar />", () => {
-  it("has nine entries, grouped under small labels", () => {
+  it("has ten entries, grouped under small labels", () => {
     expect(NAV_GROUPS.map((g) => [g.label, g.items.map((i) => i.label)])).toEqual([
       [null, ["Overview", "Inbox"]],
-      ["Your brain", ["Profile", "Skills", "Memory"]],
-      ["Connections", ["Connectors", "AI clients"]],
+      ["Your brain", ["About you", "Skills", "Memory"]],
+      ["Connections", ["Connectors", "Profiles", "AI clients"]],
       [null, ["Activity"]],
     ]);
     expect(ALL_NAV.map((i) => i.label)).toEqual([
       "Overview",
       "Inbox",
-      "Profile",
+      "About you",
       "Skills",
       "Memory",
       "Connectors",
+      "Profiles",
       "AI clients",
       "Activity",
       "Settings",
     ]);
-    expect(PRIMARY_NAV).toHaveLength(8);
+    expect(PRIMARY_NAV).toHaveLength(9);
     render(<Sidebar />);
     const nav = screen.getByRole("navigation", { name: "Dashboard" });
-    expect(within(nav).getAllByRole("link")).toHaveLength(9);
+    expect(within(nav).getAllByRole("link")).toHaveLength(10);
     // No Logs entry and no Advanced group any more.
     expect(within(nav).queryByRole("link", { name: "Logs" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Advanced" })).toBeNull();
@@ -65,7 +66,7 @@ describe("<Sidebar />", () => {
     }
     expect(screen.getByText("Personal AI hub")).toBeInTheDocument();
     const brain = screen.getByRole("list", { name: "Your brain" });
-    expect(within(brain).getByRole("link", { name: "Profile" })).toHaveAttribute(
+    expect(within(brain).getByRole("link", { name: "About you" })).toHaveAttribute(
       "href",
       "/config?tab=profile"
     );
@@ -79,6 +80,10 @@ describe("<Sidebar />", () => {
     );
     // "Devices" is shown as "AI clients"; the URL keeps working.
     const connections = screen.getByRole("list", { name: "Connections" });
+    expect(within(connections).getByRole("link", { name: "Profiles" })).toHaveAttribute(
+      "href",
+      "/config?tab=profiles"
+    );
     expect(within(connections).getByRole("link", { name: "AI clients" })).toHaveAttribute(
       "href",
       "/config?tab=devices"

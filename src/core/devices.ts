@@ -136,6 +136,8 @@ export interface DeviceRow {
   approvalTtlSeconds?: number | null;
   /** AGT-04 — daily ceilings (lot A3). */
   budgets?: DeviceBudgets | null;
+  /** PRF-02 — the profile the client uses (src/core/brain-profiles.ts). `null` = custom settings. */
+  profileId?: string | null;
 }
 
 /**
@@ -167,6 +169,12 @@ interface DeviceAgentFields {
   approvalTtlSeconds?: number;
   /** Daily ceilings (lot A3). */
   budgets?: DeviceBudgets;
+  /**
+   * PRF-02 — the profile the client uses. When set, the resolution reads the
+   * settings on the profile instead of this entry (src/core/token-scope.ts);
+   * the legacy fields above then only mirror it (spec §4.5).
+   */
+  profileId?: string;
 }
 
 interface DeviceKVEntry extends DeviceAgentFields {
@@ -218,6 +226,13 @@ function isStringArray(v: unknown): v is string[] {
 }
 
 const DEVICE_ID_RE = /^[a-z0-9][a-z0-9_-]{5,63}$/;
+/** PRF-01: "default", a slug of 40 at most, or "m-<8 hex>" (migration). */
+const BRAIN_PROFILE_ID_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;
+
+/** PRF-01 — whether `v` has the shape of a profile id (existence not checked). */
+export function isBrainProfileId(v: unknown): v is string {
+  return typeof v === "string" && BRAIN_PROFILE_ID_RE.test(v);
+}
 const PROFILE_NAME_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const TOOLS_MAX = 500;
 const VAULT_FOLDERS_MAX = 50;
@@ -227,7 +242,7 @@ function isDeviceId(v: unknown): v is string {
 }
 
 /** A tool list: non-empty names, no duplicates needed, bounded. */
-function isToolList(v: unknown): v is string[] {
+export function isToolList(v: unknown): v is string[] {
   return (
     isStringArray(v) &&
     v.length <= TOOLS_MAX &&
@@ -249,11 +264,11 @@ export function isVaultFolder(v: unknown): v is string {
     .every((seg) => seg.length > 0 && seg !== "." && seg !== "..");
 }
 
-function isVaultFolderList(v: unknown): v is string[] {
+export function isVaultFolderList(v: unknown): v is string[] {
   return Array.isArray(v) && v.length <= VAULT_FOLDERS_MAX && v.every(isVaultFolder);
 }
 
-function isProfileList(v: unknown): v is string[] {
+export function isProfileList(v: unknown): v is string[] {
   return (
     isStringArray(v) && v.length <= DEVICE_PROFILES_MAX && v.every((p) => PROFILE_NAME_RE.test(p))
   );
@@ -263,7 +278,7 @@ function isIsoDate(v: unknown): v is string {
   return typeof v === "string" && v.length > 0 && Number.isFinite(Date.parse(v));
 }
 
-function isApprovalTtl(v: unknown): v is number {
+export function isApprovalTtl(v: unknown): v is number {
   return (
     typeof v === "number" &&
     Number.isInteger(v) &&
@@ -272,7 +287,7 @@ function isApprovalTtl(v: unknown): v is number {
   );
 }
 
-function isBudgets(v: unknown): v is DeviceBudgets {
+export function isBudgets(v: unknown): v is DeviceBudgets {
   if (!v || typeof v !== "object" || Array.isArray(v)) return false;
   for (const [k, n] of Object.entries(v)) {
     if (!(BUDGET_KEYS as readonly string[]).includes(k)) return false;
@@ -295,6 +310,7 @@ const AGENT_FIELD_VALIDATORS: {
   expiresAt: isIsoDate,
   approvalTtlSeconds: isApprovalTtl,
   budgets: isBudgets,
+  profileId: isBrainProfileId,
 };
 
 const AGENT_FIELDS = Object.keys(AGENT_FIELD_VALIDATORS) as (keyof DeviceAgentFields)[];
@@ -721,6 +737,7 @@ function agentRowFields(
     | "expiresAt"
     | "approvalTtlSeconds"
     | "budgets"
+    | "profileId"
   >
 > {
   return {
@@ -734,6 +751,7 @@ function agentRowFields(
     expiresAt: e.expiresAt ?? null,
     approvalTtlSeconds: e.approvalTtlSeconds ?? null,
     budgets: e.budgets ?? null,
+    profileId: e.profileId ?? null,
   };
 }
 
@@ -793,6 +811,8 @@ export async function createOAuthDevice(input: {
   skillTags: string[] | null;
   profile: string | null;
   access: AccessLevel;
+  /** PRF-11: the profile chosen on the consent page, with its mirrored settings. */
+  binding?: { profileId: string; mirror: DeviceMirrorFields } | undefined;
 }): Promise<void> {
   const kv = getContextKVStore();
   const key = `${DEVICE_KEY_PREFIX}${input.id}`;
@@ -812,6 +832,10 @@ export async function createOAuthDevice(input: {
   if (input.skillTags !== null) entry.skillTags = input.skillTags;
   if (input.profile) entry.profile = input.profile;
   if (prevEntry) copyAgentFields(prevEntry, entry);
+  if (input.binding) {
+    entry.profileId = input.binding.profileId;
+    applyMirror(entry, input.binding.mirror);
+  }
   await kv.set(key, JSON.stringify(entry));
 }
 
@@ -875,11 +899,25 @@ export async function applyOAuthConsent(input: {
   skillTags: string[] | null;
   profile: string | null;
   access: AccessLevel;
+  /**
+   * PRF-11: the profile chosen on the consent page. The client is bound to
+   * it (its settings mirrored, spec §4.5) in the same write; label, tags,
+   * profile and access of the request are then ignored. A profile deleted
+   * since the consent fails the exchange.
+   */
+  profileId?: string | undefined;
 }): Promise<string> {
+  const binding = input.profileId === undefined ? undefined : await consentBinding(input.profileId);
   const existing = await findOAuthDeviceByClientId(input.clientId);
-  const access = consentAccess(input.access, existing?.access);
+  const access = binding ? binding.mirror.access : consentAccess(input.access, existing?.access);
   if (existing) {
     await updateDeviceEntry(existing.id, (e) => {
+      e.oauth = { clientId: input.clientId, clientName: input.clientName };
+      if (binding) {
+        e.profileId = binding.profileId;
+        applyMirror(e, binding.mirror);
+        return;
+      }
       e.label = input.label.trim().slice(0, LABEL_MAX_LEN) || e.label;
       if (input.skillTags === null) delete e.skillTags;
       else e.skillTags = input.skillTags;
@@ -906,18 +944,29 @@ export async function applyOAuthConsent(input: {
     skillTags: input.skillTags,
     profile: input.profile,
     access,
+    binding,
   });
   return id;
 }
 
+/** PRF-11: the binding a consent writes; throws when the profile is gone. */
+async function consentBinding(
+  profileId: string
+): Promise<{ profileId: string; mirror: DeviceMirrorFields }> {
+  const { getBrainProfile, mirrorFieldsOf } = await import("./brain-profiles");
+  const profile = isBrainProfileId(profileId) ? await getBrainProfile(profileId) : null;
+  if (!profile) throw new Error(`profile_not_found: no profile "${profileId}"`);
+  return { profileId: profile.id, mirror: await mirrorFieldsOf(profile) };
+}
+
 /**
  * AGT-05 — raised when a token that also opens the dashboard would become
- * an unattended assistant: it could then approve its own actions.
+ * an Asks first client: it could then approve its own actions.
  */
 export class AdminTokenAssistError extends Error {
   constructor() {
     super(
-      "This key also opens the dashboard, so a client that holds it could approve its own actions: it cannot be an unattended assistant. Set a separate ADMIN_AUTH_TOKEN for the dashboard, or create a new device key for the assistant."
+      "This key also opens the dashboard, so a client that holds it could approve its own actions: it cannot use an Asks first profile. Set a separate ADMIN_AUTH_TOKEN for the dashboard, or create a new device key for the assistant."
     );
     this.name = "AdminTokenAssistError";
   }
@@ -941,7 +990,7 @@ export async function setDeviceAccessLevel(id: string, access: AccessLevel): Pro
   if (access === "assist") {
     await assertNotAdminToken(id);
     // AGT-08: a write zone that holds Memory/ or the profile note never
-    // becomes an unattended assistant's.
+    // becomes an Asks first client's.
     const current = parseDeviceEntry(await getContextKVStore().get(`${DEVICE_KEY_PREFIX}${id}`));
     if (current.kind === "ok") await assertAssistWriteZone(current.entry.vaultWrite);
   }
@@ -985,7 +1034,7 @@ export async function setDeviceTools(id: string, tools: string[] | null): Promis
 export class ReservedVaultZoneError extends Error {
   constructor(folder: string) {
     super(
-      `Invalid vault write folder "${folder}": an unattended assistant can never write Memory/ or the profile note. Use a folder under Agents/ (for example Agents/<name>/).`
+      `Invalid vault write folder "${folder}": a client whose profile is Asks first can never write Memory/ or the profile note. Use a folder under Agents/ (for example Agents/<name>/).`
     );
     this.name = "ReservedVaultZoneError";
   }
@@ -1590,4 +1639,79 @@ export async function clearDeviceRateLimit(rawToken: string): Promise<number> {
     await kv.delete(k);
   }
   return keys.length;
+}
+
+// ── Profiles v3 (PRF-02) ─────────────────────────────────────────────
+
+/**
+ * The legacy settings of a device entry, as a profile mirrors them (spec
+ * §4.5). `null` removes the field.
+ */
+export interface DeviceMirrorFields {
+  access: AccessLevel;
+  connectors: string[] | null;
+  skillTags: string[] | null;
+  profile: string | null;
+  profiles: string[] | null;
+  tools: string[] | null;
+  vaultWrite: string[] | null;
+  vaultRead: string[] | null;
+  budgets: DeviceBudgets | null;
+  approvalTtlSeconds: number | null;
+}
+
+function applyMirror(e: DeviceKVEntry, m: DeviceMirrorFields): void {
+  e.access = m.access;
+  if (e.oauth) e.writeAllowed = m.access === "full";
+  const set = <K extends keyof DeviceKVEntry>(k: K, v: DeviceKVEntry[K] | null) => {
+    if (v === null || v === undefined) delete e[k];
+    else e[k] = v;
+  };
+  set("connectors", m.connectors);
+  set("skillTags", m.skillTags);
+  set("profile", m.profile);
+  set("profiles", m.profiles);
+  set("tools", m.tools);
+  set("vaultWrite", m.vaultWrite);
+  set("vaultRead", m.vaultRead);
+  set("budgets", m.budgets);
+  set("approvalTtlSeconds", m.approvalTtlSeconds);
+}
+
+/**
+ * PRF-02 / spec §4.5 — write a device's binding: `profileId` (or remove it
+ * with `null`) and, when given, the legacy fields mirrored from the profile.
+ * Every other field (identity, suspension, expiry, revocation) is kept.
+ * Called by the profile store (src/core/brain-profiles.ts), which validates.
+ */
+export async function writeDeviceBinding(
+  id: string,
+  profileId: string | null,
+  mirror: DeviceMirrorFields | null
+): Promise<void> {
+  if (profileId !== null && !isBrainProfileId(profileId)) throw new Error("Invalid profile id");
+  await updateDeviceEntry(id, (e) => {
+    if (profileId === null) delete e.profileId;
+    else e.profileId = profileId;
+    if (mirror) applyMirror(e, mirror);
+  });
+}
+
+/**
+ * PRF-02 — bind a client to a profile (the profile must exist), mirroring
+ * its settings on the entry. `null` unbinds: the entry keeps the mirrored
+ * settings ("Custom settings"), which never give more than the profile did.
+ */
+export async function setDeviceProfileId(id: string, profileId: string | null): Promise<void> {
+  // Loaded lazily: the profile store imports this module.
+  const { bindDeviceToProfile } = await import("./brain-profiles");
+  await bindDeviceToProfile(id, profileId);
+}
+
+/** PRF-02 — the profile id of a device entry in the current namespace, or null. */
+export async function getDeviceProfileId(id: string): Promise<string | null> {
+  const state = parseDeviceEntry(await getContextKVStore().get(`${DEVICE_KEY_PREFIX}${id}`));
+  return state.kind === "ok" && typeof state.entry.profileId === "string"
+    ? state.entry.profileId
+    : null;
 }

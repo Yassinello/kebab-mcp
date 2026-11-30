@@ -10,6 +10,11 @@
  *   - one "Connect a client" button and its three paths in plain words;
  *   - the chief-of-staff flow ends on concrete hand-off instructions;
  *   - a calm callout when an assistant seems to use the main key.
+ * Profiles v3 (PRF-11): each row names its profile (a link) with its mode;
+ * "Change profile" confirms old and new profile then posts set-profile-id;
+ * per-client settings only for "Custom settings" rows; the main key and a
+ * shared key say their profile's limits need a connection of their own;
+ * Connect a client asks "Which profile".
  */
 import "../components/setup";
 import { describe, it, expect, vi, beforeEach } from "vitest";
@@ -31,6 +36,8 @@ const mainRow = {
   access: "full",
   main: true,
   source: "bootstrap",
+  profileId: "default",
+  profileName: "Assistant",
   lastActivityAt: ago(2 * H),
   clients: [
     {
@@ -52,6 +59,8 @@ const deviceRow = {
   connectors: null,
   kind: "token",
   access: "full",
+  profileId: "default",
+  profileName: "Assistant",
   lastActivityAt: ago(30 * 60_000),
   clients: [
     { name: "Cursor", kind: "app", calls: 7, firstSeen: ago(H), lastSeen: ago(30 * 60_000) },
@@ -67,7 +76,63 @@ const oauthRow = {
   access: "memory",
   lastActivityAt: null,
   clients: [],
+  profileId: "notes",
+  profileName: "Notes",
 };
+const customRow = {
+  tokenId: "0c0c0c0c",
+  label: "Old script",
+  createdAt: "2026-10-02T00:00:00Z",
+  lastSeenAt: null,
+  connectors: ["github"],
+  kind: "token",
+  access: "read",
+  lastActivityAt: null,
+  clients: [],
+  profileId: null,
+  profileName: null,
+};
+const summary = (id: string, name: string, mode: string) => ({
+  id,
+  name,
+  role: null,
+  mode,
+  custom: false,
+  origin: id === "default" ? "builtin" : "owner",
+  connectors: null,
+  clients: [],
+});
+const PROFILES = [
+  summary("default", "Assistant", "full"),
+  summary("notes", "Notes", "memory"),
+  summary("captain", "Captain", "assist"),
+];
+const grid = (state: string) => ({
+  approvalMode: "link",
+  groups: [
+    {
+      id: "google",
+      label: "Google",
+      enabled: true,
+      configured: true,
+      accountsSupported: true,
+      accounts: [],
+      read: [],
+      write: [
+        {
+          name: "gmail_send",
+          title: "Send an email",
+          description: "",
+          state,
+          rule: null,
+          locked: false,
+          lockReason: null,
+          ownApproval: true,
+        },
+      ],
+    },
+  ],
+});
 
 let unattended: { client: string; reason: string } | null = null;
 let postBodies: Record<string, unknown>[] = [];
@@ -86,13 +151,19 @@ beforeEach(() => {
           ? { newToken: "f".repeat(64), newTokenId: "12345678" }
           : b.action === "create-key"
             ? { token: NEW_KEY, tokenId: "deadbeef" }
-            : { ok: true };
+            : b.name
+              ? { profile: { id: "work", name: b.name, mode: b.mode } }
+              : { ok: true };
       return { ok: true, status: 200, json: () => Promise.resolve(body) } as unknown as Response;
     }
     const u = String(url);
     const body = u.includes("/api/admin/devices")
-      ? { devices: [mainRow, deviceRow, oauthRow], main: { ...mainRow, unattended } }
-      : {};
+      ? { devices: [mainRow, deviceRow, oauthRow, customRow], main: { ...mainRow, unattended } }
+      : u.endsWith("/permissions")
+        ? grid(u.includes("/captain/") ? "approval" : "allow")
+        : u.includes("/api/admin/profiles")
+          ? { profiles: PROFILES, approvalMode: "link", defaultProfileId: "default" }
+          : {};
     return { ok: true, status: 200, json: () => Promise.resolve(body) } as unknown as Response;
   });
 });
@@ -101,11 +172,22 @@ describe("AI clients page — first glance", () => {
   it("the main key first: its clients, last call and full access; no separate add buttons", async () => {
     render(<DevicesTab baseUrl="https://house.example.org" />);
     const main = await screen.findByTestId("main-key");
-    expect(within(main).getByText("Main key", { selector: "p" })).toBeTruthy();
+    expect(within(main).getByRole("heading", { name: "Main key" })).toBeTruthy();
     expect(within(main).getByTestId("main-key-clients")).toHaveTextContent(
       "Used by Claude Desktop, ChatGPT and Claude Code · last call 2h ago"
     );
-    expect(within(main).getByTestId("access-badge")).toBeTruthy();
+    // Profiles v3: its profile instead of a level, and the main-key note.
+    expect(await within(main).findByTestId("device-profile")).toHaveTextContent(
+      "Profile Assistant · Acts directly"
+    );
+    expect(within(main).getByRole("link", { name: "Assistant" })).toHaveAttribute(
+      "href",
+      "/config?tab=profiles&id=default"
+    );
+    expect(within(main).getByTestId("shared-key-note")).toHaveTextContent(
+      "This is your main key: it also opens your dashboard, so it can undo its profile's limits. Give this client its own connection to make them stick."
+    );
+    expect(within(main).queryByTestId("access-badge")).toBeNull();
     expect(screen.getByRole("heading", { name: "Keys and sign-ins" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Connect a client" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Add device/ })).toBeNull();
@@ -116,16 +198,45 @@ describe("AI clients page — first glance", () => {
     render(<DevicesTab />);
     await screen.findByText("Laptop Cursor");
     const lines = screen.getAllByTestId("device-line").map((l) => l.textContent);
-    expect(lines).toEqual(["Key · Used by Cursor · last call 30m ago", "Signed in · Not used yet"]);
+    expect(lines).toEqual([
+      "Key · Used by Cursor · last call 30m ago",
+      "Signed in · Not used yet",
+      "Key · Not used yet",
+    ]);
+    await waitFor(() =>
+      expect(screen.getAllByTestId("device-profile").map((l) => l.textContent)).toEqual([
+        "Profile Assistant · Acts directly",
+        "Profile Assistant · Acts directly",
+        "Profile Notes · Notes only",
+        "Custom settings",
+      ])
+    );
     expect(screen.getByText("Dedicated keys")).toBeTruthy();
     expect(screen.getByText("Signed in with your Kebab URL")).toBeTruthy();
-    // Per-device settings only once the row is open.
+    // Lifecycle only once the row is open.
     expect(screen.queryByRole("button", { name: "Revoke" })).toBeNull();
     fireEvent.click(screen.getByText("Laptop Cursor"));
-    expect(screen.getByRole("button", { name: "Revoke" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Suspend" })).toBeTruthy();
-    expect(screen.getByLabelText("Change to")).toBeTruthy();
+    const row = within(screen.getByText("Laptop Cursor").closest("li")!);
+    expect(row.getByRole("button", { name: "Revoke" })).toBeTruthy();
+    expect(row.getByRole("button", { name: "Suspend" })).toBeTruthy();
+    expect(row.getByRole("button", { name: "Rotate" })).toBeTruthy();
+    expect(row.getByRole("button", { name: "Rename" })).toBeTruthy();
     expect(screen.getByText(/Cursor \(7 calls\)/)).toBeTruthy();
+    // No per-client permission settings on a client with a profile.
+    expect(row.queryByLabelText("Change to")).toBeNull();
+    expect(row.queryByRole("button", { name: "Save scope" })).toBeNull();
+    expect(row.queryByText("Allowed tools")).toBeNull();
+    expect(row.queryByTestId("access-badge")).toBeNull();
+    expect(row.getByRole("button", { name: "Change profile…" })).toBeTruthy();
+    // One action, no select on the row.
+    expect(row.queryByRole("combobox")).toBeNull();
+  });
+
+  it("the main key is named once", async () => {
+    render(<DevicesTab />);
+    const main = await screen.findByTestId("main-key");
+    expect(main.textContent).not.toMatch(/Main key\s*Main key/);
+    expect(within(main).getAllByRole("heading")).toHaveLength(1);
   });
 
   it("renames the main key in place", async () => {
@@ -177,9 +288,21 @@ describe("AI clients page — Connect a client", () => {
     ]);
   });
 
-  it("(a) sign in: the MCP URL to copy and the steps, no key created", async () => {
+  it("(a) sign in: which profile, then the MCP URL to copy and the steps, no key created", async () => {
     const dialog = await openChooser();
     fireEvent.click(within(dialog).getByRole("button", { name: /Claude or ChatGPT/ }));
+    const choice = await within(dialog).findByTestId("profile-choice");
+    // The default profile is preselected; each profile shows its mode.
+    await waitFor(() =>
+      expect((within(choice).getByLabelText(/^Assistant/) as HTMLInputElement).checked).toBe(true)
+    );
+    expect(within(choice).getByText("Notes only")).toBeTruthy();
+    expect(within(choice).getByText("Asks first")).toBeTruthy();
+    fireEvent.click(within(choice).getByLabelText(/^Notes/));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Continue" }));
+    expect(
+      await within(dialog).findByText(/On the consent page, pick the profile/)
+    ).toHaveTextContent("On the consent page, pick the profile Notes (Notes only), then Allow.");
     expect(within(dialog).getByDisplayValue("https://house.example.org/api/mcp")).toBeTruthy();
     expect(within(dialog).getByRole("button", { name: "Copy URL" })).toBeTruthy();
     expect(within(dialog).getByText(/Add custom connector/)).toBeTruthy();
@@ -187,19 +310,53 @@ describe("AI clients page — Connect a client", () => {
     expect(postBodies).toEqual([]);
   });
 
-  it("(b) a tool that needs a key: named, created with full access, shown once with how to paste it", async () => {
+  it("(b) a tool that needs a key: named, bound to the chosen profile, shown once with how to paste it", async () => {
     const dialog = await openChooser();
     fireEvent.click(within(dialog).getByRole("button", { name: /A tool that needs a key/ }));
     fireEvent.change(within(dialog).getByLabelText("Name it after the tool"), {
       target: { value: "Cursor laptop" },
     });
+    await within(dialog).findByTestId("profile-choice");
+    // Nothing is done before the key exists: Cancel, not Done.
+    expect(within(dialog).queryByRole("button", { name: "Done" })).toBeNull();
+    expect(within(dialog).getByRole("button", { name: "Cancel" })).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("button", { name: "Create the key" }));
     await waitFor(() =>
-      expect(postBodies).toContainEqual({ action: "create-key", label: "Cursor laptop" })
+      expect(postBodies).toEqual([
+        { action: "create-key", label: "Cursor laptop", profileId: "default" },
+        // The server did not say it bound the key: the page binds it.
+        { action: "set-profile-id", id: "deadbeef", profileId: "default" },
+      ])
     );
     expect(await within(dialog).findByDisplayValue(NEW_KEY)).toBeTruthy();
     expect(within(dialog).getByText(/You won.t see it again/)).toBeTruthy();
     expect(within(dialog).getByText(/claude mcp add --transport http kebab/)).toBeTruthy();
+    expect(within(dialog).getByText(/It uses the profile/)).toHaveTextContent(
+      "It uses the profile Assistant (Acts directly)."
+    );
+    expect(within(dialog).getByRole("button", { name: "Done" })).toBeTruthy();
+    expect(within(dialog).queryByRole("button", { name: "Cancel" })).toBeNull();
+  });
+
+  it("(b) a new profile inline: name and mode, created before the key", async () => {
+    const dialog = await openChooser();
+    fireEvent.click(within(dialog).getByRole("button", { name: /A tool that needs a key/ }));
+    const choice = await within(dialog).findByTestId("profile-choice");
+    fireEvent.click(within(choice).getByLabelText(/^New profile/));
+    const create = within(dialog).getByRole("button", { name: "Create the key" });
+    expect(create).toBeDisabled();
+    fireEvent.change(within(choice).getByLabelText("Profile name"), { target: { value: "Work" } });
+    fireEvent.change(within(choice).getByLabelText("Mode"), {
+      target: { value: "memory" },
+    });
+    fireEvent.click(create);
+    await waitFor(() =>
+      expect(postBodies.slice(0, 2)).toEqual([
+        { name: "Work", mode: "memory" },
+        { action: "create-key", label: "Claude Code", profileId: "work" },
+      ])
+    );
+    expect(await within(dialog).findByDisplayValue(NEW_KEY)).toBeTruthy();
   });
 
   it("(c) an assistant: opens the chief-of-staff flow", async () => {
@@ -224,7 +381,7 @@ describe("AI clients page — an assistant on the main key", () => {
     render(<DevicesTab />);
     const hint = await screen.findByTestId("unattended-hint");
     expect(hint).toHaveTextContent(
-      "An assistant seems to use your main key: it has full access. Give it its own key."
+      "A bot seems to use your main key, which also opens your dashboard. Give it its own profile and key."
     );
     expect(hint).toHaveTextContent(
       "Claude Code looks like one (it calls at the same times every day)"
@@ -246,7 +403,7 @@ describe("Chief of staff — hand-off instructions", () => {
   };
 
   function mockPreset() {
-    vi.mocked(globalThis.fetch).mockImplementation(async (_url, init) => {
+    vi.mocked(globalThis.fetch).mockImplementation(async (url, init) => {
       const b =
         init?.method === "POST" ? (JSON.parse(String(init.body)) as { action: string }) : null;
       const body =
@@ -254,7 +411,9 @@ describe("Chief of staff — hand-off instructions", () => {
           ? { preset: "chief-of-staff", settings }
           : b?.action === "create-preset"
             ? { token: NEW_KEY, tokenId: "deadbeef" }
-            : {};
+            : String(url) === "/api/admin/profiles" && b
+              ? { profile: { id: "captain", name: "Captain", mode: "assist" } }
+              : {};
       return { ok: true, status: 200, json: () => Promise.resolve(body) } as unknown as Response;
     });
   }
@@ -298,6 +457,87 @@ describe("Chief of staff — hand-off instructions", () => {
     expect(within(dialog).getByTestId("replace-note")).toHaveTextContent(
       "Replace the key it uses today. Your main key is used by Claude Code"
     );
+  });
+});
+
+describe("AI clients page — profiles v3", () => {
+  it("Change profile names the old and new profile with their modes, then posts set-profile-id", async () => {
+    render(<DevicesTab />);
+    fireEvent.click(await screen.findByText("Laptop Cursor"));
+    const control = screen
+      .getAllByTestId("change-profile")
+      .find((c) => c.closest("li")?.textContent?.includes("Laptop Cursor"))!;
+    fireEvent.click(within(control).getByRole("button", { name: "Change profile…" }));
+    const chooser = screen.getByRole("dialog", { name: "Change the profile of Laptop Cursor" });
+    const select = within(chooser).getByLabelText("New profile") as HTMLSelectElement;
+    expect([...select.options].map((o) => o.textContent)).toEqual([
+      "Choose a profile…",
+      "Notes (Notes only)",
+      "Captain (Asks first)",
+    ]);
+    expect(within(chooser).getByRole("button", { name: "Change profile" })).toBeDisabled();
+    fireEvent.change(select, { target: { value: "captain" } });
+    const dialog = await screen.findByRole("dialog", { name: "Move Laptop Cursor to Captain?" });
+    expect(within(dialog).getByTestId("change-profile-summary")).toHaveTextContent(
+      "From Assistant (Acts directly) to Captain (Asks first)."
+    );
+    // What it gains and loses, from the two profiles' grids.
+    expect(await within(dialog).findByTestId("move-summary")).toHaveTextContent(
+      "Send an email: Always allow → Needs approval"
+    );
+    expect(postBodies).toEqual([]);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Change profile" }));
+    await waitFor(() =>
+      expect(postBodies).toEqual([
+        { action: "set-profile-id", id: "0a1b2c3d", profileId: "captain" },
+      ])
+    );
+  });
+
+  it("a client with custom settings keeps its settings, under Custom settings, with Move to a profile", async () => {
+    render(<DevicesTab />);
+    const section = await screen.findByTestId("custom-settings");
+    expect(within(section).getByRole("heading", { name: "Custom settings" })).toBeTruthy();
+    fireEvent.click(within(section).getByText("Old script"));
+    expect(within(section).getAllByTestId("access-badge")[0]).toHaveTextContent("Read only");
+    expect(within(section).getByLabelText("Change to")).toBeTruthy();
+    expect(within(section).getByRole("button", { name: "Save scope" })).toBeTruthy();
+    fireEvent.click(within(section).getByRole("button", { name: "Move to a profile…" }));
+    const select = screen.getByLabelText("New profile") as HTMLSelectElement;
+    fireEvent.change(select, { target: { value: "default" } });
+    const dialog = await screen.findByRole("dialog", { name: "Move Old script to Assistant?" });
+    expect(within(dialog).getByTestId("change-profile-summary")).toHaveTextContent(
+      "From its custom settings to Assistant (Acts directly)."
+    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "Change profile" }));
+    await waitFor(() =>
+      expect(postBodies).toEqual([
+        { action: "set-profile-id", id: "0c0c0c0c", profileId: "default" },
+      ])
+    );
+  });
+
+  it("a key several clients share says so, with Give it its own connection", async () => {
+    const shared = {
+      ...deviceRow,
+      clients: [
+        ...deviceRow.clients,
+        { name: "Windsurf", kind: "app", calls: 2, firstSeen: ago(H), lastSeen: ago(H) },
+      ],
+    };
+    vi.mocked(globalThis.fetch).mockImplementation(async (url) => {
+      const u = String(url);
+      const body = u.includes("/api/admin/devices")
+        ? { devices: [shared], main: null }
+        : { profiles: PROFILES, approvalMode: "link", defaultProfileId: "default" };
+      return { ok: true, status: 200, json: () => Promise.resolve(body) } as unknown as Response;
+    });
+    render(<DevicesTab />);
+    fireEvent.click(await screen.findByText("Laptop Cursor"));
+    const note = screen.getByTestId("shared-key-note");
+    expect(note).toHaveTextContent("Several clients share this key");
+    fireEvent.click(within(note).getByRole("button", { name: "Give it its own connection" }));
+    expect(screen.getByRole("dialog", { name: "Connect a client" })).toBeTruthy();
   });
 });
 

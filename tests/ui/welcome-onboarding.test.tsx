@@ -114,7 +114,7 @@ describe("connect step", () => {
     expect(href.origin + href.pathname).toBe("https://claude.ai/customize/connectors");
     expect(href.searchParams.get("connectorUrl")).toBe(`${ORIGIN}/api/mcp`);
     expect(add).toHaveAttribute("target", "_blank");
-    for (const step of ["Add the connector", "Authorise", "Choose the access level"]) {
+    for (const step of ["Add the connector", "Authorise", "Choose its profile"]) {
       expect(within(card).getByText(step)).toBeInTheDocument();
     }
     expect(within(card).getByText("Now say this in Claude:")).toBeInTheDocument();

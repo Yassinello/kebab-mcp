@@ -3,10 +3,12 @@
 /**
  * AI clients page — the main key: the key this Kebab House was set up with
  * (the bootstrap token from /welcome, or the first MCP_AUTH_TOKEN entry).
- * Its name, the clients detected on it, its full access, and Rotate behind
- * a clear warning: every client that holds it must be updated.
+ * Its name, the clients detected on it, its profile (profiles v3: given by
+ * the page, with "Change profile" and the note that the main key also opens
+ * the dashboard), and Rotate behind a clear warning: every client that holds
+ * it must be updated.
  */
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { OutlineIcon } from "../../components/outline-icon";
 import { BUTTON } from "../../components/buttons";
 import { hasDeviceName } from "@/core/device-name";
@@ -23,6 +25,7 @@ export interface MainKeyView {
   lastActivityAt?: string | null | undefined;
   lastSeenAt: string | null;
   source?: "env" | "bootstrap" | undefined;
+  profileId?: string | null | undefined;
 }
 
 const SMALL_BTN =
@@ -33,8 +36,11 @@ export function MainKeyCard({
   busy,
   onRename,
   onRotate,
+  profile,
 }: {
   row: MainKeyView;
+  /** Its profile line, "Change profile" and the main-key note (from the page). */
+  profile?: ReactNode;
   busy: boolean;
   onRename: (label: string) => Promise<void>;
   /** Rotates and returns the new key (null on failure: the page shows why). */
@@ -55,10 +61,7 @@ export function MainKeyCard({
   };
 
   return (
-    <section aria-labelledby="main-key-title" className="mb-8" data-testid="main-key">
-      <h3 id="main-key-title" className="mb-2 text-sm font-semibold text-text-dim">
-        Main key
-      </h3>
+    <section aria-label="Main key" className="mb-8" data-testid="main-key">
       <div className="rounded-lg border border-border bg-bg-card px-4 py-4">
         <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
           <span className="mt-0.5 shrink-0 text-text-dim">
@@ -80,8 +83,16 @@ export function MainKeyCard({
                 className="w-56 max-w-full rounded-md border border-border bg-bg px-2 py-1 text-sm"
               />
             ) : (
-              <p className="flex flex-wrap items-center gap-x-2 text-[15px] font-medium text-text break-words">
-                {name}
+              <div className="flex flex-wrap items-center gap-x-2">
+                <h3 id="main-key-title" className="text-[15px] font-medium text-text break-words">
+                  {name}
+                </h3>
+                {/* Renamed: still say which key this is (once, not twice). */}
+                {name !== "Main key" && (
+                  <span className="rounded-full bg-bg-soft px-2 py-px text-[11px] font-medium text-text-dim">
+                    Main key
+                  </span>
+                )}
                 <button
                   type="button"
                   disabled={busy}
@@ -93,17 +104,17 @@ export function MainKeyCard({
                 >
                   Rename
                 </button>
-              </p>
+              </div>
             )}
             <p className="mt-0.5 text-[13px] text-text-dim" data-testid="main-key-clients">
               {usedByLine(clients, lastCall)}
             </p>
             <p className="mt-1 text-xs text-text-muted">
-              The key this Kebab House was set up with. Whoever holds it can do everything.
+              The key this Kebab House was set up with. It also opens your dashboard.
             </p>
           </div>
           <div className="ml-auto flex shrink-0 items-center gap-3">
-            <AccessLevelBadge level={row.access ?? "full"} name={name} />
+            {!row.profileId && <AccessLevelBadge level={row.access ?? "full"} name={name} />}
             <button
               type="button"
               className={SMALL_BTN}
@@ -117,6 +128,8 @@ export function MainKeyCard({
             </button>
           </div>
         </div>
+
+        {profile && <div className="mt-3 space-y-3 sm:pl-9">{profile}</div>}
 
         {confirming && (
           <div

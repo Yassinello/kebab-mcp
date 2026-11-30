@@ -2,13 +2,15 @@
 
 /**
  * Phase 52 / DEV-01 — Add-device invite modal.
- * Flow: label + access level → POST invite → copy URL + countdown. No QR
- * (DEV-06 LOC). AGT-04: the invite carries the level of the device it
- * creates, preselected on "Read + profile and notes".
+ * Flow: label + profile → POST invite → copy URL + countdown. No QR
+ * (DEV-06 LOC). Profiles v3: the invite carries the profile of the device
+ * it creates (`profileId`, the default preselected), and that profile's mode
+ * as `access` for a server that does not bind invites to a profile yet.
  */
 
 import { useEffect, useState } from "react";
-import { accessLevelOptions, type AccessLevel } from "@/core/access-levels";
+import { useProfiles } from "./device-profile";
+import { modeSummary } from "./profile-editor/api";
 
 function fmtCountdown(ms: number): string {
   if (ms <= 0) return "expired";
@@ -19,7 +21,10 @@ function fmtCountdown(ms: number): string {
 
 export function DeviceInviteModal({ baseUrl, onClose }: { baseUrl: string; onClose: () => void }) {
   const [label, setLabel] = useState("");
-  const [access, setAccess] = useState<AccessLevel>("memory");
+  const { profiles, defaultProfileId } = useProfiles();
+  const [profileId, setProfileId] = useState("");
+  const profile =
+    profiles?.find((p) => p.id === (profileId || defaultProfileId)) ?? profiles?.[0] ?? null;
   const [loading, setLoading] = useState(false);
   const [invite, setInvite] = useState<{ url: string; expiresAt: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -40,7 +45,11 @@ export function DeviceInviteModal({ baseUrl, onClose }: { baseUrl: string; onClo
       const res = await fetch("/api/admin/devices", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ action: "invite", label: label.trim(), access }),
+        body: JSON.stringify({
+          action: "invite",
+          label: label.trim(),
+          ...(profile ? { profileId: profile.id, access: profile.mode } : {}),
+        }),
       });
       const body = await res.json();
       if (!res.ok) setError(body.error || "Failed to generate invite");
@@ -79,8 +88,11 @@ export function DeviceInviteModal({ baseUrl, onClose }: { baseUrl: string; onClo
         </div>
         {!invite ? (
           <>
-            <label className="block text-xs text-text-dim mb-1">Device label</label>
+            <label htmlFor="invite-label" className="block text-xs text-text-dim mb-1">
+              Device label
+            </label>
             <input
+              id="invite-label"
               type="text"
               placeholder="e.g. Claude Code on laptop"
               value={label}
@@ -88,18 +100,19 @@ export function DeviceInviteModal({ baseUrl, onClose }: { baseUrl: string; onClo
               onChange={(e) => setLabel(e.target.value)}
               className="w-full px-3 py-2 text-sm bg-bg-muted border border-border rounded focus:outline-none focus:border-accent"
             />
-            <label htmlFor="invite-access" className="block text-xs text-text-dim mt-3 mb-1">
-              What it can do
+            <label htmlFor="invite-profile" className="block text-xs text-text-dim mt-3 mb-1">
+              Profile
             </label>
             <select
-              id="invite-access"
-              value={access}
-              onChange={(e) => setAccess(e.target.value as AccessLevel)}
+              id="invite-profile"
+              value={profile?.id ?? ""}
+              disabled={!profiles || profiles.length === 0}
+              onChange={(e) => setProfileId(e.target.value)}
               className="w-full px-3 py-2 text-sm bg-bg-muted border border-border rounded focus:outline-none focus:border-accent"
             >
-              {accessLevelOptions().map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
+              {(profiles ?? []).map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name} ({modeSummary(p.mode, p.custom)})
                 </option>
               ))}
             </select>

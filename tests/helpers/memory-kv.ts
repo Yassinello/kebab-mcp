@@ -1,6 +1,6 @@
 /**
  * In-memory KVStore for tests (get / set with TTL / delete / list / scan /
- * incr / setIfNotExists / mget). `ttls` records the TTL of the last set of
+ * incr / setIfNotExists / mget / compareAndSet). `ttls` records the TTL of the last set of
  * each key; `failNext` makes the next calls of one method throw.
  */
 export interface MemoryKV {
@@ -24,6 +24,7 @@ export interface MemoryKV {
       opts?: { ttlSeconds?: number | undefined }
     ): Promise<{ ok: true } | { ok: false; existing: string }>;
     mget(keys: string[]): Promise<(string | null)[]>;
+    compareAndSet(k: string, expected: string, v: string): Promise<boolean>;
   };
   reset(): void;
 }
@@ -80,6 +81,13 @@ export function makeMemoryKV(): MemoryKV {
     async mget(keys) {
       check("get");
       return keys.map((k) => map.get(k) ?? null);
+    },
+    async compareAndSet(k, expected, v) {
+      check("set");
+      if (map.get(k) !== expected) return false;
+      map.set(k, v);
+      ttls.set(k, undefined);
+      return true;
     },
   };
   return {

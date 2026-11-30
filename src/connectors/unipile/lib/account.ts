@@ -51,7 +51,11 @@
  */
 
 import { getConfig } from "@/core/config-facade";
+import { getCallerMeta } from "@/core/token-scope";
 import { getMessagingProvider } from "../provider";
+
+/** Connector id of the profile's account limit (`CallerMeta.accounts`). */
+const CONNECTOR_ID = "unipile";
 
 interface ResolveArgs {
   account_id?: string;
@@ -84,15 +88,44 @@ function pinnedAccountIdFor(type: string): string | undefined {
  * `error_no_linkedin_account` value while the provider-agnostic surface uses
  * `error_no_account`.
  */
+type ForTypeResolution<E extends string> =
+  | { accountId: string }
+  | { error: E }
+  | { error: "error_account_id_required"; available_accounts: string[] }
+  | { error: "error_account_not_allowed"; available_accounts: string[] };
+
 async function resolveForType<E extends string>(
   type: string,
   args: ResolveArgs,
   errorNoAccount: E
-): Promise<
-  | { accountId: string }
-  | { error: E }
-  | { error: "error_account_id_required"; available_accounts: string[] }
-> {
+): Promise<ForTypeResolution<E>> {
+  const allowed = getCallerMeta()?.accounts?.[CONNECTOR_ID] ?? null;
+  if (allowed === null) return resolveUnrestricted(type, args, errorNoAccount);
+  // Profiles v3 (spec §3): the caller's profile allows only some accounts
+  // (Unipile account ids). An explicit account_id must be one of them;
+  // without one, the resolved account (pinned default or the only one)
+  // must be, else the first allowed account of this type.
+  if (args.account_id) {
+    return allowed.includes(args.account_id)
+      ? { accountId: args.account_id }
+      : { error: "error_account_not_allowed", available_accounts: [...allowed] };
+  }
+  const resolved = await resolveUnrestricted(type, args, errorNoAccount);
+  if ("accountId" in resolved && allowed.includes(resolved.accountId)) return resolved;
+  if ("error" in resolved && resolved.error === errorNoAccount) return resolved;
+  const accounts = await getMessagingProvider().listAccounts();
+  const ofType = new Set(accounts.filter((a) => a.type === type).map((a) => a.id));
+  const permitted = allowed.filter((id) => ofType.has(id));
+  if (permitted[0]) return { accountId: permitted[0] };
+  return { error: "error_account_not_allowed", available_accounts: permitted };
+}
+
+/** The D-20 + D-72 resolution, before the profile's account limit. */
+async function resolveUnrestricted<E extends string>(
+  type: string,
+  args: ResolveArgs,
+  errorNoAccount: E
+): Promise<ForTypeResolution<E>> {
   // Step 1 (LOCKED D-20): explicit account_id wins, no getAll round-trip.
   if (args.account_id) return { accountId: args.account_id };
 
@@ -119,7 +152,9 @@ async function resolveForType<E extends string>(
 export type AccountResolution =
   | { accountId: string }
   | { error: "error_no_linkedin_account" }
-  | { error: "error_account_id_required"; available_accounts: string[] };
+  | { error: "error_account_id_required"; available_accounts: string[] }
+  /** Profiles v3: the caller's profile does not allow the account (allowed ids listed). */
+  | { error: "error_account_not_allowed"; available_accounts: string[] };
 
 export async function resolveAccountId(args: ResolveArgs): Promise<AccountResolution> {
   return resolveForType("LINKEDIN", args, "error_no_linkedin_account");
@@ -128,7 +163,9 @@ export async function resolveAccountId(args: ResolveArgs): Promise<AccountResolu
 export type ProviderAccountResolution =
   | { accountId: string }
   | { error: "error_no_account" }
-  | { error: "error_account_id_required"; available_accounts: string[] };
+  | { error: "error_account_id_required"; available_accounts: string[] }
+  /** Profiles v3: the caller's profile does not allow the account (allowed ids listed). */
+  | { error: "error_account_not_allowed"; available_accounts: string[] };
 
 /**
  * Provider-agnostic counterpart to `resolveAccountId`. Resolves the single
@@ -144,4 +181,40 @@ export async function resolveAccountIdForType(
   args: ResolveArgs
 ): Promise<ProviderAccountResolution> {
   return resolveForType(type, args, "error_no_account");
+}
+
+/**
+ * Profiles v3 (spec §3) — the Unipile accounts the caller's profile allows,
+ * or null when it sets no limit.
+ */
+export function allowedUnipileAccounts(): readonly string[] | null {
+  return getCallerMeta()?.accounts?.[CONNECTOR_ID] ?? null;
+}
+
+/** Why a chat cannot be used under the caller's account limit. */
+export interface ChatAccountRefusal {
+  error: "error_chat_not_found" | "error_account_not_allowed";
+  detail: string;
+  available_accounts?: string[];
+}
+
+/**
+ * Profiles v3 (spec §3) — a tool that reads or acts by `chat_id` must not
+ * reach a chat of an account the caller's profile does not allow: the chat
+ * id alone names a conversation of ANY connected account. With a limit,
+ * the chat is fetched and refused unless its owning account is allowed (a
+ * chat whose account the vendor does not report is refused too — fail
+ * closed). Without a limit: null, and no extra call.
+ */
+export async function chatAccountRefusal(chatId: string): Promise<ChatAccountRefusal | null> {
+  const allowed = allowedUnipileAccounts();
+  if (allowed === null) return null;
+  const chat = await getMessagingProvider().getChat(chatId);
+  if (!chat) return { error: "error_chat_not_found", detail: `No chat ${chatId}.` };
+  if (chat.accountId !== null && allowed.includes(chat.accountId)) return null;
+  return {
+    error: "error_account_not_allowed",
+    detail: `Chat ${chatId} belongs to an account this client's profile does not allow.`,
+    available_accounts: [...allowed],
+  };
 }

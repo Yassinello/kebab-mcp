@@ -246,11 +246,15 @@ describe("the 'assistant on the main key' signal", () => {
     ).toBeNull();
   });
 
-  it("a script's User-Agent", () => {
-    expect(unattendedSignal([client({ name: "Python script", kind: "unattended" })])).toEqual({
-      client: "Python script",
-      reason: "server",
-    });
+  it("a script's User-Agent alone is no signal; on a schedule it is", () => {
+    // Test clients and the owner's own scripts send node / undici / curl too.
+    for (const name of ["Python script", "Node.js script", "curl", "Go program"]) {
+      expect(unattendedSignal([client({ name, kind: "unattended", calls: 50 })]), name).toBeNull();
+    }
+    const starts = [base, base + day + 60_000, base + 2 * day];
+    expect(
+      unattendedSignal([client({ name: "Python script", kind: "unattended", starts })])
+    ).toEqual({ client: "Python script", reason: "server" });
   });
 
   it("a command-line agent that starts at the same time on three days", () => {

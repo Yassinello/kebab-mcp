@@ -1,6 +1,6 @@
 # Rituals
 
-Rituals are ready-made skills for the things that come back every day or every week. Kebab House ships eight templates (six for you, two for an unattended assistant); your own skills stay private, these are only starting points.
+Rituals are ready-made skills for the things that come back every day or every week. Kebab House ships eight templates (six for you, two for a client whose profile is Asks first); your own skills stay private, these are only starting points.
 
 | Ritual                                            | Say…                                        | Uses                                                       | Saves to               |
 | ------------------------------------------------- | ------------------------------------------- | ---------------------------------------------------------- | ---------------------- |
@@ -45,7 +45,7 @@ Lasting facts (who someone is, what they prefer, what was decided, a date) are k
 - [preference] Prefers meetings in the morning #agenda (source: Telegram, 2026-11-29)
 ```
 
-Every fact is dated and sourced. Any client finds it again with `memory_recall`; the dashboard's _Memory_ page lists the subjects and their number of facts. An unattended assistant (`assist` level) never writes `Memory/` itself: its `memory_remember` becomes a proposal you accept in _Proposals_, where several new facts can be accepted at once. `memory_forget` deletes one fact, for clients with full access only.
+Every fact is dated and sourced. Any client finds it again with `memory_recall`; the dashboard's _Memory_ page lists the subjects and their number of facts. A client whose profile is Asks first (`assist`) never writes `Memory/` itself: its `memory_remember` becomes a proposal you accept in _Proposals_, where several new facts can be accepted at once. `memory_forget` deletes one fact, for clients with full access only.
 
 ## Agent working memory
 

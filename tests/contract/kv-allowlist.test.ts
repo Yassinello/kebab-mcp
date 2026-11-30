@@ -140,6 +140,12 @@ const ALLOWLIST = new Set<string>([
   // (`clients:seen:<keyId>`) live in the ROOT namespace next to the audit,
   // for the same reason — a tenant header can neither hide nor reset them.
   "src/core/client-seen.ts",
+  // Profiles v3 (PRF-01 / PRF-08): profiles (`brainprofile:<id>`, the
+  // tombstones) live in the ROOT namespace, so a tenant header can neither
+  // swap nor hide the profile a client uses; the migration reads and binds
+  // the root client entries.
+  "src/core/brain-profiles.ts",
+  "src/core/brain-profiles-migration.ts",
   // Scripts (not runtime server code)
   "scripts/kv-compact.ts",
 ]);

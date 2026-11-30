@@ -18,7 +18,7 @@
  * item and scrolls to it. The legacy `?tab=proposals` URL lands here.
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { deviceDisplayName } from "@/core/device-name";
+import { deviceDisplayName, hasDeviceName } from "@/core/device-name";
 import {
   BTN,
   PRIMARY,
@@ -32,11 +32,16 @@ import { ApprovalCard, type ApprovalItem } from "./inbox-approval-card";
 /** Fired after a decision so the navigation badge refreshes at once. */
 const INBOX_CHANGED_EVENT = "kebab:inbox-changed";
 
-type TypeFilter = "all" | "outgoing" | "profile" | "fact" | "skill";
+type TypeFilter = "all" | "approval" | "profile" | "fact" | "skill";
 
+/**
+ * "Needs your OK" holds every approval request: the messages an assistant
+ * wants to send AND any other call a profile puts under Needs approval
+ * (Profiles v3) — not only the sends.
+ */
 const TYPE_FILTERS: { id: TypeFilter; label: string }[] = [
   { id: "all", label: "All" },
-  { id: "outgoing", label: "Outgoing" },
+  { id: "approval", label: "Needs your OK" },
   { id: "profile", label: "Profile" },
   { id: "fact", label: "Facts" },
   { id: "skill", label: "Skills" },
@@ -48,10 +53,20 @@ interface DeviceInfo {
   tokenId: string;
   deviceId?: string | null;
   label: string;
+  /** Profiles v3 — the name of the profile it uses (null: custom settings). */
+  profileName?: string | null;
+  /** The key the instance was set up with. */
+  main?: boolean;
+}
+
+/** A device's name: its label, "Main key" for an unnamed main key, else the fallback. */
+function clientNameOf(d: DeviceInfo): string {
+  if (d.main && !hasDeviceName(d.label)) return "Main key";
+  return deviceDisplayName(d);
 }
 
 type Item =
-  | { kind: "outgoing"; key: string; at: number; pending: boolean; approval: ApprovalItem }
+  | { kind: "approval"; key: string; at: number; pending: boolean; approval: ApprovalItem }
   | {
       kind: "profile" | "fact" | "skill";
       key: string;
@@ -135,15 +150,25 @@ export function InboxTab() {
     if (typeof window !== "undefined") window.dispatchEvent(new Event(INBOX_CHANGED_EVENT));
   }, [load]);
 
+  // Profiles v3: "Captain · Railway bot" — the profile first, when it has one.
   const nameOf = useMemo(() => {
-    const m = new Map<string, string>();
+    const m = new Map<string, DeviceInfo>();
     for (const d of devices) {
-      const name = deviceDisplayName(d);
-      m.set(d.tokenId, name);
-      if (d.deviceId) m.set(d.deviceId, name);
+      m.set(d.tokenId, d);
+      if (d.deviceId) m.set(d.deviceId, d);
     }
-    return (id: string | null, label: string | null): string =>
-      (id ? m.get(id) : undefined) ?? deviceDisplayName({ label, deviceId: id });
+    return (
+      id: string | null,
+      label: string | null,
+      known?: { profileName?: string | null; clientName?: string | null }
+    ): string => {
+      const d = id ? m.get(id) : undefined;
+      const client =
+        known?.clientName?.trim() ||
+        (d ? clientNameOf(d) : deviceDisplayName({ label, deviceId: id }));
+      const profile = known?.profileName?.trim() || d?.profileName || null;
+      return profile ? `${profile} · ${client}` : client;
+    };
   }, [devices]);
 
   const items: Item[] = useMemo(() => {
@@ -159,7 +184,7 @@ export function InboxTab() {
     }
     for (const a of [...approvals, ...approvalHistory]) {
       out.push({
-        kind: "outgoing",
+        kind: "approval",
         key: a.id,
         at: a.createdAt,
         // Approved but not yet sent: decided by the owner, nothing to do.
@@ -182,7 +207,7 @@ export function InboxTab() {
   }, [focusId, rows, items]);
 
   const counts = useMemo(() => {
-    const c: Record<TypeFilter, number> = { all: 0, outgoing: 0, profile: 0, fact: 0, skill: 0 };
+    const c: Record<TypeFilter, number> = { all: 0, approval: 0, profile: 0, fact: 0, skill: 0 };
     for (const i of items) {
       if (!i.pending) continue;
       c.all++;
@@ -195,7 +220,7 @@ export function InboxTab() {
     .filter((i) => type === "all" || i.kind === type)
     .filter((i) => (showDecided ? true : i.pending));
   const batchable = shown.flatMap((i) =>
-    i.kind !== "outgoing" && isBatchableRow(i.row) ? [i.row] : []
+    i.kind !== "approval" && isBatchableRow(i.row) ? [i.row] : []
   );
   const chosen = batchable.filter((r) => selected.has(r.proposal.id));
 
@@ -390,11 +415,11 @@ export function InboxTab() {
       ) : (
         <ul aria-label="Inbox" className="flex flex-col gap-3">
           {shown.map((i) =>
-            i.kind === "outgoing" ? (
+            i.kind === "approval" ? (
               <ApprovalCard
                 key={i.key}
                 item={i.approval}
-                authorName={nameOf(i.approval.deviceId, i.approval.requestedBy)}
+                authorName={nameOf(i.approval.deviceId, i.approval.requestedBy, i.approval)}
                 onDone={() => void refresh()}
                 highlighted={focusId === i.key}
               />

@@ -804,6 +804,41 @@ describe("runner — SEC-05 caller scope, toggles and arg validation", () => {
     expect(write).toHaveBeenCalled();
   });
 
+  it("PRF-04 — a step under Needs approval is refused (call it directly); blocked stays blocked", async () => {
+    const handler = vi.fn(async () => ({ content: [{ type: "text" as const, text: "done" }] }));
+    registerTool("vault_read", handler);
+    registerTool("vault_delete", handler, true);
+    const { runWithCallerMeta } = await import("@/core/token-scope");
+    const meta = (rules: Record<string, "allow" | "approval" | "blocked">) => ({
+      tokenId: "abcd1234",
+      label: "Cursor",
+      profile: null,
+      access: "full" as const,
+      writeAllowed: true,
+      profileId: "captain",
+      rules,
+    });
+    const approval = await runWithCallerMeta(meta({ vault_read: "approval" }), () =>
+      runCustomTool(oneStep("vault_read"), {})
+    );
+    expect(approval.ok).toBe(false);
+    expect(approval.error).toMatch(/Needs approval/);
+    expect(approval.error).toMatch(/Call vault_read directly/);
+    const blocked = await runWithCallerMeta(meta({ vault_read: "blocked" }), () =>
+      runCustomTool(oneStep("vault_read"), {})
+    );
+    expect(blocked.ok).toBe(false);
+    expect(blocked.error).toMatch(/blocked by this client's profile "captain"/);
+    expect(handler).not.toHaveBeenCalled();
+    // An allow rule lets a read client run a step its mode refuses.
+    const allowed = await runWithCallerMeta(
+      { ...meta({ vault_delete: "allow" }), access: "read" as const, writeAllowed: false },
+      () => runCustomTool(oneStep("vault_delete"), {})
+    );
+    expect(allowed.ok).toBe(true);
+    expect(handler).toHaveBeenCalledTimes(1);
+  });
+
   it("allows the step when the connector is in scope", async () => {
     registerTool("vault_read", async () => ({ content: [{ type: "text", text: "ok" }] }));
     const { runWithToolAccess } = await import("@/core/token-scope");

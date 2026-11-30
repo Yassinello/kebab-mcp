@@ -118,7 +118,20 @@ export const SECRET_KEY_PREFIXES: readonly string[] = [
  * rewriting `devices:<id>` would let an importer drop its own connector
  * scope.
  */
-export const AUTHZ_KEY_PREFIXES: readonly string[] = ["devices:"];
+export const AUTHZ_KEY_PREFIXES: readonly string[] = ["devices:", "brainprofile:"];
+
+/**
+ * PRF-07 (profiles spec §4.2): profiles are never written or deleted by any
+ * import, the full one (`includeSecrets`) included — a backup must not
+ * widen or swap what a client may do. Profiles are only changed in the
+ * dashboard, in the browser.
+ */
+const NEVER_IMPORTED_PREFIXES: readonly string[] = ["brainprofile:"];
+
+function isNeverImported(key: string): boolean {
+  const k = stripTenantPrefix(key);
+  return NEVER_IMPORTED_PREFIXES.some((p) => k.startsWith(p));
+}
 
 /**
  * Personal brain spec §7.6: agent state — daily device counters (budgets),
@@ -302,7 +315,9 @@ export async function importBackup(
   const mode = opts?.mode ?? "merge";
   const includeSecrets = opts?.includeSecrets === true;
   const isProtected = (key: string) =>
-    isAgentStateKey(key) || (!includeSecrets && (isSecretKey(key) || isAuthzKey(key)));
+    isAgentStateKey(key) ||
+    isNeverImported(key) ||
+    (!includeSecrets && (isSecretKey(key) || isAuthzKey(key)));
   let count = 0;
   let skipped = 0;
 
