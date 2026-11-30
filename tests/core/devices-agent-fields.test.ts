@@ -372,26 +372,16 @@ describe("AGT-04 — the tool list setter", () => {
 });
 
 describe("AGT-04 — managed tokens", () => {
-  it("AGT-04 — a managed device gets a prefixed token, written to MCP_AUTH_TOKEN after its entry", async () => {
+  it("AGT-04 — a managed device gets a prefixed token held in KV only (never in MCP_AUTH_TOKEN)", async () => {
     envVars.MCP_AUTH_TOKEN = TOKEN;
-    const order: string[] = [];
-    const set = store.set.bind(store);
-    store.set = (k: string, v: string) => {
-      if (k.startsWith("devices:")) order.push(`kv:${envVars.MCP_AUTH_TOKEN}`);
-      return set(k, v);
-    };
-    try {
-      const created = await createManagedDevice({ label: "Laptop", access: "memory" });
-      expect(created.token.startsWith(MANAGED_TOKEN_PREFIX)).toBe(true);
-      expect(created.token).toMatch(/^kbm_[a-f0-9]{64}$/);
-      expect(isManagedToken(created.token)).toBe(true);
-      expect(isManagedToken(TOKEN)).toBe(false);
-      // When the entry was written, the env list did not hold the token yet.
-      expect(order).toEqual([`kv:${TOKEN}`]);
-      expect(parseTokens(envVars.MCP_AUTH_TOKEN)).toEqual([TOKEN, created.token]);
-    } finally {
-      store.set = set;
-    }
+    const created = await createManagedDevice({ label: "Laptop", access: "memory" });
+    expect(created.token.startsWith(MANAGED_TOKEN_PREFIX)).toBe(true);
+    expect(created.token).toMatch(/^kbm_[a-f0-9]{64}$/);
+    expect(isManagedToken(created.token)).toBe(true);
+    expect(isManagedToken(TOKEN)).toBe(false);
+    expect(parseTokens(envVars.MCP_AUTH_TOKEN)).toEqual([TOKEN]);
+    expect(entryOf(created.tokenId)).toMatchObject({ managed: true, access: "memory" });
+    expect(entryOf(created.tokenId).tokenHash).toMatch(/^[a-f0-9]{64}$/);
   });
 
   it("AGT-04 — KV write failure ⇒ creation fails and no token is activated", async () => {
@@ -413,14 +403,12 @@ describe("AGT-04 — managed tokens", () => {
     expect(envVars.MCP_AUTH_TOKEN).toBe(TOKEN);
   });
 
-  it("AGT-04 — a failed activation removes the entry again", async () => {
+  it("AGT-04 — creating a key never needs the env store", async () => {
     envVars.MCP_AUTH_TOKEN = TOKEN;
     failEnvWrite = true;
-    await expect(createManagedDevice({ label: "Laptop", access: "memory" })).rejects.toThrow(
-      /env store unavailable/
-    );
+    const created = await createManagedDevice({ label: "Laptop", access: "memory" });
     expect(envVars.MCP_AUTH_TOKEN).toBe(TOKEN);
-    expect([...store.keys()].filter((k) => k.startsWith("devices:"))).toEqual([]);
+    expect(entryOf(created.tokenId).managed).toBe(true);
   });
 
   it("AGT-04 — invalid settings are refused before anything is written", async () => {
@@ -457,9 +445,12 @@ describe("AGT-04 — managed tokens", () => {
     expect(entryOf(legacy.newTokenId).managed).toBeUndefined();
   });
 
+  // Managed tokens listed in MCP_AUTH_TOKEN by earlier versions keep working.
+  const LEGACY_MANAGED = `${MANAGED_TOKEN_PREFIX}${"e".repeat(64)}`;
+
   it("AGT-04 — a managed token whose entry is gone rotates into a locked entry, not a full one", async () => {
-    const created = await createManagedDevice({ label: "Laptop", access: "full" });
-    store.delete(`devices:${created.tokenId}`);
+    envVars.MCP_AUTH_TOKEN = LEGACY_MANAGED;
+    const created = { tokenId: tokenId(LEGACY_MANAGED) };
     const rotated = await rotateDeviceToken(created.tokenId);
     expect(entryOf(rotated.newTokenId)).toMatchObject({
       managed: true,
@@ -469,9 +460,9 @@ describe("AGT-04 — managed tokens", () => {
   });
 
   it("AGT-04 — an entry rebuilt from nothing for a managed token is locked, never full", async () => {
-    const created = await createManagedDevice({ label: "Laptop", access: "full" });
+    envVars.MCP_AUTH_TOKEN = LEGACY_MANAGED;
+    const created = { tokenId: tokenId(LEGACY_MANAGED) };
     // The entry is lost; the owner renames the device in the dashboard.
-    store.delete(`devices:${created.tokenId}`);
     await setDeviceLabel(created.tokenId, "Laptop again");
     expect(entryOf(created.tokenId)).toMatchObject({
       label: "Laptop again",
@@ -494,8 +485,7 @@ describe("AGT-04 — managed tokens", () => {
   });
 
   it("AGT-04 — listDevices shows a managed token without an entry as refused, never as full", async () => {
-    const created = await createManagedDevice({ label: "Laptop", access: "full" });
-    store.delete(`devices:${created.tokenId}`);
+    envVars.MCP_AUTH_TOKEN = LEGACY_MANAGED;
     const [row] = await listDevices();
     expect(row).toMatchObject({ managed: true, access: "read", connectors: [] });
     expect(row!.label).toMatch(/missing entry/);
@@ -597,15 +587,11 @@ describe("AGT-05 — a key that opens the dashboard cannot become an unattended 
     );
   });
 
-  it("AGT-05 — a managed assist device cannot be created while MCP tokens open the dashboard", async () => {
+  it("AGT-05 — a NEW managed assist device is accepted even while MCP tokens open the dashboard: it never opens it", async () => {
     envVars.MCP_AUTH_TOKEN = TOKEN;
-    await expect(createManagedDevice({ label: "CoS", access: "assist" })).rejects.toBeInstanceOf(
-      AdminTokenAssistError
-    );
-    expect(envVars.MCP_AUTH_TOKEN).toBe(TOKEN);
-    envVars.ADMIN_AUTH_TOKEN = "d".repeat(64);
     const created = await createManagedDevice({ label: "CoS", access: "assist" });
     expect(entryOf(created.tokenId).access).toBe("assist");
+    expect(envVars.MCP_AUTH_TOKEN).toBe(TOKEN);
   });
 });
 

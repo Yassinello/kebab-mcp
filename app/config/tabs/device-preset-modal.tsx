@@ -24,9 +24,10 @@
  *      URL, the kit recipe (docs/CHIEF-OF-STAFF.md) and its CLAUDE.md
  *      projection. When the main key already shows a bot-looking client
  *      (`replaceClient`), a note says to replace the key it uses today.
- * The server refuses it when the device keys also open the dashboard
- * (AGT-05); the message is shown as is. A button that cannot be used says
- * why next to it.
+ * The new key lives in KV only and never opens the dashboard, so AGT-05
+ * (no admin key on an Asks first profile) does not refuse it; any refusal
+ * of the server is shown as is. A button that cannot be used says why next
+ * to it.
  */
 import { useEffect, useId, useState } from "react";
 import { CopyButton } from "./device-copy";

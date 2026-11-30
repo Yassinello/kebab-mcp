@@ -163,7 +163,8 @@ describe("PRF-11 — create-key { profileId }", () => {
     expect(res.status).toBe(200);
     const body = (await res.json()) as { token: string; tokenId: string; profileId: string };
     expect(body.profileId).toBe(pid);
-    expect(parseTokens(envVars.MCP_AUTH_TOKEN)).toContain(body.token);
+    // The key lives in KV only: MCP_AUTH_TOKEN is never rewritten.
+    expect(parseTokens(envVars.MCP_AUTH_TOKEN)).toEqual([MAIN]);
     expect(entry(body.tokenId)).toMatchObject({ label: "Cursor", managed: true });
     await expectMirrored(body.tokenId, pid);
 
@@ -213,22 +214,27 @@ describe("PRF-11 — create-key { profileId }", () => {
     expect(liveDevices()).toEqual([]);
   });
 
-  it("AGT-05: an Asks first profile is refused while every key opens the dashboard; nothing left", async () => {
+  it("AGT-05: while the main key opens the dashboard, a NEW key binds to an Asks first profile; the main key does not", async () => {
     const pid = await createProfile("Captain", "assist");
     // No separate ADMIN_AUTH_TOKEN: the MCP key opens the dashboard.
     envVars = { KEBAB_PUBLIC_URL: ORIGIN, MCP_AUTH_TOKEN: MAIN };
-    const res = await DEVICE_ACTION(
-      new Request(`${ORIGIN}/api/admin/devices`, {
-        method: "POST",
-        headers: { ...headers(false), cookie: `kebab_admin_token=${MAIN}` },
-        body: JSON.stringify({ action: "create-key", label: "Bot", profileId: pid }),
-      }),
-      { params: Promise.resolve({}) }
-    );
-    expect(res.status).toBe(409);
-    expect(await res.json()).toMatchObject({ error: "admin_token_assist" });
+    const asOwner = (body: unknown) =>
+      DEVICE_ACTION(
+        new Request(`${ORIGIN}/api/admin/devices`, {
+          method: "POST",
+          headers: { ...headers(false), cookie: `kebab_admin_token=${MAIN}` },
+          body: JSON.stringify(body),
+        }),
+        { params: Promise.resolve({}) }
+      );
+    const res = await asOwner({ action: "create-key", label: "Bot", profileId: pid });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { tokenId: string };
+    expect(entry(body.tokenId)).toMatchObject({ profileId: pid, access: "assist" });
     expect(parseTokens(envVars.MCP_AUTH_TOKEN)).toEqual([MAIN]);
-    expect(liveDevices()).toEqual([]);
+    const refused = await asOwner({ action: "set-profile-id", id: tokenId(MAIN), profileId: pid });
+    expect(refused.status).toBe(409);
+    expect(await refused.json()).toMatchObject({ error: "admin_token_assist" });
   });
 });
 
@@ -308,7 +314,7 @@ describe("PRF-11 — invite { profileId } and the claim", () => {
     expect(claimed.status).toBe(200);
     const out = (await claimed.json()) as { token: string; tokenId: string; profileId: string };
     expect(out.profileId).toBe(pid);
-    expect(parseTokens(envVars.MCP_AUTH_TOKEN)).toContain(out.token);
+    expect(parseTokens(envVars.MCP_AUTH_TOKEN)).toEqual([MAIN]);
     await expectMirrored(out.tokenId, pid);
     await runBrainProfilesMigration();
     expect(entry(out.tokenId)!.profileId).toBe(pid);

@@ -115,6 +115,8 @@ import {
   setDeviceProfile,
   setDeviceProfiles,
   isOAuthDevice,
+  isKvManagedDevice,
+  revokeKvManagedDevice,
   revokeOAuthDevice,
   setDeviceWriteAllowed,
   setDeviceAccessLevel,
@@ -152,12 +154,13 @@ import { getVaultBackend } from "@/connectors/vault/lib/select";
 
 /**
  * A device id is known when it is a static token in MCP_AUTH_TOKEN, the
- * bootstrap main key or an active OAuth client.
+ * bootstrap main key, a managed key held in KV or an active OAuth client.
  */
 async function isKnownDevice(id: string): Promise<boolean> {
   const tokens = parseTokens(getConfig("MCP_AUTH_TOKEN"));
   if (tokens.some((t) => tokenId(t) === id)) return true;
   if ((await getMainKey())?.tokenId === id) return true;
+  if (await isKvManagedDevice(id)) return true;
   return isOAuthDevice(id);
 }
 
@@ -516,7 +519,8 @@ async function handleRotate(body: PostBody): Promise<Response> {
   // Pre-validate presence so we return a clean 404 rather than the
   // bubbled-up "not_found: tokenId …" from rotateDeviceToken.
   const tokens = parseTokens(getConfig("MCP_AUTH_TOKEN"));
-  const present = tokens.some((t) => tokenId(t) === targetId);
+  const present =
+    tokens.some((t) => tokenId(t) === targetId) || (await isKvManagedDevice(targetId));
   const main = present ? null : await getMainKey();
   const bootstrap = main?.source === "bootstrap" && main.tokenId === targetId;
   if (!present && !bootstrap) {
@@ -775,7 +779,8 @@ async function handlePresetSettings(body: PostBody): Promise<Response> {
  * owner may have edited it: `tools`), the zone Agents/<name>/ (or the
  * `workFolder` the owner chose), the preset's budgets and preview lifetime,
  * the profiles `default` + `cos-rules` (`cos-rules` created empty when
- * missing). Refused (AGT-05) when the device keys also open the dashboard.
+ * missing). The key lives in KV only and never opens the dashboard, so
+ * AGT-05 does not refuse it.
  */
 async function handleCreatePreset(body: PostBody): Promise<Response> {
   const name = presetName(body);
@@ -807,12 +812,6 @@ async function handleCreatePreset(body: PostBody): Promise<Response> {
       profileId: null,
     });
   } catch (err) {
-    if (err instanceof AdminTokenAssistError) {
-      return NextResponse.json(
-        { error: "admin_token_assist", message: err.message },
-        { status: 409 }
-      );
-    }
     const refusal = workFolderRefusal(err);
     if (refusal) return refusal;
     const msg = toMsg(err);
@@ -825,9 +824,10 @@ async function handleCreatePreset(body: PostBody): Promise<Response> {
 
 /**
  * PRF-11 — create-key / create-preset with a profile: a managed device with
- * only what createManagedDevice needs (label, the profile's mode — so an
- * `assist` profile meets the AGT-05 refusal before anything is created),
- * then bound to the profile, which mirrors the rest of its settings.
+ * only what createManagedDevice needs (label, the profile's mode), then
+ * bound to the profile, which mirrors the rest of its settings. The new key
+ * lives in KV only and never opens the dashboard, so an Asks first profile
+ * accepts it (AGT-05 only refuses a key that opens the dashboard).
  */
 async function createForProfile(
   name: string,
@@ -838,12 +838,6 @@ async function createForProfile(
   try {
     created = await createManagedDevice({ label: name, access: profile.mode });
   } catch (err) {
-    if (err instanceof AdminTokenAssistError) {
-      return NextResponse.json(
-        { error: "admin_token_assist", message: err.message },
-        { status: 409 }
-      );
-    }
     const msg = toMsg(err);
     if (/^Invalid/.test(msg)) {
       return NextResponse.json({ error: "invalid_label", message: msg }, { status: 400 });
@@ -1045,6 +1039,9 @@ async function deleteHandler(ctx: PipelineContext): Promise<Response> {
       await revokeOAuthDevice(targetId);
       return NextResponse.json({ revoked: true, oauth: true });
     }
+    // A managed key held in KV: its entry becomes a tombstone.
+    const revoked = await revokeKvManagedDevice(targetId);
+    if (revoked) return NextResponse.json({ revoked: true, envDeleted: false, ...revoked });
     return NextResponse.json({ error: "not_found" }, { status: 404 });
   }
   const result = await deleteDevice(targetId, match);

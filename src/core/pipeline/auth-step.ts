@@ -23,7 +23,9 @@
 
 import { createHash } from "node:crypto";
 import type { Step, PipelineContext } from "./types";
-import { checkMcpAuth, checkAdminAuth, safeCompare } from "../auth";
+import { checkMcpAuth, checkAdminAuth, extractToken, safeCompare } from "../auth";
+import { isManagedToken } from "../managed-token";
+import { getTenantId } from "../tenant";
 import { publicOrigin, resolveAccessToken, wwwAuthenticate } from "../oauth";
 import { isLoopbackRequest } from "../request-utils";
 import { requestContext } from "../request-context";
@@ -83,6 +85,32 @@ async function standingRefusal(ctx: PipelineContext): Promise<Response | null> {
   return standing.ok ? null : new Response(standing.message, { status: standing.status });
 }
 
+/**
+ * A managed key held in KV (src/core/devices.ts createManagedDevice): its
+ * token id, and the tenant header it came with (the standing then refuses
+ * it with 403: managed keys are root-only). Null for anything else.
+ */
+async function managedKvKey(
+  request: Request
+): Promise<{ tokenId: string; tenantId: string | null } | null> {
+  const provided = extractToken(request);
+  if (!provided || !isManagedToken(provided)) return null;
+  let tenantId: string | null;
+  try {
+    tenantId = getTenantId(request);
+  } catch {
+    return null;
+  }
+  try {
+    const { resolveManagedKvToken } = await import("../devices");
+    const id = await resolveManagedKvToken(provided);
+    return id ? { tokenId: id, tenantId } : null;
+  } catch (err) {
+    console.error(`[Doggybrain] managed key lookup failed: ${toMsg(err)}`);
+    return null;
+  }
+}
+
 export function authStep(kind: AuthKind): Step {
   if (kind === "mcp") {
     /** Serve the request unless the token's standing refuses it. */
@@ -91,6 +119,16 @@ export function authStep(kind: AuthKind): Step {
     return async (ctx, next) => {
       const { error, tokenId, tenantId, managed } = checkMcpAuth(ctx.request);
       if (error) {
+        // Managed keys created by the dashboard live in KV only (not in
+        // MCP_AUTH_TOKEN): accepted when their entry holds the key's hash.
+        const kvKey = await managedKvKey(ctx.request);
+        if (kvKey) {
+          ctx.tokenId = kvKey.tokenId;
+          ctx.tenantId = kvKey.tenantId;
+          ctx.tokenManaged = true;
+          ctx.authKind = "mcp";
+          return serve(ctx, next);
+        }
         // Kebab House phase 1 (OAU-08): an OAuth access token resolves to
         // its device id; every per-token feature then applies unchanged.
         const bearer = ctx.request.headers

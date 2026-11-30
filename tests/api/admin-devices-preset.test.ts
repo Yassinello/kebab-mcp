@@ -152,7 +152,8 @@ describe("COS-01 — the Chief of staff preset in the admin device API", () => {
     expect(res.status).toBe(200);
     const { token, tokenId: id, deviceId } = (await res.json()) as Record<string, string>;
     expect(token).toMatch(/^kbm_/);
-    expect(parseTokens(envVars.MCP_AUTH_TOKEN)).toEqual([TOKEN_A, token]);
+    // The key lives in KV only: MCP_AUTH_TOKEN is never rewritten.
+    expect(parseTokens(envVars.MCP_AUTH_TOKEN)).toEqual([TOKEN_A]);
     const e = entry(id!);
     expect(e).toMatchObject({
       label: "Chief of staff",
@@ -185,11 +186,12 @@ describe("COS-01 — the Chief of staff preset in the admin device API", () => {
     expect(JSON.parse(kvStore.get("context:profile:cos-rules")!).content).toBe("My rules");
   });
 
-  it("COS-01 — refused when the device keys would also open the dashboard (AGT-05)", async () => {
+  it("COS-01 — accepted while the MCP tokens open the dashboard: the new key never opens it (AGT-05)", async () => {
     delete envVars.ADMIN_AUTH_TOKEN;
     const res = await post({ action: "create-preset", label: "Chief of staff" });
-    expect(res.status).toBe(409);
-    expect(await res.json()).toMatchObject({ error: "admin_token_assist" });
+    expect(res.status).toBe(200);
+    const { tokenId: id } = (await res.json()) as Record<string, string>;
+    expect(entry(id!)).toMatchObject({ access: "assist", managed: true });
     expect(parseTokens(envVars.MCP_AUTH_TOKEN)).toEqual([TOKEN_A]);
   });
 });

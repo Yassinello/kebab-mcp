@@ -68,6 +68,8 @@ vi.mock("@/core/signing-secret", () => ({
 import { POST } from "../../app/api/welcome/device-claim/route";
 import { mintDeviceInvite } from "@/core/device-invite";
 import { parseTokens } from "@/core/auth";
+import { resolveManagedKvToken } from "@/core/devices";
+import { getContextKVStore } from "@/core/request-context";
 
 function makeReq(body: unknown): Request {
   return new Request("http://localhost/api/welcome/device-claim", {
@@ -93,20 +95,19 @@ describe("/api/welcome/device-claim — POST", () => {
     expect(res.status).toBe(400);
   });
 
-  it("mints a fresh token and appends it to MCP_AUTH_TOKEN on valid claim", async () => {
+  it("mints a fresh managed key held in KV only (MCP_AUTH_TOKEN untouched) on valid claim", async () => {
     envVars.MCP_AUTH_TOKEN = "a".repeat(64);
     const token = await extractToken();
     const res = await POST(makeReq({ token }));
     expect(res.status).toBe(200);
     const body = await res.json();
     // AGT-04 (personal brain spec §7.4): a device created by an invite is a
-    // managed token — recognisable prefix, entry written before activation.
+    // managed token — recognisable prefix, held in its KV entry only.
     expect(body.token).toMatch(/^kbm_[a-f0-9]{64}$/);
     expect(body.tokenId).toMatch(/^[a-f0-9]{8}$/);
     expect(body.label).toBe("Laptop");
-    const list = parseTokens(envVars.MCP_AUTH_TOKEN);
-    expect(list).toHaveLength(2);
-    expect(list).toContain(body.token);
+    expect(parseTokens(envVars.MCP_AUTH_TOKEN)).toEqual(["a".repeat(64)]);
+    expect(await resolveManagedKvToken(body.token, getContextKVStore())).toBe(body.tokenId);
   });
 
   it("returns 409 already_consumed on replay", async () => {
