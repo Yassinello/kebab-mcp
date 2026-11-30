@@ -14,13 +14,13 @@ Everything else (your profile, your rituals, which connectors to plug in) happen
 
 ## 1. Deploy
 
-Use the **Deploy Doggybrain** button on [the website](https://doggybrain.vercel.app/deploy). It creates your copy of the code on GitHub, a Vercel project and a free database, then deploys. You need a GitHub account and a free Vercel account.
+Use the **Deploy Doggybrain** button on [the website](https://doggybrain.ai/deploy). It creates your copy of the code on GitHub, a Vercel project and a free database, then deploys. You need a GitHub account and a free Vercel account.
 
 When the build is done, open your new address. The welcome page asks you to create your **admin key**: save it in your password manager. It opens your dashboard. Do not paste it into AI clients.
 
 The last welcome screen is **Connect Claude**. The same card stays at the top of your dashboard (Overview) until an AI client has connected.
 
-Your Doggybrain URL is your address followed by `/api/mcp`, for example `https://my-doggybrain.vercel.app/api/mcp`.
+Your Doggybrain URL is your address followed by `/api/mcp`, for example `https://my-doggybrain.ai/api/mcp`.
 
 ## 2. Connect Claude
 

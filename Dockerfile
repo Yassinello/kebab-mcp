@@ -27,7 +27,7 @@ FROM base AS runner
 LABEL org.opencontainers.image.title="Doggybrain" \
       org.opencontainers.image.description="Take your brain to go: your profile, memory, skills and connectors in every AI client." \
       org.opencontainers.image.source="https://github.com/Yassinello/doggybrain" \
-      org.opencontainers.image.url="https://doggybrain.vercel.app" \
+      org.opencontainers.image.url="https://doggybrain.ai" \
       org.opencontainers.image.licenses="AGPL-3.0-only"
 WORKDIR /app
 ENV NODE_ENV=production
