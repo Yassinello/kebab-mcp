@@ -20,6 +20,7 @@
  * /api/admin/vault/search-eval.
  */
 
+import { Cesar } from "../../components/cesar";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { formatRelativeTime } from "@/core/relative-time";
 
@@ -166,7 +167,7 @@ function Badge({ children, tone }: { children: React.ReactNode; tone: "accent" |
     <span
       className={`inline-block rounded-full border px-1.5 py-px text-[11px] font-medium ${
         tone === "accent"
-          ? "border-accent/30 bg-accent/5 text-accent"
+          ? "border-accent/30 bg-accent/5 text-accent-ink"
           : "border-border bg-bg-muted text-text-dim"
       }`}
     >
@@ -184,17 +185,37 @@ function Stat({ label, value }: { label: string; value: string }) {
   );
 }
 
-function ProgressBar({ done, total, label }: { done: number; total: number; label: string }) {
+function ProgressBar({
+  done,
+  total,
+  label,
+  walker = false,
+}: {
+  done: number;
+  total: number;
+  label: string;
+  /** César walks along the bar (meaning index), fetching notes. */
+  walker?: boolean;
+}) {
   const value = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
   return (
-    <div>
+    <div className={walker ? "relative pt-12" : undefined}>
+      {walker && (
+        <span
+          className="absolute bottom-[calc(100%-44px)] -translate-x-[62%]"
+          style={{ left: `${value}%` }}
+          data-testid="cesar-walker"
+        >
+          <Cesar pose="fetch" size={62} animated />
+        </span>
+      )}
       <div
         role="progressbar"
         aria-label={label}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={value}
-        className="h-2 w-full overflow-hidden rounded-full bg-bg-muted"
+        className={`w-full overflow-hidden rounded-full border border-border bg-bg-soft ${walker ? "h-2.5" : "h-2"}`}
       >
         <div className="h-full bg-accent" style={{ width: `${value}%` }} />
       </div>
@@ -518,6 +539,7 @@ export function MemorySearchSection() {
                       done={vector.notes}
                       total={Math.max(vector.notes, lexical.notes)}
                       label="Meaning indexing"
+                      walker
                     />
                     <p className="text-xs text-text-dim">
                       {paused
@@ -528,10 +550,21 @@ export function MemorySearchSection() {
                     </p>
                   </>
                 )}
+                {vector.state === "ready" && !vector.lastError && (
+                  <div className="flex items-center gap-3" data-testid="index-done">
+                    <Cesar pose="happy" size={64} />
+                    <p className="text-xs text-text-dim">
+                      Every note is indexed. New notes are added as they change.
+                    </p>
+                  </div>
+                )}
                 {vector.lastError && (
-                  <p className="text-xs text-orange-dark break-words">
-                    Last problem: {vector.lastError}
-                  </p>
+                  <div className="flex items-center gap-3" data-testid="index-error">
+                    <Cesar pose="puzzled" size={64} />
+                    <p className="text-xs text-orange-dark break-words">
+                      Last problem: {vector.lastError}
+                    </p>
+                  </div>
                 )}
                 <div className="flex flex-wrap gap-2">
                   <button

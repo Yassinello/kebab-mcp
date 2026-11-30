@@ -154,7 +154,7 @@ export function HealthTab({ rootScope = true, tenantIds = [] }: HealthTabProps =
       />
 
       <section aria-labelledby="instance-title" className="space-y-3">
-        <h2 id="instance-title" className="text-base font-semibold text-text">
+        <h2 id="instance-title" className="text-[19px] font-bold tracking-[-0.02em] text-text">
           Instance
         </h2>
 

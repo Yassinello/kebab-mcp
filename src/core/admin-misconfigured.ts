@@ -16,15 +16,15 @@ export const ADMIN_MISCONFIGURED_HTML = `<!doctype html>
 <meta name="robots" content="noindex">
 <title>One setting is missing</title>
 <style>
-  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
-    background: #fafafa; color: #111827; line-height: 1.55; }
+  body { margin: 0; font-family: "Wix Madefor Text", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+    background: #faf9f7; color: #17171c; line-height: 1.55; }
   main { max-width: 36rem; margin: 10vh auto; padding: 2rem; background: #fff;
-    border: 1px solid #e5e7eb; border-radius: 12px; }
-  h1 { font-size: 1.35rem; margin: 0 0 .75rem; }
-  p, li { color: #374151; }
-  code, pre { font-family: "SF Mono", "Fira Code", Consolas, monospace; font-size: .9em; }
-  pre { background: #f3f4f6; border-radius: 8px; padding: .75rem 1rem; overflow-x: auto; color: #111827; }
-  .muted { color: #4b5563; font-size: .9rem; }
+    border: 1px solid #e4e0d7; border-radius: 14px; }
+  h1 { font: 800 1.6rem/1.15 "Wix Madefor Display", "Helvetica Neue", Arial, sans-serif; letter-spacing: -0.03em; margin: 0 0 .75rem; }
+  p, li { color: #45474e; }
+  code, pre { font-family: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace; font-size: .9em; }
+  pre { background: #f1efea; border-radius: 10px; padding: .75rem 1rem; white-space: pre-wrap; overflow-wrap: anywhere; color: #17171c; }
+  .muted { color: #5c5e66; font-size: .9rem; }
 </style>
 </head>
 <body>

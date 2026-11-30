@@ -60,7 +60,7 @@ export function Disclosure({
           onClick={() => setOpen((o) => !o)}
           aria-expanded={open}
           aria-controls={id}
-          className="w-full flex items-center gap-3 py-3 text-left rounded-md hover:bg-bg-muted/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          className="w-full flex items-center gap-3 py-3 text-left rounded-md hover:bg-bg-muted/60 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent"
         >
           <span className="flex-1 min-w-0">
             <span className="block text-[15px] font-medium text-text">{title}</span>
@@ -170,14 +170,14 @@ export function GeneralSection({
             About you, the notes your AI clients keep and your backups now live on the{" "}
             <a
               href="/config?tab=profile"
-              className="text-accent underline underline-offset-2 hover:no-underline"
+              className="text-accent-ink underline underline-offset-2 hover:no-underline"
             >
               About you
             </a>{" "}
             and{" "}
             <a
               href="/config?tab=memory"
-              className="text-accent underline underline-offset-2 hover:no-underline"
+              className="text-accent-ink underline underline-offset-2 hover:no-underline"
             >
               Memory
             </a>{" "}
@@ -212,7 +212,7 @@ export function GeneralSection({
             The quickest way is{" "}
             <a
               href="/config?tab=devices&connect=1"
-              className="text-accent underline underline-offset-2 hover:no-underline"
+              className="text-accent-ink underline underline-offset-2 hover:no-underline"
             >
               AI clients → Connect
             </a>

@@ -1,5 +1,6 @@
 "use client";
 
+import { Cesar } from "../../components/cesar";
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ImportSkillModal } from "./skills-import-modal";
@@ -469,7 +470,7 @@ function SkillsListView({
               type="button"
               onClick={() => setTagFilter(null)}
               aria-pressed={tagFilter === null}
-              className={`px-2 py-0.5 rounded-full border ${tagFilter === null ? "border-accent text-accent" : "border-border text-text-dim"}`}
+              className={`px-2 py-0.5 rounded-full border ${tagFilter === null ? "border-accent text-accent-ink" : "border-border text-text-dim"}`}
             >
               all ({skills.length})
             </button>
@@ -479,7 +480,7 @@ function SkillsListView({
                 type="button"
                 onClick={() => setTagFilter(tagFilter === t ? null : t)}
                 aria-pressed={tagFilter === t}
-                className={`px-2 py-0.5 rounded-full border ${tagFilter === t ? "border-accent text-accent" : "border-border text-text-dim"}`}
+                className={`px-2 py-0.5 rounded-full border ${tagFilter === t ? "border-accent text-accent-ink" : "border-border text-text-dim"}`}
               >
                 #{t} ({n})
               </button>
@@ -488,12 +489,15 @@ function SkillsListView({
         )}
 
         {skills.length === 0 ? (
-          <p className="border-t border-b border-border py-8 text-sm text-text-dim">
-            No skills yet: a skill teaches every AI client how you like a task done.{" "}
-            <button type="button" onClick={() => setChooser("templates")} className={BUTTON.link}>
-              Start from a template
-            </button>
-          </p>
+          <div className="flex items-center gap-4 border-t border-b border-border py-6 text-sm text-text-dim">
+            <Cesar pose="sleep" size={110} />
+            <p>
+              No skills yet: a skill teaches every AI client how you like a task done.{" "}
+              <button type="button" onClick={() => setChooser("templates")} className={BUTTON.link}>
+                Start from a template
+              </button>
+            </p>
+          </div>
         ) : (
           <RowList>
             {visible.map((skill) => (
@@ -644,7 +648,7 @@ function FoldedCard({
           onClick={onToggle}
           aria-expanded={open}
           aria-controls={id}
-          className="w-full flex items-center gap-3 py-3 px-1 text-left rounded-md hover:bg-bg-muted/60 transition-colors focus-visible:outline-2 focus-visible:outline-accent"
+          className="w-full flex items-center gap-3 py-3 px-1 text-left rounded-md hover:bg-bg-muted/60 transition-colors focus-visible:outline-3 focus-visible:outline-accent"
         >
           <span className="text-text-dim shrink-0">
             <OutlineIcon name={icon} size={20} />
@@ -843,7 +847,7 @@ function SkillRow({
                 e.stopPropagation();
                 onEdit();
               }}
-              className="text-left text-[15px] font-medium text-text hover:underline focus-visible:outline-2 focus-visible:outline-accent rounded-sm"
+              className="text-left text-[15px] font-medium text-text hover:underline focus-visible:outline-3 focus-visible:outline-accent rounded-sm"
             >
               {skill.name}
             </button>
@@ -1040,7 +1044,9 @@ function SkillRow({
                     key={v.version}
                     className="flex items-center gap-3 text-xs border-b border-border py-2"
                   >
-                    <span className="font-mono font-medium text-accent shrink-0">v{v.version}</span>
+                    <span className="font-mono font-medium text-accent-ink shrink-0">
+                      v{v.version}
+                    </span>
                     <span className="text-text-muted shrink-0">
                       {new Date(v.savedAt).toLocaleString()}
                     </span>

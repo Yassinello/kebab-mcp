@@ -246,7 +246,7 @@ export function ApiConnectionsSection() {
           {!draft && (
             <button
               onClick={startCreate}
-              className="text-sm font-medium text-accent bg-bg hover:bg-accent/5 px-3 py-1.5 border border-border rounded-lg"
+              className="text-sm font-medium text-accent-ink bg-bg hover:bg-accent/5 px-3 py-1.5 border border-border rounded-lg"
             >
               + Add API Connection
             </button>
@@ -323,13 +323,13 @@ export function ApiConnectionsSection() {
                     <button
                       onClick={() => test(c.id)}
                       disabled={testing === c.id}
-                      className="text-xs text-text-dim hover:text-accent px-2 py-1 rounded disabled:opacity-60"
+                      className="text-xs text-text-dim hover:text-accent-ink px-2 py-1 rounded disabled:opacity-60"
                     >
                       {testing === c.id ? "…" : "Test"}
                     </button>
                     <button
                       onClick={() => startEdit(c)}
-                      className="text-xs text-accent hover:underline px-2 py-1 rounded"
+                      className="text-xs text-accent-ink hover:underline px-2 py-1 rounded"
                     >
                       Edit
                     </button>
@@ -427,7 +427,7 @@ function DraftForm({
               onClick={() => setAuthType(t)}
               className={`text-xs font-medium px-3 py-1.5 rounded-md border ${
                 draft.auth.type === t
-                  ? "border-accent bg-accent/10 text-accent"
+                  ? "border-accent bg-accent/10 text-accent-ink"
                   : "border-border text-text-dim hover:border-border-light"
               }`}
             >

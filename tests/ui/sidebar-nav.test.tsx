@@ -1,10 +1,10 @@
 /**
- * Simplification 2026-11 ("Il y a bcp d'options dans l'UI, ça fait limite
- * peur"): ten sidebar entries — Overview, Inbox, "Your brain" (About you,
- * Skills, Memory), "Connections" (Connectors, Profiles, AI clients), Activity, and
- * Settings pinned at the bottom. No Logs entry, no "Advanced" group: those
- * pages are sections of Settings. Top bar: one "Connect an AI client"
- * link (the AI clients chooser), help and the account chip.
+ * Redesign 2026-11 ("cockpit"): no top bar on desktop, one full-height
+ * sidebar — Overview, Inbox, Activity; "Your brain" (About you, Skills,
+ * Memory, Connectors); "Access" (Profiles, AI clients); pinned at the
+ * bottom Help & docs (the site, new tab), Settings and the owner menu
+ * (Appearance, Sign out). Phones: a slim bar with the menu button (Inbox
+ * count on it) and the logo; the menu opens the same sidebar as a drawer.
  */
 /// <reference lib="dom" />
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
@@ -35,56 +35,64 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe("<Sidebar />", () => {
-  it("has ten entries, grouped under small labels", () => {
+  it("groups the entries under small-caps labels, Help and Settings pinned at the bottom", () => {
     expect(NAV_GROUPS.map((g) => [g.label, g.items.map((i) => i.label)])).toEqual([
-      [null, ["Overview", "Inbox"]],
-      ["Your brain", ["About you", "Skills", "Memory"]],
-      ["Connections", ["Connectors", "Profiles", "AI clients"]],
-      [null, ["Activity"]],
+      [null, ["Overview", "Inbox", "Activity"]],
+      ["Your brain", ["About you", "Skills", "Memory", "Connectors"]],
+      ["Access", ["Profiles", "AI clients"]],
     ]);
     expect(ALL_NAV.map((i) => i.label)).toEqual([
       "Overview",
       "Inbox",
+      "Activity",
       "About you",
       "Skills",
       "Memory",
       "Connectors",
       "Profiles",
       "AI clients",
-      "Activity",
+      "Help & docs",
       "Settings",
     ]);
     expect(PRIMARY_NAV).toHaveLength(9);
-    render(<Sidebar />);
+    render(<Sidebar displayName="Sam Rivera" />);
     const nav = screen.getByRole("navigation", { name: "Dashboard" });
-    expect(within(nav).getAllByRole("link")).toHaveLength(10);
-    // No Logs entry and no Advanced group any more.
-    expect(within(nav).queryByRole("link", { name: "Logs" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Advanced" })).toBeNull();
-    for (const gone of ["Tools", "Playground", "Health", "Storage", "Documentation", "Devices"]) {
+    expect(within(nav).getAllByRole("link")).toHaveLength(11);
+    for (const gone of [
+      "Logs",
+      "Tools",
+      "Playground",
+      "Health",
+      "Storage",
+      "Documentation",
+      "Devices",
+    ]) {
       expect(within(nav).queryByRole("link", { name: gone })).toBeNull();
     }
-    expect(screen.getByText("Personal AI hub")).toBeInTheDocument();
+    // Top: the logo and the name only (no Connect button, no subtitle).
+    expect(screen.getByRole("link", { name: "Doggybrain" })).toHaveAttribute("href", "/config");
+    expect(screen.queryByText("Personal AI hub")).toBeNull();
+    expect(screen.queryByRole("link", { name: /^Connect an/ })).toBeNull();
     const brain = screen.getByRole("list", { name: "Your brain" });
     expect(within(brain).getByRole("link", { name: "About you" })).toHaveAttribute(
       "href",
       "/config?tab=profile"
     );
-    expect(within(brain).getByRole("link", { name: "Memory" })).toHaveAttribute(
+    expect(within(brain).getByRole("link", { name: "Connectors" })).toHaveAttribute(
       "href",
-      "/config?tab=memory"
+      "/config?tab=connectors"
     );
     expect(screen.getByRole("link", { name: /^Inbox/ })).toHaveAttribute(
       "href",
       "/config?tab=inbox"
     );
     // "Devices" is shown as "AI clients"; the URL keeps working.
-    const connections = screen.getByRole("list", { name: "Connections" });
-    expect(within(connections).getByRole("link", { name: "Profiles" })).toHaveAttribute(
+    const access = screen.getByRole("list", { name: "Access" });
+    expect(within(access).getByRole("link", { name: "Profiles" })).toHaveAttribute(
       "href",
       "/config?tab=profiles"
     );
-    expect(within(connections).getByRole("link", { name: "AI clients" })).toHaveAttribute(
+    expect(within(access).getByRole("link", { name: "AI clients" })).toHaveAttribute(
       "href",
       "/config?tab=devices"
     );
@@ -92,10 +100,16 @@ describe("<Sidebar />", () => {
       "href",
       "/config?tab=activity"
     );
-    // Settings is last, pinned at the bottom.
+    // Pinned at the bottom: Help & docs (the site, new tab), then Settings.
     const links = within(nav).getAllByRole("link");
+    const help = links[links.length - 2]!;
+    expect(help).toHaveAccessibleName(/^Help & docs ?\(opens in a new tab\)$/);
+    expect(help).toHaveAttribute("href", "https://doggybrain.ai/how-it-works");
+    expect(help).toHaveAttribute("target", "_blank");
     expect(links[links.length - 1]).toHaveAccessibleName("Settings");
     expect(links[links.length - 1]).toHaveAttribute("href", "/config?tab=settings");
+    // Then the owner block, outside the navigation.
+    expect(screen.getByRole("button", { name: /Sam Rivera, account menu/ })).toBeInTheDocument();
   });
 
   it("highlights the new page for the legacy ?tab=proposals and ?tab=approvals URLs", () => {
@@ -127,17 +141,17 @@ describe("<Sidebar />", () => {
     }
   });
 
-  it("marks the current page with aria-current and the beige pill", () => {
+  it("marks the current page with aria-current, the orange tint and the bar", () => {
     tab = "connectors";
     render(<Sidebar />);
     const current = screen.getByRole("link", { name: "Connectors" });
     expect(current).toHaveAttribute("aria-current", "page");
-    expect(current.className).toContain("bg-bg-nav-active");
+    expect(current.className).toContain("bg-accent-soft");
     expect(current.className).toContain("before:bg-accent");
     expect(screen.getByRole("link", { name: "Overview" })).not.toHaveAttribute("aria-current");
   });
 
-  it("the phone drawer shows the same nine entries", () => {
+  it("the phone drawer shows the same entries", () => {
     render(
       <AppShell title="Overview">
         <p>body</p>
@@ -148,7 +162,7 @@ describe("<Sidebar />", () => {
     expect(
       within(nav)
         .getAllByRole("link")
-        .map((l) => l.textContent)
+        .map((l) => l.textContent?.replace(" (opens in a new tab)", ""))
     ).toEqual(ALL_NAV.map((i) => i.label));
   });
 });
@@ -267,41 +281,40 @@ describe("U1 — the Inbox count", () => {
   });
 });
 
-describe("<AppShell /> top bar", () => {
-  const renderShell = () =>
+describe("<AppShell /> — no top bar on desktop, the owner menu, the phone drawer", () => {
+  const renderShell = (actions?: React.ReactNode) =>
     render(
-      <AppShell title="Connectors" subtitle="Your services." displayName="Sam Rivera">
+      <AppShell
+        title="Connectors"
+        subtitle="Your services."
+        displayName="Sam Rivera"
+        actions={actions}
+      >
         <p>page body</p>
       </AppShell>
     );
 
-  it("renders the page header inside the panel", () => {
-    renderShell();
+  it("renders the page header (and its primary action) inside the main area", () => {
+    renderShell(<a href="/config?tab=devices&connect=1">Connect an AI client</a>);
     expect(screen.getByRole("heading", { level: 1, name: "Connectors" })).toBeInTheDocument();
     expect(screen.getByText("Your services.")).toBeInTheDocument();
     expect(screen.getByRole("main")).toHaveTextContent("page body");
+    expect(
+      within(screen.getByRole("main")).getByRole("link", { name: "Connect an AI client" })
+    ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Skip to content" })).toHaveAttribute("href", "#main");
   });
 
-  it("one entry point to connect a client: the header links to the AI clients chooser", () => {
+  it("has no top-right header items any more (connect, help icon, account chip)", () => {
     renderShell();
-    expect(screen.queryByRole("button", { name: "Connect Claude" })).toBeNull();
-    expect(screen.getByRole("link", { name: "Connect an AI client" })).toHaveAttribute(
-      "href",
-      "/config?tab=devices&connect=1"
-    );
-    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByRole("link", { name: "Connect an AI client" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Help and documentation" })).toBeNull();
+    // The only banner is the phone bar (hidden on desktop by CSS).
+    const banner = screen.getByRole("banner");
+    expect(banner.className).toContain("md:hidden");
   });
 
-  it("links the help icon to Settings → Documentation", () => {
-    renderShell();
-    expect(screen.getByRole("link", { name: "Help and documentation" })).toHaveAttribute(
-      "href",
-      "/config?tab=settings&section=documentation"
-    );
-  });
-
-  it("shows the account chip; its panel holds the version, storage and links", () => {
+  it("the owner menu holds Appearance, the version, storage and Sign out", async () => {
     renderShell();
     const chip = screen.getByRole("button", { name: /Sam Rivera, account menu/ });
     expect(within(chip).getByText("SR")).toBeInTheDocument();
@@ -309,31 +322,79 @@ describe("<AppShell /> top bar", () => {
     fireEvent.click(chip);
     expect(chip).toHaveAttribute("aria-expanded", "true");
     const panel = document.getElementById(chip.getAttribute("aria-controls")!)!;
+    expect(within(panel).getByRole("group", { name: "Appearance" })).toBeInTheDocument();
+    for (const n of ["Light", "Dark", "System"]) {
+      expect(within(panel).getByRole("radio", { name: n })).toBeInTheDocument();
+    }
     expect(panel).toHaveTextContent(/v\d+\.\d+\.\d+/);
     expect(panel).toHaveTextContent("KV");
-    expect(within(panel).getByRole("link", { name: "Settings" })).toHaveAttribute(
-      "href",
-      "/config?tab=settings"
-    );
-    expect(within(panel).getByRole("link", { name: "Storage" })).toHaveAttribute(
-      "href",
-      "/config?tab=settings&section=storage"
-    );
     expect(within(panel).getByRole("link", { name: /GitHub repository/ })).toBeInTheDocument();
+    expect(within(panel).getByRole("button", { name: "Sign out" })).toBeInTheDocument();
     fireEvent.keyDown(document, { key: "Escape" });
     expect(chip).toHaveAttribute("aria-expanded", "false");
+    expect(chip).toHaveFocus();
   });
 
-  it("toggles the sidebar on phones with the menu button", () => {
+  it("Sign out expires the admin cookie (POST /api/admin/sign-out), then goes to the sign-in page", async () => {
+    const assign = vi.fn();
+    vi.stubGlobal("location", { ...window.location, assign });
+    vi.mocked(globalThis.fetch).mockImplementation(
+      async () =>
+        ({ ok: true, status: 200, json: async () => ({ ok: true }) }) as unknown as Response
+    );
+    renderShell();
+    fireEvent.click(screen.getByRole("button", { name: /Sam Rivera, account menu/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith("/config"));
+    expect(vi.mocked(globalThis.fetch)).toHaveBeenCalledWith(
+      "/api/admin/sign-out",
+      expect.objectContaining({ method: "POST", credentials: "include" })
+    );
+  });
+
+  it("a failed sign-out says so and stays", async () => {
+    renderShell();
+    fireEvent.click(screen.getByRole("button", { name: /Sam Rivera, account menu/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not sign out");
+  });
+
+  it("phones: the menu button opens the sidebar as a drawer; Escape and the close button close it", () => {
     renderShell();
     const menu = screen.getByRole("button", { name: "Open menu" });
     const sidebar = document.getElementById("sidebar")!;
     expect(sidebar.className).toMatch(/(^|\s)hidden(\s|$)/);
     fireEvent.click(menu);
-    expect(screen.getByRole("button", { name: "Close menu" })).toHaveAttribute(
-      "aria-expanded",
-      "true"
-    );
+    expect(menu).toHaveAttribute("aria-expanded", "true");
     expect(sidebar.className).not.toMatch(/(^|\s)hidden(\s|$)/);
+    expect(screen.getByRole("button", { name: "Close menu" })).toHaveFocus();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(sidebar.className).toMatch(/(^|\s)hidden(\s|$)/);
+    fireEvent.click(menu);
+    fireEvent.click(screen.getByRole("button", { name: "Close menu" }));
+    expect(sidebar.className).toMatch(/(^|\s)hidden(\s|$)/);
+    fireEvent.click(menu);
+    fireEvent.click(screen.getByTestId("drawer-scrim"));
+    expect(sidebar.className).toMatch(/(^|\s)hidden(\s|$)/);
+  });
+
+  it("phones: the Inbox count is on the menu button", async () => {
+    vi.mocked(globalThis.fetch).mockImplementation(
+      async () =>
+        ({
+          ok: true,
+          status: 200,
+          json: async () => ({ approvals: 1, proposals: 1, total: 2 }),
+        }) as unknown as Response
+    );
+    renderShell();
+    expect(await screen.findByTestId("menu-badge-inbox")).toHaveTextContent("2");
+    expect(
+      screen.getByRole("button", { name: "Open menu, 2 waiting in Inbox" })
+    ).toBeInTheDocument();
+    // One request for the shell, not one per place the count shows.
+    expect(
+      vi.mocked(globalThis.fetch).mock.calls.filter((c) => c[0] === "/api/admin/inbox/summary")
+    ).toHaveLength(1);
   });
 });

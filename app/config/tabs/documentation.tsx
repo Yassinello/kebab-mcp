@@ -40,7 +40,7 @@ export function DocumentationTab({ docs }: { docs: DocEntry[] }) {
                 onClick={() => setActive(d.slug)}
                 className={`w-full text-left text-xs px-2 py-1.5 rounded transition-colors ${
                   d.slug === current.slug
-                    ? "bg-accent/10 text-accent font-medium"
+                    ? "bg-accent/10 text-accent-ink font-medium"
                     : "text-text-dim hover:bg-bg-muted hover:text-text"
                 }`}
               >

@@ -248,7 +248,7 @@ export function DevicePresetModal({
               onClick={onClose}
               disabled={busy}
               aria-label="Close"
-              className="rounded-md px-2 text-xl leading-none text-text-muted hover:text-text focus-visible:outline-2 focus-visible:outline-accent"
+              className="rounded-md px-2 text-xl leading-none text-text-muted hover:text-text focus-visible:outline-3 focus-visible:outline-accent"
             >
               ×
             </button>
@@ -292,7 +292,7 @@ export function DevicePresetModal({
                 maxLength={40}
                 autoFocus
                 onChange={(e) => setName(e.target.value)}
-                className="mt-1 w-full px-3 py-2 bg-bg border border-border rounded-md text-sm text-text focus-visible:outline-2 focus-visible:outline-accent"
+                className="mt-1 w-full px-3 py-2 bg-bg border border-border rounded-md text-sm text-text focus-visible:outline-3 focus-visible:outline-accent"
               />
             </div>
 
@@ -315,7 +315,7 @@ export function DevicePresetModal({
                   ].map((o) => (
                     <label
                       key={o.id}
-                      className={`flex cursor-pointer gap-3 rounded-lg border px-3 py-2 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent ${
+                      className={`flex cursor-pointer gap-3 rounded-lg border px-3 py-2 has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-accent ${
                         choice === o.id
                           ? "border-accent bg-accent/5"
                           : "border-border bg-bg hover:bg-bg-muted"
@@ -365,7 +365,7 @@ export function DevicePresetModal({
                     setFolder(e.target.value);
                     setFolderError(null);
                   }}
-                  className="mt-1 w-full px-3 py-2 bg-bg border border-border rounded-md font-mono text-sm text-text focus-visible:outline-2 focus-visible:outline-accent"
+                  className="mt-1 w-full px-3 py-2 bg-bg border border-border rounded-md font-mono text-sm text-text focus-visible:outline-3 focus-visible:outline-accent"
                 />
                 <div id="preset-folder-help" className="mt-1 space-y-1 text-xs text-text-muted">
                   <p>

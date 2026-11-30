@@ -12,6 +12,7 @@
  * PATCH. Choosing a mode is the exception: it resets the permissions, so it
  * asks first and is saved at once.
  */
+import { LeashIcon } from "../../../components/leash-icon";
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -327,7 +328,10 @@ export function ProfileEditor({ id }: { id: string }) {
         {view === "permissions" && (
           <div className="space-y-6">
             <section aria-labelledby="prf-mode-title">
-              <h2 id="prf-mode-title" className="text-base font-semibold text-text">
+              <h2
+                id="prf-mode-title"
+                className="text-[19px] font-bold tracking-[-0.02em] text-text"
+              >
                 Mode
               </h2>
               <p className="text-sm text-text-dim mt-1 mb-3">
@@ -359,7 +363,10 @@ export function ProfileEditor({ id }: { id: string }) {
               />
             </section>
             <section aria-labelledby="prf-tools-title">
-              <h2 id="prf-tools-title" className="text-base font-semibold text-text">
+              <h2
+                id="prf-tools-title"
+                className="text-[19px] font-bold tracking-[-0.02em] text-text"
+              >
                 Tools
               </h2>
               <p className="text-sm text-text-dim mt-1 mb-3">
@@ -427,11 +434,11 @@ export function ProfileEditor({ id }: { id: string }) {
 
       {dirty && (
         <div
-          className="sticky bottom-0 z-20 -mx-4 mt-8 border-t border-border bg-bg/95 px-4 py-3 backdrop-blur md:mx-0 md:rounded-t-lg md:border-x"
+          className="sig-card sticky bottom-3 z-20 mt-8 mr-[5px] py-2.5 pl-[18px] pr-3"
           data-testid="save-bar"
         >
           <div className="flex flex-wrap items-center gap-3">
-            <p className="mr-auto text-sm text-text">
+            <p className="mr-auto text-sm font-semibold text-text">
               You have unsaved changes.
               {saveError && (
                 <span role="alert" className="block text-xs text-red">
@@ -502,7 +509,7 @@ function BackLink() {
   return (
     <Link
       href="/config?tab=profiles"
-      className="inline-flex items-center gap-1 rounded text-sm text-text-dim hover:text-text focus-visible:outline-2 focus-visible:outline-accent"
+      className="inline-flex items-center gap-1 rounded text-sm text-text-dim hover:text-text focus-visible:outline-3 focus-visible:outline-accent"
     >
       <span aria-hidden="true" className="rotate-180">
         <OutlineIcon name="chevron" size={14} />
@@ -513,7 +520,7 @@ function BackLink() {
 }
 
 const INPUT =
-  "mt-1 w-full px-3 py-2 bg-bg border border-border rounded-md text-sm text-text focus-visible:outline-2 focus-visible:outline-accent";
+  "mt-1 w-full px-3 py-2 bg-bg border border-border rounded-md text-sm text-text focus-visible:outline-3 focus-visible:outline-accent";
 
 function ProfileHeader({
   saved,
@@ -575,7 +582,7 @@ function ProfileHeader({
       <div className="mt-3 flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-lg font-semibold text-text break-words min-w-0">
+            <h2 className="text-[26px] font-extrabold leading-tight tracking-[-0.03em] text-text break-words min-w-0">
               {profile.name || saved.name}
             </h2>
             {isDefault && (
@@ -587,7 +594,11 @@ function ProfileHeader({
           {profile.role && (
             <p className="mt-0.5 text-sm text-text-dim break-words">{profile.role}</p>
           )}
-          <p className="mt-1 text-xs text-text-muted" data-testid="profile-meta">
+          <p
+            className="mt-1 flex flex-wrap items-center gap-1.5 text-sm text-text-muted"
+            data-testid="profile-meta"
+          >
+            <LeashIcon mode={saved.mode} size={28} />
             {modeSummary(saved.mode, custom)} ·{" "}
             {n === 0 ? "no client" : n === 1 ? "1 client" : `${n} clients`}
           </p>

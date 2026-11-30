@@ -100,7 +100,7 @@ export function MainKeyCard({
                     setDraft(hasDeviceName(row.label) ? row.label : "");
                     setEditing(true);
                   }}
-                  className="text-[13px] font-normal text-accent hover:underline disabled:opacity-50"
+                  className="text-[13px] font-normal text-accent-ink hover:underline disabled:opacity-50"
                 >
                   Rename
                 </button>

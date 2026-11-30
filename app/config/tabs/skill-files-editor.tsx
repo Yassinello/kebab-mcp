@@ -150,7 +150,7 @@ export function SkillFilesEditor({ skillId, agentName }: { skillId: string; agen
             type="button"
             onClick={save}
             disabled={!dirty || saving}
-            className="text-xs font-medium text-accent px-3 py-1.5 border border-accent/30 rounded-md disabled:opacity-50"
+            className="text-xs font-medium text-accent-ink px-3 py-1.5 border border-accent/30 rounded-md disabled:opacity-50"
           >
             {saving ? "Saving..." : dirty ? "Save files" : "Saved"}
           </button>

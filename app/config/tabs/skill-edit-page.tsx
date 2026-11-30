@@ -460,7 +460,9 @@ function TabButton({
       type="button"
       onClick={onClick}
       className={`text-sm font-medium px-4 py-2 border-b-2 -mb-px transition-colors ${
-        active ? "border-accent text-accent" : "border-transparent text-text-dim hover:text-text"
+        active
+          ? "border-accent text-accent-ink"
+          : "border-transparent text-text-dim hover:text-text"
       }`}
     >
       {children}
@@ -583,7 +585,7 @@ function EditorTab({
                 onClick={() => set({ mode: m })}
                 className={`text-xs font-medium px-3 py-1.5 rounded-md border ${
                   draft.mode === m
-                    ? "border-accent bg-accent/10 text-accent"
+                    ? "border-accent bg-accent/10 text-accent-ink"
                     : "border-border text-text-dim hover:border-border-light"
                 }`}
               >
@@ -639,7 +641,11 @@ function EditorTab({
               <code>{`{{name}}`}</code>.
             </p>
           </div>
-          <button type="button" onClick={addArg} className="text-xs text-accent hover:underline">
+          <button
+            type="button"
+            onClick={addArg}
+            className="text-xs text-accent-ink hover:underline"
+          >
             + Add argument
           </button>
         </div>
@@ -801,7 +807,7 @@ function SettingsTab({
                 key={v.version}
                 className="flex items-center gap-3 text-xs border border-border rounded-md px-3 py-2"
               >
-                <span className="font-mono font-medium text-accent shrink-0">v{v.version}</span>
+                <span className="font-mono font-medium text-accent-ink shrink-0">v{v.version}</span>
                 <span className="text-text-muted shrink-0">
                   {new Date(v.savedAt).toLocaleString()}
                 </span>

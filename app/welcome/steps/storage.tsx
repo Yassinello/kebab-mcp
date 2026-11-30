@@ -335,11 +335,11 @@ export function StorageStep({ onContinue }: { onContinue?: () => void }): JSX.El
 
       {/* Mode-change celebration — shows briefly after Upstash setup completes */}
       {lastCheckOutcome.kind === "mode-changed" && lastCheckOutcome.to === "kv" && (
-        <div className="mb-4 rounded-lg border border-emerald-700 bg-emerald-950/50 px-4 py-3">
-          <p className="text-sm font-semibold text-emerald-200">
+        <div className="mb-4 rounded-lg border border-green/40 bg-green-bg px-4 py-3">
+          <p className="text-sm font-semibold text-green">
             🎉 Upstash detected — your storage is now persistent
           </p>
-          <p className="text-[11px] text-emerald-300/80 mt-1">
+          <p className="text-[11px] text-green mt-1">
             Saves from the dashboard will survive cold starts and redeploys. You can continue.
           </p>
         </div>
@@ -356,11 +356,11 @@ export function StorageStep({ onContinue }: { onContinue?: () => void }): JSX.El
 
       {/* Timeout — happens when 120s elapsed without detecting Upstash */}
       {!upstashCheckActive && lastCheckOutcome.kind === "timeout" && (
-        <div className="mb-4 rounded-lg border border-amber-900/60 bg-amber-950/30 p-4">
-          <p className="text-sm font-semibold text-amber-200 mb-1">
+        <div className="mb-4 rounded-lg border border-orange/40 bg-orange-bg p-4">
+          <p className="text-sm font-semibold text-orange mb-1">
             Still no Upstash detected after 2 minutes
           </p>
-          <ul className="text-[11px] text-amber-200/90 list-disc list-inside space-y-0.5 mb-3">
+          <ul className="text-[11px] text-orange list-disc list-inside space-y-0.5 mb-3">
             <li>
               Confirm the integration was added to <strong>this specific project</strong> in Vercel
             </li>
@@ -370,7 +370,7 @@ export function StorageStep({ onContinue }: { onContinue?: () => void }): JSX.El
                 href="https://vercel.com/dashboard"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="underline text-blue-400"
+                className="underline text-accent-ink"
               >
                 Vercel → Deployments
               </a>{" "}
@@ -381,7 +381,7 @@ export function StorageStep({ onContinue }: { onContinue?: () => void }): JSX.El
           <button
             type="button"
             onClick={startUpstashCheck}
-            className="text-xs font-medium px-3 py-1.5 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-200"
+            className="text-xs font-medium px-3 py-1.5 rounded-md bg-bg-soft hover:bg-bg-nav-hover text-text"
           >
             Retry Upstash check
           </button>
@@ -390,7 +390,7 @@ export function StorageStep({ onContinue }: { onContinue?: () => void }): JSX.El
 
       {/* Ack mismatch — user previously acked a different mode */}
       {storageStatus && ackMismatch && (
-        <div className="mb-4 rounded-lg border border-amber-900/60 bg-amber-950/30 px-4 py-3 text-xs text-amber-200">
+        <div className="mb-4 rounded-lg border border-orange/40 bg-orange-bg px-4 py-3 text-xs text-orange">
           <strong className="font-semibold">Your previous choice needs re-confirming.</strong> This
           instance&apos;s storage changed since you last acked — pick an option from the cards below
           to continue.
@@ -408,13 +408,13 @@ export function StorageStep({ onContinue }: { onContinue?: () => void }): JSX.El
           upstashCheckActive={upstashCheckActive}
         />
       ) : (
-        <div className="mb-6 rounded-lg border border-slate-800 bg-slate-900/40 p-5 text-sm text-slate-400">
+        <div className="mb-6 rounded-lg border border-border bg-bg p-5 text-sm text-text-dim">
           Detecting your storage…
         </div>
       )}
 
       {ack !== null && !ackPersisted && (
-        <div className="mb-4 rounded-lg border border-orange-900/60 bg-orange-950/30 px-4 py-3 text-xs text-orange-200">
+        <div className="mb-4 rounded-lg border border-orange/40 bg-orange-bg px-4 py-3 text-xs text-orange">
           <strong className="font-semibold">Your browser blocked our cookie.</strong> Your choice
           will not persist across reloads — re-confirm if you come back, or unblock cookies for this
           origin.
@@ -422,7 +422,7 @@ export function StorageStep({ onContinue }: { onContinue?: () => void }): JSX.El
       )}
 
       {detectionTrapped && (
-        <div className="mb-4 rounded-lg border border-amber-900/60 bg-amber-950/30 p-4 text-xs text-amber-200">
+        <div className="mb-4 rounded-lg border border-orange/40 bg-orange-bg p-4 text-xs text-orange">
           <p className="font-semibold mb-1">Storage detection failed</p>
           <p className="leading-relaxed mb-2">
             We couldn&apos;t reach <code className="font-mono">/api/storage/status</code> after
@@ -432,7 +432,7 @@ export function StorageStep({ onContinue }: { onContinue?: () => void }): JSX.El
             type="button"
             onClick={() => void loadStorageStatus(true)}
             disabled={storageChecking}
-            className="bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-slate-200 px-3 py-1.5 rounded-md text-xs font-semibold"
+            className="bg-bg-soft hover:bg-bg-nav-hover disabled:opacity-40 text-text px-3 py-1.5 rounded-md text-xs font-semibold"
           >
             {storageChecking ? "Rechecking…" : "Retry detection"}
           </button>
@@ -455,8 +455,8 @@ export function StorageStep({ onContinue }: { onContinue?: () => void }): JSX.El
 function StepHeader({ title, subtitle }: { title: string; subtitle: string }) {
   return (
     <header className="mb-6">
-      <h1 className="text-2xl sm:text-3xl font-bold text-white tracking-tight mb-2">{title}</h1>
-      <p className="text-sm text-slate-400 leading-relaxed">{subtitle}</p>
+      <h1 className="text-2xl sm:text-3xl font-bold text-text tracking-tight mb-2">{title}</h1>
+      <p className="text-sm text-text-dim leading-relaxed">{subtitle}</p>
     </header>
   );
 }
@@ -480,7 +480,7 @@ function StepFooter({
           <button
             type="button"
             onClick={secondary.onClick}
-            className="text-xs text-slate-500 hover:text-slate-300 px-2 py-1.5"
+            className="text-xs text-text-muted hover:text-text-dim px-2 py-1.5"
           >
             {secondary.label}
           </button>
@@ -492,8 +492,8 @@ function StepFooter({
         disabled={!primary.enabled}
         className={`inline-block px-5 py-2.5 rounded-lg font-semibold text-sm transition-colors ${
           primary.enabled
-            ? "bg-blue-500 hover:bg-blue-400 text-white cursor-pointer"
-            : "bg-slate-800 text-slate-500 cursor-not-allowed"
+            ? "sig-button bg-accent hover:bg-[#ff7d45] text-on-accent font-display font-bold cursor-pointer"
+            : "bg-bg-soft text-text-muted cursor-not-allowed"
         }`}
       >
         {primary.label}
@@ -516,26 +516,26 @@ function UpstashCheckPanel({
   const elapsed = 120 - secondsLeft;
   const pct = Math.min(100, Math.max(0, (elapsed / 120) * 100));
   return (
-    <div className="mb-4 rounded-lg border border-blue-900/60 bg-blue-950/30 p-4 space-y-3">
+    <div className="mb-4 rounded-lg border border-accent/60 bg-accent-soft p-4 space-y-3">
       <div className="flex items-center justify-between gap-3">
-        <p className="text-sm font-semibold text-blue-200">
+        <p className="text-sm font-semibold text-accent-ink">
           Detecting Upstash setup… ({Math.floor(secondsLeft / 60)}m {secondsLeft % 60}s left)
         </p>
         <button
           type="button"
           onClick={onStop}
-          className="text-[11px] text-slate-400 hover:text-slate-200 underline"
+          className="text-[11px] text-text-dim hover:text-text underline"
         >
           Stop checking
         </button>
       </div>
-      <div className="h-1.5 bg-slate-800 rounded-full overflow-hidden">
+      <div className="h-1.5 bg-bg-soft rounded-full overflow-hidden">
         <div
-          className="h-full bg-blue-500 transition-all duration-1000"
+          className="h-full bg-accent transition-all duration-1000"
           style={{ width: `${pct}%` }}
         />
       </div>
-      <p className="text-[11px] text-slate-400 leading-relaxed">
+      <p className="text-[11px] text-text-dim leading-relaxed">
         Vercel typically takes 60–90s to redeploy after the Upstash integration lands. We&apos;re
         rechecking every 5s.
         {lastCheckOutcome.kind === "no-change" && (
@@ -571,15 +571,15 @@ function WelcomeStorageStep({
 }) {
   if (status.mode === "kv-degraded") {
     return (
-      <div className="mb-6 rounded-lg border border-red-900/60 bg-red-950/40 p-5">
-        <p className="text-sm font-semibold text-red-300 mb-1">KV configured but unreachable</p>
-        <p className="text-[11px] text-slate-400 leading-relaxed mb-3">
+      <div className="mb-6 rounded-lg border border-red/40 bg-red-bg p-5">
+        <p className="text-sm font-semibold text-red mb-1">KV configured but unreachable</p>
+        <p className="text-[11px] text-text-dim leading-relaxed mb-3">
           We don&apos;t silently downgrade to file storage during a temporary KV outage — that would
           cause data loss when Upstash recovers. Check that your Upstash database is online and your
           token is valid, then click recheck.
         </p>
         {status.error && (
-          <p className="text-[11px] font-mono text-red-200 bg-red-950/60 p-2 rounded mb-3">
+          <p className="text-[11px] font-mono text-red bg-red-bg p-2 rounded mb-3">
             {status.error}
           </p>
         )}
@@ -587,7 +587,7 @@ function WelcomeStorageStep({
           type="button"
           onClick={onRecheck}
           disabled={checking}
-          className="bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-slate-200 px-4 py-2 rounded-md text-xs font-semibold"
+          className="bg-bg-soft hover:bg-bg-nav-hover disabled:opacity-40 text-text px-4 py-2 rounded-md text-xs font-semibold"
         >
           {checking ? "Rechecking…" : "Retry detection"}
         </button>
@@ -613,15 +613,12 @@ function WelcomeStorageStep({
         />
       )}
 
-      <details
-        className="rounded-lg border border-slate-800 bg-slate-900/20 group"
-        open={ack !== null}
-      >
-        <summary className="cursor-pointer px-4 py-3 text-xs font-semibold text-slate-400 hover:text-slate-200 flex items-center justify-between">
+      <details className="rounded-lg border border-border bg-bg group" open={ack !== null}>
+        <summary className="cursor-pointer px-4 py-3 text-xs font-semibold text-text-dim hover:text-text flex items-center justify-between">
           <span>Other storage options</span>
-          <span className="text-[10px] text-slate-600 group-open:hidden">expand</span>
+          <span className="text-[10px] text-text-muted group-open:hidden">expand</span>
         </summary>
-        <div className="border-t border-slate-800 px-4 py-4 space-y-3">
+        <div className="border-t border-border px-4 py-4 space-y-3">
           {isEphemeral && (
             <AdvancedOption
               title="Keep /tmp — testing only"
@@ -658,14 +655,14 @@ function WelcomeStorageStep({
 function StorageStatusLine({ status }: { status: StorageStatus }) {
   if (status.mode === "kv") {
     return (
-      <div className="rounded-md border border-emerald-800 bg-emerald-950/40 px-4 py-2.5 text-sm text-emerald-300 flex items-center gap-2">
+      <div className="rounded-md border border-green/40 bg-green-bg px-4 py-2.5 text-sm text-green flex items-center gap-2">
         <span aria-hidden>✓</span>
         <span>
           Upstash connected
           {status.kvUrl && (
             <>
               {" · "}
-              <code className="font-mono text-[11px] text-emerald-200/80">{status.kvUrl}</code>
+              <code className="font-mono text-[11px] text-green">{status.kvUrl}</code>
             </>
           )}
         </span>
@@ -674,13 +671,13 @@ function StorageStatusLine({ status }: { status: StorageStatus }) {
   }
   if (status.mode === "file" && !status.ephemeral) {
     return (
-      <div className="rounded-md border border-emerald-800 bg-emerald-950/40 px-4 py-2.5 text-sm text-emerald-300 flex items-center gap-2">
+      <div className="rounded-md border border-green/40 bg-green-bg px-4 py-2.5 text-sm text-green flex items-center gap-2">
         <span aria-hidden>✓</span>
         <span>
           Writing to local disk{" "}
           {status.dataDir && (
             <>
-              (<code className="font-mono text-[11px] text-emerald-200/80">{status.dataDir}</code>)
+              (<code className="font-mono text-[11px] text-green">{status.dataDir}</code>)
             </>
           )}{" "}
           — persists across restarts
@@ -690,7 +687,7 @@ function StorageStatusLine({ status }: { status: StorageStatus }) {
   }
   if (status.mode === "file" && status.ephemeral) {
     return (
-      <div className="rounded-md border border-amber-800 bg-amber-950/30 px-4 py-2.5 text-sm text-amber-200 flex items-start gap-2">
+      <div className="rounded-md border border-orange/40 bg-orange-bg px-4 py-2.5 text-sm text-orange flex items-start gap-2">
         <span aria-hidden>⚠</span>
         <span>
           Your data won&apos;t survive restarts — Vercel wipes{" "}
@@ -700,7 +697,7 @@ function StorageStatusLine({ status }: { status: StorageStatus }) {
     );
   }
   return (
-    <div className="rounded-md border border-amber-800 bg-amber-950/30 px-4 py-2.5 text-sm text-amber-200 flex items-center gap-2">
+    <div className="rounded-md border border-orange/40 bg-orange-bg px-4 py-2.5 text-sm text-orange flex items-center gap-2">
       <span aria-hidden>⚠</span>
       <span>Read-only filesystem — no persistent storage configured yet</span>
     </div>
@@ -717,10 +714,10 @@ function UpstashPrimaryCta({
   upstashCheckActive: boolean;
 }) {
   return (
-    <div className="rounded-lg border border-blue-800/70 bg-blue-950/20 p-5 space-y-4">
+    <div className="rounded-lg border border-accent/70 bg-accent-soft p-5 space-y-4">
       <div>
-        <p className="text-base font-semibold text-white mb-1">Set up Upstash Redis</p>
-        <p className="text-sm text-slate-400 leading-relaxed">
+        <p className="text-base font-semibold text-text mb-1">Set up Upstash Redis</p>
+        <p className="text-sm text-text-dim leading-relaxed">
           Free tier, ~2-minute install. Saves survive restarts and redeploys on any host.
         </p>
       </div>
@@ -729,7 +726,7 @@ function UpstashPrimaryCta({
           href="https://vercel.com/integrations/upstash"
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex items-center justify-center gap-1.5 bg-blue-500 hover:bg-blue-400 text-white px-4 py-2 rounded-md text-sm font-semibold"
+          className="inline-flex items-center justify-center gap-1.5 bg-accent hover:bg-accent text-on-accent px-4 py-2 rounded-md text-sm font-semibold"
         >
           Add Upstash integration <span aria-hidden>↗</span>
         </a>
@@ -737,7 +734,7 @@ function UpstashPrimaryCta({
           type="button"
           onClick={onUpstashSetupStart}
           disabled={upstashCheckActive || checking}
-          className="inline-flex items-center justify-center bg-slate-800 hover:bg-slate-700 disabled:opacity-50 disabled:cursor-not-allowed text-slate-200 px-4 py-2 rounded-md text-sm font-semibold"
+          className="inline-flex items-center justify-center bg-bg-soft hover:bg-bg-nav-hover disabled:opacity-50 disabled:cursor-not-allowed text-text px-4 py-2 rounded-md text-sm font-semibold"
         >
           {upstashCheckActive
             ? "Auto-detecting…"
@@ -746,7 +743,7 @@ function UpstashPrimaryCta({
               : "Already installed — detect"}
         </button>
       </div>
-      <p className="text-[11px] text-slate-500 leading-relaxed">
+      <p className="text-[11px] text-text-muted leading-relaxed">
         After you add the integration, Vercel redeploys with{" "}
         <code className="font-mono">UPSTASH_REDIS_REST_URL</code> /{" "}
         <code className="font-mono">_TOKEN</code>. We poll for ~120s and pick it up automatically.
@@ -770,16 +767,16 @@ function AdvancedOption({
   onClick: () => void;
   disabled: boolean;
 }) {
-  const border = tone === "warning" ? "border-amber-900/60" : "border-slate-800";
-  const titleColor = tone === "warning" ? "text-amber-200" : "text-slate-200";
+  const border = tone === "warning" ? "border-orange/40" : "border-border";
+  const titleColor = tone === "warning" ? "text-orange" : "text-text";
   const btnClass =
     tone === "warning"
-      ? "bg-slate-800 hover:bg-slate-700 text-amber-200 border border-amber-900/60"
-      : "bg-slate-800 hover:bg-slate-700 text-slate-200";
+      ? "bg-bg-soft hover:bg-bg-nav-hover text-orange border border-orange/40"
+      : "bg-bg-soft hover:bg-bg-nav-hover text-text";
   return (
-    <div className={`rounded-md border ${border} bg-slate-950/40 p-4 space-y-2`}>
+    <div className={`rounded-md border ${border} bg-bg-app p-4 space-y-2`}>
       <p className={`text-sm font-semibold ${titleColor}`}>{title}</p>
-      <p className="text-[11px] text-slate-400 leading-relaxed">{description}</p>
+      <p className="text-[11px] text-text-dim leading-relaxed">{description}</p>
       <button
         type="button"
         onClick={onClick}
@@ -794,21 +791,21 @@ function AdvancedOption({
 
 function StorageBackendsExplainer() {
   return (
-    <div className="rounded-md border border-slate-800 bg-slate-950/30 p-4 space-y-2 text-[11px] text-slate-500 leading-relaxed">
-      <p className="text-slate-400 font-semibold text-xs mb-1">How the backends differ</p>
+    <div className="rounded-md border border-border bg-bg-app p-4 space-y-2 text-[11px] text-text-muted leading-relaxed">
+      <p className="text-text-dim font-semibold text-xs mb-1">How the backends differ</p>
       <p>
-        <strong className="text-slate-300">Upstash (Redis):</strong> hosted key-value store. Saves
+        <strong className="text-text-dim">Upstash (Redis):</strong> hosted key-value store. Saves
         from the dashboard hit it instantly. Works on Vercel, Docker, anywhere. Free tier covers
         personal use.
       </p>
       <p>
-        <strong className="text-slate-300">Local file:</strong> writes{" "}
+        <strong className="text-text-dim">Local file:</strong> writes{" "}
         <code className="font-mono">./data/kv.json</code> + <code className="font-mono">.env</code>.
         Auto-selected when the host has a durable filesystem (Docker with a mounted volume, local
         dev). Not for multi-instance deploys — each has its own file.
       </p>
       <p>
-        <strong className="text-slate-300">Env vars only:</strong> no runtime persistence.
+        <strong className="text-text-dim">Env vars only:</strong> no runtime persistence.
         Credentials live in the deploy environment and get read at startup. Change = redeploy.
       </p>
     </div>

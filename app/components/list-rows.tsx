@@ -47,7 +47,7 @@ export function ListSection({
     <section aria-labelledby={id} className={className}>
       <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3 mb-4">
         <div className="min-w-0 max-w-2xl">
-          <h2 id={id} className="text-base font-semibold text-text">
+          <h2 id={id} className="text-[19px] font-bold tracking-[-0.02em] text-text">
             {title}
           </h2>
           {description && <p className="text-sm text-text-dim mt-1">{description}</p>}
@@ -91,7 +91,7 @@ export function RowChevron({
       aria-expanded={open}
       aria-controls={controls}
       aria-label={`${open ? "Hide" : "Show"} details for ${label}`}
-      className="inline-flex h-8 w-8 items-center justify-center rounded-md text-text-muted hover:bg-bg-muted hover:text-text focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+      className="inline-flex h-8 w-8 items-center justify-center rounded-md text-text-muted hover:bg-bg-muted hover:text-text focus-visible:outline-3 focus-visible:outline-offset-1 focus-visible:outline-accent"
     >
       <span className={`inline-flex transition-transform ${open ? "rotate-90" : ""}`}>
         <OutlineIcon name="chevron" size={16} />

@@ -123,25 +123,25 @@ export function McpClientSnippets({
   const t =
     theme === "welcome"
       ? {
-          tabBarBg: "bg-slate-950",
-          tabBarBorder: "border-slate-800",
-          tabActive: "bg-slate-800 text-white",
-          tabInactive: "text-slate-500 hover:text-slate-300",
-          helpText: "text-slate-500",
-          codeColor: "text-slate-400",
-          preBg: "bg-slate-950",
-          preBorder: "border-slate-800",
-          preText: "text-slate-300",
-          copyBg: "bg-slate-800 hover:bg-slate-700",
-          copyText: "text-slate-300",
-          copiedBg: "bg-emerald-900/60",
-          copiedText: "text-emerald-300",
-          endpointText: "text-slate-500",
+          tabBarBg: "bg-bg-app",
+          tabBarBorder: "border-border",
+          tabActive: "bg-bg-soft text-text",
+          tabInactive: "text-text-muted hover:text-text-dim",
+          helpText: "text-text-muted",
+          codeColor: "text-text-dim",
+          preBg: "bg-bg-app",
+          preBorder: "border-border",
+          preText: "text-text-dim",
+          copyBg: "bg-bg-soft hover:bg-bg-nav-hover",
+          copyText: "text-text-dim",
+          copiedBg: "bg-green-bg",
+          copiedText: "text-green",
+          endpointText: "text-text-muted",
         }
       : {
           tabBarBg: "bg-bg-muted",
           tabBarBorder: "border-border",
-          tabActive: "border-accent text-accent",
+          tabActive: "border-accent text-accent-ink",
           tabInactive: "border-transparent text-text-dim hover:text-text",
           helpText: "text-text-muted",
           codeColor: "text-text-muted",
@@ -191,7 +191,7 @@ export function McpClientSnippets({
           href={claudeAddConnectorUrl(url)}
           target="_blank"
           rel="noreferrer"
-          className="inline-block mb-3 bg-accent text-white text-xs font-medium px-3 py-1.5 rounded-md hover:bg-accent/90"
+          className="inline-block mb-3 bg-accent text-on-accent text-xs font-medium px-3 py-1.5 rounded-md hover:bg-accent/90"
         >
           Add to Claude
         </a>
@@ -199,7 +199,7 @@ export function McpClientSnippets({
       {client === "cursor" && (
         <a
           href={cursorInstallUrl(url)}
-          className="inline-block mb-3 bg-accent text-white text-xs font-medium px-3 py-1.5 rounded-md hover:bg-accent/90"
+          className="inline-block mb-3 bg-accent text-on-accent text-xs font-medium px-3 py-1.5 rounded-md hover:bg-accent/90"
         >
           Add to Cursor
         </a>
@@ -241,9 +241,9 @@ function HelpText({
   baseUrl: string;
 }) {
   const klass = `text-[11px] leading-relaxed mb-2 ${
-    theme === "welcome" ? "text-slate-500" : "text-text-muted"
+    theme === "welcome" ? "text-text-muted" : "text-text-muted"
   }`;
-  const codeKlass = `font-mono ${theme === "welcome" ? "text-slate-400" : "text-text-muted"}`;
+  const codeKlass = `font-mono ${theme === "welcome" ? "text-text-dim" : "text-text-muted"}`;
 
   if (tab === "claude-desktop-connector") {
     return (

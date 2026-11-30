@@ -34,7 +34,7 @@ export function InfoTooltip({ title, body }: { title: string; body: string }) {
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="w-4 h-4 rounded-full border border-text-muted text-text-muted text-[10px] font-bold hover:border-accent hover:text-accent flex items-center justify-center transition-colors"
+        className="w-4 h-4 rounded-full border border-text-muted text-text-muted text-[10px] font-bold hover:border-accent hover:text-accent-ink flex items-center justify-center transition-colors"
         aria-label={`Help: ${title}`}
       >
         i

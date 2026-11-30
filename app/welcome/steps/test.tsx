@@ -78,10 +78,10 @@ export function TestStep({ durableBackend, onBack }: TestStepProps): JSX.Element
   return (
     <section>
       <header className="mb-6">
-        <h1 className="text-2xl sm:text-3xl font-bold text-white tracking-tight mb-2">
+        <h1 className="text-2xl sm:text-3xl font-bold text-text tracking-tight mb-2">
           Your {PRODUCT.name} is ready
         </h1>
-        <p className="text-sm text-slate-400 leading-relaxed">
+        <p className="text-sm text-text-dim leading-relaxed">
           Connect Claude, then say one sentence: Claude sets up the rest with you in the
           conversation. Every AI client you connect later shares the same profile, skills and notes.
         </p>
@@ -107,7 +107,7 @@ export function TestStep({ durableBackend, onBack }: TestStepProps): JSX.Element
           <button
             type="button"
             onClick={onBack}
-            className="text-xs text-slate-500 hover:text-slate-300 px-2 py-1.5"
+            className="text-xs text-text-muted hover:text-text-dim px-2 py-1.5"
           >
             ← Admin key
           </button>
@@ -116,7 +116,7 @@ export function TestStep({ durableBackend, onBack }: TestStepProps): JSX.Element
         )}
         <a
           href={dashboardHref}
-          className="inline-block px-5 py-2.5 rounded-lg font-semibold text-sm transition-colors bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700"
+          className="inline-block px-5 py-2.5 rounded-lg font-semibold text-sm transition-colors bg-bg-soft hover:bg-bg-nav-hover text-text border border-border"
         >
           Open my dashboard →
         </a>
@@ -164,23 +164,23 @@ export function NameAssistantPanel() {
     }
   };
   const field =
-    "mt-1 w-full rounded-md border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100 focus-visible:outline-2 focus-visible:outline-blue-400";
+    "mt-1 w-full rounded-md border border-border bg-bg px-3 py-2 text-sm text-text focus-visible:outline-3 focus-visible:outline-accent";
   return (
     <section
       aria-labelledby="name-assistant-title"
       data-testid="name-assistant"
-      className="mb-6 rounded-lg border border-slate-800 bg-slate-900/20 px-5 py-4"
+      className="mb-6 rounded-lg border border-border bg-bg px-5 py-4"
     >
-      <h2 id="name-assistant-title" className="text-sm font-semibold text-slate-200">
+      <h2 id="name-assistant-title" className="text-sm font-semibold text-text">
         Name your assistant
       </h2>
-      <p className="mt-0.5 text-xs text-slate-400 leading-relaxed">
+      <p className="mt-0.5 text-xs text-text-dim leading-relaxed">
         Your AI clients start on one profile. Its name and role are what they call it; you can
         change them later in Profiles.
       </p>
       <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div>
-          <label htmlFor="assistant-name" className="block text-xs font-medium text-slate-300">
+          <label htmlFor="assistant-name" className="block text-xs font-medium text-text-dim">
             Name
           </label>
           <input
@@ -195,7 +195,7 @@ export function NameAssistantPanel() {
           />
         </div>
         <div>
-          <label htmlFor="assistant-role" className="block text-xs font-medium text-slate-300">
+          <label htmlFor="assistant-role" className="block text-xs font-medium text-text-dim">
             Role (optional)
           </label>
           <input
@@ -216,12 +216,12 @@ export function NameAssistantPanel() {
           type="button"
           onClick={save}
           disabled={!name.trim()}
-          className="bg-slate-800 hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed text-slate-200 px-3 py-1.5 rounded-md text-xs font-semibold border border-slate-700"
+          className="bg-bg-soft hover:bg-bg-nav-hover disabled:opacity-40 disabled:cursor-not-allowed text-text px-3 py-1.5 rounded-md text-xs font-semibold border border-border"
         >
           Save the name
         </button>
         {saved && (
-          <p role="status" className="text-xs text-emerald-300">
+          <p role="status" className="text-xs text-green">
             Saved. Your dashboard applies it when you open it.
           </p>
         )}
@@ -242,11 +242,11 @@ function TestMcpPanel({
   runMcpTest: () => void;
 }) {
   return (
-    <div className="mb-6 rounded-lg border border-slate-800 bg-slate-900/20 px-5 py-4">
+    <div className="mb-6 rounded-lg border border-border bg-bg px-5 py-4">
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div>
-          <p className="text-xs font-semibold text-slate-300">Check the server (optional)</p>
-          <p className="text-[11px] text-slate-500 leading-relaxed">
+          <p className="text-xs font-semibold text-text-dim">Check the server (optional)</p>
+          <p className="text-[11px] text-text-muted leading-relaxed">
             Makes one test call to your {PRODUCT.name} server from here.
           </p>
         </div>
@@ -254,7 +254,7 @@ function TestMcpPanel({
           type="button"
           onClick={runMcpTest}
           disabled={!persistenceReady || testStatus === "testing"}
-          className="bg-slate-800 hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed text-slate-200 px-3 py-1.5 rounded-md text-xs font-semibold border border-slate-700"
+          className="bg-bg-soft hover:bg-bg-nav-hover disabled:opacity-40 disabled:cursor-not-allowed text-text px-3 py-1.5 rounded-md text-xs font-semibold border border-border"
         >
           {testStatus === "testing"
             ? "Checking…"
@@ -266,7 +266,7 @@ function TestMcpPanel({
       {testStatus !== "idle" && testStatus !== "testing" && (
         <p
           role="status"
-          className={`mt-2 text-xs ${testStatus === "ok" ? "text-emerald-300" : "text-red-300"}`}
+          className={`mt-2 text-xs ${testStatus === "ok" ? "text-green" : "text-red"}`}
         >
           {testStatus === "ok"
             ? "✓ Your server answered. Everything is in place."
@@ -353,12 +353,12 @@ function StarterSkillsPanel() {
   if (skills.length === 0) return null;
 
   return (
-    <details className="mb-6 rounded-lg border border-slate-800 bg-slate-900/20">
-      <summary className="cursor-pointer px-5 py-3 text-sm font-semibold text-slate-300 hover:text-white">
+    <details className="mb-6 rounded-lg border border-border bg-bg">
+      <summary className="cursor-pointer px-5 py-3 text-sm font-semibold text-text-dim hover:text-text">
         Rituals (optional: Claude installs them with you)
       </summary>
-      <div className="border-t border-slate-800 px-5 py-4">
-        <p className="text-[11px] text-slate-500 leading-relaxed mb-4">
+      <div className="border-t border-border px-5 py-4">
+        <p className="text-[11px] text-text-muted leading-relaxed mb-4">
           Ready-made routines your AI client runs when you say the phrase. Claude offers them during
           setup, or install them here now. You can change them anytime in your dashboard.
         </p>
@@ -368,17 +368,17 @@ function StarterSkillsPanel() {
             return (
               <li
                 key={s.id}
-                className="flex items-start gap-3 rounded-md border border-slate-800 bg-slate-950 p-3"
+                className="flex items-start gap-3 rounded-md border border-border bg-bg-app p-3"
               >
                 <span className="text-xl leading-none mt-0.5" aria-hidden>
                   {s.icon}
                 </span>
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium text-slate-200">{s.title ?? s.name}</p>
-                  <p className="text-[11px] text-slate-400 mt-0.5">{s.summary ?? s.description}</p>
+                  <p className="text-sm font-medium text-text">{s.title ?? s.name}</p>
+                  <p className="text-[11px] text-text-dim mt-0.5">{s.summary ?? s.description}</p>
                   {s.example && (
-                    <p className="text-[11px] text-slate-500 mt-1">
-                      Say: <span className="text-blue-300">&ldquo;{s.example}&rdquo;</span>
+                    <p className="text-[11px] text-text-muted mt-1">
+                      Say: <span className="text-accent-ink">&ldquo;{s.example}&rdquo;</span>
                     </p>
                   )}
                 </div>
@@ -388,8 +388,8 @@ function StarterSkillsPanel() {
                   disabled={done || busy === s.id}
                   className={`shrink-0 text-[11px] font-semibold px-3 py-1.5 rounded-md transition-colors ${
                     done
-                      ? "bg-emerald-900/60 text-emerald-300 cursor-default"
-                      : "bg-blue-500 hover:bg-blue-400 text-white disabled:opacity-50"
+                      ? "bg-green-bg text-green cursor-default"
+                      : "sig-button bg-accent hover:bg-[#ff7d45] text-on-accent font-display font-bold disabled:opacity-50"
                   }`}
                 >
                   {done ? "Installed ✓" : busy === s.id ? "Installing…" : "Install"}
@@ -399,7 +399,7 @@ function StarterSkillsPanel() {
           })}
         </ul>
         {error && (
-          <p className="mt-3 text-[11px] text-red-300">
+          <p className="mt-3 text-[11px] text-red">
             {error}. You can also install rituals later from your dashboard (Skills).
           </p>
         )}

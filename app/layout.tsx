@@ -1,7 +1,27 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
+import { Wix_Madefor_Display, Wix_Madefor_Text } from "next/font/google";
 import { PRODUCT } from "@/core/constants/brand";
+import { THEME_INIT_SCRIPT } from "./components/theme-script";
 import "./globals.css";
+
+/*
+ * Redesign 2026-11: Wix Madefor Display for page titles, card titles and
+ * key numbers; Wix Madefor Text for body and UI (self-hosted by next/font,
+ * variable weight, latin only).
+ */
+const display = Wix_Madefor_Display({
+  subsets: ["latin"],
+  weight: "variable",
+  variable: "--font-wix-display",
+  display: "swap",
+});
+const text = Wix_Madefor_Text({
+  subsets: ["latin"],
+  weight: "variable",
+  variable: "--font-wix-text",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
   title: `${PRODUCT.name} — Dashboard`,
@@ -21,15 +41,18 @@ export const metadata: Metadata = {
  * the dashboard fails to hydrate.
  */
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  // Consume x-nonce so Next 16 treats this route as nonce-aware. The
-  // value is not passed to <html>/<body> directly — Next applies it to
-  // its own inline scripts once the layout has read it.
+  // Consume x-nonce so Next 16 treats this route as nonce-aware. Next
+  // applies it to its own inline scripts once the layout has read it; the
+  // before-paint theme script carries it too.
   const nonce = (await headers()).get("x-nonce") ?? undefined;
-  void nonce;
 
   return (
-    <html lang="en">
-      <body className="bg-bg text-text antialiased" suppressHydrationWarning>
+    <html lang="en" className={`${display.variable} ${text.variable}`} suppressHydrationWarning>
+      <head>
+        {/* Appearance (Light / Dark / System): set before the first paint. */}
+        <script nonce={nonce} dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
+      <body className="bg-bg-app text-text antialiased" suppressHydrationWarning>
         {children}
       </body>
     </html>

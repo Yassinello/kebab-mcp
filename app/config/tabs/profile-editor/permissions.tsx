@@ -90,7 +90,7 @@ export function PermissionGrid({
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search tools"
-          className="w-full rounded-md border border-border bg-bg py-2 pl-9 pr-3 text-sm text-text focus-visible:outline-2 focus-visible:outline-accent"
+          className="w-full rounded-md border border-border bg-bg py-2 pl-9 pr-3 text-sm text-text focus-visible:outline-3 focus-visible:outline-accent"
         />
       </div>
 
@@ -162,7 +162,7 @@ function ConnectorBlock({
           aria-controls={panelId}
           disabled={!enabled}
           onClick={() => setOpen((o) => !o)}
-          className="flex min-w-0 flex-1 items-center gap-2 rounded text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-default"
+          className="flex min-w-0 flex-1 items-center gap-2 rounded text-left focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-default"
         >
           <span
             aria-hidden="true"
@@ -231,7 +231,7 @@ function Switch({
       aria-checked={checked}
       aria-label={label}
       onClick={() => onChange(!checked)}
-      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent ${
         checked ? "border-accent bg-accent" : "border-border bg-bg-soft"
       }`}
     >
@@ -333,7 +333,7 @@ function ToolRowItem({
         <p className="flex items-center gap-1.5 text-[13px] font-medium text-text">
           <span className="truncate">{title}</span>
           {changed && (
-            <span className="shrink-0 rounded bg-accent/10 px-1.5 text-[10px] font-semibold uppercase text-accent">
+            <span className="shrink-0 rounded bg-accent/10 px-1.5 text-[10px] font-semibold uppercase text-accent-ink">
               Changed
             </span>
           )}
@@ -392,7 +392,7 @@ function NotSetUp({ groups }: { groups: PermissionConnector[] }) {
         aria-expanded={open}
         aria-controls={panelId}
         onClick={() => setOpen((o) => !o)}
-        className="inline-flex items-center gap-1.5 rounded text-sm font-medium text-text-dim hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        className="inline-flex items-center gap-1.5 rounded text-sm font-medium text-text-dim hover:text-text focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent"
       >
         <span aria-hidden="true" className={`transition-transform ${open ? "rotate-90" : ""}`}>
           <OutlineIcon name="chevron" size={14} />
@@ -416,7 +416,7 @@ function NotSetUp({ groups }: { groups: PermissionConnector[] }) {
           </ul>
           <Link
             href="/config?tab=connectors"
-            className="mt-2 inline-block text-sm font-medium text-accent hover:underline"
+            className="mt-2 inline-block text-sm font-medium text-accent-ink hover:underline"
           >
             Set up connectors
           </Link>

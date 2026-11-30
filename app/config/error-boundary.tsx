@@ -1,6 +1,8 @@
 "use client";
 
 import React from "react";
+import { Cesar } from "../components/cesar";
+import { BUTTON } from "../components/buttons";
 
 interface ErrorBoundaryProps {
   children: React.ReactNode;
@@ -43,78 +45,15 @@ export class TabErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorB
   override render() {
     if (this.state.hasError) {
       return (
-        <div
-          style={{
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "center",
-            justifyContent: "center",
-            padding: "3rem 1.5rem",
-            minHeight: "200px",
-            borderRadius: "0.75rem",
-            border: "1px solid rgba(239, 68, 68, 0.2)",
-            backgroundColor: "rgba(239, 68, 68, 0.04)",
-          }}
-        >
-          <div
-            style={{
-              width: "48px",
-              height: "48px",
-              borderRadius: "50%",
-              backgroundColor: "rgba(239, 68, 68, 0.1)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              marginBottom: "1rem",
-              fontSize: "1.25rem",
-              color: "#ef4444",
-            }}
-          >
-            !
-          </div>
-          <p
-            style={{
-              margin: "0 0 0.5rem",
-              fontSize: "0.95rem",
-              fontWeight: 500,
-              color: "#1f2937",
-            }}
-          >
+        <div className="flex min-h-[200px] flex-col items-center justify-center rounded-lg border border-border bg-bg-card px-6 py-12 text-center">
+          <Cesar pose="puzzled" size={110} className="mb-3" />
+          <p className="mb-2 font-display text-lg font-bold text-text">
             Something went wrong{this.props.section ? ` in ${this.props.section}` : ""}.
           </p>
-          <p
-            style={{
-              margin: "0 0 1.25rem",
-              fontSize: "0.8rem",
-              color: "#6b7280",
-              maxWidth: "400px",
-              textAlign: "center",
-            }}
-          >
+          <p className="mb-5 max-w-[400px] text-[13px] text-text-muted">
             {this.state.error?.message ?? "An unexpected error occurred."}
           </p>
-          <button
-            onClick={this.handleRetry}
-            style={{
-              padding: "0.5rem 1.25rem",
-              borderRadius: "0.5rem",
-              border: "1px solid #d1d5db",
-              backgroundColor: "#ffffff",
-              color: "#374151",
-              fontSize: "0.85rem",
-              fontWeight: 500,
-              cursor: "pointer",
-              transition: "all 0.15s ease",
-            }}
-            onMouseOver={(e) => {
-              e.currentTarget.style.backgroundColor = "#f9fafb";
-              e.currentTarget.style.borderColor = "#9ca3af";
-            }}
-            onMouseOut={(e) => {
-              e.currentTarget.style.backgroundColor = "#ffffff";
-              e.currentTarget.style.borderColor = "#d1d5db";
-            }}
-          >
+          <button type="button" onClick={this.handleRetry} className={BUTTON.secondary}>
             Click to retry
           </button>
         </div>

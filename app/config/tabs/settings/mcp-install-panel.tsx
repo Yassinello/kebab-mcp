@@ -67,14 +67,14 @@ export function McpInstallPanel({ baseUrl, hasToken }: { baseUrl: string; hasTok
               type="button"
               onClick={reveal}
               disabled={revealing}
-              className="text-[11px] text-accent hover:underline disabled:opacity-50"
+              className="text-[11px] text-accent-ink hover:underline disabled:opacity-50"
             >
               {revealing ? "Loading…" : token ? "Hide" : "Reveal"}
             </button>
           )}
         </div>
         <div className="flex items-center gap-2">
-          <code className="flex-1 break-all text-xs text-accent font-mono bg-bg-muted px-2.5 py-1.5 rounded border border-border">
+          <code className="flex-1 break-all text-xs text-accent-ink font-mono bg-bg-muted px-2.5 py-1.5 rounded border border-border">
             {displayToken}
           </code>
           {token && (
@@ -87,7 +87,7 @@ export function McpInstallPanel({ baseUrl, hasToken }: { baseUrl: string; hasTok
             </button>
           )}
         </div>
-        {revealError && <p className="text-[11px] text-red-500 mt-2">{revealError}</p>}
+        {revealError && <p className="text-[11px] text-red mt-2">{revealError}</p>}
         {!hasToken && (
           <p className="text-[11px] text-text-muted mt-2">
             No token configured on this server. Set <code>MCP_AUTH_TOKEN</code> in your environment.

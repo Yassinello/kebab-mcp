@@ -79,7 +79,7 @@ export function AuthorizeForm(props: {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-lg font-semibold">Connect {props.clientName}?</h1>
+        <h1 className="text-2xl font-extrabold tracking-[-0.03em]">Connect {props.clientName}?</h1>
         {props.redirectIsApp ? (
           <p className="text-sm text-text-dim mt-2">
             You will then be sent to this app on your computer:{" "}
@@ -155,7 +155,7 @@ export function AuthorizeForm(props: {
           type="button"
           disabled={busy}
           onClick={() => void decide("approve")}
-          className="flex-1 bg-accent text-on-accent text-sm font-medium px-4 py-2 rounded-md hover:bg-accent/90 disabled:opacity-60"
+          className="sig-button flex-1 bg-accent text-on-accent font-display text-sm font-bold px-4 py-2 rounded-md hover:bg-[#ff7d45] disabled:opacity-60"
         >
           {busy ? "Connecting…" : "Allow"}
         </button>
@@ -163,7 +163,7 @@ export function AuthorizeForm(props: {
           type="button"
           disabled={busy}
           onClick={() => void decide("deny")}
-          className="flex-1 border border-border text-sm font-medium px-4 py-2 rounded-md hover:bg-bg-muted disabled:opacity-60"
+          className="flex-1 border border-control bg-bg text-sm font-semibold px-4 py-2 rounded-md hover:bg-bg-soft disabled:opacity-60"
         >
           Deny
         </button>

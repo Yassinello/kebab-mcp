@@ -1,62 +1,76 @@
 @import "tailwindcss";
 
 /*
- * Colour tokens. Text tokens meet WCAG AA (≥ 4.5:1 for normal text) on the
- * backgrounds they are used on — white, bg-muted, bg-sidebar, the warm
- * app background (bg-app, under the sidebar and the top bar), the beige
- * active-nav pill (bg-nav-active) and the matching *-bg tint.
- * tests/core/theme-contrast.test.ts measures every pair, in both themes;
- * adjust both together.
+ * Colour tokens — the "cockpit" palette (redesign 2026-11, cream → dark).
+ * Text tokens meet WCAG AA (≥ 4.5:1 for normal text) on the backgrounds
+ * they are used on; tests/core/theme-contrast.test.ts measures every pair,
+ * in both themes; adjust both together.
  *
  * This file is the only place with literal colours: components use the
  * utilities these tokens generate (bg-bg, text-text-dim, border-border…),
- * or `var(--color-…)` where a utility cannot reach (SVG charts).
+ * or `var(--color-…)` where a utility cannot reach (SVG art, charts).
  *
- * UX audit 2026-11 (U18): the dark theme redefines the same tokens below,
- * under `prefers-color-scheme: dark`, unless the page sets
- * `data-theme="light"` on <html>; `data-theme="dark"` forces it.
+ *   bg-app      the page background (cream / ink), under the sidebar too
+ *   bg, bg-card surfaces: cards, inputs, menus
+ *   bg-soft     muted surface: code, hover, meters
+ *   accent      ACTION orange (fills, focus ring, active bar) — never text
+ *   accent-ink  orange as text / links (AA on every surface)
+ *   accent-soft the active nav item, a selected option
+ *   sig, sig-shadow  the signature 2px border and hard offset shadow
+ *   control     input / toggle outlines (≥ 3:1)
+ *   green / orange / red  ok / wait / stop, with their *-bg tints
+ *
+ * Theme: follows the OS unless <html data-theme="light|dark"> forces one
+ * (app/components/theme.tsx sets it before paint from the owner's choice).
  */
 @theme {
-  --color-border: #e5e7eb;
-  --color-border-light: #f3f4f6;
+  --color-border: #e4e0d7;
+  --color-border-light: #eeebe5;
   --color-bg: #ffffff;
-  --color-bg-sidebar: #fafafa;
+  --color-bg-sidebar: #faf9f7;
   --color-bg-card: #ffffff;
-  --color-bg-muted: #f9fafb;
-  --color-bg-soft: #f3f4f6;
-  --color-bg-app: #f6f4f0;
-  --color-bg-nav-active: #ece7df;
-  --color-bg-nav-hover: #efebe5;
-  --color-text: #111827;
-  --color-text-dim: #4b5563;
-  --color-text-muted: #5f6673;
-  --color-accent: #1d4ed8;
-  /* Text on a solid accent / status background (buttons, badges). */
-  --color-on-accent: #ffffff;
-  --color-amber-primary: #f59e0b;
-  --color-amber-soft: #fef3c7;
-  --color-green: #15803d;
-  --color-green-bg: #f0fdf4;
-  --color-orange: #c2410c;
-  --color-orange-dark: #9a3412;
-  --color-orange-bg: #fff7ed;
-  --color-red: #b91c1c;
-  --color-red-bg: #fef2f2;
-  /* Status dot of something switched off (decorative, with a text label). */
-  --color-dot-off: #9ca3af;
-  /* The logo mark: same dark tile in both themes (sidebar, sign-in). */
-  --color-logo-bg: #111827;
-  --color-logo-fg: #fbbf24;
-  /* Diffs (proposals, inbox): added / removed lines. */
-  --color-diff-added-bg: #dcfce7;
+  --color-bg-muted: #f6f4f0;
+  --color-bg-soft: #f1efea;
+  --color-bg-app: #faf9f7;
+  --color-bg-nav-active: #ffe6d8;
+  --color-bg-nav-hover: #f1efea;
+  --color-text: #17171c;
+  --color-text-dim: #45474e;
+  --color-text-muted: #5c5e66;
+  --color-accent: #ff6b2c;
+  --color-accent-ink: #b33a08;
+  --color-accent-soft: #ffe6d8;
+  --color-on-accent: #17171c;
+  --color-on-status: #ffffff;
+  --color-sig: #17171c;
+  --color-sig-shadow: #17171c;
+  --color-control: #8d8a82;
+  --color-amber-primary: #f4b740;
+  --color-amber-soft: #fff0d4;
+  --color-green: #1b7339;
+  --color-green-bg: #e3f2e7;
+  --color-orange: #8a4f00;
+  --color-orange-dark: #6b3d00;
+  --color-orange-bg: #fff0d4;
+  --color-red: #b42318;
+  --color-red-bg: #fce7e4;
+  --color-dot-off: #8d8a82;
+  --color-logo-bg: #17171c;
+  --color-logo-fg: #ff6b2c;
+  --color-diff-added-bg: #e3f2e7;
   --color-diff-added-fg: #14532d;
-  --color-diff-removed-bg: #fee2e2;
+  --color-diff-removed-bg: #fce7e4;
   --color-diff-removed-fg: #7f1d1d;
-  /* Charts (Health): series and grid. */
-  --color-chart-1: #1d4ed8;
-  --color-chart-2: #b45309;
-  --color-chart-grid: #e5e7eb;
-  --font-mono: "SF Mono", "Fira Code", "JetBrains Mono", "Consolas", monospace;
+  --color-chart-1: #e0561a;
+  --color-chart-2: #5c5e66;
+  --color-chart-grid: #e4e0d7;
+  --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  --font-sans: var(--font-wix-text), "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: var(--font-wix-display), "Helvetica Neue", Arial, sans-serif;
+  /* Controls 10px, cards 14px, signature cards 18px. */
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 18px;
 }
 
 :root {
@@ -66,95 +80,195 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --color-border: #343943;
-    --color-border-light: #262a31;
-    --color-bg: #16181c;
-    --color-bg-sidebar: #121417;
-    --color-bg-card: #1b1e23;
-    --color-bg-muted: #1f2228;
-    --color-bg-soft: #262a31;
-    --color-bg-app: #101214;
-    --color-bg-nav-active: #2a2f37;
-    --color-bg-nav-hover: #22262c;
-    --color-text: #f3f4f6;
-    --color-text-dim: #c7ccd4;
-    --color-text-muted: #a6adb8;
-    --color-accent: #7fb0ff;
-    --color-on-accent: #0b1220;
-    --color-amber-primary: #f59e0b;
-    --color-amber-soft: #3a2b0c;
-    --color-green: #4ade80;
-    --color-green-bg: #10281a;
-    --color-orange: #fb923c;
-    --color-orange-dark: #fdba74;
-    --color-orange-bg: #2c1b0e;
-    --color-red: #fca5a5;
-    --color-red-bg: #2e1515;
-    --color-dot-off: #7b8290;
-    --color-logo-bg: #0b0c0e;
-    --color-logo-fg: #fbbf24;
-    --color-diff-added-bg: #12301d;
+    --color-border: #33333c;
+    --color-border-light: #2a2a32;
+    --color-bg: #202027;
+    --color-bg-sidebar: #17171c;
+    --color-bg-card: #202027;
+    --color-bg-muted: #26262d;
+    --color-bg-soft: #2a2a32;
+    --color-bg-app: #17171c;
+    --color-bg-nav-active: #3a2216;
+    --color-bg-nav-hover: #2a2a32;
+    --color-text: #f4f2ee;
+    --color-text-dim: #cfd0d5;
+    --color-text-muted: #a9abb2;
+    --color-accent: #ff6b2c;
+    --color-accent-ink: #ff8e5e;
+    --color-accent-soft: #3a2216;
+    --color-on-accent: #17171c;
+    --color-on-status: #17171c;
+    --color-sig: #f4f2ee;
+    --color-sig-shadow: #000000;
+    --color-control: #74747f;
+    --color-amber-primary: #f4b740;
+    --color-amber-soft: #3a2c0f;
+    --color-green: #63d394;
+    --color-green-bg: #183323;
+    --color-orange: #f4b740;
+    --color-orange-dark: #f8cb6e;
+    --color-orange-bg: #3a2c0f;
+    --color-red: #ff8f84;
+    --color-red-bg: #3d1c19;
+    --color-dot-off: #74747f;
+    --color-logo-bg: #000000;
+    --color-logo-fg: #ff6b2c;
+    --color-diff-added-bg: #183323;
     --color-diff-added-fg: #bbf7d0;
-    --color-diff-removed-bg: #3a1717;
+    --color-diff-removed-bg: #3d1c19;
     --color-diff-removed-fg: #fecaca;
-    --color-chart-1: #7fb0ff;
-    --color-chart-2: #fbbf24;
-    --color-chart-grid: #343943;
+    --color-chart-1: #ff8e5e;
+    --color-chart-2: #a9abb2;
+    --color-chart-grid: #33333c;
   }
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --color-border: #343943;
-  --color-border-light: #262a31;
-  --color-bg: #16181c;
-  --color-bg-sidebar: #121417;
-  --color-bg-card: #1b1e23;
-  --color-bg-muted: #1f2228;
-  --color-bg-soft: #262a31;
-  --color-bg-app: #101214;
-  --color-bg-nav-active: #2a2f37;
-  --color-bg-nav-hover: #22262c;
-  --color-text: #f3f4f6;
-  --color-text-dim: #c7ccd4;
-  --color-text-muted: #a6adb8;
-  --color-accent: #7fb0ff;
-  --color-on-accent: #0b1220;
-  --color-amber-primary: #f59e0b;
-  --color-amber-soft: #3a2b0c;
-  --color-green: #4ade80;
-  --color-green-bg: #10281a;
-  --color-orange: #fb923c;
-  --color-orange-dark: #fdba74;
-  --color-orange-bg: #2c1b0e;
-  --color-red: #fca5a5;
-  --color-red-bg: #2e1515;
-  --color-dot-off: #7b8290;
-  --color-logo-bg: #0b0c0e;
-  --color-logo-fg: #fbbf24;
-  --color-diff-added-bg: #12301d;
+  --color-border: #33333c;
+  --color-border-light: #2a2a32;
+  --color-bg: #202027;
+  --color-bg-sidebar: #17171c;
+  --color-bg-card: #202027;
+  --color-bg-muted: #26262d;
+  --color-bg-soft: #2a2a32;
+  --color-bg-app: #17171c;
+  --color-bg-nav-active: #3a2216;
+  --color-bg-nav-hover: #2a2a32;
+  --color-text: #f4f2ee;
+  --color-text-dim: #cfd0d5;
+  --color-text-muted: #a9abb2;
+  --color-accent: #ff6b2c;
+  --color-accent-ink: #ff8e5e;
+  --color-accent-soft: #3a2216;
+  --color-on-accent: #17171c;
+  --color-on-status: #17171c;
+  --color-sig: #f4f2ee;
+  --color-sig-shadow: #000000;
+  --color-control: #74747f;
+  --color-amber-primary: #f4b740;
+  --color-amber-soft: #3a2c0f;
+  --color-green: #63d394;
+  --color-green-bg: #183323;
+  --color-orange: #f4b740;
+  --color-orange-dark: #f8cb6e;
+  --color-orange-bg: #3a2c0f;
+  --color-red: #ff8f84;
+  --color-red-bg: #3d1c19;
+  --color-dot-off: #74747f;
+  --color-logo-bg: #000000;
+  --color-logo-fg: #ff6b2c;
+  --color-diff-added-bg: #183323;
   --color-diff-added-fg: #bbf7d0;
-  --color-diff-removed-bg: #3a1717;
+  --color-diff-removed-bg: #3d1c19;
   --color-diff-removed-fg: #fecaca;
-  --color-chart-1: #7fb0ff;
-  --color-chart-2: #fbbf24;
-  --color-chart-grid: #343943;
+  --color-chart-1: #ff8e5e;
+  --color-chart-2: #a9abb2;
+  --color-chart-grid: #33333c;
+}
+
+html {
+  background-color: var(--color-bg-app);
 }
 
 body {
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Inter", system-ui, sans-serif;
-  background-color: var(--color-bg);
+  font-family: var(--font-sans);
+  background-color: var(--color-bg-app);
   color: var(--color-text);
 }
 
-/*
- * Text on a solid accent / status fill. Older markup says `text-white`;
- * in the dark theme the fills are light, so the text turns dark. New
- * markup uses `text-on-accent` directly.
- */
-.bg-accent.text-white,
-.bg-green.text-white,
-.bg-red.text-white {
-  color: var(--color-on-accent);
+@layer base {
+  /* Page titles, card titles: Wix Madefor Display. Body and UI: Text. */
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+  }
+  input[type="radio"],
+  input[type="checkbox"],
+  progress {
+    accent-color: var(--color-accent);
+  }
+  /* Focus ring: 3px orange, everywhere. */
+  :focus-visible {
+    outline: 3px solid var(--color-accent);
+    outline-offset: 2px;
+  }
 }
 
+/*
+ * Signature style (2px ink border + hard offset shadow): ONLY the primary
+ * button of a screen, the pending-approval cards and the unsaved-changes
+ * save bar. Everything else is flat with hairlines.
+ */
+@utility sig-card {
+  background-color: var(--color-bg-card);
+  border: 2px solid var(--color-sig);
+  box-shadow: 5px 5px 0 var(--color-sig-shadow);
+  border-radius: 18px;
+}
+
+@utility sig-button {
+  border: 2px solid #17171c;
+  box-shadow: 4px 4px 0 var(--color-sig-shadow);
+  &:active:not(:disabled) {
+    transform: translate(2px, 2px);
+    box-shadow: 2px 2px 0 var(--color-sig-shadow);
+  }
+}
+
+/* Key numbers: the display face, tabular. */
+@utility num {
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+/*
+ * Text on a solid fill. Older markup says `text-white`: on the orange
+ * accent the text is ink (both themes); on a status fill (green, red,
+ * orange) it is white in the light theme and ink in the dark one, where
+ * the fills are light. New markup uses `text-on-accent` directly.
+ */
+.bg-accent.text-white {
+  color: var(--color-on-accent);
+}
+.bg-green.text-white,
+.bg-red.text-white,
+.bg-orange.text-white {
+  color: var(--color-on-status);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cesar-motion,
+  .cesar-motion * {
+    animation: none !important;
+  }
+}
+
+/* César walking (app/components/cesar.tsx): the legs swing. */
+@keyframes cesar-step-a {
+  from {
+    transform: rotate(18deg);
+  }
+  to {
+    transform: rotate(-18deg);
+  }
+}
+@keyframes cesar-step-b {
+  from {
+    transform: rotate(-18deg);
+  }
+  to {
+    transform: rotate(18deg);
+  }
+}
+.cesar-leg-a,
+.cesar-leg-b {
+  transform-box: fill-box;
+  transform-origin: 50% 0;
+  animation: cesar-step-a 0.3s ease-in-out infinite alternate;
+}
+.cesar-leg-b {
+  animation-name: cesar-step-b;
+}

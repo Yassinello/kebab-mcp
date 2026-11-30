@@ -345,10 +345,14 @@ describe("Profiles list", () => {
       "/config?tab=profiles&id=default"
     );
     expect(within(main).getByText("Default")).toBeInTheDocument();
-    expect(within(main).getByText("Acts directly")).toBeInTheDocument();
+    expect(within(main).getByTestId("profile-mode")).toHaveTextContent("Acts directly");
+    // Redesign 2026-11: each row shows its mode's leash (Lead dog: the longest).
+    expect(main.querySelector('svg[data-leash="full"]')).toHaveAttribute("aria-hidden", "true");
     expect(within(main).getByText("Claude Desktop")).toBeInTheDocument();
     const cap = cards[1]!;
-    expect(within(cap).getByText("Custom · based on Asks first")).toBeInTheDocument();
+    expect(within(cap).getByTestId("profile-mode")).toHaveTextContent("Asks first");
+    expect(within(cap).getByTestId("profile-clients")).toHaveTextContent(/^Custom · \d+ clients?$/);
+    expect(cap.querySelector('svg[data-leash="assist"]')).not.toBeNull();
     expect(within(cap).getByText("Chief of staff")).toBeInTheDocument();
     expect(within(cap).getByText("Railway bot")).toBeInTheDocument();
     expect(within(cap).queryByText("Default")).toBeNull();

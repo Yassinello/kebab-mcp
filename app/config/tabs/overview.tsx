@@ -20,7 +20,14 @@ import type { ToolLog } from "@/core/logging";
 import { deviceDisplayName } from "@/core/device-name";
 import { UsageCard } from "./overview/usage-card";
 import { HubSection } from "./overview/hub-card";
-import { gettingStartedSteps } from "./overview/hub-state";
+import {
+  firstConnectedClient,
+  gettingStartedSteps,
+  neverConnected,
+  type HubData,
+} from "./overview/hub-state";
+import { WaitingCard } from "./overview/waiting-card";
+import { ConnectFirstClientCard, FirstClientCheer } from "./overview/first-client";
 import { AssistantsSection } from "./overview/assistants";
 import { parseAssistants, type AssistantSummary } from "./overview/assistant-state";
 import { DevicePresetModal } from "./device-preset-modal";
@@ -86,6 +93,9 @@ export function OverviewTab({ baseUrl, tenantId }: OverviewTabProps) {
   const [failed, setFailed] = useState(false);
   const [inboxAvailable, setInboxAvailable] = useState(false);
   const [brainDone, setBrainDone] = useState(false);
+  const [hub, setHub] = useState<HubData | null>(null);
+  /** Something waits for the owner: "Open Inbox" is the screen's primary. */
+  const [waiting, setWaiting] = useState(0);
   const [creating, setCreating] = useState(false);
   /** device id → its profile (profiles v3). */
   const [profileNames, setProfileNames] = useState<Map<string, { id: string; name: string }>>(
@@ -151,17 +161,24 @@ export function OverviewTab({ baseUrl, tenantId }: OverviewTabProps) {
   }, [loadAssistants]);
 
   const openCreate = () => setCreating(true);
+  const firstClient = hub ? firstConnectedClient(hub) : null;
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-[30px]">
       {tenantId && (
         <div className="flex items-center gap-2 border border-accent/30 bg-accent/5 rounded-lg px-4 py-2.5">
-          <span className="text-xs font-semibold text-accent">Tenant</span>
+          <span className="text-xs font-semibold text-accent-ink">Tenant</span>
           <span className="font-mono text-sm text-text">{tenantId}</span>
         </div>
       )}
 
       {!tenantId && <ProfilesUpgradeCard botOnMainKey={botOnMainKey} onBot={openCreate} />}
+
+      {hub && neverConnected(hub) && <ConnectFirstClientCard primary={waiting === 0} />}
+      {hub && firstClient && <FirstClientCheer client={firstClient} />}
+
+      {/* Redesign 2026-11: what waits for your OK, always first (César inside). */}
+      <WaitingCard onCount={setWaiting} />
 
       <AssistantsSection
         assistants={
@@ -169,7 +186,7 @@ export function OverviewTab({ baseUrl, tenantId }: OverviewTabProps) {
         }
         failed={failed}
         inboxAvailable={inboxAvailable}
-        primary={brainDone}
+        primary={brainDone && waiting === 0}
         onCreate={openCreate}
         profileOf={(id) => profileNames.get(id) ?? null}
       />
@@ -184,9 +201,11 @@ export function OverviewTab({ baseUrl, tenantId }: OverviewTabProps) {
             : undefined
         }
         onCreateAssistant={openCreate}
-        onLoad={(hub) =>
-          setBrainDone(!hub.adminKeyUsedAt && gettingStartedSteps(hub).every((s) => s.done))
-        }
+        yieldPrimary={waiting > 0}
+        onLoad={(h) => {
+          setHub(h);
+          setBrainDone(!h.adminKeyUsedAt && gettingStartedSteps(h).every((s) => s.done));
+        }}
       />
 
       <UsageCard />

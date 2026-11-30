@@ -67,7 +67,7 @@ async function currentProfile(p: ProfileProposal): Promise<CurrentTarget> {
         return {
           digest: digestOf({ storageChanged: mode }),
           text: "",
-          note: `The default profile moved to ${mode} storage since this proposal was made: nothing was written. Reject it, and ask the agent to propose again if needed.`,
+          note: `The default profile moved to ${mode} storage since this proposal was made: nothing was written. Refuse it, and ask the agent to propose again if needed.`,
         };
       }
       if (mode === "vault") {
