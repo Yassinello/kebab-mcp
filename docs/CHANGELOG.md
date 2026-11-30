@@ -2,6 +2,13 @@
 
 All notable changes to Kebab House (formerly Kebab MCP).
 
+## [0.1.25](https://github.com/Yassinello/doggybrain/compare/v0.1.24...v0.1.25) (2026-11-30)
+
+
+### Features
+
+* Doggybrain — new name, The Walk homepage, search index v1 ([#105](https://github.com/Yassinello/doggybrain/issues/105)) ([8a54f0d](https://github.com/Yassinello/doggybrain/commit/8a54f0d294a1cf044babbe3466564b3b8e36b830))
+
 ## [0.1.24](https://github.com/Yassinello/kebab-mcp/compare/v0.1.23...v0.1.24) (2026-11-30)
 
 
