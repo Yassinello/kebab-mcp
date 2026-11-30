@@ -172,7 +172,7 @@ describe("AI clients page — first glance", () => {
   it("the main key first: its clients, last call and full access; no separate add buttons", async () => {
     render(<DevicesTab baseUrl="https://house.example.org" />);
     const main = await screen.findByTestId("main-key");
-    expect(within(main).getByText("Main key", { selector: "p" })).toBeTruthy();
+    expect(within(main).getByRole("heading", { name: "Main key" })).toBeTruthy();
     expect(within(main).getByTestId("main-key-clients")).toHaveTextContent(
       "Used by Claude Desktop, ChatGPT and Claude Code · last call 2h ago"
     );
@@ -227,7 +227,16 @@ describe("AI clients page — first glance", () => {
     expect(row.queryByRole("button", { name: "Save scope" })).toBeNull();
     expect(row.queryByText("Allowed tools")).toBeNull();
     expect(row.queryByTestId("access-badge")).toBeNull();
-    expect(row.getByRole("button", { name: "Change profile" })).toBeTruthy();
+    expect(row.getByRole("button", { name: "Change profile…" })).toBeTruthy();
+    // One action, no select on the row.
+    expect(row.queryByRole("combobox")).toBeNull();
+  });
+
+  it("the main key is named once", async () => {
+    render(<DevicesTab />);
+    const main = await screen.findByTestId("main-key");
+    expect(main.textContent).not.toMatch(/Main key\s*Main key/);
+    expect(within(main).getAllByRole("heading")).toHaveLength(1);
   });
 
   it("renames the main key in place", async () => {
@@ -308,6 +317,9 @@ describe("AI clients page — Connect a client", () => {
       target: { value: "Cursor laptop" },
     });
     await within(dialog).findByTestId("profile-choice");
+    // Nothing is done before the key exists: Cancel, not Done.
+    expect(within(dialog).queryByRole("button", { name: "Done" })).toBeNull();
+    expect(within(dialog).getByRole("button", { name: "Cancel" })).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("button", { name: "Create the key" }));
     await waitFor(() =>
       expect(postBodies).toEqual([
@@ -322,6 +334,8 @@ describe("AI clients page — Connect a client", () => {
     expect(within(dialog).getByText(/It uses the profile/)).toHaveTextContent(
       "It uses the profile Assistant (Acts directly)."
     );
+    expect(within(dialog).getByRole("button", { name: "Done" })).toBeTruthy();
+    expect(within(dialog).queryByRole("button", { name: "Cancel" })).toBeNull();
   });
 
   it("(b) a new profile inline: name and mode, created before the key", async () => {
@@ -332,7 +346,7 @@ describe("AI clients page — Connect a client", () => {
     const create = within(dialog).getByRole("button", { name: "Create the key" });
     expect(create).toBeDisabled();
     fireEvent.change(within(choice).getByLabelText("Profile name"), { target: { value: "Work" } });
-    fireEvent.change(within(choice).getByLabelText("How it works"), {
+    fireEvent.change(within(choice).getByLabelText("Mode"), {
       target: { value: "memory" },
     });
     fireEvent.click(create);
@@ -453,14 +467,16 @@ describe("AI clients page — profiles v3", () => {
     const control = screen
       .getAllByTestId("change-profile")
       .find((c) => c.closest("li")?.textContent?.includes("Laptop Cursor"))!;
-    const select = within(control).getByLabelText("Move it to") as HTMLSelectElement;
+    fireEvent.click(within(control).getByRole("button", { name: "Change profile…" }));
+    const chooser = screen.getByRole("dialog", { name: "Change the profile of Laptop Cursor" });
+    const select = within(chooser).getByLabelText("New profile") as HTMLSelectElement;
     expect([...select.options].map((o) => o.textContent)).toEqual([
       "Choose a profile…",
       "Notes (Notes only)",
       "Captain (Asks first)",
     ]);
+    expect(within(chooser).getByRole("button", { name: "Change profile" })).toBeDisabled();
     fireEvent.change(select, { target: { value: "captain" } });
-    fireEvent.click(within(control).getByRole("button", { name: "Change profile" }));
     const dialog = await screen.findByRole("dialog", { name: "Move Laptop Cursor to Captain?" });
     expect(within(dialog).getByTestId("change-profile-summary")).toHaveTextContent(
       "From Assistant (Acts directly) to Captain (Asks first)."
@@ -486,9 +502,9 @@ describe("AI clients page — profiles v3", () => {
     expect(within(section).getAllByTestId("access-badge")[0]).toHaveTextContent("Read only");
     expect(within(section).getByLabelText("Change to")).toBeTruthy();
     expect(within(section).getByRole("button", { name: "Save scope" })).toBeTruthy();
-    const select = within(section).getByLabelText("Profile") as HTMLSelectElement;
+    fireEvent.click(within(section).getByRole("button", { name: "Move to a profile…" }));
+    const select = screen.getByLabelText("New profile") as HTMLSelectElement;
     fireEvent.change(select, { target: { value: "default" } });
-    fireEvent.click(within(section).getByRole("button", { name: "Move to a profile" }));
     const dialog = await screen.findByRole("dialog", { name: "Move Old script to Assistant?" });
     expect(within(dialog).getByTestId("change-profile-summary")).toHaveTextContent(
       "From its custom settings to Assistant (Acts directly)."

@@ -78,6 +78,26 @@ describe("AuthorizeForm", () => {
     expect(sentBody()).toMatchObject({ decision: "deny", profileId: "captain" });
   });
 
+  it("a Custom profile shows 'Custom · based on <mode>' and its summary, not the mode's subtitle", () => {
+    render(
+      <AuthorizeForm
+        {...base}
+        profiles={[
+          {
+            id: "default",
+            name: "Assistant",
+            mode: "full",
+            custom: true,
+            summary: "2 changes from Acts directly: 1 asks you · 1 blocked",
+          },
+        ]}
+      />
+    );
+    expect(screen.getByTestId("consent-mode")).toHaveTextContent("Custom · based on Acts directly");
+    expect(screen.getByText("2 changes from Acts directly: 1 asks you · 1 blocked")).toBeTruthy();
+    expect(screen.queryByText(ACCESS_LEVEL_SUBTITLES.full)).toBeNull();
+  });
+
   it("shows the full redirect target of a native app", () => {
     render(
       <AuthorizeForm

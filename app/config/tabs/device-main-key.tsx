@@ -61,10 +61,7 @@ export function MainKeyCard({
   };
 
   return (
-    <section aria-labelledby="main-key-title" className="mb-8" data-testid="main-key">
-      <h3 id="main-key-title" className="mb-2 text-sm font-semibold text-text-dim">
-        Main key
-      </h3>
+    <section aria-label="Main key" className="mb-8" data-testid="main-key">
       <div className="rounded-lg border border-border bg-bg-card px-4 py-4">
         <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
           <span className="mt-0.5 shrink-0 text-text-dim">
@@ -86,8 +83,16 @@ export function MainKeyCard({
                 className="w-56 max-w-full rounded-md border border-border bg-bg px-2 py-1 text-sm"
               />
             ) : (
-              <p className="flex flex-wrap items-center gap-x-2 text-[15px] font-medium text-text break-words">
-                {name}
+              <div className="flex flex-wrap items-center gap-x-2">
+                <h3 id="main-key-title" className="text-[15px] font-medium text-text break-words">
+                  {name}
+                </h3>
+                {/* Renamed: still say which key this is (once, not twice). */}
+                {name !== "Main key" && (
+                  <span className="rounded-full bg-bg-soft px-2 py-px text-[11px] font-medium text-text-dim">
+                    Main key
+                  </span>
+                )}
                 <button
                   type="button"
                   disabled={busy}
@@ -99,7 +104,7 @@ export function MainKeyCard({
                 >
                   Rename
                 </button>
-              </p>
+              </div>
             )}
             <p className="mt-0.5 text-[13px] text-text-dim" data-testid="main-key-clients">
               {usedByLine(clients, lastCall)}

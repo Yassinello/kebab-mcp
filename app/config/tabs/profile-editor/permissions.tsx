@@ -3,7 +3,14 @@
 import { useId, useState } from "react";
 import Link from "next/link";
 import { OutlineIcon } from "../../../components/outline-icon";
-import { stateLabel, type PermissionConnector, type ToolRow, type ToolRule } from "./api";
+import {
+  stateCountsLabel,
+  stateLabel,
+  toolDisplayTitle,
+  type PermissionConnector,
+  type ToolRow,
+  type ToolRule,
+} from "./api";
 import { StateDot, StatePicker } from "./state-picker";
 
 /** The state a row shows: the staged edit, else the server's. */
@@ -23,14 +30,11 @@ function matches(row: ToolRow, q: string): boolean {
   return hay.includes(q);
 }
 
-function summary(rows: ToolRow[], edits: Record<string, ToolRule>): string {
+/** "6 always allowed · 2 ask you · 1 blocked". */
+export function summary(rows: ToolRow[], edits: Record<string, ToolRule>): string {
   const n = { allow: 0, approval: 0, blocked: 0 };
   for (const r of rows) n[rowState(r, edits)] += 1;
-  const parts: string[] = [];
-  if (n.allow) parts.push(`${n.allow} allowed`);
-  if (n.approval) parts.push(`${n.approval} need${n.approval === 1 ? "s" : ""} approval`);
-  if (n.blocked) parts.push(`${n.blocked} blocked`);
-  return parts.join(" · ") || "No tools";
+  return stateCountsLabel(n) || "No tools";
 }
 
 /**
@@ -179,6 +183,12 @@ function ConnectorBlock({
       </div>
       {open && (
         <div id={panelId} className="border-t border-border px-3 pb-3">
+          {isBrain && (
+            <p className="pt-2 text-xs text-text-muted" data-testid="brain-hint">
+              Only the tools that change your brain. Reading your notes and facts: see Memory Vault
+              and Facts below.
+            </p>
+          )}
           <ToolGroup
             title="Read-only tools"
             connector={label}
@@ -315,18 +325,24 @@ function ToolRowItem({
   noApproval: boolean;
 }) {
   const state = rowState(row, edits);
+  const title = toolDisplayTitle(row);
   const changed = edits[row.name] !== undefined && edits[row.name] !== row.state;
   return (
     <li className="flex items-start gap-3 px-3 py-2" data-tool={row.name}>
       <div className="min-w-0 flex-1">
         <p className="flex items-center gap-1.5 text-[13px] font-medium text-text">
-          <span className="truncate">{row.title || row.name}</span>
+          <span className="truncate">{title}</span>
           {changed && (
             <span className="shrink-0 rounded bg-accent/10 px-1.5 text-[10px] font-semibold uppercase text-accent">
               Changed
             </span>
           )}
         </p>
+        {title !== row.name && (
+          <p className="truncate font-mono text-[11px] text-text-muted" data-testid="tool-id">
+            {row.name}
+          </p>
+        )}
         {row.description && (
           <p className="truncate text-xs text-text-dim" title={row.description}>
             {row.description}
@@ -356,7 +372,7 @@ function ToolRowItem({
       ) : (
         <StatePicker
           value={state}
-          label={`Permission for ${row.title || row.name}`}
+          label={`Permission for ${title}`}
           noApproval={noApproval}
           unavailable={row.unavailable ?? {}}
           onChange={(s) => onRule([row.name], s)}

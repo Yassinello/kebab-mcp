@@ -7,7 +7,14 @@
  * `default`), and, when a bot seems to use the main key, "Your bot shares
  * your main key. Give it its own profile and key." with the bot flow.
  * Shown once: dismissed (or saved) is remembered like the other Overview
- * dismissals (localStorage).
+ * dismissals (localStorage). The naming part is also gone once the main
+ * profile has a name of its own (not "Assistant") or a role, however it got
+ * it; the bot line then stays alone, while the server reports one.
+ *
+ * The bot line follows the server's main-key signal only (`main.unattended`
+ * of /api/admin/devices: a client on the main key that declared itself
+ * headless, a script's User-Agent, or calls at fixed times) — never a
+ * client's name.
  *
  * Also applies the name and role typed in the setup wizard ("Name your
  * assistant", app/welcome/steps/test.tsx): the wizard has no dashboard
@@ -20,6 +27,9 @@ import { api, profileUrl, type ProfilesList } from "../profile-editor/api";
 import { PENDING_ASSISTANT_KEY } from "../../../components/pending-assistant";
 
 export const UPGRADE_DISMISS_KEY = "kebab.overview.profilesUpgradeDismissed";
+
+/** The name the main profile has before the owner names it. */
+const UNNAMED_DEFAULT = "Assistant";
 
 const FIELD =
   "mt-1 w-full rounded-md border border-border bg-bg px-3 py-2 text-sm text-text focus-visible:outline-2 focus-visible:outline-accent";
@@ -76,6 +86,8 @@ export function ProfilesUpgradeCard({
   onBot: () => void;
 }) {
   const [shown, setShown] = useState(false);
+  /** The main profile already has its own name or a role: nothing to ask. */
+  const [named, setNamed] = useState(false);
   const [name, setName] = useState("");
   const [role, setRole] = useState("");
   const [busy, setBusy] = useState(false);
@@ -95,6 +107,7 @@ export function ProfilesUpgradeCard({
         if (cancelled || !def) return;
         setName(def.name);
         setRole(def.role ?? "");
+        setNamed(def.name.trim() !== UNNAMED_DEFAULT || Boolean(def.role?.trim()));
         setShown(true);
       } catch {
         // No profiles on this server yet: nothing to announce.
@@ -105,7 +118,7 @@ export function ProfilesUpgradeCard({
     };
   }, []);
 
-  if (!shown) return null;
+  if (!shown || (named && !botOnMainKey)) return null;
 
   const dismiss = () => {
     write(UPGRADE_DISMISS_KEY, "1");
@@ -134,65 +147,75 @@ export function ProfilesUpgradeCard({
       data-testid="profiles-upgrade"
       className="rounded-lg border border-accent/40 bg-accent/5 p-4 space-y-3"
     >
-      <div>
-        <h2 id={titleId} className="text-base font-semibold text-text">
-          Your AI clients now use profiles. Name your main profile.
+      {named ? (
+        <h2 id={titleId} className="sr-only">
+          Your bot shares your main key
         </h2>
-        <p className="mt-0.5 text-sm text-text-dim">
-          A profile is the brief an AI gets from your brain. Your clients start on the main one; its
-          name and role are what they call it.
-        </p>
-      </div>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <div>
-          <label htmlFor={nameId} className="block text-sm font-medium text-text">
-            Name
-          </label>
-          <input
-            id={nameId}
-            value={name}
-            maxLength={60}
-            onChange={(e) => setName(e.target.value)}
-            className={FIELD}
-          />
-        </div>
-        <div>
-          <label htmlFor={roleId} className="block text-sm font-medium text-text">
-            Role <span className="font-normal text-text-muted">(optional)</span>
-          </label>
-          <input
-            id={roleId}
-            value={role}
-            maxLength={80}
-            placeholder="For example chief of staff"
-            onChange={(e) => setRole(e.target.value)}
-            className={FIELD}
-          />
-        </div>
-      </div>
-      {error && (
-        <p role="alert" className="text-sm text-red">
-          {error}
-        </p>
+      ) : (
+        <>
+          <div>
+            <h2 id={titleId} className="text-base font-semibold text-text">
+              Your AI clients now use profiles. Name your main profile.
+            </h2>
+            <p className="mt-0.5 text-sm text-text-dim">
+              A profile is the brief an AI gets from your brain. Your clients start on the main one;
+              its name and role are what they call it.
+            </p>
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label htmlFor={nameId} className="block text-sm font-medium text-text">
+                Name
+              </label>
+              <input
+                id={nameId}
+                value={name}
+                maxLength={60}
+                onChange={(e) => setName(e.target.value)}
+                className={FIELD}
+              />
+            </div>
+            <div>
+              <label htmlFor={roleId} className="block text-sm font-medium text-text">
+                Role <span className="font-normal text-text-muted">(optional)</span>
+              </label>
+              <input
+                id={roleId}
+                value={role}
+                maxLength={80}
+                placeholder="For example chief of staff"
+                onChange={(e) => setRole(e.target.value)}
+                className={FIELD}
+              />
+            </div>
+          </div>
+          {error && (
+            <p role="alert" className="text-sm text-red">
+              {error}
+            </p>
+          )}
+          <div className="flex flex-wrap justify-end gap-2">
+            <button type="button" className={BUTTON.secondary} onClick={dismiss} disabled={busy}>
+              Not now
+            </button>
+            <button
+              type="button"
+              className={BUTTON.primary}
+              onClick={() => void save()}
+              disabled={busy || !name.trim()}
+            >
+              {busy ? "Saving…" : "Save"}
+            </button>
+          </div>
+        </>
       )}
-      <div className="flex flex-wrap justify-end gap-2">
-        <button type="button" className={BUTTON.secondary} onClick={dismiss} disabled={busy}>
-          Not now
-        </button>
-        <button
-          type="button"
-          className={BUTTON.primary}
-          onClick={() => void save()}
-          disabled={busy || !name.trim()}
-        >
-          {busy ? "Saving…" : "Save"}
-        </button>
-      </div>
       {botOnMainKey && (
         <div
           role="note"
           data-testid="profiles-upgrade-bot"
-          className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border pt-3"
+          className={`flex flex-wrap items-center gap-x-4 gap-y-2 ${
+            named ? "" : "border-t border-border pt-3"
+          }`}
         >
           <p className="min-w-0 flex-1 basis-56 text-sm text-text">
             <strong className="font-medium">
@@ -200,9 +223,16 @@ export function ProfilesUpgradeCard({
             </strong>{" "}
             <span className="text-text-dim">{botOnMainKey} looks like one.</span>
           </p>
-          <button type="button" className={BUTTON.secondary} onClick={onBot}>
-            Give it its own key
-          </button>
+          <div className="flex flex-wrap gap-2">
+            {named && (
+              <button type="button" className={BUTTON.secondary} onClick={dismiss}>
+                Not now
+              </button>
+            )}
+            <button type="button" className={BUTTON.secondary} onClick={onBot}>
+              Give it its own key
+            </button>
+          </div>
         </div>
       )}
     </section>

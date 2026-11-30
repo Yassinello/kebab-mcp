@@ -9,7 +9,8 @@
 import { useId } from "react";
 import {
   api,
-  modeSummary,
+  profileModeTag,
+  profileSummaryLine,
   MODES,
   type BrainProfile,
   type ProfileMode,
@@ -80,7 +81,13 @@ export function ProfileChoice({
     ...profiles.map((p) => ({
       id: p.id,
       title: p.name,
-      hint: `${modeSummary(p.mode, p.custom)}${p.id === defaultProfileId ? " · default" : ""}`,
+      hint: [
+        // A profile named like its mode ("Read only") says what it does instead.
+        profileModeTag(p) ?? profileSummaryLine(p),
+        p.id === defaultProfileId ? "default" : "",
+      ]
+        .filter(Boolean)
+        .join(" · "),
     })),
     { id: NEW_PROFILE, title: "New profile", hint: "Name it and choose how it works" },
   ];
@@ -137,7 +144,7 @@ export function ProfileChoice({
           </div>
           <div>
             <label htmlFor={modeId} className="block text-sm font-medium text-text">
-              How it works
+              Mode
             </label>
             <select
               id={modeId}
