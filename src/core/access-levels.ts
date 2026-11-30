@@ -58,7 +58,7 @@ export const ACCESS_LEVEL_SUBTITLES: Record<AccessLevel, string> = {
   assist:
     "For a client nobody watches (a bot, a scheduled agent). Reads freely; asks you before changing or sending anything.",
   memory: "Reads, and saves notes, facts and About you. Cannot act in your apps.",
-  read: "Reads.",
+  read: "Reads your brain and apps. Changes nothing.",
 };
 
 /**

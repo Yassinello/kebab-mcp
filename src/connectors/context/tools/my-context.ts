@@ -36,9 +36,9 @@ function text(t: string): ToolResult {
 }
 
 const EMPTY_HELP =
-  "No personal profile yet. Call kebab_setup to run the guided setup (a short interview, then a profile the user " +
-  "validates, saved with my_context_update). The user can also write it in the Kebab House dashboard " +
-  "(/config → Settings → Profile).";
+  "No About you yet (the owner's personal context). Call kebab_setup to run the guided setup (a short interview, then " +
+  "a draft the user validates, saved with my_context_update). The user can also write it in the Kebab House dashboard " +
+  "(Kebab House → About you).";
 
 /**
  * The profiles bound to the caller, in order: the device's `profiles` list
@@ -262,7 +262,7 @@ export async function handleMyContextUpdate(args: {
       message: "Update profile (my_context_update)",
       expectedVersion: sha,
     });
-    return text(`Updated the profile file "${path}" in the vault (${mode}).`);
+    return text(`Updated About you, the note "${path}" in the vault (${mode}).`);
   }
 
   const current = (await getProfileContent(name)) ?? "";
@@ -284,7 +284,7 @@ export async function handleMyContextUpdate(args: {
     if (err instanceof ProfileError) return profileError(err);
     throw err;
   }
-  const where = name === DEFAULT_PROFILE ? "the default profile" : `profile "${name}"`;
+  const where = name === DEFAULT_PROFILE ? "About you" : `the instructions "${name}"`;
   return text(`Updated ${where} (${mode}, ${next.length} characters).`);
 }
 

@@ -181,3 +181,33 @@ export function contextDiff(lines: readonly DiffLine[], context = 2): (DiffLine 
   if (hidden > 0) out.push({ kind: "gap", count: hidden });
   return out;
 }
+
+/** The slice of a brain proposal its title reads (client-safe). */
+export type ProposalTitleInput =
+  | { target: { kind: "profile"; profile: string }; payload: { mode: "append" | "replace" } }
+  | { target: { kind: "fact"; subject: string; replaces: string | null } }
+  | { target: { kind: "skill"; name: string; skillId: string | null } };
+
+/**
+ * What a brain proposal changes, in one line (Profiles v3 vocabulary): the
+ * `default` document is "About you"; another document is a profile's
+ * instructions, by name. Sent by GET /api/config/proposals as `title`.
+ */
+export function proposalTitle(p: ProposalTitleInput): string {
+  switch (p.target.kind) {
+    case "fact":
+      return p.target.replaces
+        ? `Update a fact on "${p.target.subject}"`
+        : `New fact on "${p.target.subject}"`;
+    case "profile": {
+      const replace = "payload" in p && p.payload.mode === "replace";
+      const what =
+        p.target.profile === "default" ? "About you" : `the instructions "${p.target.profile}"`;
+      return `${replace ? "Rewrite" : "Add to"} ${what}`;
+    }
+    case "skill":
+      return p.target.skillId
+        ? `New version of skill "${p.target.name}"`
+        : `New skill "${p.target.name}"`;
+  }
+}

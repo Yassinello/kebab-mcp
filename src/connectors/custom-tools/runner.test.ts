@@ -828,7 +828,7 @@ describe("runner — SEC-05 caller scope, toggles and arg validation", () => {
       runCustomTool(oneStep("vault_read"), {})
     );
     expect(blocked.ok).toBe(false);
-    expect(blocked.error).toMatch(/blocked by the profile of this client \("captain"\)/);
+    expect(blocked.error).toMatch(/blocked by this client's profile "captain"/);
     expect(handler).not.toHaveBeenCalled();
     // An allow rule lets a read client run a step its mode refuses.
     const allowed = await runWithCallerMeta(

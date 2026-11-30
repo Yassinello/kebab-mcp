@@ -160,7 +160,7 @@ describe("PRP-02 — my_context_update", () => {
       caller.meta = meta(level);
       const r = await handleMyContextUpdate({ mode: "replace", content: `set by ${level}` });
       expect(r.isError).toBeFalsy();
-      expect(out(r)).toMatch(/^Updated the default profile/);
+      expect(out(r)).toMatch(/^Updated About you \(replace, /);
       expect(await getProfileContent("default")).toBe(`set by ${level}`);
       expect(await listProposalEntries()).toEqual([]);
     }
@@ -176,6 +176,7 @@ describe("PRP-02 — my_context_update", () => {
     expect(r.isError).toBeFalsy();
     const p = await onlyProposal();
     expect(out(r)).toContain(p.id);
+    expect(out(r)).toMatch(/^Proposed a change to About you \(append\)/);
     expect(out(r)).not.toMatch(/https?:\/\//);
     expect(p).toMatchObject({
       type: "profile",

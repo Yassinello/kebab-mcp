@@ -6,6 +6,7 @@
 import { withTimeout } from "./timeout";
 import { getApprovalMode } from "./approvals";
 import {
+  isCustomGrid,
   listBoundDevices,
   registryTools,
   type BoundDevice,
@@ -19,6 +20,8 @@ import { callerMetaForProfile, getScopeExemptConnectorIds } from "./token-scope"
 import type { ToolGateContext } from "./tool-access";
 import { toolGateContext } from "./tool-gate-context";
 import { describeToolState, type ToolRule } from "./tool-rules";
+import { toolTitle } from "./tool-annotations";
+import { modeSeedRules } from "./device-presets";
 
 /** A client as a profile page lists it. */
 export interface ClientRef {
@@ -36,7 +39,9 @@ async function clientRefOf(d: BoundDevice, mainId: string | null): Promise<Clien
   const last = seen[0];
   return {
     id: d.id,
-    label: d.label,
+    // The main key without a label of its own (none, or the "unnamed"
+    // placeholder) is named as the dashboard names it.
+    label: mainId === d.id && (!d.label || d.label === "unnamed") ? "Main key" : d.label,
     clientName: d.clientName ?? last?.name ?? null,
     kind: d.oauth ? "oauth" : "token",
     lastSeenAt: last ? new Date(last.lastSeen).toISOString() : null,
@@ -67,20 +72,80 @@ export interface ProfileSummary {
   name: string;
   role: string | null;
   mode: BrainProfile["mode"];
-  /** The grid differs from the mode's: a rule or a tool list. */
+  /**
+   * The grid differs from the mode's starting point: a tool list, a group
+   * rule, or rules other than the ones the mode starts with (a new Asks
+   * first profile's preset rules are not "Custom"; brain-profiles.ts
+   * isCustomGrid).
+   */
   custom: boolean;
+  /**
+   * One line for the profile's card: what its rules, group rules, app list
+   * and tool list change from the mode ("Asks before 1 tool · 1 blocked"),
+   * or "As its mode" when nothing does.
+   */
+  summary: string;
   origin: BrainProfile["origin"];
   connectors: string[] | null;
   clients: ClientRef[];
 }
 
-export function summaryOf(p: BrainProfile, clients: ClientRef[]): ProfileSummary {
+function plural(n: number, one: string, many: string = `${one}s`): string {
+  return `${n} ${n === 1 ? one : many}`;
+}
+
+/**
+ * The card's one-line summary of a profile (see ProfileSummary.summary).
+ * Counts only, no registry walk: the stored rules (minus the ones the mode
+ * starts with, `seedRules`), the group rules, the app list and the tool list.
+ */
+export function profileSummaryLine(
+  p: BrainProfile,
+  seedRules: Readonly<Record<string, string>> = {}
+): string {
+  const count = { allow: 0, approval: 0, blocked: 0 };
+  for (const [name, rule] of Object.entries(p.rules)) {
+    if (seedRules[name] === rule) continue;
+    count[rule] += 1;
+  }
+  const groups = { allow: 0, approval: 0, blocked: 0 };
+  for (const rule of Object.values(p.groupRules ?? {})) groups[rule] += 1;
+  const parts: string[] = [];
+  const both = (tools: number, grp: number): string =>
+    [tools > 0 ? plural(tools, "tool") : "", grp > 0 ? plural(grp, "group") : ""]
+      .filter(Boolean)
+      .join(", ");
+  if (count.approval + groups.approval > 0) {
+    parts.push(`Asks before ${both(count.approval, groups.approval)}`);
+  }
+  if (count.blocked + groups.blocked > 0) {
+    parts.push(
+      groups.blocked > 0
+        ? `${both(count.blocked, groups.blocked)} blocked`
+        : `${count.blocked} blocked`
+    );
+  }
+  if (count.allow + groups.allow > 0) {
+    parts.push(
+      groups.allow > 0
+        ? `${both(count.allow, groups.allow)} always allowed`
+        : `${count.allow} always allowed`
+    );
+  }
+  if (p.connectors !== null) parts.push(`Only ${plural(p.connectors.length, "app")}`);
+  if (p.tools !== null) parts.push(`A list of ${plural(p.tools.length, "tool")}`);
+  return parts.length > 0 ? parts.join(" · ") : "As its mode";
+}
+
+export async function summaryOf(p: BrainProfile, clients: ClientRef[]): Promise<ProfileSummary> {
+  const seed = await modeSeedRules(p.mode).catch(() => ({}));
   return {
     id: p.id,
     name: p.name,
     role: p.role ?? null,
     mode: p.mode,
-    custom: Object.keys(p.rules).length > 0 || p.tools !== null,
+    custom: isCustomGrid(p, seed),
+    summary: profileSummaryLine(p, seed),
     origin: p.origin,
     connectors: p.connectors,
     clients,
@@ -110,6 +175,13 @@ const BRAIN_TOOLS = [
   "vault_move",
   "save_article",
 ];
+
+/**
+ * Connector labels the grid shows instead of the manifest's (PRF-12): the
+ * context connector holds About you, not a "Profile" (a profile is what the
+ * grid belongs to).
+ */
+const GRID_LABELS: Readonly<Record<string, string>> = { context: "About you" };
 
 /** Connectors whose accounts a profile can limit (§3). */
 const ACCOUNT_CONNECTORS = new Set(["google", "slack", "notion", "unipile"]);
@@ -195,7 +267,9 @@ function rowOf({ tool, connectorId }: RegistryTool, ctx: ToolGateContext): ToolR
   const view = describeToolState(tool, ctx, connectorId);
   return {
     name: tool.name,
-    title: tool.title ?? tool.name,
+    // The manifest's title, else one derived from the name ("vault_stats" →
+    // "Vault stats"), as tools/list publishes it (TRU-01).
+    title: toolTitle(tool),
     description: firstSentence(tool.description),
     state: view.state,
     rule: view.rule,
@@ -257,7 +331,7 @@ export async function permissionGrid(p: BrainProfile): Promise<PermissionConnect
     if (own.length === 0) continue;
     groups.push({
       id,
-      label: manifest.label,
+      label: GRID_LABELS[id] ?? manifest.label,
       enabled: connectorEnabled(p, id),
       configured: configured.has(id),
       accountsSupported: ACCOUNT_CONNECTORS.has(id),

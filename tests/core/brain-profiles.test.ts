@@ -77,7 +77,7 @@ import {
   suspendDevice,
 } from "@/core/devices";
 import { exportBackup, importBackup } from "@/core/backup";
-import { saveProfile } from "@/core/profiles";
+import { getProfileContent, profileExists, saveProfile } from "@/core/profiles";
 import { tokenId } from "@/core/auth";
 
 const TOKEN = "a".repeat(64);
@@ -173,15 +173,35 @@ describe("PRF-01 — create, update, delete", () => {
       vaultWrites: 500,
     });
     expect(p.approvalTtlSeconds).toBe(14_400);
-    expect(p.tools).toEqual(
-      expect.arrayContaining(["gmail_draft", "vault_write", "skill_propose"])
-    );
+    // Review: no frozen tool list — the mode, plus the preset's extra
+    // permissions as rules (tools added later reach it like any Asks first).
+    expect(p.tools).toBeNull();
+    expect(p.rules).toEqual({
+      gmail_draft: "allow",
+      notion_create: "allow",
+      save_article: "blocked",
+    });
+    // …and the chief of staff's instructions, created empty (COS-01 parity).
+    expect(p.contextDocs).toEqual(["default", "cos-rules"]);
+    expect(await profileExists("cos-rules")).toBe(true);
     const given = await createBrainProfile({
       name: "Bot",
       mode: "assist",
       vaultWrite: ["Bots/bot"],
+      contextDocs: ["default"],
     });
     expect(given.vaultWrite).toEqual(["Bots/bot/"]);
+    // Explicit documents are kept.
+    expect(given.contextDocs).toEqual(["default"]);
+    // Other modes serve About you alone, as before.
+    expect((await createBrainProfile({ name: "Reader", mode: "read" })).contextDocs).toEqual([]);
+  });
+
+  it("Review — an existing cos-rules document is kept as it is", async () => {
+    await saveProfile("cos-rules", "# Rules\nBe brief.");
+    const p = await createBrainProfile({ name: "Cos", mode: "assist" });
+    expect(p.contextDocs).toEqual(["default", "cos-rules"]);
+    expect(await getProfileContent("cos-rules")).toBe("# Rules\nBe brief.");
   });
 
   it("validates every field (400 with the field)", async () => {
@@ -249,8 +269,13 @@ describe("PRF-01 — create, update, delete", () => {
       tools: ["vault_read"],
     });
     const assist = await updateBrainProfile(p.id, { mode: "assist" });
-    expect(assist.rules).toEqual({});
-    expect(assist.tools).not.toEqual(["vault_read"]);
+    // The rules the mode starts with replace the old ones; no tool list.
+    expect(assist.rules).toEqual({
+      gmail_draft: "allow",
+      notion_create: "allow",
+      save_article: "blocked",
+    });
+    expect(assist.tools).toBeNull();
     expect(assist.vaultWrite).toEqual(["Agents/p/"]);
     const read = await updateBrainProfile(p.id, { mode: "read" });
     expect(read).toMatchObject({

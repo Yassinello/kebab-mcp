@@ -278,7 +278,7 @@ describe("AGT-01 — defaults and refusal texts", () => {
       'Tool "t" changes things and this client can only read. The owner can change this in Kebab House → AI clients.'
     );
     expect(accessRefusalText("t", "memory_only", "memory")).toMatch(
-      /can read and save to your profile, notes and skills only/
+      /can read and save to About you, notes and skills only/
     );
     expect(accessRefusalText("t", "admin_only", "memory")).toMatch(/owner tool/);
   });

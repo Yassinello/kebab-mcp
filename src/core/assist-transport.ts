@@ -139,7 +139,12 @@ export async function runGatedToolCall(call: GatedToolCall): Promise<GatedToolCa
     // 1-2. Refusals are traced (90 days), best effort: nothing runs anyway.
     const decision = decideToolAccess(tool, call.gate, call.connectorId);
     const refusal = !decision.allowed
-      ? accessRefusalText(tool.name, decision.reason, call.gate.access, meta.profileId)
+      ? accessRefusalText(
+          tool.name,
+          decision.reason,
+          call.gate.access,
+          meta.profileName ?? meta.profileId
+        )
       : await assistCallRefusal(tool, params, meta);
     if (refusal !== null) {
       recordAuditEvent({

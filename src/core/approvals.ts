@@ -209,6 +209,13 @@ export interface ApprovalIndexEntry {
   expiresAt: number;
   decidedAt?: number;
   consumedAt?: number;
+  /**
+   * Profiles v3 (review): the requester's profile name and the client it
+   * said it was (clientInfo / User-Agent), when known at request time.
+   * Display only; absent on entries made before.
+   */
+  profileName?: string | null;
+  clientName?: string | null;
 }
 
 function indexKey(id: string): string {
@@ -323,6 +330,9 @@ export async function createPreview(input: {
   requestedBy?: string | null;
   /** AGT-02: stable id of the requesting device (only it may consume). */
   requesterDeviceId?: string | null;
+  /** Display only (Inbox): the requester's profile and client names. */
+  profileName?: string | null;
+  clientName?: string | null;
   ttlSeconds?: number;
   /**
    * AGT-07: the trace (index entry + audit event) must be written, or the
@@ -353,6 +363,8 @@ export async function createPreview(input: {
     status: "pending",
     createdAt: rec.createdAt,
     expiresAt: rec.expiresAt,
+    ...(input.profileName ? { profileName: input.profileName } : {}),
+    ...(input.clientName ? { clientName: input.clientName } : {}),
   };
   const trace = async () => {
     await writeIndex(entry);

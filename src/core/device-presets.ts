@@ -19,7 +19,7 @@ import type { AccessLevel } from "./access-levels";
 import { isVaultFolder, type DeviceBudgets, type ManagedDeviceInput } from "./devices";
 import { loadConnectorManifest } from "./registry";
 import { getScopeExemptConnectorIds } from "./token-scope";
-import { assistClassOf, type AccessGatedTool } from "./tool-access";
+import { assistClassOf, decideToolAccess, hardLimitOf, type AccessGatedTool } from "./tool-access";
 import { normalizeZoneFolder } from "./vault-zones";
 
 export interface DevicePreset {
@@ -166,6 +166,102 @@ function chosenWorkFolder(folder: string): string {
   return normalized;
 }
 
+/** The manifests a preset reads: its connectors and the scope-exempt core ones. */
+async function presetManifests(preset: DevicePreset): Promise<PresetManifest[]> {
+  const ids = [...new Set([...preset.readConnectors, ...preset.approvedSendConnectors])];
+  for (const id of getScopeExemptConnectorIds()) if (!ids.includes(id)) ids.push(id);
+  const manifests: PresetManifest[] = [];
+  for (const id of ids) {
+    const manifest = await loadConnectorManifest(id);
+    if (manifest) manifests.push(manifest);
+  }
+  return manifests;
+}
+
+/**
+ * Profiles v3 — the preset as per-tool rules over its mode: an "allow" for
+ * each tool the preset lists that the mode's default (no tool list, a work
+ * folder, approval links) would refuse, a "blocked" for each egress or open
+ * tool of the preset's connectors the mode would allow but the preset never
+ * lists, and nothing else. A profile created
+ * in the preset's mode starts with `tools: null` plus these rules, so it is
+ * the mode — not a frozen list — and gets the tools added later like any
+ * profile of that mode. A rule a hard limit forbids is never produced.
+ *
+ * For the chief of staff today: `gmail_draft` and `notion_create` (third-
+ * party writes that reach nobody; an `assist` caller only uses an
+ * `external` tool its list or a rule names), and `save_article` blocked
+ * (it fetches a URL the model chose). Its reads, its sends (under
+ * approval), its calendar writes (outbound: under approval), its vault
+ * writes (in the work folder) and its proposals are the mode's defaults.
+ */
+export function presetRulesOverMode(
+  preset: DevicePreset,
+  manifests: readonly PresetManifest[]
+): Record<string, "allow" | "blocked"> {
+  const listed = new Set(materializePresetTools(preset, manifests));
+  const opts = { approvalMode: "link" as const, vaultWriteZone: true };
+  const ctx = {
+    access: preset.access,
+    tools: null,
+    ...opts,
+    transportApproval: true,
+  };
+  const rules: Record<string, "allow" | "blocked"> = {};
+  for (const manifest of manifests) {
+    for (const tool of manifest.tools) {
+      if (rules[tool.name]) continue;
+      const allowed = decideToolAccess(tool, ctx, manifest.id).allowed;
+      if (!listed.has(tool.name)) {
+        // The preset never lists an egress or open tool; the mode alone
+        // would allow one (save_article: a vault write that fetches a URL
+        // the model chose, allowed in the work folder): keep it out.
+        const { effect, egress } = assistClassOf(tool);
+        if (allowed && (egress || effect === "open")) rules[tool.name] = "blocked";
+        continue;
+      }
+      if (allowed) continue;
+      if (hardLimitOf(tool, preset.access, "allow", opts) !== null) continue;
+      rules[tool.name] = "allow";
+    }
+  }
+  return rules;
+}
+
+/** What a profile created in the preset's mode starts with (Profiles v3). */
+export interface PresetProfileSettings {
+  rules: Record<string, "allow" | "blocked">;
+  vaultWrite: string[];
+  approvalTtlSeconds: number;
+  budgets: Required<DeviceBudgets>;
+}
+
+/**
+ * Profiles v3 — the starting point of a new profile in the preset's mode:
+ * no tool list, the preset's extra permissions as rules
+ * (presetRulesOverMode), its work folder, budgets and preview lifetime.
+ */
+export async function presetProfileSettings(
+  preset: DevicePreset,
+  name: string,
+  workFolder?: string
+): Promise<PresetProfileSettings> {
+  return {
+    rules: presetRulesOverMode(preset, await presetManifests(preset)),
+    vaultWrite: [workFolder === undefined ? presetVaultZone(name) : chosenWorkFolder(workFolder)],
+    approvalTtlSeconds: preset.approvalTtlSeconds,
+    budgets: { ...preset.budgets },
+  };
+}
+
+/** The rules a new profile of `mode` starts with ({} outside the preset's mode). */
+export async function modeSeedRules(
+  mode: AccessLevel
+): Promise<Record<string, "allow" | "blocked">> {
+  if (mode !== CHIEF_OF_STAFF_PRESET.access) return {};
+  return presetRulesOverMode(CHIEF_OF_STAFF_PRESET, await presetManifests(CHIEF_OF_STAFF_PRESET));
+}
+
 /**
  * The settings of a device created from a preset, ready for
  * `createManagedDevice`. The tool list is materialized now, from every
@@ -178,13 +274,7 @@ export async function presetDeviceSettings(
   name: string,
   workFolder?: string
 ): Promise<ManagedDeviceInput> {
-  const ids = [...new Set([...preset.readConnectors, ...preset.approvedSendConnectors])];
-  for (const id of getScopeExemptConnectorIds()) if (!ids.includes(id)) ids.push(id);
-  const manifests: PresetManifest[] = [];
-  for (const id of ids) {
-    const manifest = await loadConnectorManifest(id);
-    if (manifest) manifests.push(manifest);
-  }
+  const manifests = await presetManifests(preset);
   return {
     label: name,
     access: preset.access,

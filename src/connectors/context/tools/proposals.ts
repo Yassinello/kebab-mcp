@@ -94,7 +94,9 @@ export async function proposeProfileChange(input: {
       budget
     );
     const which =
-      input.target.profile === "default" ? "the profile" : `profile "${input.target.profile}"`;
+      input.target.profile === "default"
+        ? "About you"
+        : `the instructions "${input.target.profile}"`;
     return {
       content: [
         {

@@ -581,9 +581,9 @@ async function applyPatch(base: BrainProfile, patch: BrainProfilePatch): Promise
   if (patch.mode !== undefined) {
     if (!isAccessLevel(patch.mode)) throw invalid("Unknown mode.", "mode");
     // §6.2: choosing a mode resets the grid to the mode's defaults.
+    // The rules too: the mode's own (none, or the preset's for `assist`).
     Object.assign(next, await modeDefaults(patch.mode, next.name, next.vaultWrite));
     next.mode = patch.mode;
-    next.rules = {};
     delete next.groupRules;
   }
   if (patch.rules !== undefined) {
@@ -643,18 +643,22 @@ async function applyPatch(base: BrainProfile, patch: BrainProfilePatch): Promise
 
 /**
  * The settings a mode starts from. `assist` gets the chief-of-staff preset
- * (src/core/device-presets.ts): its tool list, budgets, preview lifetime and
- * a work folder `Agents/<slug>/` (the current one is kept). The other modes
- * have none of them.
+ * (src/core/device-presets.ts) as the mode plus rules: no tool list (a tool
+ * added later reaches the profile like any tool of its mode), an "allow"
+ * rule for each tool the preset lists that the mode alone would refuse,
+ * its budgets, preview lifetime and a work folder `Agents/<slug>/` (the
+ * current one is kept). The other modes have none of them.
  */
 async function modeDefaults(
   mode: AccessLevel,
   name: string,
   currentZone: string[] | null
-): Promise<Pick<BrainProfile, "tools" | "budgets" | "approvalTtlSeconds" | "vaultWrite">> {
+): Promise<
+  Pick<BrainProfile, "tools" | "rules" | "budgets" | "approvalTtlSeconds" | "vaultWrite">
+> {
   if (mode !== "assist")
-    return { tools: null, budgets: null, approvalTtlSeconds: null, vaultWrite: null };
-  const { CHIEF_OF_STAFF_PRESET, presetDeviceSettings, presetVaultZone } =
+    return { tools: null, rules: {}, budgets: null, approvalTtlSeconds: null, vaultWrite: null };
+  const { CHIEF_OF_STAFF_PRESET, presetProfileSettings, presetVaultZone } =
     await import("./device-presets");
   let zone: string;
   try {
@@ -662,13 +666,31 @@ async function modeDefaults(
   } catch {
     zone = "Agents/assistant/";
   }
-  const settings = await presetDeviceSettings(CHIEF_OF_STAFF_PRESET, name, zone);
+  const settings = await presetProfileSettings(CHIEF_OF_STAFF_PRESET, name, zone);
   return {
-    tools: settings.tools ?? null,
-    budgets: settings.budgets ?? null,
-    approvalTtlSeconds: settings.approvalTtlSeconds ?? null,
-    vaultWrite: currentZone ?? settings.vaultWrite ?? null,
+    tools: null,
+    rules: { ...settings.rules },
+    budgets: settings.budgets,
+    approvalTtlSeconds: settings.approvalTtlSeconds,
+    vaultWrite: currentZone ?? settings.vaultWrite,
   };
+}
+
+/**
+ * Whether the profile's grid differs from its mode's starting point (the
+ * Profiles page's "Custom"): a tool list, a group rule, or rules other than
+ * `seedRules`, the ones the mode starts with (modeDefaults; device-presets
+ * modeSeedRules).
+ */
+export function isCustomGrid(
+  p: Pick<BrainProfile, "tools" | "rules" | "groupRules">,
+  seedRules: Readonly<Record<string, string>> = {}
+): boolean {
+  if (p.tools !== null) return true;
+  if (p.groupRules && Object.keys(p.groupRules).length > 0) return true;
+  const names = Object.keys(p.rules);
+  const seedNames = Object.keys(seedRules);
+  return names.length !== seedNames.length || names.some((n) => seedRules[n] !== p.rules[n]);
 }
 
 // ── bound clients ─────────────────────────────────────────────────────
@@ -878,9 +900,27 @@ export async function createBrainProfile(input: CreateBrainProfileInput): Promis
     ...(await modeDefaults(input.mode, name, null)),
   };
   const { name: _n, mode: _m, ...rest } = input;
+  // Review (COS-01 parity): an Asks first profile serves About you then the
+  // chief-of-staff instructions `cos-rules` (created empty when missing), as
+  // the legacy preset did — unless the owner chose its documents.
+  if (input.mode === "assist" && rest.contextDocs === undefined) {
+    await ensureCosRulesDoc();
+    rest.contextDocs = [...ASSIST_CONTEXT_DOCS];
+  }
   const profile = await applyPatch(base, rest);
   await writeProfile(profile);
   return profile;
+}
+
+/** The documents a new Asks first profile serves (the legacy chief of staff's). */
+export const ASSIST_CONTEXT_DOCS: readonly string[] = ["default", "cos-rules"];
+
+/** The chief of staff's instructions document, created empty when missing. */
+async function ensureCosRulesDoc(): Promise<void> {
+  const { profileExists, saveProfile } = await import("./profiles");
+  if (!(await profileExists("cos-rules"))) {
+    await saveProfile("cos-rules", "", { by: "Kebab House" });
+  }
 }
 
 /**

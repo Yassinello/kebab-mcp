@@ -422,7 +422,11 @@ function looksScheduled(starts: readonly number[]): boolean {
 
 export interface UnattendedSignal {
   client: string;
-  /** `declared`: the client says it runs headless; `server`: a script's User-Agent; `schedule`: it starts at fixed times. */
+  /**
+   * `declared`: the client says it is an agent runtime that runs headless;
+   * `server`: a script's User-Agent that starts at fixed times; `schedule`:
+   * another client that starts at fixed times.
+   */
   reason: "declared" | "server" | "schedule";
 }
 
@@ -433,11 +437,17 @@ export interface UnattendedSignal {
 export function unattendedSignal(clients: readonly SeenClient[]): UnattendedSignal | null {
   for (const c of clients) {
     if (c.kind === "app") continue;
-    if (c.kind === "unattended" && c.calls >= 3) {
-      const server = /script|program|^curl$/i.test(c.name);
-      return { client: c.name, reason: server ? "server" : "declared" };
+    // A script-like User-Agent alone (node, undici, curl, python-httpx…) is
+    // what test clients and the owner's own scripts send too: it only
+    // counts with a schedule. A declared agent runtime (Claude Agent SDK,
+    // Claude Code headless) counts after a few calls.
+    const script = /script|program|^curl$/i.test(c.name);
+    if (c.kind === "unattended" && !script && c.calls >= 3) {
+      return { client: c.name, reason: "declared" };
     }
-    if (looksScheduled(c.starts)) return { client: c.name, reason: "schedule" };
+    if (looksScheduled(c.starts)) {
+      return { client: c.name, reason: script && c.kind === "unattended" ? "server" : "schedule" };
+    }
   }
   return null;
 }

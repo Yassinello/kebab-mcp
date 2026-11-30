@@ -39,7 +39,7 @@
  * Pure module (no KV, no config): the caller resolves the context once per
  * request and passes it in.
  */
-import type { AccessLevel } from "./access-levels";
+import { ACCESS_LEVEL_LABELS, type AccessLevel } from "./access-levels";
 import type { ToolEffect } from "./types";
 
 /** Minimal tool shape the gate needs (a subset of ToolDefinition). */
@@ -407,22 +407,18 @@ export function isToolAllowedForAccess(
   return decideToolAccess(tool, full, connectorId).allowed;
 }
 
-/** Where the owner changes what a device may do. */
+/** Where the owner changes what a device may do (a client without a profile). */
 const WHERE = "The owner can change this in Kebab House → AI clients.";
 
 /** Where the owner changes a profile's permissions (Profiles v3). */
 const WHERE_PROFILE = "The owner can change it in Kebab House → Profiles.";
 
-/** How a refusal names the caller's profile ("" without one). */
-function profileName(profile: string | null | undefined): string {
-  return profile ? ` ("${profile}")` : "";
-}
-
 /**
  * The refusal a device gets when it calls a tool the gate does not allow
  * (the same tools are absent from its tools/list): why, and what level or
- * list would allow it. `profile` is the id of the caller's profile, when it
- * has one (named in the profile refusals).
+ * list would allow it. `profile` is the NAME of the caller's profile, when
+ * it has one (Profiles v3): the text then names it and points to Profiles,
+ * where its mode, list and rules are changed.
  */
 export function accessRefusalText(
   toolName: string,
@@ -430,37 +426,52 @@ export function accessRefusalText(
   access: AccessLevel,
   profile?: string | null
 ): string {
-  const asks = "this client's profile asks first (Asks first)";
+  const t = `Tool "${toolName}"`;
+  // "this client's profile "Captain"" / "this client's profile" / "this client".
+  const named = profile ? `this client's profile "${profile}"` : "this client's profile";
+  const where = profile ? WHERE_PROFILE : WHERE;
+  const mode = ACCESS_LEVEL_LABELS[access];
+  // "this client" for a legacy device; the profile, with its mode, otherwise.
+  const subject = profile ? `${named} (${mode})` : "this client";
+  const asks = profile
+    ? `${named} asks first (Asks first)`
+    : "this client's profile asks first (Asks first)";
   switch (reason) {
     case "blocked_by_profile":
-      return `Tool "${toolName}" is blocked by the profile of this client${profileName(profile)}: it cannot use it. ${WHERE_PROFILE}`;
+      return `${t} is blocked by ${named}. ${WHERE_PROFILE}`;
     case "approval_needs_link_mode":
-      return `Tool "${toolName}" needs the owner's approval for this client (the profile${profileName(profile)} sets it to Needs approval), and this instance does not ask for approvals in Kebab (KEBAB_APPROVAL_MODE=confirm): it cannot run. The owner can switch the approval mode to "link", or change the tool's permission in Kebab House → Profiles.`;
+      return `${t} needs the owner's approval for this client (${named} sets it to Needs approval), and this instance does not ask for approvals in Kebab (KEBAB_APPROVAL_MODE=confirm): it cannot run. The owner can switch the approval mode to "link", or change the tool's permission in Kebab House → Profiles.`;
     case "admin_only":
-      return `Tool "${toolName}" is an owner tool and this client does not have full access. ${WHERE}`;
+      return profile
+        ? `${t} is an owner tool, and ${subject} does not act directly: only an Acts directly profile can use it. ${where}`
+        : `${t} is an owner tool and this client does not have full access. ${WHERE}`;
     case "not_listed":
-      return `Tool "${toolName}" is not on this client's tool list. The owner can add it to the list in Kebab House → AI clients.`;
+      return profile
+        ? `${t} is not on the tool list of ${named}. ${where}`
+        : `${t} is not on this client's tool list. The owner can add it to the list in Kebab House → AI clients.`;
     case "read_only":
     case "memory_only": {
       const can =
         access === "memory"
-          ? "can read and save to your profile, notes and skills only"
+          ? "can read and save to About you, notes and skills only"
           : "can only read";
-      return `Tool "${toolName}" changes things and this client ${can}. ${WHERE}`;
+      return profile
+        ? `${t} changes things, and ${subject} ${can}. ${where}`
+        : `${t} changes things and this client ${can}. ${WHERE}`;
     }
     case "assist_egress":
-      return `Tool "${toolName}" opens a URL or spends a paid quota, and ${asks}: it may only use such a tool when the owner put it on its tool list or allowed it in the profile. ${WHERE}`;
+      return `${t} opens a URL or spends a paid quota, and ${asks}: it may only use such a tool when the owner put it on its tool list or allowed it in the profile. ${where}`;
     case "assist_memory":
       return VAULT_ZONED_WRITE_TOOLS.has(toolName)
-        ? `Tool "${toolName}" writes vault notes, and ${asks} without a vault write folder: it cannot write notes. The owner can give it a folder (for example Agents/<name>/). ${WHERE}`
-        : `Tool "${toolName}" writes to the owner's profile or skills, and ${asks}: it cannot write there yet. A client whose profile is "Notes only" or "Acts directly" can. ${WHERE}`;
+        ? `${t} writes vault notes, and ${asks} without a vault write folder: it cannot write notes. The owner can give it a folder (for example Agents/<name>/). ${where}`
+        : `${t} writes to About you or skills, and ${asks}: it cannot write there yet. A client whose profile is "Notes only" or "Acts directly" can. ${where}`;
     case "assist_outbound":
-      return `Tool "${toolName}" reaches other people and has no approval step here (only the MCP transport puts it under the owner's approval), and ${asks}. Call it directly as an MCP tool, or use a client with full access. ${WHERE}`;
+      return `${t} reaches other people and has no approval step here (only the MCP transport puts it under the owner's approval), and ${asks}. Call it directly as an MCP tool, or use a client with full access. ${where}`;
     case "assist_confirm_mode":
-      return `Tool "${toolName}" sends to other people, and this instance does not ask for the owner's approval in the browser (KEBAB_APPROVAL_MODE=confirm): a client whose profile asks first (Asks first) cannot send. The owner can switch the approval mode to "link", or use a client with full access.`;
+      return `${t} sends to other people, and this instance does not ask for the owner's approval in the browser (KEBAB_APPROVAL_MODE=confirm): a client whose profile asks first (Asks first) cannot send. The owner can switch the approval mode to "link", or use a client with full access.`;
     case "assist_external":
-      return `Tool "${toolName}" changes a connected app, and ${asks}: it may only use such a tool when the owner put it on its tool list or allowed it in the profile. ${WHERE}`;
+      return `${t} changes a connected app, and ${asks}: it may only use such a tool when the owner put it on its tool list or allowed it in the profile. ${where}`;
     case "assist_open":
-      return `Tool "${toolName}" can delete or act without limits, and ${asks}: it can never use it. Only a client with full access (Acts directly) can. ${WHERE}`;
+      return `${t} can delete or act without limits, and ${asks}: it can never use it. Only a client with full access (Acts directly) can. ${where}`;
   }
 }

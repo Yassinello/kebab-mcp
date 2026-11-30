@@ -97,6 +97,7 @@ import {
   type PipelineContext,
 } from "@/core/pipeline";
 import {
+  ASSIST_CONTEXT_DOCS,
   BrainProfileError,
   bindDeviceToProfile,
   getBrainProfile,
@@ -676,8 +677,8 @@ async function bindNewDevice(
   }
 }
 
-/** COS-01: the profiles a chief of staff serves, in order. */
-const COS_PROFILES = ["default", "cos-rules"];
+/** COS-01: the profiles a chief of staff serves, in order (an Asks first profile's too). */
+const COS_PROFILES = [...ASSIST_CONTEXT_DOCS];
 
 function presetName(body: PostBody): string | null {
   const label = typeof body.label === "string" ? body.label.trim() : "";

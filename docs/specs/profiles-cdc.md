@@ -75,7 +75,7 @@ interface BrainProfile {
 | **Acts directly** | `full`   | Uses every tool without asking. Emails and messages still follow "Review before sending".                           |
 | **Asks first**    | `assist` | For a client nobody watches (a bot, a scheduled agent). Reads freely; asks you before changing or sending anything. |
 | **Notes only**    | `memory` | Reads, and saves notes, facts and About you. Cannot act in your apps.                                               |
-| **Read only**     | `read`   | Reads.                                                                                                              |
+| **Read only**     | `read`   | Reads your brain and apps. Changes nothing.                                                                        |
 
 Le mode garde tous ses comportements actuels (lot A et lot B) : en Asks first, audit écrit avant chaque action, budgets, contenu externe encadré, notes d'agent séparées. Les règles affinent outil par outil, dans les limites du §1.5.
 

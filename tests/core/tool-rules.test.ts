@@ -379,12 +379,31 @@ describe("PRF-05 — shouldPropose", () => {
 
 describe("PRF-04 — refusal texts", () => {
   it("PRF-04 — blocked_by_profile names the profile and Profiles", () => {
-    const t = accessRefusalText("gmail_send", "blocked_by_profile", "full", "captain");
-    expect(t).toContain('"gmail_send"');
-    expect(t).toContain('("captain")');
-    expect(t).toMatch(/the profile/);
-    expect(t).toMatch(/Kebab House → Profiles/);
-    expect(accessRefusalText("x", "blocked_by_profile", "full")).not.toContain("(");
+    const t = accessRefusalText("gmail_send", "blocked_by_profile", "full", "Captain");
+    expect(t).toBe(
+      'Tool "gmail_send" is blocked by this client\'s profile "Captain". The owner can change it in Kebab House → Profiles.'
+    );
+    expect(accessRefusalText("x", "blocked_by_profile", "full")).toBe(
+      'Tool "x" is blocked by this client\'s profile. The owner can change it in Kebab House → Profiles.'
+    );
+  });
+
+  it("Review — a mode-hidden tool of a profiled client names the profile, its mode and Profiles", () => {
+    expect(accessRefusalText("vault_write", "read_only", "read", "Captain")).toBe(
+      'Tool "vault_write" changes things, and this client\'s profile "Captain" (Read only) can only read. The owner can change it in Kebab House → Profiles.'
+    );
+    expect(accessRefusalText("t", "memory_only", "memory", "Notes")).toMatch(
+      /profile "Notes" \(Notes only\) can read and save to About you/
+    );
+    expect(accessRefusalText("t", "admin_only", "assist", "Bot")).toMatch(
+      /profile "Bot" \(Asks first\) does not act directly.*Kebab House → Profiles/
+    );
+    expect(accessRefusalText("t", "assist_open", "assist", "Bot")).toMatch(
+      /profile "Bot" asks first.*Kebab House → Profiles/
+    );
+    expect(accessRefusalText("t", "not_listed", "assist", "Bot")).toMatch(
+      /tool list of this client's profile "Bot".*Profiles/
+    );
   });
 
   it("PRF-04 — approval_needs_link_mode explains confirm mode", () => {

@@ -243,6 +243,8 @@ export async function offerApproval(opts: {
       payload: { args: stored, attachments },
       requestedBy: meta?.label ?? meta?.tokenId ?? null,
       requesterDeviceId: deviceId,
+      profileName: meta?.profileName ?? null,
+      clientName: meta?.client?.name ?? meta?.client?.uaName ?? null,
       ttlSeconds: ttl,
       // AGT-07: no trace, no preview for an unattended agent.
       traceRequired: opts.traceRequired ?? assist,

@@ -253,7 +253,10 @@ describe("PRF-11 — create-preset { profileId }", () => {
     expect(body.deviceId).toMatch(/^dev_/);
     await expectMirrored(body.tokenId, pid);
     expect(entry(body.tokenId)!.vaultWrite).not.toEqual(["Elsewhere/"]);
-    expect(await profileExists("cos-rules")).toBe(false);
+    // cos-rules comes with the Asks first profile (review: the bot keeps the
+    // chief-of-staff instructions), and the client serves it through it.
+    expect(await profileExists("cos-rules")).toBe(true);
+    expect(entry(body.tokenId)!.profiles).toEqual(["default", "cos-rules"]);
     await runBrainProfilesMigration();
     expect(entry(body.tokenId)!.profileId).toBe(pid);
   });

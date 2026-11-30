@@ -604,7 +604,12 @@ async function runStep(
     if (!decision.allowed) {
       throw new Error(
         `tool "${step.toolName}" needs a higher access level than this client has (${gate.access}): ` +
-          accessRefusalText(step.toolName, decision.reason, gate.access, callerMeta.profileId)
+          accessRefusalText(
+            step.toolName,
+            decision.reason,
+            gate.access,
+            callerMeta.profileName ?? callerMeta.profileId
+          )
       );
     }
     // Profiles v3 (spec §1.5 rule 4): a step cannot wait for the owner's

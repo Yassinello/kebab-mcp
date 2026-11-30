@@ -121,11 +121,18 @@ describe("PRF-09 — /api/admin/profiles", () => {
     expect(body.approvalMode).toBe("link");
     expect(body.defaultProfileId).toBe("default");
     const def = body.profiles.find((p) => p.id === "default")!;
-    expect(def).toMatchObject({ name: "Assistant", role: null, mode: "full", custom: false });
+    expect(def).toMatchObject({
+      name: "Assistant",
+      role: null,
+      mode: "full",
+      custom: false,
+      summary: "As its mode",
+    });
     expect(def.clients).toEqual([
       {
         id: MAIN_ID,
-        label: "unnamed",
+        // No label of its own: named "Main key" (review).
+        label: "Main key",
         clientName: null,
         kind: "token",
         lastSeenAt: null,
@@ -136,6 +143,32 @@ describe("PRF-09 — /api/admin/profiles", () => {
     const migrated = body.profiles.find((p) => p.id.startsWith("m-"))!;
     expect(migrated).toMatchObject({ mode: "read", origin: "migration", name: "Read only" });
     expect(migrated.clients.map((c) => c.id)).toEqual([OTHER_ID]);
+  });
+
+  it("Review — a new Asks first profile is not Custom; the summary counts what changes", async () => {
+    await create({ name: "Captain", mode: "assist" });
+    const captain = await create({ name: "Tuned", mode: "full" });
+    const patch = await call(
+      PATCH,
+      "PATCH",
+      `/api/admin/profiles/${captain.id}`,
+      {
+        rules: { vault_write: "approval", vault_delete: "blocked" },
+        groupRules: { "google:write": "approval" },
+        connectors: ["vault", "google"],
+      },
+      { id: captain.id }
+    );
+    expect(patch.status).toBe(200);
+    const body = (await (await call(LIST, "GET", "/api/admin/profiles")).json()) as {
+      profiles: { id: string; custom: boolean; summary: string }[];
+    };
+    const byId = new Map(body.profiles.map((p) => [p.id, p]));
+    expect(byId.get("captain")).toMatchObject({ custom: false, summary: "As its mode" });
+    expect(byId.get("tuned")).toMatchObject({
+      custom: true,
+      summary: "Asks before 1 tool, 1 group · 1 blocked · Only 2 apps",
+    });
   });
 
   it("POST creates (201); 400 with the field on a bad value; 403 with a key in a header", async () => {
@@ -251,6 +284,7 @@ describe("PRF-09 — /api/admin/profiles", () => {
       approvalMode: string;
       groups: {
         id: string;
+        label: string;
         enabled: boolean;
         accountsSupported: boolean;
         read: { name: string; state: string; description: string }[];
@@ -264,6 +298,21 @@ describe("PRF-09 — /api/admin/profiles", () => {
       expect.arrayContaining(["my_context_update", "memory_remember", "vault_write"])
     );
     expect(brain!.write.every((t) => t.state === "blocked")).toBe(true);
+    // Review: plain-English titles, never the raw name.
+    const titles = new Map(
+      [...body.groups.flatMap((g) => [...g.read, ...g.write])].map((t) => [
+        t.name,
+        (t as { title?: string }).title,
+      ])
+    );
+    expect(titles.get("my_context_update")).toBe("Update About you");
+    expect(titles.get("vault_write")).toBe("Write a note");
+    expect(titles.get("vault_append")).toBe("Append to a note");
+    expect(titles.get("vault_move")).toBe("Move a note");
+    expect(titles.get("save_article")).toBe("Save a web article");
+    for (const [name, title] of titles) expect(title, name).not.toBe(name);
+    // The context connector is "About you" in the grid.
+    expect(body.groups.find((g) => g.id === "context")).toMatchObject({ label: "About you" });
     const vault = connectors.find((c) => c.id === "vault")!;
     expect(vault.enabled).toBe(true);
     expect(vault.read.find((t) => t.name === "vault_read")).toMatchObject({

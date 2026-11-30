@@ -271,9 +271,10 @@ describe("AGT-02 — the transport's approval gate for an assist device", () => 
     expect((await listTools(TOKENS.assist)).map((t) => t.name)).toEqual(["pb_read"]);
     const r = await call(TOKENS.assist, "pb_invite", { title: "x" });
     expect(r.isError).toBe(true);
-    // Not registered for this request: the SDK rejects it before our code
-    // (spec §7.8); the gate's own refusal text is tested in tool-access.
-    expect(r.text).toMatch(/not found/);
+    // Not registered for this request, but the transport answers the gate's
+    // own refusal (Profiles v3), not the SDK's "not found".
+    expect(r.text).not.toMatch(/not found/);
+    expect(r.text).toMatch(/KEBAB_APPROVAL_MODE=confirm/);
     expect(ran).toEqual([]);
   });
 

@@ -259,8 +259,9 @@ describe("AGT-08 — vault zones at the transport", () => {
       content: "x",
     });
     expect(r.isError).toBe(true);
-    // Hidden from its tools/list, so the SDK rejects the call before the gate.
-    expect(r.text).toMatch(/not found|vault write folder/);
+    // Hidden from its tools/list: the transport answers the gate's refusal.
+    expect(r.text).toMatch(/vault write folder/);
+    expect(r.text).not.toMatch(/not found/);
     expect(await kv.get("vault:note:Agents/x/a.md")).toBeNull();
   });
 

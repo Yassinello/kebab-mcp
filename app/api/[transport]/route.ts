@@ -26,6 +26,7 @@ import {
 } from "@/core/token-scope";
 import { accessRefusalText, decideToolAccess } from "@/core/tool-access";
 import { toolGateContext } from "@/core/tool-gate-context";
+import { refuseHiddenTools, type HiddenToolRefusal } from "@/core/hidden-tool-refusal";
 import { assistCallRefusal } from "@/core/assist-guards";
 import { isGatedCall, proposalIdOf, runGatedToolCall } from "@/core/assist-transport";
 import { recordToolCallAudit } from "@/core/call-audit";
@@ -201,6 +202,11 @@ async function buildHandler(
 
   return createMcpHandler(
     (server) => {
+      // Profiles v3 (§1.4): tools the gate hides from this caller. A call
+      // for one of them gets the gate's refusal (it names the profile and
+      // says why) instead of the SDK's "not found" — see below.
+      const hidden = new Map<string, HiddenToolRefusal>();
+      const registered = new Set<string>();
       for (const pack of enabledPacks) {
         // v0.20: connectors outside this token's scope are not registered —
         // their tools/prompts/resources never appear in tools/list. A `null`
@@ -212,7 +218,27 @@ async function buildHandler(
           // gate allows (and is refused below if it calls another one).
           // Profiles v3: the profile's rules included.
           const listing = decideToolAccess(tool, gate, pack.manifest.id);
-          if (!listing.allowed) continue;
+          if (!listing.allowed) {
+            const meta = getCallerMeta();
+            hidden.set(tool.name, {
+              text: accessRefusalText(
+                tool.name,
+                listing.reason,
+                gate.access,
+                meta?.profileName ?? meta?.profileId
+              ),
+              onRefused: (params) =>
+                recordToolCallAudit({
+                  meta: getCallerMeta(),
+                  tool,
+                  params,
+                  outcome: "refused",
+                  reason: listing.reason,
+                }),
+            });
+            continue;
+          }
+          registered.add(tool.name);
           const desc = tool.deprecated
             ? `[DEPRECATED: ${tool.deprecated}] ${tool.description}`
             : tool.description;
@@ -312,7 +338,7 @@ async function buildHandler(
                             tool.name,
                             decision.reason,
                             callGate.access,
-                            callMeta?.profileId
+                            callMeta?.profileName ?? callMeta?.profileId
                           ),
                         }),
                       },
@@ -439,6 +465,12 @@ async function buildHandler(
           }
         }
       }
+
+      // Profiles v3 (§1.4): a hidden tool is "blocked by the profile" (or
+      // hidden by its mode), not "not found". A name another pack registered
+      // stays with that pack; unknown names keep the SDK's answer.
+      for (const name of registered) hidden.delete(name);
+      refuseHiddenTools(server, hidden);
 
       // Phase 50 / MCP-01: collect every enabled connector's optional
       // resources provider and wire up the resources/list + resources/read

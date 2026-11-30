@@ -307,6 +307,49 @@ describe("PRF-04 — the matrix at the transport: listing and calling agree", ()
   });
 });
 
+describe("Review — a hidden tool is refused with the gate's reason, not 'not found'", () => {
+  it("a Blocked tool names the profile and Profiles", async () => {
+    overrides.set(idOf(TOKENS.full), {
+      rules: { t_draft: "blocked" },
+      profileId: "captain",
+      profileName: "Captain",
+    });
+    expect((await listTools(TOKENS.full)).map((t) => t.name)).not.toContain("t_draft");
+    const r = await call(TOKENS.full, "t_draft", { title: "x" });
+    expect(r.isError).toBe(true);
+    expect(r.body.error).toBe(
+      'Tool "t_draft" is blocked by this client\'s profile "Captain". The owner can change it in Kebab House → Profiles.'
+    );
+    expect(r.text).not.toMatch(/not found/);
+    expect(ran).toEqual([]);
+  });
+
+  it("a tool the mode hides answers the mode's wording (Read only)", async () => {
+    const token = matrixToken("read", "none");
+    await setEntry(token, { access: "read", deviceId: "dev_m_read_none" });
+    overrides.set(idOf(token), { profileId: "reader", profileName: "Reader" });
+    const r = await call(token, "vault_write", { title: "x" });
+    expect(r.isError).toBe(true);
+    expect(r.body.error).toBe(
+      'Tool "vault_write" changes things, and this client\'s profile "Reader" (Read only) can only read. The owner can change it in Kebab House → Profiles.'
+    );
+    expect(ran).toEqual([]);
+  });
+
+  it("a truly unknown tool is still 'not found'", async () => {
+    const r = await call(TOKENS.full, "no_such_tool", {});
+    expect(r.isError).toBe(true);
+    expect(r.text).toMatch(/Tool no_such_tool not found/);
+  });
+
+  it("allowed tools still run through the wrapped handler", async () => {
+    setRules(TOKENS.full, { t_draft: "blocked" });
+    const r = await call(TOKENS.full, "t_read", { title: "x" });
+    expect(r.isError).toBe(false);
+    expect(ran.map((x) => x.tool)).toEqual(["t_read"]);
+  });
+});
+
 describe("PRF-05 — Needs approval for a full caller", () => {
   beforeEach(() => {
     setRules(TOKENS.full, { t_draft: "approval", t_read: "approval" });
@@ -343,6 +386,19 @@ describe("PRF-05 — Needs approval for a full caller", () => {
     });
     // Default lifetime: 15 minutes.
     expect(rec.expiresAt - rec.createdAt).toBe(15 * 60 * 1000);
+  });
+
+  it("Review — the Inbox entry keeps the requester's profile name", async () => {
+    overrides.set(idOf(TOKENS.full), {
+      rules: { t_draft: "approval" },
+      profileId: "captain",
+      profileName: "Captain",
+    });
+    const r = await call(TOKENS.full, "t_draft", { title: "x" });
+    const id = String(r.body.preview_id);
+    expect((await approvals.listApprovalIndex()).find((e) => e.id === id)).toMatchObject({
+      profileName: "Captain",
+    });
   });
 
   it("PRF-05 — approve: the STORED arguments run once; arguments passed then are ignored", async () => {

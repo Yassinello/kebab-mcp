@@ -99,7 +99,7 @@ function text(t: string): ToolResult {
  * owner signs in as usual.
  */
 export function dashboardLink(
-  tab: "connectors" | "profile" | "devices" | "skills",
+  tab: "connectors" | "profile" | "profiles" | "devices" | "skills",
   extra: { connector?: string; panel?: string } = {}
 ): string {
   const origin = getRequestOrigin() ?? getPublicOrigin();
@@ -154,7 +154,7 @@ async function profileGuidance(profileName: string): Promise<string> {
     'Keep it concise Markdown (under ~400 words) with the headings "Role", "Current projects", "Recurring tasks", "Preferences", "Never".',
     "Show the draft to the user and ask for corrections. Only once they approve it, save it with my_context_update (mode: replace).",
     `This client writes to the profile "${profileName}". Existing profiles: ${hats}.`,
-    `If the user wears several hats (e.g. personal and a company), tell them to add one profile per hat on the Profile page of their dashboard (${dashboardLink("profile")}) and to choose which profile each client uses in Devices. Do not try to create other profiles yourself.`,
+    `If the user wears several hats (e.g. personal and a company), tell them to add one profile per hat in Kebab House → Profiles (${dashboardLink("profiles")}) and to choose which profile each client uses in Kebab House → AI clients. Do not try to create other profiles yourself.`,
   ];
   if (!canWriteMemory()) {
     lines.push(

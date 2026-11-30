@@ -38,7 +38,7 @@ async function getHandler(): Promise<Response> {
   await runBrainProfilesMigration();
   const [profiles, clients] = await Promise.all([listBrainProfiles(), clientsByProfile()]);
   return NextResponse.json({
-    profiles: profiles.map((p) => summaryOf(p, clients.get(p.id) ?? [])),
+    profiles: await Promise.all(profiles.map((p) => summaryOf(p, clients.get(p.id) ?? []))),
     approvalMode: approvalModeOrConfirm(),
     defaultProfileId: DEFAULT_BRAIN_PROFILE_ID,
   });
