@@ -2,6 +2,13 @@
 
 All notable changes to Kebab House (formerly Kebab MCP).
 
+## [0.1.35](https://github.com/Yassinello/doggybrain/compare/v0.1.34...v0.1.35) (2026-12-01)
+
+
+### Bug Fixes
+
+* hardening after the v0.1.32 audit (access, data, ops, Runner, secrets at rest) ([#126](https://github.com/Yassinello/doggybrain/issues/126)) ([98a1171](https://github.com/Yassinello/doggybrain/commit/98a1171f25a2e518b3e36608dbf82b80d7382d1f))
+
 ## [0.1.34](https://github.com/Yassinello/doggybrain/compare/v0.1.33...v0.1.34) (2026-12-01)
 
 
