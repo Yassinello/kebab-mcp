@@ -43,7 +43,7 @@ import {
 } from "@modelcontextprotocol/server";
 import type { ApprovalSummary } from "./approvals";
 import { getProtocolGeneration } from "./protocol-generation";
-import { revealSegments } from "./proposal-text";
+import { oneLineJson, oneLineName, revealSegments } from "./proposal-text";
 import { getSigningSecret } from "./signing-secret";
 import type { CallerMeta } from "./token-scope";
 
@@ -249,42 +249,66 @@ export async function verifyInClientState(
 
 // ── what the human reads ─────────────────────────────────────────────
 
-/** Invisible and direction characters shown as `[U+XXXX]` (as in the Inbox). */
+/**
+ * Text made safe to show: invisible and direction characters become
+ * `[U+XXXX]` (as in the Inbox), and an HTML comment — hidden once a client
+ * renders the message as Markdown — is marked and its `<!--` escaped so it
+ * stays visible.
+ */
 function reveal(s: string): string {
   return revealSegments(s)
-    .map((x) => x.text)
-    .join("");
+    .map((x) => (x.mark === "comment" ? `[hidden comment] ${x.text}` : x.text))
+    .join("")
+    .replace(/<!--/g, "<\\!--");
 }
 
-function valueText(v: unknown): string {
-  if (typeof v === "string") return v;
-  if (Array.isArray(v) && v.every((x) => typeof x === "string")) return v.join(", ");
-  return JSON.stringify(v) ?? String(v);
+/** A single-line field: one line of JSON (quoted, newlines escaped), revealed. */
+function field(v: unknown): string {
+  return reveal(oneLineJson(v));
+}
+
+/** Who asks: the client and the profile, as the human should read them. */
+export interface InClientRequester {
+  client: string | null;
+  profile: string | null;
 }
 
 /**
  * The elicitation message: the same fields as the approval page (tool,
  * sending account, target, every detail, exact text), never truncated —
- * the human approves exactly what runs.
+ * the human approves exactly what runs. Every value that came from the
+ * request (recipient, account, details, client and profile names) is one
+ * line of JSON, so it can never fake another field line; the exact text is
+ * shown as a quote (every line starts with `> `), never as the message's
+ * own lines.
  */
 export function inClientMessage(
   tool: string,
   summary: ApprovalSummary,
-  who: string | null
+  who: InClientRequester | null
 ): string {
+  const asker = [
+    who?.client ? `the AI client ${field(who.client)}` : "your AI client",
+    who?.profile ? `(profile ${field(who.profile)})` : null,
+  ]
+    .filter(Boolean)
+    .join(" ");
   const lines: string[] = [
-    `Doggybrain: ${who ? reveal(who) : "your AI client"} asks your approval to use ${tool}.`,
+    `Doggybrain: ${asker} asks your approval to use ${reveal(oneLineName(tool))}.`,
     "",
-    `To: ${reveal(summary.recipient || "(see below)")}`,
+    `To: ${summary.recipient ? field(summary.recipient) : "(see below)"}`,
   ];
-  if (summary.account) lines.push(`From: ${reveal(summary.account)}`);
+  if (summary.account) lines.push(`From: ${field(summary.account)}`);
   for (const [k, v] of Object.entries(summary.details)) {
     // The transport gate's `arguments` are already the text below.
     if (k === "arguments" && summary.text !== null) continue;
-    lines.push(`${k.replace(/_/g, " ")}: ${reveal(valueText(v))}`);
+    lines.push(`${reveal(oneLineName(k))}: ${field(v)}`);
   }
   if (summary.text !== null && summary.text !== "") {
-    lines.push("", reveal(summary.text));
+    lines.push("", 'Exact text (quoted, each line starts with "> "):');
+    for (const line of summary.text.split(/\r\n|\r|\n|\u2028|\u2029/)) {
+      lines.push(`> ${reveal(line)}`);
+    }
   }
   lines.push(
     "",

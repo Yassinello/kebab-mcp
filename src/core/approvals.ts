@@ -18,7 +18,12 @@
  * Record lifecycle:  pending ──approve──▶ approved ──consume──▶ consumed
  *                       └─────reject (deleted)──┘
  * Consumption is guarded by a separate SETNX marker so two concurrent
- * executions of the same approved preview cannot both win.
+ * executions of the same approved preview cannot both win. A reject also
+ * leaves a short-lived `approvals:rejected:<id>` marker: an approval that
+ * races it (e.g. answered in the AI client while the owner rejects in the
+ * Inbox) is a compare-and-set that fails once the record changed, and
+ * neither `decide("approve")` nor `consume` proceed while the marker exists
+ * — a rejected preview cannot be brought back.
  *
  * AGT-02: a preview records the stable id of the device that asked for it
  * (`requesterDeviceId`); only that device may consume it (checked by
@@ -49,6 +54,7 @@ const SIGNATURE_DOMAIN = "kebab-approval-link:v1";
 
 const KEY_PREFIX = "approvals:";
 const CONSUMED_PREFIX = "approvals:consumed:";
+const REJECTED_PREFIX = "approvals:rejected:";
 
 const ID_RE = /^[a-f0-9]{32}$/;
 const TENANT_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
@@ -406,15 +412,30 @@ export async function getPreview(id: string): Promise<ApprovalRecord | null> {
 
 export type DecideResult =
   | { ok: true; record: ApprovalRecord | null }
-  | { ok: false; reason: "not_found" | "already_consumed" };
+  | { ok: false; reason: "not_found" | "already_consumed" | "rejected" };
+
+function rejectedKey(id: string): string {
+  return `${REJECTED_PREFIX}${id}`;
+}
+
+async function wasRejected(kv: KVStore, id: string): Promise<boolean> {
+  return (await kv.get(rejectedKey(id))) !== null;
+}
+
+function liveRecord(raw: string | null): ApprovalRecord | null {
+  const rec = parseRecord(raw);
+  return rec && rec.expiresAt > Date.now() ? rec : null;
+}
 
 /**
  * Record the user's decision. `approve` marks a pending preview approved
- * (idempotent); `reject` deletes the record (and its text) and marks its
- * index entry rejected — the trace stays (AGT-07). A consumed preview
- * cannot be changed. `channel` names where the decision was made when it
- * is not the Inbox or the approval page ("in client"): kept on the index
- * entry and the audit event.
+ * (idempotent) with a compare-and-set on the record as it was read: it
+ * fails when the record changed meanwhile, and a rejected preview is never
+ * approved again. `reject` first leaves the rejected marker, then deletes
+ * the record (and its text) and marks its index entry rejected — the trace
+ * stays (AGT-07). A consumed preview cannot be changed. `channel` names
+ * where the decision was made when it is not the Inbox or the approval
+ * page ("in client"): kept on the index entry and the audit event.
  */
 export async function decide(
   id: string,
@@ -422,11 +443,15 @@ export async function decide(
   opts: { channel?: string } = {}
 ): Promise<DecideResult> {
   const via = opts.channel ? { decidedVia: opts.channel } : {};
-  const rec = await getPreview(id);
+  if (!isApprovalId(id)) return { ok: false, reason: "not_found" };
+  const kv = getContextKVStore();
+  const raw = await kv.get(recordKey(id));
+  const rec = liveRecord(raw);
   if (!rec) return { ok: false, reason: "not_found" };
   if (rec.status === "consumed") return { ok: false, reason: "already_consumed" };
-  const kv = getContextKVStore();
   if (decision === "reject") {
+    // The marker first: an approval or a consumption racing this reject sees it.
+    await kv.set(rejectedKey(id), JSON.stringify({ at: Date.now() }), remainingTtl(rec) + 60);
     await kv.delete(recordKey(id));
     await transitionIndex(
       id,
@@ -436,9 +461,34 @@ export async function decide(
     );
     return { ok: true, record: null };
   }
+  if (await wasRejected(kv, id)) return { ok: false, reason: "rejected" };
   if (rec.status === "approved") return { ok: true, record: rec };
   const next: ApprovalRecord = { ...rec, status: "approved", decidedAt: Date.now() };
-  await kv.set(recordKey(id), JSON.stringify(next), remainingTtl(next));
+  const nextRaw = JSON.stringify(next);
+  let written: boolean;
+  if (typeof kv.compareAndSet === "function") {
+    written = await kv.compareAndSet(recordKey(id), raw!, nextRaw, remainingTtl(next));
+  } else {
+    // No atomic compare-and-set: re-read right before the write; the
+    // rejected marker (checked again below and by `consume`) closes the gap.
+    written = (await kv.get(recordKey(id))) === raw;
+    if (written) await kv.set(recordKey(id), nextRaw, remainingTtl(next));
+  }
+  if (!written) {
+    // Changed meanwhile: rejected (deleted), consumed, or approved by a
+    // concurrent decision (that one is fine — approve is idempotent).
+    const fresh = liveRecord(await kv.get(recordKey(id)));
+    if (fresh?.status === "approved" && !(await wasRejected(kv, id))) {
+      return { ok: true, record: fresh };
+    }
+    if (fresh?.status === "consumed") return { ok: false, reason: "already_consumed" };
+    return { ok: false, reason: (await wasRejected(kv, id)) ? "rejected" : "not_found" };
+  }
+  if (await wasRejected(kv, id)) {
+    // A reject landed between our read and our write: it wins.
+    await kv.delete(recordKey(id));
+    return { ok: false, reason: "rejected" };
+  }
   await transitionIndex(
     id,
     { status: "approved", decidedAt: next.decidedAt!, ...via },
@@ -459,6 +509,7 @@ export type ConsumeResult =
 /**
  * Atomically take an approved preview for execution. Single use: the first
  * caller wins the SETNX marker, every later call gets `already_consumed`.
+ * A preview with a rejected marker is never taken (`not_found`).
  */
 export async function consume(id: string, tool: string): Promise<ConsumeResult> {
   const rec = await getPreview(id);
@@ -468,6 +519,7 @@ export async function consume(id: string, tool: string): Promise<ConsumeResult> 
   if (rec.status !== "approved") return { ok: false, reason: "pending", record: rec };
 
   const kv = getContextKVStore();
+  if (await wasRejected(kv, id)) return { ok: false, reason: "not_found" };
   const marker = `${CONSUMED_PREFIX}${id}`;
   const value = JSON.stringify({ at: Date.now() });
   const ttlSeconds = remainingTtl(rec) + 60;
@@ -481,7 +533,9 @@ export async function consume(id: string, tool: string): Promise<ConsumeResult> 
 
   // Re-read: a reject that landed between the first read and the claim wins.
   const fresh = await getPreview(id);
-  if (!fresh || fresh.status !== "approved") return { ok: false, reason: "not_found" };
+  if (!fresh || fresh.status !== "approved" || (await wasRejected(kv, id))) {
+    return { ok: false, reason: "not_found" };
+  }
   const consumed: ApprovalRecord = { ...fresh, status: "consumed", consumedAt: Date.now() };
   // Keep only a tombstone (replays read "already used"): the message text
   // does not outlive its execution in KV.

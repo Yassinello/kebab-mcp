@@ -2,7 +2,13 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 
 const { kv, config, tenant } = vi.hoisted(() => ({
-  kv: { store: new Map<string, string>() },
+  kv: {
+    store: new Map<string, string>(),
+    /** Called after each `get` (to interleave a concurrent decision). */
+    afterGet: null as null | ((k: string) => Promise<void>),
+    /** Offer an atomic compare-and-set (else the re-read fallback runs). */
+    cas: false,
+  },
   config: new Map<string, string>(),
   tenant: { id: null as string | null },
 }));
@@ -11,7 +17,21 @@ vi.mock("@/core/request-context", () => ({
   getCurrentTenantId: () => tenant.id,
   getContextKVStore: () => ({
     kind: "filesystem",
-    get: async (k: string) => kv.store.get(`${tenant.id ?? ""}:${k}`) ?? null,
+    get: async (k: string) => {
+      const v = kv.store.get(`${tenant.id ?? ""}:${k}`) ?? null;
+      const hook = kv.afterGet;
+      if (hook) await hook(k);
+      return v;
+    },
+    get compareAndSet() {
+      if (!kv.cas) return undefined;
+      return async (k: string, expected: string, v: string) => {
+        const key = `${tenant.id ?? ""}:${k}`;
+        if (kv.store.get(key) !== expected) return false;
+        kv.store.set(key, v);
+        return true;
+      };
+    },
     set: async (k: string, v: string) => void kv.store.set(`${tenant.id ?? ""}:${k}`, v),
     delete: async (k: string) => void kv.store.delete(`${tenant.id ?? ""}:${k}`),
     list: async () => [],
@@ -43,6 +63,8 @@ const summary = { account: "a1", recipient: "Jane", text: "Hi", details: {} };
 
 beforeEach(() => {
   kv.store.clear();
+  kv.afterGet = null;
+  kv.cas = false;
   config.clear();
   tenant.id = null;
 });
@@ -79,6 +101,36 @@ describe("lifecycle", () => {
     await decide(rec.id, "reject");
     expect(await getPreview(rec.id)).toBeNull();
     expect(await consume(rec.id, "t")).toMatchObject({ ok: false, reason: "not_found" });
+  });
+
+  for (const cas of [true, false]) {
+    it(`an approve racing a reject never resurrects the preview (${cas ? "compare-and-set" : "re-read fallback"})`, async () => {
+      kv.cas = cas;
+      const rec = await createPreview({ tool: "t", summary, payload: { args: { text: "Hi" } } });
+      // The reject lands after the approve read the pending record and
+      // checked for a rejected marker, right before its write.
+      let fired = false;
+      kv.afterGet = async (k) => {
+        if (fired || k !== `approvals:rejected:${rec.id}`) return;
+        fired = true;
+        kv.afterGet = null;
+        expect(await decide(rec.id, "reject")).toMatchObject({ ok: true });
+      };
+      expect(await decide(rec.id, "approve")).toMatchObject({ ok: false, reason: "rejected" });
+      expect(await getPreview(rec.id)).toBeNull();
+      expect(await consume(rec.id, "t")).toMatchObject({ ok: false });
+      expect(await decide(rec.id, "approve")).toMatchObject({ ok: false });
+    });
+  }
+
+  it("consume refuses a preview with a rejected marker, even if the record came back", async () => {
+    const rec = await createPreview({ tool: "t", summary, payload: {} });
+    await decide(rec.id, "approve");
+    const approved = kv.store.get(`:approvals:${rec.id}`)!;
+    await decide(rec.id, "reject");
+    kv.store.set(`:approvals:${rec.id}`, approved); // e.g. a stale write landing late
+    expect(await consume(rec.id, "t")).toMatchObject({ ok: false, reason: "not_found" });
+    expect(await decide(rec.id, "approve")).toMatchObject({ ok: false, reason: "rejected" });
   });
 
   it("expires after 15 minutes even when the KV ignores TTLs", async () => {

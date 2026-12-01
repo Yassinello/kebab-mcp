@@ -25,11 +25,13 @@ interface Loaded {
   profile: { approvalChannel?: Channel | undefined; mode: ProfileMode };
 }
 
-const OPTIONS: { value: Channel; label: string; hint: string }[] = [
+const OPTIONS: { value: Channel; label: string; hint: string; caution?: string }[] = [
   {
     value: "client",
     label: "In the AI client (recommended)",
     hint: "Claude and other clients that can ask you show the request in the conversation: you approve or decline there. Clients that cannot ask you fall back to the Inbox.",
+    caution:
+      "This trusts the AI app's screen: software that runs unattended may answer by itself, so give it Asks first or In the Inbox.",
   },
   {
     value: "inbox",
@@ -117,6 +119,14 @@ export function ProfileApprovalChannel({
                 <span className="min-w-0">
                   <span className="font-medium">{o.label}</span>
                   <span className="block text-text-dim">{o.hint}</span>
+                  {o.caution && (
+                    <span
+                      className="mt-1 block text-text-dim"
+                      data-testid="approval-channel-caution"
+                    >
+                      {o.caution}
+                    </span>
+                  )}
                 </span>
               </label>
             ))}

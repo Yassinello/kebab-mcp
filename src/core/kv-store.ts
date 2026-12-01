@@ -104,7 +104,8 @@ export interface KVStore {
   ): Promise<{ ok: true } | { ok: false; existing: string }>;
   /**
    * Atomic compare-and-set: write `value` only while the key still holds
-   * exactly `expected` (a durable write, no TTL). Returns true when written.
+   * exactly `expected`. Returns true when written. Without `ttlSeconds`
+   * the write is durable (no TTL); with it, the key expires as on `set`.
    *
    * Upstash runs it as one Lua script (EVAL) — genuinely atomic.
    * FilesystemKV compares and writes under its write queue (atomic within
@@ -112,9 +113,15 @@ export interface KVStore {
    * re-read right before the write.
    *
    * Profiles v3: used by the migration to add `profileId` to a client entry
-   * without undoing a revoke or a suspension written meanwhile.
+   * without undoing a revoke or a suspension written meanwhile. Approvals:
+   * used to approve a preview without resurrecting one rejected meanwhile.
    */
-  compareAndSet?(key: string, expected: string, value: string): Promise<boolean>;
+  compareAndSet?(
+    key: string,
+    expected: string,
+    value: string,
+    ttlSeconds?: number | undefined
+  ): Promise<boolean>;
   /**
    * Cursor-based key scanning. Safer than `list()` for large key sets
    * because it avoids the O(N) KEYS command on Redis.
@@ -500,10 +507,15 @@ class FilesystemKV implements KVStore {
   }
 
   /** Compare-and-set under the write queue (atomic within this process). */
-  async compareAndSet(key: string, expected: string, value: string): Promise<boolean> {
+  async compareAndSet(
+    key: string,
+    expected: string,
+    value: string,
+    ttlSeconds?: number
+  ): Promise<boolean> {
     return this.mutate<boolean>((map, now) => {
       if (liveValue(map[key], now) !== expected) return { result: false, changed: false };
-      map[key] = withTtl(value, undefined, now);
+      map[key] = withTtl(value, ttlSeconds, now);
       this.dirtyKeys.add(key);
       return { result: true, changed: true };
     }, true);
@@ -824,7 +836,19 @@ class UpstashKV implements KVStore, RawRedis {
   }
 
   /** Compare-and-set in one Lua script: GET, compare, SET — atomic on Redis. */
-  async compareAndSet(key: string, expected: string, value: string): Promise<boolean> {
+  async compareAndSet(
+    key: string,
+    expected: string,
+    value: string,
+    ttlSeconds?: number
+  ): Promise<boolean> {
+    if (ttlSeconds !== undefined && ttlSeconds > 0) {
+      const script =
+        "if redis.call('GET', KEYS[1]) == ARGV[1] then redis.call('SET', KEYS[1], ARGV[2], 'EX', ARGV[3]) return 1 else return 0 end";
+      const ttl = Math.max(1, Math.ceil(ttlSeconds));
+      const result = await this.call(["EVAL", script, 1, key, expected, value, ttl]);
+      return result === 1 || result === "1";
+    }
     const script =
       "if redis.call('GET', KEYS[1]) == ARGV[1] then redis.call('SET', KEYS[1], ARGV[2]) return 1 else return 0 end";
     const result = await this.call(["EVAL", script, 1, key, expected, value]);
@@ -1011,8 +1035,8 @@ function wrapWithTracing(kv: KVStore): KVStore {
       });
   }
   if (typeof kv.compareAndSet === "function") {
-    wrapped.compareAndSet = (key, expected, value) =>
-      withSpan("kv.write", () => kv.compareAndSet!(key, expected, value), {
+    wrapped.compareAndSet = (key, expected, value, ttlSeconds) =>
+      withSpan("kv.write", () => kv.compareAndSet!(key, expected, value, ttlSeconds), {
         "kv.kind": kv.kind,
         "kv.op": "compareAndSet",
         "kv.key_prefix": keyPrefix2(key),
@@ -1238,9 +1262,9 @@ class TenantKVStore implements KVStore {
     );
   }
 
-  compareAndSet(key: string, expected: string, value: string) {
+  compareAndSet(key: string, expected: string, value: string, ttlSeconds?: number) {
     return (
-      this.inner.compareAndSet?.(this.pk(key), expected, value) ??
+      this.inner.compareAndSet?.(this.pk(key), expected, value, ttlSeconds) ??
       Promise.reject(new Error("compareAndSet not supported"))
     );
   }

@@ -421,7 +421,13 @@ describe("UX 2026-11: one page container on every tab", () => {
       return out;
     });
     expect(new Set(containers).size).toBe(1);
-    expect(containers[0]).toContain("max-w-6xl");
+    // Fills the width next to the sidebar; a maximum width only from 2200px.
+    expect(containers[0]).toContain("w-full");
+    expect(containers[0]).not.toContain("mx-auto");
+    expect(containers[0]).not.toMatch(/(^|\s)max-w-/);
+    expect(containers[0]).toContain("min-[2200px]:max-w-");
+    expect(containers[0]).toContain("md:pl-6");
+    expect(containers[0]).toContain("md:pr-8");
   });
 
   it("the dashboard page passes no width variant", async () => {

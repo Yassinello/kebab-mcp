@@ -449,7 +449,10 @@ export async function decideConfigProposal(
   decision: "approve" | "reject"
 ): Promise<ConfigDecisionResult> {
   const decided = await decide(id, decision);
-  if (!decided.ok) return { ok: false, error: decided.reason };
+  if (!decided.ok) {
+    // A rejected marker means the record is gone, as far as the owner is concerned.
+    return { ok: false, error: decided.reason === "rejected" ? "not_found" : decided.reason };
+  }
   if (decision === "reject") {
     await recordOutcome(id, { status: "rejected", message: "The owner rejected this change." });
     return { ok: true, status: "rejected", message: "Rejected. Nothing changed." };

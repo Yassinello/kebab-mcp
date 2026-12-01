@@ -36,7 +36,7 @@ export const MANIFESTO: ManifestoBlock[] = [
   { kind: "quote", text: "The runtime is a guest. The brain is home." },
   {
     kind: "p",
-    text: "So Doggybrain is deliberately boring in the right places. Your account, free plans, ten minutes to set up. One link per AI, one leash each: some act, some ask first, some only read. Anything sent in your name waits for your OK. It's open source under the AGPL, because you should be able to read the code that holds your memory, and nobody, me included, should be able to quietly close it later.",
+    text: "So Doggybrain is deliberately boring in the right places. Your account, free plans, ten minutes to set up. One link per AI, one leash each: some act, some ask first, some only read. Anything sent in your name waits for your OK. It's open source under the AGPL, because you should be able to read the code that holds your memory. Every version published stays open, forever.",
   },
   {
     kind: "p",

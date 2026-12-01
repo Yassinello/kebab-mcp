@@ -172,7 +172,7 @@ describe("in-client approval over the real transport", () => {
     >;
     const ask = requests["doggybrain_approval"]!;
     expect(ask.method).toBe("elicitation/create");
-    expect(ask.params.message).toContain("To: paul@example.com");
+    expect(ask.params.message).toContain('To: "paul@example.com"');
     expect(ask.params.message).toContain("Lunch tomorrow?");
     const requestState = first.result?.requestState as string;
     expect(requestState).toMatch(/^dbap1\./);
