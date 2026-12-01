@@ -136,10 +136,11 @@ export default tseslint.config(
     ignores: [".next/", "node_modules/"],
   },
   // SEC-02 allowlist: boot-path + scripts + tests may assign to process.env.
-  // Boot path: src/core/env-store.ts mutates process.env when the dashboard
-  // saves env vars via the FilesystemEnvStore (local dev) — transitional,
-  // removed in v0.11. Scripts run in one-shot CLI contexts where process.env
-  // races are not a concern. Tests need it for isolation.
+  // src/core/env-store.ts mirrors the legacy MCP_AUTH_TOKEN device list into
+  // process.env (transitional, until A-01 moves those keys to the KV);
+  // nothing else writes process.env at runtime (D-02). Scripts run in
+  // one-shot CLI contexts where process.env races are not a concern. Tests
+  // need it for isolation.
   {
     files: [
       "src/core/env-store.ts",
@@ -149,7 +150,6 @@ export default tseslint.config(
       "src/**/*.e2e.test.ts",
       "src/core/test-utils.ts",
       "playwright.config.ts",
-      "app/api/storage/migrate/route.ts",
     ],
     rules: {
       "no-restricted-syntax": "off",

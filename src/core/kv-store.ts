@@ -1051,6 +1051,17 @@ function buildKVStore(): KVStore {
 }
 
 /**
+ * The filesystem KV of a local / Docker instance (`data/kv.json`, or
+ * MYMCP_KV_PATH), whatever KV is active. Used by /api/storage/migrate to
+ * move `cred:*` between it and Upstash (D-02: credentials saved without
+ * Upstash live there, not in `.env`).
+ */
+export function getLocalFilesystemKV(): KVStore {
+  const kvPath = process.env.MYMCP_KV_PATH?.trim();
+  return new FilesystemKV(kvPath || path.resolve(process.cwd(), "data", "kv.json"));
+}
+
+/**
  * The raw Redis command channel of this instance's own Upstash Redis, or
  * null when the KV is not Upstash (file KV, local or Docker without
  * Upstash). Not tenant-scoped.

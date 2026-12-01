@@ -41,8 +41,48 @@ const HSTS_HEADER = {
  */
 const NO_STORE_HEADERS = [{ key: "Cache-Control", value: "no-store, max-age=0" }];
 
+/**
+ * D-01 / D-03 (audit v0.1.32): files that must never enter a server trace,
+ * hence never `.next/standalone` nor the Docker image built from it. Secrets
+ * (`.env*`, the filesystem KV under `data/`), test fixtures and dev tooling.
+ * `scripts/check-standalone-secrets.mjs` checks the result after every
+ * build in CI and inside the Dockerfile.
+ *
+ * Note: Next copies a top-level `.env` / `.env.production` into
+ * `.next/standalone` on its own, outside the trace. The Docker build never
+ * sees one (`.dockerignore`), and the check above fails the build if one
+ * slips in.
+ */
+const TRACE_EXCLUDES = [
+  ".env",
+  ".env.*",
+  "data/**",
+  "tests/**",
+  "runner/**",
+  "coverage/**",
+  "test-results/**",
+  "playwright-report/**",
+  ".planning/**",
+  "docs/**",
+  "**/*.test.ts",
+  "**/*.test.tsx",
+];
+
 const nextConfig: NextConfig = {
   output: "standalone",
+
+  // Read at request time through `process.cwd()` (src/core/docs.ts): the
+  // tracer cannot see that read, so it is listed here. It used to ship only
+  // because the proxy's trace pulled the whole repository (D-01).
+  outputFileTracingIncludes: {
+    "/config": ["content/docs/**/*"],
+  },
+
+  outputFileTracingExcludes: {
+    "/*": TRACE_EXCLUDES,
+    // The tracer of the Next server itself (next-server.js.nft.json).
+    "next-server": TRACE_EXCLUDES,
+  },
 
   experimental: {
     // PERF-04 (v0.11 Phase 43): prune unused exports from barrel packages.

@@ -246,7 +246,7 @@ The first-run path. `INSTANCE_MODE=personal` deploys with no `MCP_AUTH_TOKEN` se
   - 200 `{ ok: true, token: "<minted>" }` — winner
   - 409 `{ error: "already_minted" }` — race loser (no token echo; Phase 46)
 - **Degraded-mode contract:** arbitration is atomic on Upstash (SET NX EX), serialized on FilesystemKV, unprotected in no-KV dev. See [HOSTING.md § Degraded-mode contract](HOSTING.md).
-- **Auto-magic:** writes the minted token to `process.env.MCP_AUTH_TOKEN` + a `.env` file on Vercel (if `VERCEL_TOKEN` + `VERCEL_PROJECT_ID` available).
+- **No env write:** the minted main key stays in the bootstrap / KV. The former "auto-magic" path (write `MCP_AUTH_TOKEN` to the Vercel env vars and redeploy when `VERCEL_TOKEN` was set) is gone: it led to a 503 after the redeploy (D-02). The response always carries `autoMagic: false`.
 
 ### POST /api/welcome/test-mcp
 
@@ -266,7 +266,7 @@ The first-run path. `INSTANCE_MODE=personal` deploys with no `MCP_AUTH_TOKEN` se
 
 ## /api/setup/\* — Connector setup
 
-Used by the dashboard's connector-credential wizard. These routes test + persist connector creds against `src/core/env-store.ts` (FilesystemEnvStore dev) or Vercel env (prod, auto-magic).
+Used by the dashboard's connector-credential wizard. These routes test + persist connector creds through `src/core/credential-save.ts`: the KV credential store (Upstash, or the filesystem KV `data/kv.json` of a local / Docker instance), or the Vercel env API on Vercel without a KV. Nothing writes `.env` or `process.env` at runtime (D-02).
 
 ### POST /api/setup/test
 
@@ -279,7 +279,7 @@ Used by the dashboard's connector-credential wizard. These routes test + persist
 
 - **Auth:** admin cookie
 - **Body:** `{ connectorId: string, credentials: Record<string, string> }`
-- **Behavior:** persists credentials via EnvStore; emits `env.changed` event; triggers registry re-resolve so the connector appears enabled without a server restart.
+- **Behavior:** persists settings through `saveOwnerCredentials()` (KV, never `.env`); refuses `MCP_AUTH_TOKEN` / `ADMIN_AUTH_TOKEN` and the storage location keys, which are read at boot only.
 
 ---
 
@@ -422,7 +422,7 @@ Google OAuth is handled specially (not a regular connector credential form) beca
 
 ### GET /api/cron/health
 
-- **Auth:** `CRON_SECRET` in `x-cron-secret` header (Vercel Cron / GitHub Actions convention).
+- **Auth:** `Authorization: Bearer $CRON_SECRET` (what Vercel Cron sends when the project defines `CRON_SECRET`). Without `CRON_SECRET`: loopback requests, and on Vercel the daily Vercel Cron call (user agent `vercel-cron/…`) at most once per 20 h, answered without detail (D-07, `src/core/cron-status.ts`). Each run, and each refused Vercel Cron call, is shown in Settings → Health → Scheduled jobs. Same rules for `/api/cron/update-check`.
 - **Pipeline:** rate-limit gate (Phase 41 — prevents abuse even with the secret).
 - **Behavior:** persists a health-history sample into KV; fires `MYMCP_ERROR_WEBHOOK_URL` alert on degraded state (alias-resolved `KEBAB_ERROR_WEBHOOK_URL`).
 

@@ -83,7 +83,13 @@ function tokenFromPayload(raw: string | null | undefined, maxAgeMs?: number): st
  */
 async function readLocalBootstrapToken(): Promise<string | null> {
   if (process.env.VERCEL !== "1") {
-    const kvPath = process.env.MYMCP_KV_PATH?.trim() || resolve(process.cwd(), "data", "kv.json");
+    // D-01 (audit v0.1.32): `turbopackIgnore` keeps the build tracer from
+    // treating `process.cwd()` as "the whole project is read at runtime" —
+    // without it the proxy's trace pulled every file of the repo (including
+    // `.env` and `data/kv.json`) into `.next/standalone`.
+    const kvPath =
+      process.env.MYMCP_KV_PATH?.trim() ||
+      resolve(/* turbopackIgnore: true */ process.cwd(), "data", "kv.json");
     // silent-swallow-ok: no KV file yet (fresh install) or unreadable — fall through to /tmp, then to the first-run redirect
     try {
       const map = JSON.parse(await readFile(kvPath, "utf-8")) as Record<string, unknown>;

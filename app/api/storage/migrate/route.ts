@@ -1,12 +1,33 @@
 import { NextResponse } from "next/server";
 import { detectStorageMode, clearStorageModeCache } from "@/core/storage-mode";
-import { getKVStore, kvScanAll } from "@/core/kv-store";
-import { CRED_PREFIX, readAllCredentialsFromKV } from "@/core/credential-store";
+import { getKVStore, getLocalFilesystemKV, kvScanAll, type KVStore } from "@/core/kv-store";
+import {
+  CRED_PREFIX,
+  readAllCredentialsFromKV,
+  resetCredentialHydration,
+} from "@/core/credential-store";
 import { getEnvStore } from "@/core/env-store";
+import { isRuntimeSavableKey } from "@/core/credential-save";
 import { withAdminAuth } from "@/core/with-admin-auth";
 import type { PipelineContext } from "@/core/pipeline";
 import { getConfig } from "@/core/config-facade";
 import { toMsg } from "@/core/error-utils";
+
+/** All `cred:*` values of a KV, keyed by env-var name. */
+async function readCredentials(kv: KVStore): Promise<Record<string, string>> {
+  const credKeys = await kvScanAll(kv, `${CRED_PREFIX}*`);
+  const credValues = kv.mget
+    ? await kv.mget(credKeys)
+    : await Promise.all(credKeys.map((k) => kv.get(k)));
+  const out: Record<string, string> = {};
+  for (let i = 0; i < credKeys.length; i++) {
+    const k = credKeys[i];
+    if (!k) continue;
+    const v = credValues[i];
+    if (v) out[k.slice(CRED_PREFIX.length)] = v;
+  }
+  return out;
+}
 
 /**
  * POST /api/storage/migrate
@@ -17,8 +38,9 @@ import { toMsg } from "@/core/error-utils";
  * want multi-instance / backup, configures Upstash, and clicks "Migrate".
  *
  * The reverse (kv-to-file) is rare but supported for the
- * "I want to leave Upstash" case. KV → File only writes to disk if the FS
- * is actually writable; otherwise we 422 with a helpful message.
+ * "I want to leave Upstash" case. KV → File copies `cred:*` into the
+ * filesystem KV (data/kv.json), never into `.env` (D-02), and only if the
+ * FS is actually writable; otherwise we 422 with a helpful message.
  *
  * dryRun returns the diff (which keys would be added/updated/skipped)
  * without touching the destination — used by the UI preview step.
@@ -61,11 +83,16 @@ async function postHandler(ctx: PipelineContext) {
       );
     }
 
-    // Source: filesystem env store
-    const store = getEnvStore();
+    // Source: the legacy `.env` file, overlaid with the credentials saved
+    // in the filesystem KV (where dashboard saves land without Upstash —
+    // D-02). The filesystem KV wins: it holds the latest save.
     let sourceVars: Record<string, string>;
     try {
-      sourceVars = await store.read();
+      const envFileVars = await getEnvStore().read();
+      const fileKvCreds = await readCredentials(getLocalFilesystemKV()).catch(
+        () => ({}) as Record<string, string>
+      );
+      sourceVars = { ...envFileVars, ...fileKvCreds };
     } catch (err) {
       return NextResponse.json(
         {
@@ -89,6 +116,8 @@ async function postHandler(ctx: PipelineContext) {
       // Node runtime keys, etc. — same skip set as env-export.
       if (!/^[A-Z_][A-Z0-9_]*$/.test(k)) continue;
       if (k.startsWith("VERCEL_") || k === "NODE_ENV" || k === "NEXT_RUNTIME") continue;
+      // D-02: the instance's own keys and the KV location stay in the env.
+      if (!isRuntimeSavableKey(k)) continue;
 
       if (!(k in existing)) toAdd.push(k);
       else if (existing[k] !== v) toUpdate.push(k);
@@ -119,7 +148,6 @@ async function postHandler(ctx: PipelineContext) {
         const v = sourceVars[k];
         if (v === undefined) continue;
         await kv.set(`${CRED_PREFIX}${k}`, v);
-        process.env[k] = v;
         migrated++;
       } catch (err) {
         errors.push({
@@ -129,6 +157,9 @@ async function postHandler(ctx: PipelineContext) {
       }
     }
 
+    // D-02: the migrated values reach the running instance through the KV
+    // hydration, never through process.env.
+    resetCredentialHydration();
     clearStorageModeCache();
     return NextResponse.json({
       ok: errors.length === 0,
@@ -178,20 +209,7 @@ async function postHandler(ctx: PipelineContext) {
     );
   }
 
-  const kv = getKVStore();
-  const credKeys = await kvScanAll(kv, `${CRED_PREFIX}*`);
-  const credValues = kv.mget
-    ? await kv.mget(credKeys)
-    : await Promise.all(credKeys.map((k) => kv.get(k)));
-
-  const sourceVars: Record<string, string> = {};
-  for (let i = 0; i < credKeys.length; i++) {
-    const k = credKeys[i];
-    if (!k) continue;
-    const envKey = k.slice(CRED_PREFIX.length);
-    const v = credValues[i];
-    if (v) sourceVars[envKey] = v;
-  }
+  const sourceVars = await readCredentials(getKVStore());
 
   if (dryRun) {
     return NextResponse.json({
@@ -204,16 +222,21 @@ async function postHandler(ctx: PipelineContext) {
     });
   }
 
-  const store = getEnvStore();
-  let written: number;
+  // D-02: the destination is the filesystem KV (`cred:*` in data/kv.json),
+  // the store a local / Docker instance reads its saved settings from once
+  // Upstash is removed — never the `.env` file.
+  const target = getLocalFilesystemKV();
+  let written = 0;
   try {
-    const result = await store.write(sourceVars);
-    written = result.written;
+    for (const [k, v] of Object.entries(sourceVars)) {
+      await target.set(`${CRED_PREFIX}${k}`, v);
+      written++;
+    }
   } catch (err) {
     return NextResponse.json(
       {
         ok: false,
-        error: `Write to env store failed: ${toMsg(err)}`,
+        error: `Write to the filesystem storage failed: ${toMsg(err)}`,
       },
       { status: 500 }
     );

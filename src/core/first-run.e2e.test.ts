@@ -204,8 +204,8 @@ describe("e2e: recovery reset", () => {
   });
 });
 
-describe("e2e: auto-magic happy path with mocked Vercel API", () => {
-  it("writes env + triggers redeploy when Vercel creds are set", async () => {
+describe("e2e: no env write even with Vercel creds (D-02)", () => {
+  it("never writes MCP_AUTH_TOKEN to the env nor redeploys when Vercel creds are set", async () => {
     process.env.VERCEL_TOKEN = "test-token";
     process.env.VERCEL_PROJECT_ID = "test-project";
 
@@ -270,12 +270,11 @@ describe("e2e: auto-magic happy path with mocked Vercel API", () => {
         redeployTriggered: boolean;
       };
       expect(body.ok).toBe(true);
-      expect(body.autoMagic).toBe(true);
-      expect(body.envWritten).toBe(true);
-      expect(body.redeployTriggered).toBe(true);
-      expect(writeMock).toHaveBeenCalledWith(
-        expect.objectContaining({ MCP_AUTH_TOKEN: expect.stringMatching(/^[0-9a-f]{64}$/) })
-      );
+      // The main key stays in the bootstrap / KV: appending it to the
+      // MCP_AUTH_TOKEN env var led to a 503 after the redeploy.
+      expect(body.autoMagic).toBe(false);
+      expect(writeMock).not.toHaveBeenCalled();
+      expect(fetchMock).not.toHaveBeenCalled();
     } finally {
       global.fetch = origFetch;
     }

@@ -435,6 +435,8 @@ Doggybrain is a [template repository](https://docs.github.com/en/repositories/cr
 
 The Vercel dashboard runs a daily cron at 8h UTC that pre-fetches upstream status, so the Overview banner loads instantly. **Your `.env`, `data/`, and saved credentials in Upstash KV are never touched** — all customization lives in env vars.
 
+Before updating, take a backup: **Settings → Your data → Download my brain (.dbrain)**. The full procedure (restore, Upstash and `data/` backups) is in [docs/BACKUP.md](docs/BACKUP.md).
+
 Disable the in-dashboard update feature with `KEBAB_DISABLE_UPDATE_API=1`. Smoke-test recipe: [docs/TROUBLESHOOTING.md § Phase 61 update flow](docs/TROUBLESHOOTING.md#phase-61-update-flow-smoke-test).
 
 ## Community & Roadmap
@@ -468,6 +470,7 @@ Ordered by reader journey — discover, deploy, use, author, contribute.
 - [docs/CONNECTORS.md](docs/CONNECTORS.md) — per-connector setup and env var reference
 - [docs/CONNECTOR-AUTHORING.md](docs/CONNECTOR-AUTHORING.md) — zero-to-live authoring walkthrough
 - [docs/HOSTING.md](docs/HOSTING.md) — host compatibility matrix (Vercel, Docker, Fly, Render, Cloud Run, bare-metal) + degraded-mode contract
+- [docs/BACKUP.md](docs/BACKUP.md) — backup and restore: the `.dbrain` file, Upstash and `data/` backups, the operator CLI
 - [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) — symptom → fix index for every shipped bug + security finding
 - [docs/SECURITY-ADVISORIES.md](docs/SECURITY-ADVISORIES.md) — published advisory index
 - [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) — contribution guide + coverage philosophy

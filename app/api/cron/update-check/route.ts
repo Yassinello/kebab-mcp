@@ -39,7 +39,8 @@ import {
  *                          satisfies the route-rehydrate-coverage contract,
  *                          so no BOOTSTRAP_EXEMPT marker is needed).
  *   authStep("cron")     — enforces Authorization: Bearer ${CRON_SECRET}.
- *                          Mismatch → 401. Unset → 503 (unless loopback).
+ *                          Mismatch → 401. Unset → loopback, or Vercel
+ *                          Cron's own call once per slot (D-07), else 503.
  *   rateLimitStep        — 120 req/min keyed by sha256(CRON_SECRET).
  *   hydrateCredentialsStep — D-15: PAT-via-Settings reaches the cron.
  *
@@ -49,7 +50,19 @@ import {
  */
 const logger = getLogger("cron.update-check");
 
-async function cronUpdateCheckHandler(_ctx: PipelineContext): Promise<Response> {
+async function cronUpdateCheckHandler(ctx: PipelineContext): Promise<Response> {
+  const res = await runUpdateCheck();
+  // D-07: an unsigned Vercel Cron call (no CRON_SECRET) may be forged —
+  // answer it with the outcome only.
+  if (!ctx.cronUnsigned) return res;
+  const body = (await res.json()) as { ok?: boolean; reason?: string };
+  return NextResponse.json(
+    { ok: body.ok === true, reason: body.reason ?? (body.ok ? "ok" : "failed") },
+    { status: res.status }
+  );
+}
+
+async function runUpdateCheck(): Promise<Response> {
   // ── Resolve PAT (D-06: KEBAB_UPDATE_PAT first, then GITHUB_TOKEN) ──────
   const token = resolveUpdateToken();
 

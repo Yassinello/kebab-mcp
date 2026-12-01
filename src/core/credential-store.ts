@@ -38,11 +38,20 @@ export function isVercelApiConfigured(): boolean {
 }
 
 /**
+ * Whether a KV of this kind keeps `cred:*` across restarts: Upstash, or the
+ * filesystem KV off Vercel (on Vercel it lives in /tmp).
+ */
+export function isDurableCredentialKv(kind: string): boolean {
+  if (kind === "upstash") return true;
+  return kind === "filesystem" && getConfig("VERCEL") !== "1";
+}
+
+/**
  * Detect the best storage backend for credentials.
  *
  * - "upstash"     — Upstash KV is available (instant, no redeploy)
  * - "vercel-api"  — Vercel token configured (writes via API, needs redeploy)
- * - "filesystem"  — local/Docker (writes to .env)
+ * - "filesystem"  — local/Docker (filesystem KV, `data/kv.json`)
  * - "none"        — Vercel without Upstash or VERCEL_TOKEN
  */
 export type StorageBackend = "upstash" | "vercel-api" | "filesystem" | "none";
@@ -173,9 +182,11 @@ export async function hydrateCredentialsFromKV(): Promise<void> {
   const snapshot = getSnapshotForCurrentTenant();
   const promise = (async () => {
     const kv = getContextKVStore();
-    // Only hydrate if we have real KV (Upstash) — ephemeral /tmp KV
-    // on Vercel without Upstash doesn't survive cold starts anyway.
-    if (kv.kind !== "upstash") return;
+    // Hydrate from a durable KV only: Upstash, or the filesystem KV of a
+    // local / Docker instance (`data/kv.json`, the compose volume — D-02:
+    // dashboard saves land there instead of `.env`). The /tmp filesystem KV
+    // of Vercel without Upstash does not survive cold starts.
+    if (!isDurableCredentialKv(kv.kind)) return;
 
     const keys = await kvScanAll(kv, `${CRED_PREFIX}*`);
     if (keys.length === 0) return;

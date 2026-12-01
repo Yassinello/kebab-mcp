@@ -51,8 +51,9 @@ async function resumeMeaningIndex(ctx: PipelineContext): Promise<boolean> {
  *
  * Auth (fail-closed) — now enforced by `authStep('cron')`:
  * - If CRON_SECRET is set → must match Authorization: Bearer <secret>
- * - If CRON_SECRET is unset → only loopback requests are allowed
- *   (via authStep's fallback, gated on MYMCP_TRUST_URL_HOST etc.)
+ * - If CRON_SECRET is unset → loopback requests, and on Vercel the daily
+ *   Vercel Cron call (once per slot, answered without detail — D-07,
+ *   src/core/cron-status.ts)
  *
  * v0.11 Phase 41: pipeline provides rehydrate + cron-auth + rate-limit.
  * The legacy `BOOTSTRAP_EXEMPT:` marker was removed — rehydrate now runs
@@ -137,8 +138,17 @@ async function cronHealthHandler(ctx: PipelineContext): Promise<Response> {
 
   const meaningIndexResumed = await resumeMeaningIndex(ctx);
 
+  // D-07: an unsigned Vercel Cron call (no CRON_SECRET) may be forged —
+  // answer it without the per-connector detail.
+  if (ctx.cronUnsigned) {
+    return Response.json({
+      ok: degraded.length === 0,
+      reason: degraded.length ? "degraded" : "ok",
+    });
+  }
   return Response.json({
     ok: degraded.length === 0,
+    reason: degraded.length ? "degraded" : "ok",
     checked: results.length,
     degraded: degraded.length,
     results,
