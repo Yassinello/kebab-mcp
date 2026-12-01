@@ -103,41 +103,67 @@ ${
 <div style="margin-top:12px">${flow}</div></section>`;
 }
 
+const HEALTH_TEXT = {
+  idle: "not started",
+  starting: "starting…",
+  ok: "yes",
+  deaf: "NO — deaf",
+  failed: "NO — stopped retrying",
+};
+
 function telegramSection(v, csrf) {
   const t = v.telegram;
   const ch = v.channel;
   const pendingRows = t.pending.ok
     ? t.pending.items
         .map(
-          (
-            p
-          ) => `<tr><td><code>${esc(p.code)}</code></td><td>${esc(p.senderId)}</td><td>${esc(when(p.createdAt))}</td><td>
-${post("/telegram/approve", csrf, "Approve", { extra: `<input type="hidden" name="code" value="${esc(p.code)}">` })}
-${post("/telegram/deny", csrf, "Deny", { secondary: true, extra: `<input type="hidden" name="code" value="${esc(p.code)}">` })}</td></tr>`
+          (p) => `<tr><td>${esc(p.label)}</td><td>${esc(when(p.createdAt))}</td><td>
+${post("/telegram/deny", csrf, "Deny", { secondary: true, extra: `<input type="hidden" name="sender" value="${esc(p.senderId)}">` })}</td></tr>`
         )
         .join("")
     : "";
+  const approveForm = `<form class="block" method="post" action="/telegram/approve">${hidden(csrf)}
+<label for="paircode">Type the 6-character code the bot sent you on Telegram</label><br>
+<input id="paircode" type="text" name="code" autocomplete="off" spellcheck="false" maxlength="6" placeholder="a1b2c3" required style="max-width:160px">
+<br><label><input type="checkbox" name="lock" value="1" checked> Then lock the bot: it ignores anyone not paired (recommended)</label>
+<br><button>Pair</button></form>`;
   const pendingBlock = !t.pending.ok
     ? `<p class="bad">${esc(t.pending.error)}</p>`
     : t.pending.items.length === 0
-      ? `<p class="muted">No pending request. With the channel running, send any message to your bot: it answers with a code, and the request shows up here (refresh).</p>`
-      : `<table><tr><th>Code</th><th>Telegram user id</th><th>Received</th><th></th></tr>${pendingRows}</table>
-<p class="muted">Only approve a code your own bot just sent <em>you</em>.</p>`;
+      ? `<p class="muted">No pending request. With the channel running, send any message to your bot: it answers with a code. Refresh this page, then type that code below.</p>`
+      : `<table><tr><th>Who asked</th><th>Received</th><th></th></tr>${pendingRows}</table>
+<p class="muted">Codes are not shown here on purpose: only type a code your bot sent <em>you</em>.</p>${approveForm}`;
 
-  const running = ch.phase === "running" || ch.phase === "preparing";
+  const paired = t.allowFrom.length
+    ? `<table>${t.allowFrom
+        .map(
+          (u) =>
+            `<tr><td>${esc(u.label)}</td><td>${post("/telegram/remove", csrf, "Remove", { secondary: true, extra: `<input type="hidden" name="sender" value="${esc(u.id)}">` })}</td></tr>`
+        )
+        .join("")}</table>`
+    : '<p class="muted">Nobody yet.</p>';
+
+  const running = ["running", "preparing", "backoff", "stopping"].includes(ch.phase);
   return `<section><h2>Telegram <span class="badge">format checked against plugin source, not yet with a live bot</span></h2>
 <table><tr><th>Bot token</th><td>${t.hasToken ? `<span class="ok">saved</span>${t.botUsername ? ` · @${esc(t.botUsername)}` : ""}${t.tokenModeOk ? "" : ' <span class="bad">(file mode is not 600)</span>'}` : '<span class="bad">not set</span>'}</td></tr>
 <tr><th>Channel session</th><td>${esc(ch.phase)}${ch.detail ? ` — ${esc(ch.detail)}` : ""}${ch.exitCode !== null && ch.exitCode !== undefined ? ` (exit ${esc(ch.exitCode)})` : ""}</td></tr>
-<tr><th>Policy</th><td>${esc(t.policy ?? "—")}</td></tr>
-<tr><th>Paired users</th><td>${t.allowFrom.length ? esc(t.allowFrom.join(", ")) : '<span class="muted">none yet</span>'}</td></tr></table>
+<tr><th>Who can talk to the bot</th><td>${t.policy === "allowlist" ? "paired users only" : t.policy === "pairing" ? "paired users; strangers get a pairing code" : esc(t.policy ?? "—")}</td></tr></table>
 <form class="block" method="post" action="/telegram/token">${hidden(csrf)}
 <label for="tok">${t.hasToken ? "Replace the" : "Paste the"} BotFather token</label><br>
 <input id="tok" type="password" name="token" autocomplete="off" spellcheck="false" placeholder="123456789:AA…" required>
 <br><button>Save token</button></form>
 <div>${running ? post("/telegram/stop", csrf, "Stop the channel", { secondary: true }) : post("/telegram/start", csrf, "Start the channel")}
-${t.policy === "pairing" && t.allowFrom.length > 0 ? post("/telegram/policy", csrf, "Lock to allowlist", { secondary: true, extra: '<input type="hidden" name="policy" value="allowlist">' }) : ""}
+${t.policy === "pairing" && t.allowFrom.length > 0 ? post("/telegram/policy", csrf, "Lock to paired users", { secondary: true, extra: '<input type="hidden" name="policy" value="allowlist">' }) : ""}
 ${t.policy === "allowlist" ? post("/telegram/policy", csrf, "Re-open pairing", { secondary: true, extra: '<input type="hidden" name="policy" value="pairing">' }) : ""}</div>
+<h2 style="margin-top:16px">Paired users</h2>${paired}
 <h2 style="margin-top:16px">Pending pairing requests</h2>${pendingBlock}</section>`;
+}
+
+function securitySection(v) {
+  if (!v.passwordHashFromPlain) return "";
+  return `<section><h2>Optional: store the password hashed</h2>
+<p>Your admin password is in the host's variables as plain text (<code>RUNNER_ADMIN_PASSWORD</code>). To keep only a hash there: add a variable <code>RUNNER_ADMIN_PASSWORD_HASH</code> with the value below, delete <code>RUNNER_ADMIN_PASSWORD</code>, and redeploy. The password stays the same.</p>
+<pre>${esc(v.passwordHashFromPlain)}</pre></section>`;
 }
 
 export function renderMain(v) {
@@ -152,11 +178,16 @@ ${post("/logout", v.csrf, "Sign out", { secondary: true })}</p>${flash}
 <tr><th>Claude connected</th><td>${yes(v.auth.loggedIn)}</td></tr>
 <tr><th>Telegram configured</th><td>${yes(v.telegram.hasToken)}</td></tr>
 <tr><th>Telegram paired</th><td>${yes(v.telegram.allowFrom.length > 0)}</td></tr>
+<tr><th>Bot listening</th><td>${v.health.status === "ok" ? `<span class="ok">yes</span>` : v.health.status === "deaf" || v.health.status === "failed" ? `<span class="bad">${esc(HEALTH_TEXT[v.health.status])}</span>` : esc(HEALTH_TEXT[v.health.status] ?? v.health.status)}${v.health.deaf ? ` — ${esc(v.health.deaf.reason)}` : ""}</td></tr>
+${v.channel.screen ? `<tr><th>Session screen</th><td${v.channel.screen.blocking ? ' class="bad"' : ""}>${esc(v.channel.screen.message)}</td></tr>` : ""}
+<tr><th>Automatic restarts</th><td>${esc(v.channel.restarts)} in the last 15 minutes</td></tr>
 <tr><th>Sign-in process</th><td>${esc(v.login.phase)}</td></tr>
 <tr><th>Channel session</th><td>${esc(v.channel.phase)}${v.channel.pid ? ` (pid ${esc(v.channel.pid)})` : ""}</td></tr>
+<tr><th>Telegram plugin</th><td>${v.plugin.commit ? `${esc(v.plugin.version ?? "")} at ${esc(v.plugin.commit.slice(0, 7))} ${v.plugin.pinned ? '<span class="ok">(pinned)</span>' : '<span class="warn">(not the pinned commit; Start reinstalls it)</span>'}` : '<span class="muted">installed at first start</span>'}</td></tr>
 <tr><th>Claude Code</th><td>${esc(v.claudeVersion ?? "unknown")}</td></tr></table></section>
 ${claudeSection(v, v.csrf)}
 ${telegramSection(v, v.csrf)}
-<section><h2>Log <span class="muted">(last ${esc(v.logs.length)} lines, secrets redacted)</span></h2><pre>${esc(v.logs.join("\n")) || "—"}</pre></section>`
+${securitySection(v)}
+<section><h2>Log <span class="muted">(last ${esc(v.logs.length)} lines, secrets redacted, no conversation content)</span></h2><pre>${esc(v.logs.join("\n")) || "—"}</pre></section>`
   );
 }

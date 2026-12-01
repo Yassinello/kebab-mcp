@@ -24,6 +24,8 @@ export function createClaudeLogin({ cfg, log, redactor, spawnImpl, onSuccess = (
   let child = null;
   let output = "";
   let timer = null;
+  // Line-buffered, so a secret cut between two chunks is redacted whole.
+  let logStream = log.stream("login");
 
   function finish(phase, error = null) {
     if (timer) clearTimeout(timer);
@@ -37,7 +39,7 @@ export function createClaudeLogin({ cfg, log, redactor, spawnImpl, onSuccess = (
   function onOutput(chunk) {
     const text = String(chunk);
     output = (output + text).slice(-20_000);
-    log.info("login", text);
+    logStream.write(text);
     if (!state.url) {
       const url = extractLoginUrl(output);
       if (url) state = { ...state, url };
@@ -61,6 +63,7 @@ export function createClaudeLogin({ cfg, log, redactor, spawnImpl, onSuccess = (
     start() {
       if (child) return { ok: true, already: true };
       output = "";
+      logStream = log.stream("login");
       state = { phase: "starting", url: null, error: null, startedAt: Date.now() };
       try {
         child = spawnWhitelisted("login", cfg, spawnImpl ? { spawnImpl } : {});
@@ -81,6 +84,7 @@ export function createClaudeLogin({ cfg, log, redactor, spawnImpl, onSuccess = (
       });
       me.on("close", (code) => {
         if (child !== me) return;
+        logStream.flush();
         log.info("login", `exited with code ${code}`);
         // Exit 0 is the CLI's own success signal; "Login successful." is
         // logged as a cross-check only.

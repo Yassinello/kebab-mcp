@@ -10,11 +10,11 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import {
   clearedSessionCookie,
+  clientAddress,
   createRateLimiter,
   createSessionStore,
   isSameOrigin,
   parseCookies,
-  safeEqual,
   SESSION_COOKIE,
   sessionCookie,
 } from "./auth.mjs";
@@ -25,22 +25,29 @@ import { loadConfig } from "./config.mjs";
 import { createLog } from "./logbuf.mjs";
 import { parseAuthStatus } from "./login-parse.mjs";
 import { renderLogin, renderMain } from "./page.mjs";
+import { verifyPassword } from "./password.mjs";
+import { installedPlugin, PINNED_PLUGIN_COMMIT } from "./plugin-pin.mjs";
 import { createRedactor } from "./redact.mjs";
 import {
+  alertPairedUsers,
   approvePairing,
   checkBotToken,
-  denyPairing,
+  denyPairingBySender,
   fileMode,
   hasBotToken,
   listPending,
+  lookupTelegramUser,
   readAccess,
   readBotToken,
+  removeAllowed,
   saveBotToken,
   setPolicy,
 } from "./telegram.mjs";
+import { createWatchdog } from "./watchdog.mjs";
 
 const MAX_BODY = 16 * 1024;
 const STATUS_TTL_MS = 15_000;
+const USER_LOOKUP_RETRY_MS = 60 * 60_000;
 
 const SECURITY_HEADERS = {
   "Content-Security-Policy":
@@ -70,8 +77,32 @@ function readBody(req) {
 }
 
 /**
+ * What /healthz says (finding C-08). Public, so status words only.
+ *   idle      the owner has not started the channel (or stopped it)   200
+ *   starting  starting, restarting after a crash, or not checked yet  200
+ *   ok        running, and the plugin is polling Telegram             200
+ *   deaf      running but not hearing Telegram (see watchdog.mjs)     503
+ *   failed    wanted but stopped retrying (crash loop, setup error)   503
+ */
+export function healthOf(channelState, watch) {
+  const phase = channelState.phase;
+  let status;
+  if (!channelState.wanted) status = "idle";
+  else if (phase === "failed") status = "failed";
+  else if (watch.deaf) status = "deaf";
+  else if (phase === "running" && watch.listening === true) status = "ok";
+  else status = "starting";
+  return {
+    status,
+    httpStatus: status === "deaf" || status === "failed" ? 503 : 200,
+    channel: phase,
+  };
+}
+
+/**
  * @param {ReturnType<typeof loadConfig>} cfg
- * @param {{ spawnImpl?: any, fetchImpl?: typeof fetch, now?: () => number, mirrorLog?: boolean }} [deps]
+ * @param {{ spawnImpl?: any, fetchImpl?: typeof fetch, now?: () => number, mirrorLog?: boolean,
+ *   channelPolicy?: object, pollerAlive?: () => boolean }} [deps]
  */
 export function createApp(cfg, deps = {}) {
   // Children run in workDir with HOME and CLAUDE_CONFIG_DIR on the volume.
@@ -79,13 +110,14 @@ export function createApp(cfg, deps = {}) {
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   }
   const redactor = createRedactor();
-  redactor.addSecret(cfg.password);
+  for (const v of cfg.redactValues ?? []) redactor.addSecret(v);
   const existing = readBotToken(cfg.telegramStateDir);
   if (existing) redactor.addSecret(existing);
 
   const log = createLog({ redactor, mirror: deps.mirrorLog ?? true });
   const sessions = createSessionStore(deps.now ? { now: deps.now } : {});
   const limiter = createRateLimiter(deps.now ? { now: deps.now } : {});
+  const fetchOpts = deps.fetchImpl ? { fetchImpl: deps.fetchImpl } : {};
   /** @type {Map<string, { text: string, error: boolean }>} */
   const flashes = new Map();
   const metaFile = path.join(cfg.dataDir, "runner-meta.json");
@@ -114,15 +146,64 @@ export function createApp(cfg, deps = {}) {
     ...spawnOpts,
     onSuccess: () => {
       authCache.at = 0;
+      watchdog.authChanged({ loggedIn: true, parsed: true });
       log.info("login", "Claude Code is connected");
     },
   });
+
+  /** Tell the paired users something went wrong (bot API, no poller needed). */
+  async function alertOwner(text) {
+    for (const e of await alertPairedUsers(cfg.telegramStateDir, text, fetchOpts))
+      log.info("runner", `alert not delivered: ${e}`);
+  }
+
   const channel = createChannel({
     cfg,
     log,
     ...spawnOpts,
     hasToken: () => hasBotToken(cfg.telegramStateDir),
+    alert: (text) => void alertOwner(text),
+    // Remembered on the volume: after a redeploy the channel comes back.
+    onWanted: (wanted) => writeMeta({ ...readMeta(), channelWanted: wanted }),
+    ...(deps.channelPolicy ? { policy: deps.channelPolicy } : {}),
   });
+  const watchdog = createWatchdog({
+    cfg,
+    log,
+    channel,
+    getAuth: () => refreshAuth(),
+    ...fetchOpts,
+    ...(deps.pollerAlive ? { pollerAlive: deps.pollerAlive } : {}),
+  });
+
+  /** @username and name of Telegram users, cached in runner-meta.json. */
+  async function telegramUsers(ids) {
+    const meta = readMeta();
+    const cache =
+      meta.telegramUsers && typeof meta.telegramUsers === "object" ? meta.telegramUsers : {};
+    const token = readBotToken(cfg.telegramStateDir);
+    const stale = ids
+      .filter(
+        (id) =>
+          !cache[id] ||
+          (!cache[id].username && Date.now() - (cache[id].at ?? 0) > USER_LOOKUP_RETRY_MS)
+      )
+      .slice(0, 5);
+    if (token && stale.length) {
+      const found = await Promise.all(
+        stale.map((id) => lookupTelegramUser(token, id, { ...fetchOpts, timeoutMs: 3000 }))
+      );
+      stale.forEach((id, i) => {
+        const r = found[i];
+        if (r.ok) cache[id] = { username: r.username, name: r.name, at: Date.now() };
+        else if (!cache[id]) cache[id] = { username: null, name: null, at: Date.now() };
+      });
+      writeMeta({ ...readMeta(), telegramUsers: cache });
+    }
+    return Object.fromEntries(ids.map((id) => [id, cache[id] ?? null]));
+  }
+  const userLabel = (u, id) =>
+    u?.username ? `@${u.username} (${id})` : u?.name ? `${u.name} (${id})` : `user ${id}`;
 
   function readMeta() {
     try {
@@ -136,13 +217,8 @@ export function createApp(cfg, deps = {}) {
     fs.writeFileSync(metaFile, JSON.stringify(meta, null, 2) + "\n", { mode: 0o600 });
   }
 
-  function clientKey(req) {
-    if (cfg.trustProxy) {
-      const xff = req.headers["x-forwarded-for"];
-      if (typeof xff === "string" && xff.trim()) return xff.split(",")[0].trim();
-    }
-    return req.socket.remoteAddress ?? "unknown";
-  }
+  const clientKey = (req) =>
+    clientAddress(req, { trustProxy: cfg.trustProxy, hops: cfg.trustProxyHops ?? 1 });
 
   function send(res, status, body, headers = {}) {
     res.writeHead(status, {
@@ -170,6 +246,14 @@ export function createApp(cfg, deps = {}) {
     const flash = flashes.get(session.id) ?? null;
     flashes.delete(session.id);
     const envFile = path.join(cfg.telegramStateDir, ".env");
+    const pending = listPending(cfg.telegramStateDir);
+    const allowFrom = access.ok ? access.access.allowFrom : [];
+    const users = await telegramUsers([
+      ...new Set([...allowFrom, ...(pending.ok ? pending.items.map((p) => p.senderId) : [])]),
+    ]);
+    const plugin = installedPlugin(cfg.claudeConfigDir);
+    const channelState = channel.state();
+    const watch = watchdog.status();
     return {
       csrf: session.csrf,
       flash,
@@ -177,14 +261,33 @@ export function createApp(cfg, deps = {}) {
       claudeVersion,
       claudeConfigDir: cfg.claudeConfigDir,
       login: login.state(),
-      channel: channel.state(),
+      channel: channelState,
+      health: { ...healthOf(channelState, watch), deaf: watch.deaf, listening: watch.listening },
+      plugin: {
+        commit: plugin?.commit ?? null,
+        version: plugin?.version ?? null,
+        pinned: plugin?.commit === PINNED_PLUGIN_COMMIT,
+        pinnedCommit: PINNED_PLUGIN_COMMIT,
+      },
+      passwordHashFromPlain: cfg.passwordHashFromPlain ?? null,
       telegram: {
         hasToken: hasBotToken(cfg.telegramStateDir),
         tokenModeOk: fileMode(envFile) === null || fileMode(envFile) === 0o600,
         botUsername: typeof meta.botUsername === "string" ? meta.botUsername : null,
         policy: access.ok ? access.access.dmPolicy : null,
-        allowFrom: access.ok ? access.access.allowFrom : [],
-        pending: listPending(cfg.telegramStateDir),
+        // Codes are never sent to the page: the owner types the one the bot
+        // sent them (finding C-02).
+        allowFrom: allowFrom.map((id) => ({ id, label: userLabel(users[id], id) })),
+        pending: pending.ok
+          ? {
+              ok: true,
+              items: pending.items.map((p) => ({
+                senderId: p.senderId,
+                label: userLabel(users[p.senderId], p.senderId),
+                createdAt: p.createdAt,
+              })),
+            }
+          : pending,
       },
       logs: log.lines(),
     };
@@ -234,18 +337,33 @@ export function createApp(cfg, deps = {}) {
     "/telegram/stop": async (session) =>
       setFlash(session, channel.stop(), "Stopping the channel session."),
     "/telegram/approve": async (session, form) => {
-      const r = approvePairing(cfg.telegramStateDir, form.get("code"));
-      if (r.ok) log.info("telegram", `pairing approved for Telegram user ${r.senderId}`);
+      const lock = form.get("lock") === "1";
+      const r = approvePairing(cfg.telegramStateDir, form.get("code"), Date.now(), { lock });
+      if (!r.ok) return setFlash(session, r);
+      log.info(
+        "telegram",
+        `pairing approved for Telegram user ${r.senderId}${r.locked ? ", bot locked to paired users" : ""}`
+      );
+      const who = userLabel((await telegramUsers([r.senderId]))[r.senderId], r.senderId);
       setFlash(
         session,
         r,
-        r.ok ? `Approved Telegram user ${r.senderId}. The bot tells them "Paired!".` : ""
+        `Paired ${who}. The bot tells them "Paired!".${r.locked ? " The bot now ignores anyone else." : ""}`
       );
     },
     "/telegram/deny": async (session, form) => {
-      const r = denyPairing(cfg.telegramStateDir, form.get("code"));
+      const r = denyPairingBySender(cfg.telegramStateDir, form.get("sender"));
       if (r.ok) log.info("telegram", "pairing request denied");
       setFlash(session, r, "Request discarded.");
+    },
+    "/telegram/remove": async (session, form) => {
+      const r = removeAllowed(cfg.telegramStateDir, form.get("sender"));
+      if (r.ok) log.info("telegram", `removed paired Telegram user ${r.senderId}`);
+      setFlash(
+        session,
+        r,
+        r.ok ? `Removed user ${r.senderId}: the bot no longer answers them.` : ""
+      );
     },
     "/telegram/policy": async (session, form) => {
       const mode = form.get("policy");
@@ -261,7 +379,10 @@ export function createApp(cfg, deps = {}) {
     const session = sessions.get(cookies[SESSION_COOKIE]);
 
     if (req.method === "GET" && url.pathname === "/healthz") {
-      return send(res, 200, "ok", { "Content-Type": "text/plain; charset=utf-8" });
+      const h = healthOf(channel.state(), watchdog.status());
+      return send(res, h.httpStatus, JSON.stringify({ status: h.status, channel: h.channel }), {
+        "Content-Type": "application/json; charset=utf-8",
+      });
     }
 
     if (req.method === "GET" && url.pathname === "/") {
@@ -294,7 +415,7 @@ export function createApp(cfg, deps = {}) {
           "Retry-After": String(gate.retryAfterSec),
         });
       }
-      if (!safeEqual(form.get("password") ?? "", cfg.password)) {
+      if (!(await verifyPassword(form.get("password") ?? "", cfg.passwordHash))) {
         limiter.fail(key);
         log.info("auth", "failed sign-in");
         return send(res, 401, renderLogin({ error: "Wrong password." }));
@@ -325,7 +446,16 @@ export function createApp(cfg, deps = {}) {
     log,
     login,
     channel,
+    watchdog,
     sessions,
+    /** Bring the channel back after a restart if the owner had it running. */
+    resume() {
+      if (readMeta().channelWanted === true && hasBotToken(cfg.telegramStateDir)) {
+        log.info("runner", "the channel was running before the restart: starting it again");
+        void channel.start({ auto: true });
+      }
+      watchdog.start();
+    },
   };
 }
 
@@ -337,17 +467,22 @@ export function main() {
     process.stderr.write(`[runner] ${err.message}\n`);
     process.exit(1);
   }
+  // The config holds only the hash from here on; children never got it anyway.
+  delete process.env.RUNNER_ADMIN_PASSWORD;
   const app = createApp(cfg);
   const server = http.createServer(app.handler);
   server.headersTimeout = 15_000;
   server.requestTimeout = 30_000;
   server.listen(cfg.port, cfg.bind, () => {
     app.log.info("runner", `listening on http://${cfg.bind}:${cfg.port} (data in ${cfg.dataDir})`);
+    app.resume();
   });
   const shutdown = () => {
     app.log.info("runner", "shutting down");
     app.login.cancel();
-    app.channel.stop();
+    app.watchdog.stop();
+    // Stop the session without forgetting that the owner wants it running.
+    app.channel.shutdown();
     server.close();
     setTimeout(() => process.exit(0), 6000).unref();
   };
