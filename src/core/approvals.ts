@@ -216,6 +216,8 @@ export interface ApprovalIndexEntry {
    */
   profileName?: string | null;
   clientName?: string | null;
+  /** In-client approval: the decision was made in the AI client ("in client"), not the Inbox. */
+  decidedVia?: string;
 }
 
 function indexKey(id: string): string {
@@ -252,7 +254,8 @@ async function writeIndex(entry: ApprovalIndexEntry, kv: KVStore = getKVStore())
 async function transitionIndex(
   id: string,
   patch: Partial<ApprovalIndexEntry> & { status: ApprovalIndexStatus },
-  audit: string
+  audit: string,
+  channel?: string
 ): Promise<void> {
   try {
     const kv = getKVStore();
@@ -267,6 +270,7 @@ async function transitionIndex(
         tool: next.tool,
         outcome: audit,
         target: `preview:${id}`,
+        ...(channel ? { channel } : {}),
       });
     }
   } catch {
@@ -408,22 +412,39 @@ export type DecideResult =
  * Record the user's decision. `approve` marks a pending preview approved
  * (idempotent); `reject` deletes the record (and its text) and marks its
  * index entry rejected — the trace stays (AGT-07). A consumed preview
- * cannot be changed.
+ * cannot be changed. `channel` names where the decision was made when it
+ * is not the Inbox or the approval page ("in client"): kept on the index
+ * entry and the audit event.
  */
-export async function decide(id: string, decision: "approve" | "reject"): Promise<DecideResult> {
+export async function decide(
+  id: string,
+  decision: "approve" | "reject",
+  opts: { channel?: string } = {}
+): Promise<DecideResult> {
+  const via = opts.channel ? { decidedVia: opts.channel } : {};
   const rec = await getPreview(id);
   if (!rec) return { ok: false, reason: "not_found" };
   if (rec.status === "consumed") return { ok: false, reason: "already_consumed" };
   const kv = getContextKVStore();
   if (decision === "reject") {
     await kv.delete(recordKey(id));
-    await transitionIndex(id, { status: "rejected", decidedAt: Date.now() }, "rejected");
+    await transitionIndex(
+      id,
+      { status: "rejected", decidedAt: Date.now(), ...via },
+      "rejected",
+      opts.channel
+    );
     return { ok: true, record: null };
   }
   if (rec.status === "approved") return { ok: true, record: rec };
   const next: ApprovalRecord = { ...rec, status: "approved", decidedAt: Date.now() };
   await kv.set(recordKey(id), JSON.stringify(next), remainingTtl(next));
-  await transitionIndex(id, { status: "approved", decidedAt: next.decidedAt! }, "approved");
+  await transitionIndex(
+    id,
+    { status: "approved", decidedAt: next.decidedAt!, ...via },
+    "approved",
+    opts.channel
+  );
   return { ok: true, record: next };
 }
 

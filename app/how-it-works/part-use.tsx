@@ -59,6 +59,15 @@ export function PartUse() {
           the same kind of approval, on a signed page linked from the conversation, whatever the
           profile.
         </p>
+        <p>
+          <b>Or right in the conversation.</b> When the AI client can ask you itself (MCP
+          elicitation, in clients that speak the 2026 protocol), the request appears in the chat
+          with the same details: approve it there and it runs at once, exactly as shown, once;
+          decline it and nothing happens. Clients that cannot ask you fall back to the Inbox. Each
+          profile chooses under <b>Where do I approve?</b>: in the AI client (recommended) or in the
+          Inbox. An Asks first profile, meant for clients nobody watches, always uses the Inbox. A
+          decision made in the client shows in Activity as “in the AI client”.
+        </p>
         <Sub id="proposals">Proposals</Sub>
         <p>
           A client that must ask first does not change your brain directly: a new line for About
@@ -352,8 +361,8 @@ export function PartUse() {
           <div>
             <dt>Needs approval</dt>
             <dd>
-              Nothing runs yet: the request waits in your Inbox, and only what you approved runs,
-              once.
+              Nothing runs yet: you are asked in the AI client when it can ask you, otherwise the
+              request waits in your Inbox; only what you approved runs, once.
             </dd>
           </div>
           <div>

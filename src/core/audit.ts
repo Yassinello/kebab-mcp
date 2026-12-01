@@ -88,6 +88,8 @@ export interface AuditEvent {
   durationMs?: number;
   /** The call failed or was refused. */
   error?: boolean;
+  /** approval: where the owner decided, when not in the Inbox ("in client"). */
+  channel?: string;
 }
 
 export type NewAuditEvent = Omit<AuditEvent, "id" | "at"> & { at?: string };
@@ -148,6 +150,8 @@ function build(e: NewAuditEvent, now: number): AuditEvent {
     out.durationMs = Math.round(e.durationMs);
   }
   if (e.error === true) out.error = true;
+  const channel = clip(e.channel)?.slice(0, 20);
+  if (channel !== undefined) out.channel = channel;
   return out;
 }
 

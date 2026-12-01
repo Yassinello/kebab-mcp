@@ -29,6 +29,8 @@ export interface ActivityEvent {
   durationMs?: number;
   /** The call failed or was refused. */
   error?: boolean;
+  /** approval: where the owner decided, when not in the Inbox ("in client"). */
+  channel?: string;
 }
 
 export type OutcomeTone = "ok" | "wait" | "warn" | "off";
@@ -289,8 +291,9 @@ export function describeEvent(ev: ActivityEvent, actor: string, label?: string):
     return `${actor} ${toolPhrase(ev.tool)}`;
   }
   if (ev.kind === "approval") {
-    if (o === "approved") return `You approved a request from ${actor}`;
-    if (o === "rejected") return `You rejected a request from ${actor}`;
+    const where = ev.channel === "in client" ? " in the AI client" : "";
+    if (o === "approved") return `You approved a request from ${actor}${where}`;
+    if (o === "rejected") return `You rejected a request from ${actor}${where}`;
     if (o === "consumed") return `${actor} sent what you approved`;
     if (o === "expired") return `A request from ${actor} expired`;
     if (o === "refused") return `A request from ${actor} was refused`;

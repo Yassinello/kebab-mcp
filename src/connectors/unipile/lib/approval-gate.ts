@@ -31,6 +31,7 @@ import {
   isRecord,
   offerApproval as coreOfferApproval,
   readEnvelope,
+  resolveInClientRetry,
   type GateArgs,
   type GateHandler,
 } from "@/core/approval-gate";
@@ -144,6 +145,13 @@ export async function gateGuardedWrite(
     );
   }
   if (rest.confirm === true) return confirmOnlyRefusal(tool);
+  const answered = await resolveInClientRetry(
+    tool,
+    rest,
+    (stored) => handler({ ...stored, confirm: true }),
+    NOT_SENT
+  );
+  if (answered) return answered;
 
   const res = await handler({ ...rest, confirm: false });
   const env = readEnvelope(res);
@@ -185,6 +193,8 @@ export async function gateLegacyWrite(
   if (spec.passthrough?.(rest)) return handler(rest);
   if (previewId !== undefined) return executeApproved(spec.tool, previewId, rest, handler);
   if (rest.confirm === true) return confirmOnlyRefusal(spec.tool);
+  const answered = await resolveInClientRetry(spec.tool, rest, handler, NOT_SENT);
+  if (answered) return answered;
 
   // Same order as the handlers: kill switch, then account resolution.
   if (isWritesDisabled()) {
