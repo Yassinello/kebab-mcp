@@ -105,7 +105,7 @@ describe("PRF-01 — default", () => {
     const d = await getBrainProfile("default");
     expect(d).toMatchObject({
       id: "default",
-      name: "Assistant",
+      name: "Chief of Staff",
       mode: "full",
       rules: {},
       tools: null,

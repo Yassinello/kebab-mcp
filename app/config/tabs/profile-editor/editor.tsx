@@ -42,7 +42,7 @@ import {
 import { DANGER, Dialog, DiffSummary } from "./dialog";
 import { ConfirmModeBanner, ModeCards } from "./modes";
 import { PermissionGrid } from "./permissions";
-import { InstructionsBlock } from "./instructions";
+import { AboutYouLine, InstructionsBlock } from "./instructions";
 import { AccountsBlock, LimitsBlock, NotesBlock, SkillsBlock } from "./scope";
 import { ClientsBlock } from "./clients";
 import { ProfileApprovalChannel } from "../profile-approval-channel";
@@ -134,13 +134,13 @@ export function ProfileEditor({ id }: { id: string }) {
 
   const groups = useMemo(() => grid?.groups ?? [], [grid]);
   const connectorIds = useMemo(
-    () => groups.filter((g) => g.id !== "brain" && g.configured).map((g) => g.id),
+    () => groups.filter((g) => g.id !== "brain" && !g.alwaysOn && g.configured).map((g) => g.id),
     [groups]
   );
 
   const isEnabled = useCallback(
     (g: PermissionConnector): boolean => {
-      if (g.id === "brain") return true;
+      if (g.id === "brain" || g.alwaysOn) return true;
       if (draft.connectors === undefined) return g.enabled;
       return draft.connectors === null || draft.connectors.includes(g.id);
     },
@@ -149,13 +149,16 @@ export function ProfileEditor({ id }: { id: string }) {
 
   const toggleConnector = (g: PermissionConnector, on: boolean) => {
     if (!saved) return;
+    // Always-on connectors (every client reaches them) never enter the list.
+    const always = new Set(groups.filter((x) => x.alwaysOn).map((x) => x.id));
     const current = groups
-      .filter((x) => x.id !== "brain" && x.configured && isEnabled(x))
+      .filter((x) => x.id !== "brain" && !x.alwaysOn && x.configured && isEnabled(x))
       .map((x) => x.id);
     const next = on ? [...new Set([...current, g.id])] : current.filter((x) => x !== g.id);
     const all = connectorIds.every((x) => next.includes(x));
+    const savedOwn = saved.connectors?.filter((x) => !always.has(x)) ?? null;
     if (saved.connectors === null && all) patch({ connectors: null });
-    else if (saved.connectors !== null && same([...next].sort(), [...saved.connectors].sort())) {
+    else if (savedOwn !== null && same([...next].sort(), [...savedOwn].sort())) {
       patch({ connectors: saved.connectors });
     } else patch({ connectors: next });
   };
@@ -300,6 +303,7 @@ export function ProfileEditor({ id }: { id: string }) {
         onPatch={patch}
         onDeleted={() => router.push("/config?tab=profiles")}
         onShowClients={() => setView("clients")}
+        onShowInstructions={() => setView("instructions")}
       />
 
       {noApproval && <ConfirmModeBanner />}
@@ -533,6 +537,7 @@ function ProfileHeader({
   onPatch,
   onDeleted,
   onShowClients,
+  onShowInstructions,
 }: {
   saved: BrainProfile;
   profile: BrainProfile;
@@ -542,6 +547,7 @@ function ProfileHeader({
   onPatch: (p: ProfilePatch) => void;
   onDeleted: () => void;
   onShowClients: () => void;
+  onShowInstructions: () => void;
 }) {
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState<
@@ -604,6 +610,7 @@ function ProfileHeader({
             {modeSummary(saved.mode, custom)} ·{" "}
             {n === 0 ? "no client" : n === 1 ? "1 client" : `${n} clients`}
           </p>
+          <AboutYouLine docs={profile.contextDocs} onShowInstructions={onShowInstructions} />
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <button
@@ -650,7 +657,7 @@ function ProfileHeader({
               type="text"
               maxLength={200}
               value={profile.role ?? ""}
-              placeholder="For example: my chief of staff"
+              placeholder="For example: runs my week"
               onChange={(e) => onPatch({ role: e.target.value })}
               className={INPUT}
             />

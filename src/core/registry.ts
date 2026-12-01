@@ -80,8 +80,20 @@ interface ConnectorLoaderEntry {
    * connector's `guide.ts`; both this entry and the manifest import it.
    */
   guide?: string;
+  /**
+   * Where the connector sits in the dashboard, as the sidebar groups it
+   * (a profile's permission grid follows it): `brain` — About you, Memory,
+   * Skills; `doggybrain` — the hub's own tools (views, setup, admin);
+   * absent — an external app, a "Connector".
+   */
+  category?: Exclude<ConnectorCategory, "connector">;
+  /** A `brain` connector's sub-section when it is not its own (Notes and Facts are "Memory"). */
+  section?: string;
   loader: () => Promise<ConnectorManifest>;
 }
+
+/** The three groups of the sidebar a connector belongs to. */
+export type ConnectorCategory = "brain" | "connector" | "doggybrain";
 
 export const ALL_CONNECTOR_LOADERS: ConnectorLoaderEntry[] = [
   {
@@ -119,6 +131,8 @@ export const ALL_CONNECTOR_LOADERS: ConnectorLoaderEntry[] = [
       "WORKERS_AI_API_TOKEN",
     ],
     toolCount: 13,
+    category: "brain",
+    section: "Memory",
     loader: () => import("@/connectors/vault/manifest").then((m) => m.vaultConnector),
   },
   {
@@ -172,6 +186,7 @@ export const ALL_CONNECTOR_LOADERS: ConnectorLoaderEntry[] = [
     requiredEnvVars: [],
     toolCount: 7,
     core: true,
+    category: "brain",
     loader: () => import("@/connectors/context/manifest").then((m) => m.contextConnector),
   },
   {
@@ -183,6 +198,8 @@ export const ALL_CONNECTOR_LOADERS: ConnectorLoaderEntry[] = [
     requiredEnvVars: [],
     toolCount: 3,
     core: true,
+    category: "brain",
+    section: "Memory",
     loader: () => import("@/connectors/memory/manifest").then((m) => m.memoryConnector),
   },
   {
@@ -192,6 +209,7 @@ export const ALL_CONNECTOR_LOADERS: ConnectorLoaderEntry[] = [
     requiredEnvVars: [],
     toolCount: 4,
     core: true,
+    category: "doggybrain",
     loader: () => import("@/connectors/house/manifest").then((m) => m.houseConnector),
   },
   {
@@ -201,6 +219,7 @@ export const ALL_CONNECTOR_LOADERS: ConnectorLoaderEntry[] = [
     requiredEnvVars: [],
     toolCount: 0, // dynamic — actual count loaded with manifest; stub shows 0.
     core: true,
+    category: "brain",
     loader: () => import("@/connectors/skills/manifest").then((m) => m.skillsConnector),
   },
   {
@@ -307,6 +326,7 @@ export const ALL_CONNECTOR_LOADERS: ConnectorLoaderEntry[] = [
     requiredEnvVars: [],
     toolCount: 3,
     core: true,
+    category: "doggybrain",
     loader: () => import("@/connectors/admin/manifest").then((m) => m.adminConnector),
   },
 ];
@@ -340,6 +360,15 @@ export function declaredCredentialNames(): ReadonlySet<string> {
  */
 export function getKnownConnectorIds(): string[] {
   return ALL_CONNECTOR_LOADERS.map((e) => e.id);
+}
+
+/** Where a connector sits in the dashboard (`connector` for an external app or an unknown id). */
+export function connectorCategory(id: string): { category: ConnectorCategory; section?: string } {
+  const e = ALL_CONNECTOR_LOADERS.find((x) => x.id === id);
+  return {
+    category: e?.category ?? "connector",
+    ...(e?.section ? { section: e.section } : {}),
+  };
 }
 
 /**

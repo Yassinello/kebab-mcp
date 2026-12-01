@@ -63,7 +63,7 @@ Turn tools on by pasting their credentials. Each connector has a setup guide and
 
 ### Profiles
 
-The brief each AI client gets: name and role, **Instructions** (include About you or not, add your own, preview what the profile sends), **Permissions** (the mode, then one rule per tool, by app, with group settings for read-only and write tools), **Accounts & data** (accounts per app, note folders, skill tags, and for _Asks first_ the daily budgets) and **Clients**. Before you save, Doggybrain lists what each client gains and loses. Locked rules show their reason.
+The brief each AI client gets. Your clients start on the default profile, **Chief of Staff** (rename it as you like). Each profile shows whether it includes **About you** (every profile does unless you turn it off); its own instructions add on top. A profile has its name and role, **Instructions** (include About you or not, add your own, preview what the profile sends), **Permissions** (the mode, then one rule per tool, grouped like the sidebar: **Your brain** — About you, Memory, Skills —, **Connectors**, one row per app with its switch, and **Doggybrain**, the dashboard's own tools; each row sums up its rules, e.g. "7 always allowed · 2 ask you · 1 blocked", with group settings for read-only and write tools), **Accounts & data** (accounts per app, note folders, skill tags, and for _Asks first_ the daily budgets) and **Clients**. Before you save, Doggybrain lists what each client gains and loses. Locked rules show their reason.
 
 ### AI clients
 

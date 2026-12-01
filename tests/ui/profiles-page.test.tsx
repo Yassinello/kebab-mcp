@@ -21,6 +21,7 @@ import { ProfilesTab } from "@/../app/config/tabs/profiles";
 import { ProfileEditor } from "@/../app/config/tabs/profile-editor/editor";
 import { moveChanges } from "@/../app/config/tabs/profile-editor/clients";
 import { docNameFor } from "@/../app/config/tabs/profile-editor/instructions";
+import { layoutGrid } from "@/../app/config/tabs/profile-editor/permissions";
 import {
   clientDisplayName,
   localProfileSummary,
@@ -163,19 +164,59 @@ function grid(approvalMode: "link" | "confirm" = "link"): PermissionsGrid {
         ],
       },
       {
-        id: "brain",
-        label: "Brain",
+        id: "vault",
+        label: "Notes",
+        category: "brain",
+        section: "Memory",
+        alwaysOn: false,
+        enabled: true,
+        configured: true,
+        accountsSupported: false,
+        accounts: [],
+        read: [row("vault_read", "Read a note", "allow")],
+        write: [row("vault_write", "Write a note", "approval")],
+      },
+      {
+        id: "context",
+        label: "About you",
+        category: "brain",
+        alwaysOn: true,
         enabled: true,
         configured: true,
         accountsSupported: false,
         accounts: [],
         read: [row("my_context", "Read About you", "allow")],
+        write: [],
+      },
+      {
+        id: "memory",
+        label: "Facts",
+        category: "brain",
+        section: "Memory",
+        alwaysOn: true,
+        enabled: true,
+        configured: true,
+        accountsSupported: false,
+        accounts: [],
+        read: [],
         write: [
           row("memory_remember", "Save a fact", "approval", {
             unavailable: { allow: "Asks first proposes facts: you approve each one." },
           }),
-          row("vault_write", "Write a note", "approval"),
+          row("memory_forget", "Forget a fact", "approval"),
         ],
+      },
+      {
+        id: "house",
+        label: "Doggybrain views",
+        category: "doggybrain",
+        alwaysOn: true,
+        enabled: true,
+        configured: true,
+        accountsSupported: false,
+        accounts: [],
+        read: [row("kebab_status", "Show the status", "allow")],
+        write: [row("kebab_config", "Change a setting", "blocked")],
       },
       {
         id: "slack",
@@ -470,6 +511,41 @@ describe("Profile editor — header", () => {
     expect(nav.push).not.toHaveBeenCalled();
   });
 
+  it("says the profile includes About you, links to it, and how its instructions add on top", async () => {
+    stubApi();
+    await openEditor("permissions");
+    const line = screen.getByTestId("about-you-line");
+    expect(line).toHaveTextContent("Includes About you, then its own instructions on top.");
+    expect(within(line).getByRole("link", { name: "About you" })).toHaveAttribute(
+      "href",
+      "/config?tab=profile"
+    );
+    fireEvent.click(within(line).getByRole("button", { name: "Edit instructions" }));
+    expect(screen.getByRole("tab", { name: "Instructions" })).toHaveAttribute(
+      "aria-selected",
+      "true"
+    );
+  });
+
+  it("an empty document list reads About you: shown included, and it cannot be left out alone", async () => {
+    stubApi({ profile: captain({ contextDocs: [] }) });
+    await openEditor("instructions");
+    expect(screen.getByTestId("about-you-line")).toHaveTextContent(
+      "Includes About you, no instructions of its own yet."
+    );
+    const about = screen.getByRole("checkbox", { name: /Include About you/ });
+    expect(about).toBeChecked();
+    expect(about).toBeDisabled();
+  });
+
+  it("a profile without About you says so", async () => {
+    stubApi({ profile: captain({ contextDocs: ["captain"] }) });
+    await openEditor("instructions");
+    expect(screen.getByTestId("about-you-line")).toHaveTextContent(
+      "Does not read About you: only its own instructions."
+    );
+  });
+
   it("Delete goes back to the list when it works", async () => {
     stubApi();
     await openEditor("instructions");
@@ -521,27 +597,78 @@ describe("Profile editor — Instructions", () => {
 });
 
 describe("Profile editor — Permissions", () => {
-  it("lists Your brain first, then set-up connectors, with Not set up folded at the bottom", async () => {
+  it("groups the tools like the sidebar: Your brain, Connectors, Doggybrain (folded), then Not connected", async () => {
     stubApi();
     await openEditor();
-    const list = screen.getByRole("list", { name: "Connectors" });
-    const blocks = Array.from(list.querySelectorAll(":scope > li")).map((li) =>
-      li.getAttribute("data-connector")
+    const sections = Array.from(document.querySelectorAll("[data-section]")).map((el) =>
+      el.getAttribute("data-section")
     );
-    expect(blocks).toEqual(["brain", "gmail", "slack"]);
-    expect(within(list).getByText("Your brain")).toBeInTheDocument();
-    // Your brain is open; it has no on/off switch.
+    expect(sections).toEqual(["brain", "connector", "doggybrain"]);
+    const brain = screen.getByRole("region", { name: "Your brain" });
+    // About you, then Memory (Notes and Facts), whatever the server's order.
     expect(
-      screen.getByRole("button", { name: /Permission for Read About you/ })
-    ).toBeInTheDocument();
-    expect(screen.queryByRole("switch", { name: /Your brain/ })).toBeNull();
+      Array.from(brain.querySelectorAll("[data-brain-section]")).map((el) =>
+        el.getAttribute("data-brain-section")
+      )
+    ).toEqual(["About you", "Memory"]);
+    expect(
+      Array.from(brain.querySelectorAll("[data-connector]")).map((el) =>
+        el.getAttribute("data-connector")
+      )
+    ).toEqual(["context", "vault", "memory"]);
+    // Always-on brain parts have no switch; the vault has one.
+    expect(screen.queryByRole("switch", { name: /About you/ })).toBeNull();
+    expect(screen.queryByRole("switch", { name: /Facts/ })).toBeNull();
+    expect(screen.getByRole("switch", { name: "Use Notes in this profile" })).toBeInTheDocument();
+    // Connectors: set-up apps only, each with its switch.
+    const apps = screen.getByRole("region", { name: "Connectors" });
+    expect(
+      Array.from(apps.querySelectorAll("[data-connector]")).map((el) =>
+        el.getAttribute("data-connector")
+      )
+    ).toEqual(["gmail", "slack"]);
     expect(screen.getByRole("switch", { name: "Use Slack in this profile" })).toHaveAttribute(
       "aria-checked",
       "false"
     );
     expect(screen.getByText("Not used by this profile")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Not set up (1)" }));
+    // Doggybrain is folded.
+    const dog = screen.getByRole("region", { name: "Doggybrain" });
+    const dogToggle = within(dog).getByRole("button", { name: /^Doggybrain/ });
+    expect(dogToggle).toHaveAttribute("aria-expanded", "false");
+    expect(dog.querySelector('[data-connector="house"]')).toBeNull();
+    fireEvent.click(dogToggle);
+    expect(dog.querySelector('[data-connector="house"]')).not.toBeNull();
+    // Not connected, folded at the bottom.
+    fireEvent.click(screen.getByRole("button", { name: "Not connected (1)" }));
     expect(screen.getByText("Notion")).toBeInTheDocument();
+  });
+
+  it("layoutGrid: sections by category, Your brain by sub-section, Not connected apart", () => {
+    const groups = grid().groups;
+    const legacy = { ...groups[0]!, id: "brain", label: "Your brain" };
+    const old = { ...groups[0]!, id: "linear", label: "Linear", category: undefined };
+    const unset = { ...groups[3]!, id: "slackless", category: "brain" as const, configured: false };
+    const { sections, notConnected } = layoutGrid([legacy, ...groups, old, unset]);
+    expect(sections.brain.map((g) => g.id)).toEqual(["context", "vault", "memory"]);
+    // No category (an older server) = a connector; the old "brain" pseudo-group is dropped.
+    expect(sections.connector.map((g) => g.id)).toEqual(["gmail", "slack", "linear"]);
+    expect(sections.doggybrain.map((g) => g.id)).toEqual(["house"]);
+    expect(notConnected.map((g) => g.id)).toEqual(["notion", "slackless"]);
+  });
+
+  it("each group sums up its rules over the apps this profile uses", async () => {
+    stubApi();
+    await openEditor();
+    const summaryOf = (name: string) =>
+      within(screen.getByRole("region", { name })).getAllByTestId("section-summary")[0];
+    // Your brain: Read a note, Read About you (allow) · Write a note, Save/Forget a fact (ask).
+    expect(summaryOf("Your brain")).toHaveTextContent("2 always allowed · 3 ask you");
+    // Connectors: Gmail only (Slack is off) — 2 allowed, 1 asks, 1 blocked; 1 off.
+    expect(summaryOf("Connectors")).toHaveTextContent(
+      "2 always allowed · 1 asks you · 1 blocked · 1 off"
+    );
+    expect(summaryOf("Doggybrain")).toHaveTextContent("1 always allowed · 1 blocked");
   });
 
   it("shows a locked row with its reason and the Review before sending note", async () => {
@@ -618,6 +745,7 @@ describe("Profile editor — Permissions", () => {
   it("disables the states a tool cannot take and shows why; a group skips those rows", async () => {
     stubApi();
     await openEditor();
+    fireEvent.click(screen.getByRole("button", { name: /^Facts/ }));
     fireEvent.click(
       screen.getByRole("button", { name: "Permission for Save a fact: Needs approval" })
     );
@@ -627,15 +755,15 @@ describe("Profile editor — Permissions", () => {
     ).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: /Blocked/ })).toBeEnabled();
     fireEvent.keyDown(screen.getByRole("radio", { name: /Needs approval/ }), { key: "Escape" });
-    // The brain's write group: Always allow stays possible (Write a note can take it).
+    // The Facts write group: Always allow stays possible (Forget a fact can take it).
     fireEvent.click(
-      screen.getByRole("button", { name: "All write tools of Your brain: Needs approval" })
+      screen.getByRole("button", { name: "All write tools of Facts: Needs approval" })
     );
     const allow = screen.getByRole("radio", { name: /Always allow/ });
     expect(allow).toBeEnabled();
     fireEvent.click(allow);
     expect(
-      screen.getByRole("button", { name: "Permission for Write a note: Always allow" })
+      screen.getByRole("button", { name: "Permission for Forget a fact: Always allow" })
     ).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Permission for Save a fact: Needs approval" })
@@ -687,7 +815,8 @@ describe("Profile editor — Permissions", () => {
     expect(group("allow")).toHaveTextContent("Can now:Send an email");
     expect(summary).not.toHaveTextContent("gmail_");
     const expected = {
-      connectors: ["gmail", "slack"],
+      // Always-on parts (About you, Facts, Doggybrain views) never enter the list.
+      connectors: ["gmail", "vault", "slack"],
       rules: { gmail_search: "allow", gmail_send: "allow" },
     };
     expect(calls.find((c) => c.url.endsWith("/diff"))!.body).toEqual({ patch: expected });
@@ -735,11 +864,9 @@ describe("Profile editor — Permissions", () => {
   it("rows show the title with the raw tool id under it; summaries count each state", async () => {
     stubApi();
     await openEditor();
-    const brain = document.querySelector('[data-connector="brain"]') as HTMLElement;
-    expect(within(brain).getByTestId("brain-hint")).toHaveTextContent(
-      "Reading your notes and facts: see Memory Vault and Facts below."
-    );
-    expect(brain).toHaveTextContent("1 always allowed · 2 ask you");
+    const notes = document.querySelector('[data-connector="vault"]') as HTMLElement;
+    expect(notes).toHaveTextContent("1 always allowed · 1 asks you");
+    fireEvent.click(within(notes).getByRole("button", { name: /^Notes/ }));
     const row = document.querySelector('[data-tool="vault_write"]') as HTMLElement;
     expect(within(row).getByText("Write a note")).toBeInTheDocument();
     expect(within(row).getByTestId("tool-id")).toHaveTextContent("vault_write");
@@ -749,6 +876,7 @@ describe("Profile editor — Permissions", () => {
     stubApi({ approvalMode: "confirm" });
     await openEditor();
     expect(screen.getByTestId("confirm-mode-banner")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^About you/ }));
     fireEvent.click(
       screen.getByRole("button", { name: "Permission for Read About you: Always allow" })
     );

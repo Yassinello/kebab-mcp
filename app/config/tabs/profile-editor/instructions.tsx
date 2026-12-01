@@ -4,7 +4,7 @@ import { useEffect, useId, useState } from "react";
 import Link from "next/link";
 import { BUTTON } from "../../../components/buttons";
 import { ProfileHistory } from "../profile-history";
-import { ABOUT_YOU_DOC, api, profileUrl } from "./api";
+import { ABOUT_YOU_DOC, api, effectiveContextDocs, profileUrl, storedContextDocs } from "./api";
 
 /** A context doc name for a profile's new instructions (store rules: lowercase, digits, dashes). */
 export function docNameFor(profileId: string, taken: readonly string[]): string {
@@ -25,9 +25,70 @@ interface DocSummary {
 }
 
 /**
+ * The profile header's line on About you: whether this profile reads it
+ * (every profile does unless the owner turns it off), with a link to it, and
+ * how the profile's own instructions add on top.
+ */
+export function AboutYouLine({
+  docs,
+  onShowInstructions,
+}: {
+  /** The profile's contextDocs (staged). */
+  docs: readonly string[];
+  onShowInstructions: () => void;
+}) {
+  const served = effectiveContextDocs(docs);
+  const included = served.includes(ABOUT_YOU_DOC);
+  const own = served.filter((d) => d !== ABOUT_YOU_DOC).length;
+  const ownText =
+    own === 0
+      ? "no instructions of its own yet"
+      : `then ${own === 1 ? "its own instructions" : `its ${own} instruction documents`} on top`;
+  return (
+    <p
+      className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-sm text-text-muted"
+      data-testid="about-you-line"
+    >
+      {included ? (
+        <>
+          <span className="font-medium text-green" aria-hidden="true">
+            ✓
+          </span>
+          <span>
+            Includes{" "}
+            <Link
+              href="/config?tab=profile"
+              className="text-accent-ink underline underline-offset-2 hover:no-underline"
+            >
+              About you
+            </Link>
+            , {ownText}.
+          </span>
+        </>
+      ) : (
+        <span>
+          Does not read{" "}
+          <Link
+            href="/config?tab=profile"
+            className="text-accent-ink underline underline-offset-2 hover:no-underline"
+          >
+            About you
+          </Link>
+          : only its own instructions.
+        </span>
+      )}
+      <button type="button" className={BUTTON.link} onClick={onShowInstructions}>
+        Edit instructions
+      </button>
+    </p>
+  );
+}
+
+/**
  * Spec §6.2 "Instructions": the documents a profile serves, in order —
- * About you first (a checkbox), then its own instructions, edited here with
- * the same store and history as About you (/api/config/profiles).
+ * About you first (a checkbox, on by default: an empty list serves it),
+ * then its own instructions, edited here with the same store and history as
+ * About you (/api/config/profiles).
  */
 export function InstructionsBlock({
   profileId,
@@ -45,8 +106,11 @@ export function InstructionsBlock({
   const [available, setAvailable] = useState<string[]>([]);
   const [adding, setAdding] = useState("");
   const addId = useId();
-  const includeAbout = docs.includes(ABOUT_YOU_DOC);
-  const own = docs.filter((d) => d !== ABOUT_YOU_DOC);
+  const served = effectiveContextDocs(docs);
+  const includeAbout = served.includes(ABOUT_YOU_DOC);
+  const own = served.filter((d) => d !== ABOUT_YOU_DOC);
+  /** About you leads; About you alone is stored as the default ([]). */
+  const emit = (next: string[]) => onChange(storedContextDocs(next));
   const [openDoc, setOpenDoc] = useState<string | null>(own.length === 1 ? own[0]! : null);
 
   useEffect(() => {
@@ -62,7 +126,8 @@ export function InstructionsBlock({
     };
   }, []);
 
-  const setOwn = (next: string[]) => onChange(includeAbout ? [ABOUT_YOU_DOC, ...next] : next);
+  const setOwn = (next: string[]) =>
+    emit(includeAbout || next.length === 0 ? [ABOUT_YOU_DOC, ...next] : next);
   const move = (i: number, by: number) => {
     const next = [...own];
     const [d] = next.splice(i, 1);
@@ -88,13 +153,17 @@ export function InstructionsBlock({
           <input
             type="checkbox"
             checked={includeAbout}
-            onChange={(e) => onChange(e.target.checked ? [ABOUT_YOU_DOC, ...own] : own)}
+            // Without instructions of its own, a profile reads About you.
+            disabled={includeAbout && own.length === 0}
+            onChange={(e) => emit(e.target.checked ? [ABOUT_YOU_DOC, ...own] : own)}
             className="mt-0.5 accent-[var(--color-accent)]"
           />
           <span>
             <span className="font-medium text-text">Include About you</span>
             <span className="block text-xs text-text-dim">
-              Who you are and how you like answers.{" "}
+              Who you are and how you like answers. Included by default; this profile&apos;s own
+              instructions below add on top.
+              {includeAbout && own.length === 0 && " To leave it out, add instructions first."}{" "}
               <Link
                 href="/config?tab=profile"
                 className="text-accent-ink underline underline-offset-2 hover:no-underline"

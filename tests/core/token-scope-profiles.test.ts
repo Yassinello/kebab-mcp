@@ -154,7 +154,7 @@ describe("PRF-03 — a bound client gets the profile's settings", () => {
     expect(await resolveCallerMeta(ID)).toMatchObject({
       access: "full",
       profileId: "default",
-      profileName: "Assistant",
+      profileName: "Chief of Staff",
       profileRole: null,
     });
   });

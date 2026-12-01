@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { OutlineIcon } from "../../../components/outline-icon";
 import {
@@ -37,11 +37,105 @@ export function summary(rows: ToolRow[], edits: Record<string, ToolRule>): strin
   return stateCountsLabel(n) || "No tools";
 }
 
+export type GridSectionId = "brain" | "connector" | "doggybrain";
+
+/** The three groups of the grid, as the sidebar groups the dashboard. */
+export const GRID_SECTIONS: readonly { id: GridSectionId; title: string; hint: string }[] = [
+  {
+    id: "brain",
+    title: "Your brain",
+    hint: "About you, your memory (notes and facts) and your skills.",
+  },
+  {
+    id: "connector",
+    title: "Connectors",
+    hint: "The apps you connected. Turn one off to hide all its tools from this profile.",
+  },
+  {
+    id: "doggybrain",
+    title: "Doggybrain",
+    hint: "The hub's own tools: views, setup, admin and observability.",
+  },
+];
+
+/** The sub-sections of Your brain, in the sidebar's order; any other comes after. */
+const BRAIN_SECTION_ORDER = ["About you", "Memory", "Skills"];
+
+export function sectionOf(g: PermissionConnector): GridSectionId {
+  return g.category === "brain" || g.category === "doggybrain" ? g.category : "connector";
+}
+
+/** A Your brain connector's sub-section: its `section`, else its own label. */
+export function brainSectionOf(g: PermissionConnector): string {
+  return g.section ?? g.label;
+}
+
+export interface GridLayout {
+  /** Set-up connectors by grid section. */
+  sections: Record<GridSectionId, PermissionConnector[]>;
+  /** Connectors that are not set up (any section), shown last, folded. */
+  notConnected: PermissionConnector[];
+}
+
 /**
- * The permission grid (spec §6.2 "Permissions"): one collapsible block per
- * connector — "Your brain" first — with an on/off switch, then two groups,
- * Read-only tools and Write tools, each with a group selector and one row
- * per tool. Connectors that are not set up are listed at the bottom.
+ * Sort the grid the way the sidebar groups the dashboard: Your brain (About
+ * you, Memory, Skills), Connectors, Doggybrain; connectors that are not set
+ * up go to "Not connected". Within a section, the server's (registry) order,
+ * except Your brain, by sub-section.
+ */
+export function layoutGrid(groups: PermissionConnector[]): GridLayout {
+  const sections: Record<GridSectionId, PermissionConnector[]> = {
+    brain: [],
+    connector: [],
+    doggybrain: [],
+  };
+  const notConnected: PermissionConnector[] = [];
+  for (const g of groups) {
+    if (g.id === "brain") continue; // the pre-v0.1.36 pseudo-group, never sent now
+    if (!g.configured) notConnected.push(g);
+    else sections[sectionOf(g)].push(g);
+  }
+  const rank = (g: PermissionConnector): number => {
+    const i = BRAIN_SECTION_ORDER.indexOf(brainSectionOf(g));
+    return i === -1 ? BRAIN_SECTION_ORDER.length : i;
+  };
+  sections.brain = sections.brain
+    .map((g, i) => ({ g, i }))
+    .sort((a, b) => rank(a.g) - rank(b.g) || a.i - b.i)
+    .map(({ g }) => g);
+  return { sections, notConnected };
+}
+
+/** "7 always allowed · 2 ask you · 1 blocked" over the connectors this profile uses. */
+export function sectionSummary(
+  groups: PermissionConnector[],
+  edits: Record<string, ToolRule>,
+  isEnabled: (g: PermissionConnector) => boolean
+): string {
+  const on = groups.filter(isEnabled);
+  const off = groups.length - on.length;
+  const rows = on.flatMap((g) => [...g.read, ...g.write]);
+  const counts = rows.length > 0 ? summary(rows, edits) : "No tools";
+  return off > 0 ? `${counts} · ${off} off` : counts;
+}
+
+function groupMatches(g: PermissionConnector, q: string): boolean {
+  return (
+    !q ||
+    g.label.toLowerCase().includes(q) ||
+    (g.section ?? "").toLowerCase().includes(q) ||
+    [...g.read, ...g.write].some((r) => matches(r, q))
+  );
+}
+
+/**
+ * The permission grid (spec §6.2 "Permissions"), grouped like the sidebar:
+ * Your brain (About you, Memory — Notes and Facts —, Skills), Connectors
+ * (every app, each with its on/off switch), Doggybrain (the hub's own
+ * tools, folded). Each group and each connector sums up its rules; a
+ * connector opens on its Read-only and Write tools, each with a group
+ * selector and one row per tool. Connectors that are not set up are listed
+ * last, folded, under "Not connected".
  */
 export function PermissionGrid({
   groups,
@@ -64,15 +158,26 @@ export function PermissionGrid({
   const [query, setQuery] = useState("");
   const searchId = useId();
   const q = query.trim().toLowerCase();
+  const layout = layoutGrid(groups);
+  const anyShown = GRID_SECTIONS.some((s) => layout.sections[s.id].some((g) => groupMatches(g, q)));
 
-  const brain = groups.filter((g) => g.id === "brain");
-  const others = groups.filter((g) => g.id !== "brain");
-  const ready = [...brain, ...others.filter((g) => g.configured)];
-  const notSetUp = others.filter((g) => !g.configured);
-
-  const shown = ready.filter(
-    (g) =>
-      !q || g.label.toLowerCase().includes(q) || [...g.read, ...g.write].some((r) => matches(r, q))
+  const block = (g: PermissionConnector) => (
+    <ConnectorBlock
+      key={g.id}
+      group={g}
+      edits={edits}
+      enabled={isEnabled(g)}
+      query={q}
+      onRule={onRule}
+      {...(onGroupRule
+        ? {
+            onGroupRule: (kind: "read" | "write", st: ToolRule) =>
+              onGroupRule(`${g.id}:${kind}`, st),
+          }
+        : {})}
+      onToggle={(on) => onToggle(g, on)}
+      noApproval={noApproval}
+    />
   );
 
   return (
@@ -94,35 +199,114 @@ export function PermissionGrid({
         />
       </div>
 
-      {shown.length === 0 && (
+      {!anyShown && (
         <p className="text-sm text-text-muted" role="status">
           No tool matches “{query.trim()}”.
         </p>
       )}
 
-      <ul className="space-y-2" aria-label="Connectors">
-        {shown.map((g) => (
-          <ConnectorBlock
-            key={g.id}
-            group={g}
-            edits={edits}
-            enabled={isEnabled(g)}
-            query={q}
-            onRule={onRule}
-            {...(onGroupRule && g.id !== "brain"
-              ? {
-                  onGroupRule: (kind: "read" | "write", st: ToolRule) =>
-                    onGroupRule(`${g.id}:${kind}`, st),
-                }
-              : {})}
-            onToggle={(on) => onToggle(g, on)}
-            noApproval={noApproval}
-          />
-        ))}
-      </ul>
+      {GRID_SECTIONS.map((s) => {
+        const all = layout.sections[s.id];
+        const shown = all.filter((g) => groupMatches(g, q));
+        if (shown.length === 0) return null;
+        return (
+          <GridSection
+            key={s.id}
+            id={s.id}
+            title={s.title}
+            hint={s.hint}
+            summaryText={sectionSummary(all, edits, isEnabled)}
+            defaultOpen={s.id !== "doggybrain"}
+            forceOpen={!!q}
+          >
+            {s.id === "brain" ? (
+              brainSubsections(shown).map(([name, list]) => (
+                <div key={name} className="pt-1" data-brain-section={name}>
+                  <h4 className="pb-1.5 text-xs font-semibold uppercase tracking-wide text-text-muted">
+                    {name}
+                  </h4>
+                  <ul className="space-y-2" aria-label={name}>
+                    {list.map(block)}
+                  </ul>
+                </div>
+              ))
+            ) : (
+              <ul className="space-y-2" aria-label={s.title}>
+                {shown.map(block)}
+              </ul>
+            )}
+          </GridSection>
+        );
+      })}
 
-      {notSetUp.length > 0 && !q && <NotSetUp groups={notSetUp} />}
+      {layout.notConnected.length > 0 && !q && <NotSetUp groups={layout.notConnected} />}
     </div>
+  );
+}
+
+/** Your brain's connectors by sub-section, in order (About you, Memory, Skills). */
+function brainSubsections(list: PermissionConnector[]): [string, PermissionConnector[]][] {
+  const out = new Map<string, PermissionConnector[]>();
+  for (const g of list) {
+    const name = brainSectionOf(g);
+    out.set(name, [...(out.get(name) ?? []), g]);
+  }
+  return [...out.entries()];
+}
+
+function GridSection({
+  id,
+  title,
+  hint,
+  summaryText,
+  defaultOpen,
+  forceOpen,
+  children,
+}: {
+  id: GridSectionId;
+  title: string;
+  hint: string;
+  summaryText: string;
+  defaultOpen: boolean;
+  forceOpen: boolean;
+  children: ReactNode;
+}) {
+  const [openState, setOpen] = useState(defaultOpen);
+  const panelId = useId();
+  const open = openState || forceOpen;
+  return (
+    <section
+      className="rounded-xl border border-border bg-bg-muted/40 p-2"
+      data-section={id}
+      aria-label={title}
+    >
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={panelId}
+        onClick={() => setOpen((o) => !o)}
+        className="flex w-full min-w-0 items-center gap-2 rounded px-1.5 py-1.5 text-left focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent"
+      >
+        <span
+          aria-hidden="true"
+          className={`text-text-muted transition-transform ${open ? "rotate-90" : ""}`}
+        >
+          <OutlineIcon name="chevron" size={16} />
+        </span>
+        <span className="min-w-0">
+          <span className="block text-[15px] font-bold tracking-[-0.01em] text-text">{title}</span>
+          <span className="block truncate text-xs text-text-muted" data-testid="section-summary">
+            {summaryText}
+          </span>
+        </span>
+      </button>
+      {open && (
+        <div id={panelId} className="space-y-2 px-1 pb-1 pt-1">
+          <p className="px-0.5 text-xs text-text-dim">{hint}</p>
+          {children}
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -145,13 +329,12 @@ function ConnectorBlock({
   onToggle: (on: boolean) => void;
   noApproval: boolean;
 }) {
-  const isBrain = g.id === "brain";
-  const [openState, setOpen] = useState(isBrain);
+  const [openState, setOpen] = useState(false);
   const panelId = useId();
   const all = [...g.read, ...g.write];
   // A search opens every block that has a match.
   const open = (openState || !!query) && enabled;
-  const label = isBrain ? "Your brain" : g.label;
+  const label = g.label;
 
   return (
     <li className="rounded-lg border border-border bg-bg-card" data-connector={g.id}>
@@ -177,18 +360,19 @@ function ConnectorBlock({
             </span>
           </span>
         </button>
-        {!isBrain && (
+        {g.alwaysOn ? (
+          <span
+            className="shrink-0 text-xs text-text-muted"
+            title="Every profile reaches it; set each tool below."
+          >
+            Always on
+          </span>
+        ) : (
           <Switch checked={enabled} onChange={onToggle} label={`Use ${g.label} in this profile`} />
         )}
       </div>
       {open && (
         <div id={panelId} className="border-t border-border px-3 pb-3">
-          {isBrain && (
-            <p className="pt-2 text-xs text-text-muted" data-testid="brain-hint">
-              Only the tools that change your brain. Reading your notes and facts: see Memory Vault
-              and Facts below.
-            </p>
-          )}
           <ToolGroup
             title="Read-only tools"
             connector={label}
@@ -397,7 +581,7 @@ function NotSetUp({ groups }: { groups: PermissionConnector[] }) {
         <span aria-hidden="true" className={`transition-transform ${open ? "rotate-90" : ""}`}>
           <OutlineIcon name="chevron" size={14} />
         </span>
-        Not set up ({groups.length})
+        Not connected ({groups.length})
       </button>
       {open && (
         <div id={panelId} className="mt-2">

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState, type JSX } from "react";
 import { ConnectClaudeCard } from "../../components/connect-claude-card";
 import { useWelcomeDispatch, useWelcomeState } from "../WelcomeStateContext";
 import { PENDING_ASSISTANT_KEY, type PendingAssistant } from "../../components/pending-assistant";
+import { DEFAULT_PROFILE_NAME } from "@/core/default-profile-name";
 
 /**
  * TestStep — step 3 of the welcome wizard: connect Claude, then say one
@@ -175,7 +176,7 @@ function readPending(): PendingAssistant | null {
 
 /** "Name your assistant": the default profile's name and role. */
 export function NameAssistantPanel() {
-  const [name, setName] = useState("Assistant");
+  const [name, setName] = useState(DEFAULT_PROFILE_NAME);
   const [role, setRole] = useState("");
   const [saved, setSaved] = useState(false);
   useEffect(() => {
@@ -209,8 +210,8 @@ export function NameAssistantPanel() {
         Name your assistant
       </h2>
       <p className="mt-0.5 text-xs text-text-dim leading-relaxed">
-        Your AI clients start on one profile. Its name and role are what they call it; you can
-        change them later in Profiles.
+        Your AI clients start on one profile, {DEFAULT_PROFILE_NAME}. Its name and role are what
+        they call it; keep it or change it here, or later in Profiles.
       </p>
       <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div>
@@ -236,7 +237,7 @@ export function NameAssistantPanel() {
             id="assistant-role"
             value={role}
             maxLength={80}
-            placeholder="For example chief of staff"
+            placeholder="For example: runs my week"
             onChange={(e) => {
               setRole(e.target.value);
               setSaved(false);
