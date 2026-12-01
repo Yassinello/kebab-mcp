@@ -187,9 +187,11 @@ function writeAccess(stateDir, raw, access) {
 /**
  * Approve a pairing code: what `/telegram:access pair <code>` does.
  * Re-reads the file right before writing, so entries the plugin added in
- * the meantime are kept.
+ * the meantime are kept. The page never shows the codes: the owner types the
+ * one the bot sent them, which proves the request is theirs (finding C-02).
+ * With `lock`, the bot is switched to the allowlist in the same write.
  */
-export function approvePairing(stateDir, rawCode, now = Date.now()) {
+export function approvePairing(stateDir, rawCode, now = Date.now(), { lock = false } = {}) {
   const code = typeof rawCode === "string" ? rawCode.trim().toLowerCase() : "";
   if (!PAIR_CODE_RE.test(code))
     return { ok: false, error: "A pairing code is 6 characters (0-9, a-f)." };
@@ -217,11 +219,45 @@ export function approvePairing(stateDir, rawCode, now = Date.now()) {
     : [...r.access.allowFrom, senderId];
   const pending = { ...r.access.pending };
   delete pending[code];
-  writeAccess(stateDir, r.raw, { ...r.access, allowFrom, pending });
+  const dmPolicy = lock ? "allowlist" : r.access.dmPolicy;
+  writeAccess(stateDir, r.raw, { ...r.access, dmPolicy, allowFrom, pending });
   // The plugin polls approved/ and sends "Paired! Say hi to Claude."
   const p = paths(stateDir);
   ensureDir(p.approved);
   fs.writeFileSync(path.join(p.approved, senderId), chatId, { mode: 0o600 });
+  return { ok: true, senderId, locked: dmPolicy === "allowlist" };
+}
+
+/** Discard every pending request of one Telegram user (the page has no codes). */
+export function denyPairingBySender(stateDir, rawSender) {
+  const senderId = typeof rawSender === "string" ? rawSender.trim() : "";
+  if (!ID_RE.test(senderId)) return { ok: false, error: "Unknown Telegram user." };
+  const r = readAccess(stateDir);
+  if (!r.ok) return r;
+  const pending = { ...r.access.pending };
+  let found = false;
+  for (const [code, p] of Object.entries(pending)) {
+    if (p && typeof p === "object" && String(p.senderId) === senderId) {
+      delete pending[code];
+      found = true;
+    }
+  }
+  if (!found) return { ok: false, error: "No pending request from this user." };
+  writeAccess(stateDir, r.raw, { ...r.access, pending });
+  return { ok: true };
+}
+
+/** Remove a paired user: they can no longer talk to the bot. */
+export function removeAllowed(stateDir, rawSender) {
+  const senderId = typeof rawSender === "string" ? rawSender.trim() : "";
+  if (!ID_RE.test(senderId)) return { ok: false, error: "Unknown Telegram user." };
+  const r = readAccess(stateDir);
+  if (!r.ok) return r;
+  if (!r.access.allowFrom.includes(senderId))
+    return { ok: false, error: "This user is not paired." };
+  const allowFrom = r.access.allowFrom.filter((id) => id !== senderId);
+  writeAccess(stateDir, r.raw, { ...r.access, allowFrom });
+  fs.rmSync(path.join(paths(stateDir).approved, senderId), { force: true });
   return { ok: true, senderId };
 }
 
@@ -271,4 +307,82 @@ export async function checkBotToken(token, { fetchImpl = fetch, timeoutMs = 10_0
   } catch {
     return { ok: false, error: "Could not reach Telegram to check the token." };
   }
+}
+
+// ── Bot API calls made by the supervisor itself ────────────────────────
+// Never getUpdates: Telegram allows one poller per token, and that is the
+// plugin. The token is only in the URL of a server-side fetch.
+
+async function botCall(token, method, params, { fetchImpl = fetch, timeoutMs = 8_000 } = {}) {
+  try {
+    const res = await fetchImpl(`https://api.telegram.org/bot${token}/${method}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(params ?? {}),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    const body = await res.json().catch(() => null);
+    if (res.ok && body?.ok) return { ok: true, result: body.result };
+    return { ok: false, error: `Telegram answered ${res.status}.` };
+  } catch {
+    return { ok: false, error: "Could not reach Telegram." };
+  }
+}
+
+/**
+ * Who a Telegram user is (`getChat` on their private chat with the bot,
+ * which exists once they have written to it).
+ * @returns {Promise<{ ok: true, username: string | null, name: string | null } | { ok: false, error: string }>}
+ */
+export async function lookupTelegramUser(token, id, opts = {}) {
+  if (!ID_RE.test(String(id))) return { ok: false, error: "Unknown Telegram user." };
+  const r = await botCall(token, "getChat", { chat_id: String(id) }, opts);
+  if (!r.ok) return r;
+  const u = r.result ?? {};
+  const name = [u.first_name, u.last_name].filter((x) => typeof x === "string").join(" ");
+  return {
+    ok: true,
+    username: typeof u.username === "string" ? u.username : null,
+    name: name ? name.slice(0, 64) : null,
+  };
+}
+
+/**
+ * Updates Telegram holds for the bot that nobody has picked up yet. With
+ * long polling, a live plugin keeps this at 0; a growing backlog means the
+ * bot is deaf.
+ * @returns {Promise<{ ok: true, pending: number } | { ok: false, error: string }>}
+ */
+export async function getBacklog(token, opts = {}) {
+  const r = await botCall(token, "getWebhookInfo", {}, opts);
+  if (!r.ok) return r;
+  const n = r.result?.pending_update_count;
+  return typeof n === "number" ? { ok: true, pending: n } : { ok: false, error: "No count." };
+}
+
+/** Send a plain text message (supervisor alerts). */
+export async function sendTelegramMessage(token, chatId, text, opts = {}) {
+  if (!ID_RE.test(String(chatId))) return { ok: false, error: "Unknown chat." };
+  return botCall(
+    token,
+    "sendMessage",
+    { chat_id: String(chatId), text: String(text).slice(0, 4000) },
+    opts
+  );
+}
+
+/**
+ * Tell the paired users something (supervisor alerts). Works without the
+ * plugin's poller. Never throws; returns the errors, if any.
+ */
+export async function alertPairedUsers(stateDir, text, opts = {}) {
+  const token = readBotToken(stateDir);
+  const access = readAccess(stateDir);
+  if (!token || !access.ok) return ["no bot token or no readable access.json"];
+  const errors = [];
+  for (const id of access.access.allowFrom.slice(0, 5)) {
+    const r = await sendTelegramMessage(token, id, text, opts);
+    if (!r.ok) errors.push(r.error);
+  }
+  return errors;
 }

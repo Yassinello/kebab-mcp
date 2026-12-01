@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  clientAddress,
   createRateLimiter,
   createSessionStore,
   isSameOrigin,
+  normalizeIp,
   parseCookies,
   safeEqual,
   sessionCookie,
@@ -51,9 +53,9 @@ describe("sessions and CSRF", () => {
 });
 
 describe("password form rate limit", () => {
-  it("blocks a client after 5 failures for the window, then lets it back", () => {
+  it("locks a client out after 5 failures, then lets it back", () => {
     let t = 0;
-    const l = createRateLimiter({ now: () => t, windowMs: 60_000, perKey: 5, global: 100 });
+    const l = createRateLimiter({ now: () => t, baseLockMs: 60_000, freeFailures: 5 });
     for (let i = 0; i < 5; i++) {
       expect(l.check("1.2.3.4").allowed).toBe(true);
       l.fail("1.2.3.4");
@@ -65,19 +67,74 @@ describe("password form rate limit", () => {
     t = 60_001;
     expect(l.check("1.2.3.4").allowed).toBe(true);
   });
-  it("blocks everyone after the global budget, whatever the address", () => {
-    const l = createRateLimiter({ perKey: 5, global: 3 });
+  it("doubles the lockout at each further failure, up to the cap", () => {
+    let t = 0;
+    const l = createRateLimiter({
+      now: () => t,
+      baseLockMs: 60_000,
+      maxLockMs: 300_000,
+      freeFailures: 5,
+    });
+    for (let i = 0; i < 5; i++) l.fail("a");
+    expect(l.check("a").retryAfterSec).toBe(60);
+    t = 61_000;
     l.fail("a");
-    l.fail("b");
-    l.fail("c");
-    expect(l.check("d").allowed).toBe(false);
+    expect(l.check("a").retryAfterSec).toBe(120);
+    t = 200_000;
+    l.fail("a");
+    expect(l.check("a").retryAfterSec).toBe(240);
+    t = 500_000;
+    l.fail("a");
+    expect(l.check("a").retryAfterSec).toBe(300);
   });
-  it("forgets a client's failures after a success", () => {
-    const l = createRateLimiter({ perKey: 2, global: 100 });
+  it("never locks everyone: failures from many addresses do not block the owner", () => {
+    const l = createRateLimiter({ freeFailures: 5 });
+    for (let i = 0; i < 1000; i++) l.fail(`10.0.${i >> 8}.${i & 255}`);
+    expect(l.check("203.0.113.7").allowed).toBe(true);
+  });
+  it("forgets a client's failures after a success, or after a quiet day", () => {
+    let t = 0;
+    const l = createRateLimiter({ now: () => t, freeFailures: 2, forgetMs: 1000 });
     l.fail("a");
     l.succeed("a");
     l.fail("a");
     expect(l.check("a").allowed).toBe(true);
+    t = 2000;
+    l.fail("a");
+    expect(l.check("a").allowed).toBe(true);
+  });
+  it("keeps memory bounded", () => {
+    const l = createRateLimiter({ maxKeys: 100 });
+    for (let i = 0; i < 500; i++) l.fail(`k${i}`);
+    expect(l.size()).toBe(100);
+  });
+});
+
+describe("client address", () => {
+  const req = (xff, peer = "10.0.0.2") => ({
+    headers: xff === undefined ? {} : { "x-forwarded-for": xff },
+    socket: { remoteAddress: peer },
+  });
+  it("uses the socket address unless a proxy is trusted", () => {
+    expect(clientAddress(req("6.6.6.6"))).toBe("10.0.0.2");
+    expect(clientAddress(req(undefined, "::ffff:192.0.2.9"))).toBe("192.0.2.9");
+  });
+  it("behind a trusted proxy, takes the right-most entry, not the client-chosen first one", () => {
+    const o = { trustProxy: true, hops: 1 };
+    expect(clientAddress(req("6.6.6.6, 203.0.113.7"), o)).toBe("203.0.113.7");
+    expect(clientAddress(req("203.0.113.7"), o)).toBe("203.0.113.7");
+    expect(
+      clientAddress(req("1.1.1.1, 203.0.113.7, 10.1.1.1"), { trustProxy: true, hops: 2 })
+    ).toBe("203.0.113.7");
+    // Rotating the spoofed part does not change the key.
+    expect(clientAddress(req("9.9.9.9, 203.0.113.7"), o)).toBe("203.0.113.7");
+    expect(clientAddress(req("garbage"), o)).toBe("10.0.0.2");
+    expect(clientAddress(req(undefined), o)).toBe("10.0.0.2");
+  });
+  it("counts an IPv6 client by its /64", () => {
+    expect(normalizeIp("2001:db8:0:1::5")).toBe("2001:db8:0:1::/64");
+    expect(normalizeIp("2001:0db8:0000:0001:ffff:0:0:9")).toBe("2001:db8:0:1::/64");
+    expect(normalizeIp("not an ip")).toBe("unknown");
   });
 });
 

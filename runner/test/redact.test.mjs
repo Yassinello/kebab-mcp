@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createLog } from "../src/logbuf.mjs";
 import { createRedactor, stripAnsi } from "../src/redact.mjs";
 
@@ -52,5 +52,59 @@ describe("log buffer", () => {
     expect(lines).toHaveLength(3);
     expect(lines.join("\n")).not.toContain("supersecret");
     expect(lines.at(-1)).toBe("1970-01-01T00:00:00.000Z [a] four");
+  });
+});
+
+describe("buffered log stream (C-04)", () => {
+  const TOKEN = "123456789:AAHfiqksKZ8abcdefghijklmnopqrstuvwxyz";
+  it("redacts a secret cut across two chunks", () => {
+    const r = createRedactor();
+    r.addSecret("supersecret-value-123");
+    const log = createLog({ redactor: r, mirror: false });
+    const s = log.stream("login");
+    s.write("token is 123456789:AAHfiqksKZ8abc");
+    s.write("defghijklmnopqrstuvwxyz and pw supersec");
+    s.write("ret-value-123\nnext line\n");
+    const text = log.lines().join("\n");
+    expect(text).not.toContain("AAHfiqks");
+    expect(text).not.toContain("defghijklmnop");
+    expect(text).not.toContain("ret-value-123");
+    expect(text).toContain("[telegram-token]");
+    expect(text).toContain("[secret]");
+    expect(text).toContain("next line");
+  });
+  it("flushes an unfinished line once the process goes quiet, redacted", () => {
+    vi.useFakeTimers();
+    try {
+      const log = createLog({ redactor: createRedactor(), mirror: false });
+      const s = log.stream("login");
+      s.write(`Paste code here if prompted > ${TOKEN.slice(0, 20)}`);
+      vi.advanceTimersByTime(500);
+      s.write(TOKEN.slice(20));
+      expect(log.lines()).toEqual([]);
+      vi.advanceTimersByTime(1000);
+      expect(log.lines()).toHaveLength(1);
+      expect(log.lines()[0]).toContain("[telegram-token]");
+      expect(log.lines()[0]).not.toContain("AAHfiqks");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("mirrors to stdout only redacted lines", () => {
+    const writes = [];
+    const spy = vi.spyOn(process.stdout, "write").mockImplementation((x) => {
+      writes.push(String(x));
+      return true;
+    });
+    try {
+      const log = createLog({ redactor: createRedactor(), mirror: true });
+      const s = log.stream("x");
+      s.write(`a ${TOKEN.slice(0, 15)}`);
+      s.write(`${TOKEN.slice(15)} b\n`);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(writes.join("")).not.toContain("AAHfiqks");
+    expect(writes.join("")).toContain("[telegram-token]");
   });
 });

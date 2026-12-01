@@ -7,11 +7,12 @@
 //     channel  `claude --channels plugin:telegram…` (needs a TTY: run under
 //              util-linux `script`, which allocates a PTY; no node-pty)
 //   short, read-only or setup helpers the supervisor runs itself:
-//     status, version, plugin-list, marketplace-add, plugin-install
+//     status, version, plugin-list, marketplace-add, plugin-install (the
+//     last three only outside the image: it ships the pinned plugin)
 
 import { spawn } from "node:child_process";
+import { TELEGRAM_PLUGIN } from "./plugin-pin.mjs";
 
-export const TELEGRAM_PLUGIN = "telegram@claude-plugins-official";
 const MARKETPLACE_REPO = "anthropics/claude-plugins-official";
 
 /** Environment variables passed through to children (never secrets). */
@@ -41,17 +42,26 @@ export function childEnv(cfg, parent = process.env, extra = {}) {
   for (const k of PASS_THROUGH) if (typeof parent[k] === "string") env[k] = parent[k];
   env.HOME = cfg.homeDir;
   env.CLAUDE_CONFIG_DIR = cfg.claudeConfigDir;
+  // The plugin reads its state (token file, access.json) here: it must be
+  // the folder the page writes to, even when TELEGRAM_STATE_DIR is custom.
+  env.TELEGRAM_STATE_DIR = cfg.telegramStateDir;
   // Never try to open a browser on the server.
   env.BROWSER = "true";
   env.DISABLE_AUTOUPDATER = "1";
   return { ...env, ...extra };
 }
 
-/** @param {{ model: string }} cfg */
+/** Single-quote a value for the `sh -c` line of `script`. */
+export function shQuote(value) {
+  return `'${String(value).replace(/'/g, `'\\''`)}'`;
+}
+
+/** @param {{ model: string, claudeBin: string, claudeSettingsFile: string }} cfg */
 function channelShellCommand(cfg) {
   // Built from constants, plus the binary path and model name that
-  // config.mjs validated against strict character sets: nothing needs quoting.
-  return `exec ${cfg.claudeBin} --channels plugin:${TELEGRAM_PLUGIN} --permission-mode dontAsk --model ${cfg.model}`;
+  // config.mjs validated against strict character sets, and the settings
+  // path, quoted. --settings carries the permission rules (claude-settings.mjs).
+  return `exec ${cfg.claudeBin} --channels plugin:${TELEGRAM_PLUGIN} --permission-mode dontAsk --settings ${shQuote(cfg.claudeSettingsFile)} --model ${cfg.model}`;
 }
 
 /** name → (cfg) => { file, args, env extras } */
