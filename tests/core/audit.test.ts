@@ -259,7 +259,8 @@ describe("AGT-07 — keys excluded from the export and the backup", () => {
 
 describe("AGT-07 — keyed by deviceId, stable after rotation", () => {
   it("AGT-07 — rotating a token keeps the deviceId the audit and budgets are keyed by", async () => {
-    vi.stubEnv("MCP_AUTH_TOKEN", "a".repeat(64));
+    // A-01: the first legacy token is the main key (rotated on the host).
+    vi.stubEnv("MCP_AUTH_TOKEN", `${"f".repeat(64)},${"a".repeat(64)}`);
     const { rotateDeviceToken } = await import("@/core/devices");
     const { tokenId } = await import("@/core/auth");
     const { resolveCallerMeta } = await import("@/core/token-scope");

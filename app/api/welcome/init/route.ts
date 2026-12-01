@@ -5,6 +5,8 @@ import {
   isClaimer,
   isFirstRunMode,
   isBootstrapActive,
+  markInstanceInitialized,
+  clearSetupCode,
 } from "@/core/first-run";
 import { SigningSecretUnavailableError } from "@/core/signing-secret";
 import {
@@ -130,6 +132,11 @@ async function welcomeInitHandler(ctx: PipelineContext): Promise<Response> {
     // winner's token in the response body.
     return NextResponse.json({ error: "already_minted" }, { status: 409 });
   }
+  // A-02 / A-03: the instance now has its key — remember it was set up (a
+  // later recovery reset then never hands admin to a claimer) and retire the
+  // setup code.
+  await markInstanceInitialized();
+  await clearSetupCode();
 
   const proto = request.headers.get("x-forwarded-proto") || "https";
   const host = request.headers.get("host") || "your-instance.vercel.app";

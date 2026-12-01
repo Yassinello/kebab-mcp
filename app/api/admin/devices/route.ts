@@ -110,6 +110,7 @@ import {
   setDeviceLabel,
   deleteDevice,
   rotateDeviceToken,
+  migrateEnvManagedKeys,
   setDeviceConnectors,
   setDeviceSkillTags,
   setDeviceProfile,
@@ -221,6 +222,10 @@ function latest(...dates: (string | null | undefined)[]): string | null {
 async function getHandler(_ctx: PipelineContext): Promise<Response> {
   const guard = rootOnlyGuard();
   if (guard) return guard;
+  // A-01: managed keys still listed in MCP_AUTH_TOKEN get their KV entry.
+  await migrateEnvManagedKeys().catch((err: unknown) =>
+    console.warn(`[Doggybrain] env managed-key migration skipped: ${toMsg(err)}`)
+  );
   // PRF-08: clients are moved to profiles before they are listed.
   await runBrainProfilesMigration();
   const listed = await listDevices();
@@ -535,6 +540,12 @@ async function handleRotate(body: PostBody): Promise<Response> {
     const msg = toMsg(err);
     if (msg.toLowerCase().includes("not_found")) {
       return NextResponse.json({ error: "not_found" }, { status: 404 });
+    }
+    if (msg.startsWith("main_key_env:")) {
+      return NextResponse.json(
+        { error: "main_key_env", message: msg.slice("main_key_env:".length).trim() },
+        { status: 409 }
+      );
     }
     return NextResponse.json({ error: "rotate_failed", message: msg }, { status: 500 });
   }

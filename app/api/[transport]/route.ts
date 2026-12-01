@@ -729,8 +729,9 @@ async function serveTransport(ctx: PipelineContext, body: unknown): Promise<Resp
   // per request even when the instance's limiter is off.
   if (callerMeta.access === "assist") {
     // Loaded on demand: only an `assist` request needs the limiter here.
-    const { enforceAssistRateLimit } = await import("@/core/pipeline/rate-limit-step");
-    const limited = await enforceAssistRateLimit(ctx.tokenId);
+    const { enforceAssistRateLimit, jsonRpcMessageCountOf } =
+      await import("@/core/pipeline/rate-limit-step");
+    const limited = await enforceAssistRateLimit(ctx.tokenId, jsonRpcMessageCountOf(body));
     if (limited) {
       limited.headers.set("x-request-id", ctx.requestId);
       return limited;
@@ -757,7 +758,8 @@ const pipeline = composeRequestPipeline(
     rehydrateStep,
     firstRunGateStep,
     authStep("mcp"),
-    rateLimitStep({ scope: "mcp", keyFrom: "token" }),
+    // Every message of a JSON-RPC batch counts against the limit.
+    rateLimitStep({ scope: "mcp", keyFrom: "token", countJsonRpcBatch: true }),
     hydrateCredentialsStep,
   ],
   transportHandler

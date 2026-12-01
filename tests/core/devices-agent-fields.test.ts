@@ -86,6 +86,9 @@ import {
   parseDeviceEntry,
   resumeDevice,
   rotateDeviceToken,
+  migrateEnvManagedKeys,
+  __resetEnvManagedMigrationForTests,
+  resolveManagedKvToken,
   setDeviceAccessLevel,
   setDeviceConnectors,
   setDeviceExpiry,
@@ -100,6 +103,8 @@ import { parseTokens, tokenId } from "@/core/auth";
 
 const TOKEN = "c".repeat(64);
 const ID = tokenId(TOKEN);
+/** The main key: first legacy token of MCP_AUTH_TOKEN (never rotated here, A-01). */
+const MAIN = "f".repeat(64);
 const kvView = { get: async (k: string) => store.get(k) ?? null };
 
 /** Every field of spec §7.4 added by lot A, with a valid value. */
@@ -166,7 +171,7 @@ describe("AGT-04 — every field survives each writer", () => {
 
   describe("writer rotateDeviceToken", () => {
     it.each(FIELD_NAMES)("AGT-04 — preserves %s", async (field) => {
-      envVars.MCP_AUTH_TOKEN = TOKEN;
+      envVars.MCP_AUTH_TOKEN = `${MAIN},${TOKEN}`;
       seed(ID);
       const { newTokenId } = await rotateDeviceToken(ID);
       expect(entryOf(newTokenId)[field]).toEqual(AGENT_FIELDS[field]);
@@ -179,7 +184,7 @@ describe("AGT-04 — every field survives each writer", () => {
     });
 
     it("AGT-04 — an entry without a deviceId is pinned to its old token id", async () => {
-      envVars.MCP_AUTH_TOKEN = TOKEN;
+      envVars.MCP_AUTH_TOKEN = `${MAIN},${TOKEN}`;
       store.set(`devices:${ID}`, JSON.stringify({ label: "Old", createdAt: "2026-01-01" }));
       const { newTokenId } = await rotateDeviceToken(ID);
       expect(entryOf(newTokenId).deviceId).toBe(ID);
@@ -428,7 +433,7 @@ describe("AGT-04 — managed tokens", () => {
     expect(envVars.MCP_AUTH_TOKEN).toBeUndefined();
   });
 
-  it("AGT-04 — a managed token rotates into a managed token; a legacy one stays legacy", async () => {
+  it("AGT-04 — a managed token rotates into a managed token; so does a legacy one (A-01: KV only)", async () => {
     const created = await createManagedDevice({ label: "Laptop", access: "memory" });
     const rotated = await rotateDeviceToken(created.tokenId);
     expect(rotated.newToken).toMatch(/^kbm_[a-f0-9]{64}$/);
@@ -438,11 +443,13 @@ describe("AGT-04 — managed tokens", () => {
       deviceId: created.deviceId,
     });
 
-    envVars.MCP_AUTH_TOKEN = TOKEN;
+    envVars.MCP_AUTH_TOKEN = `${MAIN},${TOKEN}`;
     store.set(`devices:${ID}`, JSON.stringify({ label: "Old", createdAt: "2026-01-01" }));
     const legacy = await rotateDeviceToken(ID);
-    expect(legacy.newToken).toMatch(/^[a-f0-9]{64}$/);
-    expect(entryOf(legacy.newTokenId).managed).toBeUndefined();
+    expect(legacy.newToken).toMatch(/^kbm_[a-f0-9]{64}$/);
+    expect(entryOf(legacy.newTokenId)).toMatchObject({ managed: true, access: "full" });
+    // MCP_AUTH_TOKEN is never written by a rotation.
+    expect(envVars.MCP_AUTH_TOKEN).toBe(`${MAIN},${TOKEN}`);
   });
 
   // Managed tokens listed in MCP_AUTH_TOKEN by earlier versions keep working.
@@ -627,5 +634,88 @@ describe("AGT-01 — assist through the OAuth consent", () => {
       access: "assist",
     });
     expect(entryOf("0a0b0c0d").access).toBe("assist");
+  });
+});
+
+describe("A-01 — managed keys listed in MCP_AUTH_TOKEN move to their KV entry", () => {
+  const MAIN_KEY = "f".repeat(64);
+  const ENV_MANAGED = `${MANAGED_TOKEN_PREFIX}${"9".repeat(64)}`;
+  const ENV_ID = tokenId(ENV_MANAGED);
+  const rootKv = {
+    kind: "filesystem" as const,
+    get: async (k: string) => store.get(k) ?? null,
+    set: async (k: string, v: string) => void store.set(k, v),
+    delete: async (k: string) => void store.delete(k),
+    list: async () => [...store.keys()],
+    compareAndSet: async (k: string, expected: string, v: string) => {
+      if (store.get(k) !== expected) return false;
+      store.set(k, v);
+      return true;
+    },
+  };
+
+  beforeEach(() => {
+    __resetEnvManagedMigrationForTests();
+    envVars.MCP_AUTH_TOKEN = `${MAIN_KEY},${ENV_MANAGED}`;
+  });
+
+  it("writes the key hash into the entry once; the key then resolves from KV alone", async () => {
+    store.set(
+      `devices:${ENV_ID}`,
+      JSON.stringify({
+        label: "Old laptop",
+        createdAt: "2026-10-01",
+        managed: true,
+        access: "memory",
+      })
+    );
+    expect(await resolveManagedKvToken(ENV_MANAGED, rootKv)).toBeNull();
+    expect(await migrateEnvManagedKeys(rootKv)).toBe(1);
+    expect(entryOf(ENV_ID)).toMatchObject({ label: "Old laptop", access: "memory", managed: true });
+    expect(entryOf(ENV_ID).tokenHash).toMatch(/^[0-9a-f]{64}$/);
+    expect(await resolveManagedKvToken(ENV_MANAGED, rootKv)).toBe(ENV_ID);
+    // Idempotent, even after a restart of the process.
+    __resetEnvManagedMigrationForTests();
+    expect(await migrateEnvManagedKeys(rootKv)).toBe(0);
+    // Never touches the env list, nor the main key.
+    expect(envVars.MCP_AUTH_TOKEN).toBe(`${MAIN_KEY},${ENV_MANAGED}`);
+    expect(store.has(`devices:${tokenId(MAIN_KEY)}`)).toBe(false);
+  });
+
+  it("leaves a revoked key revoked and creates nothing for a key without an entry", async () => {
+    expect(await migrateEnvManagedKeys(rootKv)).toBe(0);
+    expect(store.has(`devices:${ENV_ID}`)).toBe(false);
+    __resetEnvManagedMigrationForTests();
+    store.set(
+      `devices:${ENV_ID}`,
+      JSON.stringify({ label: "Gone", createdAt: "2026-10-01", revokedAt: "2026-11-01" })
+    );
+    expect(await migrateEnvManagedKeys(rootKv)).toBe(0);
+    expect(entryOf(ENV_ID).tokenHash).toBeUndefined();
+    expect(await resolveManagedKvToken(ENV_MANAGED, rootKv)).toBeNull();
+  });
+
+  it("D-05 — an update never undoes a revocation written meanwhile", async () => {
+    envVars.MCP_AUTH_TOKEN = `${MAIN_KEY},${TOKEN}`;
+    store.set(`devices:${ID}`, JSON.stringify({ label: "Agent", createdAt: "2026-10-01" }));
+    // The revocation lands between the rename's read and its write: the
+    // context store has no compareAndSet here, so the writer re-reads.
+    let revokedOnce = false;
+    dropOnRead = null;
+    const realGet = store.get.bind(store);
+    const spy = vi.spyOn(store, "get").mockImplementation((k: string) => {
+      const v = realGet(k);
+      if (!revokedOnce && k === `devices:${ID}`) {
+        revokedOnce = true;
+        store.set(k, JSON.stringify({ label: "Agent", createdAt: "2026-10-01", revokedAt: "now" }));
+      }
+      return v;
+    });
+    try {
+      await setDeviceLabel(ID, "Renamed");
+    } finally {
+      spy.mockRestore();
+    }
+    expect(entryOf(ID)).toMatchObject({ label: "Renamed", revokedAt: "now" });
   });
 });

@@ -40,6 +40,15 @@ describe("VERCEL_DEPLOY_BUTTON_URL (DEP-01)", () => {
     ]);
   });
 
+  it("A-03: asks for a setup password (KEBAB_SETUP_TOKEN) at deploy time", async () => {
+    const { VERCEL_DEPLOY_BUTTON_URL } = await import("../../app/landing/deploy-url");
+    const url = new URL(VERCEL_DEPLOY_BUTTON_URL);
+    expect(url.searchParams.get("env")).toBe("KEBAB_SETUP_TOKEN");
+    expect(url.searchParams.get("envDescription")).toMatch(/setup password/i);
+    // The README link regex stops at ")" — the description must not contain one.
+    expect(VERCEL_DEPLOY_BUTTON_URL).not.toMatch(/[()\s]/);
+  });
+
   it("percent-encodes the JSON (no raw brackets, braces or quotes in the URL)", async () => {
     const { VERCEL_DEPLOY_BUTTON_URL } = await import("../../app/landing/deploy-url");
     for (const ch of ["[", "]", "{", "}", '"']) expect(VERCEL_DEPLOY_BUTTON_URL).not.toContain(ch);

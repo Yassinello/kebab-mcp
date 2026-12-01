@@ -24,6 +24,7 @@ const ENV_KEYS = [
   "MYMCP_RATE_LIMIT_RPM",
   "CRON_SECRET",
   "VERCEL",
+  "KEBAB_TRUSTED_PROXY_HOPS",
 ];
 
 function snapshotEnv(): Record<string, string | undefined> {
@@ -121,6 +122,72 @@ describe("rateLimitStep (PIPE-03 + PIPE-04)", () => {
     const r2 = await pipeline(new Request("https://test.local/api/webhook/x"));
     expect(r1.status).toBe(200);
     expect(r2.status).toBe(429);
+  });
+
+  it("A-05: self-hosted, keyFrom 'ip' uses the socket address Next puts in x-forwarded-for", async () => {
+    process.env.MYMCP_RATE_LIMIT_ENABLED = "true";
+    process.env.MYMCP_RATE_LIMIT_RPM = "1";
+    delete process.env.VERCEL;
+
+    const step = rateLimitStep({ scope: "webhook", keyFrom: "ip" });
+    const pipeline = composeRequestPipeline([step], async () => new Response("ok"));
+    const from = (xff: string) =>
+      pipeline(
+        new Request("https://test.local/api/webhook/x", { headers: { "x-forwarded-for": xff } })
+      );
+    expect((await from("203.0.113.1")).status).toBe(200);
+    expect((await from("203.0.113.1")).status).toBe(429);
+    // Another caller has its own bucket (before: every caller shared "unknown").
+    expect((await from("203.0.113.2")).status).toBe(200);
+  });
+
+  it("A-05: getClientIP honours KEBAB_TRUSTED_PROXY_HOPS and never trusts client-written entries", async () => {
+    const { getClientIP } = await import("@/core/request-utils");
+    delete process.env.VERCEL;
+    const r = (xff: string) =>
+      new Request("https://t.local/", { headers: { "x-forwarded-for": xff } });
+    // Default (1 hop): the rightmost entry — socket address, or what one proxy saw.
+    expect(getClientIP(r("198.51.100.7"))).toBe("198.51.100.7");
+    expect(getClientIP(r("6.6.6.6, 198.51.100.7"))).toBe("198.51.100.7");
+    // CDN + reverse proxy: the entry written by the outermost trusted proxy.
+    process.env.KEBAB_TRUSTED_PROXY_HOPS = "2";
+    try {
+      expect(getClientIP(r("6.6.6.6, 198.51.100.7, 10.0.0.2"))).toBe("198.51.100.7");
+      expect(getClientIP(r("198.51.100.7"))).toBe("198.51.100.7");
+    } finally {
+      delete process.env.KEBAB_TRUSTED_PROXY_HOPS;
+    }
+    // Vercel: the platform writes the leftmost entry.
+    process.env.VERCEL = "1";
+    expect(getClientIP(r("1.2.3.4, 10.0.0.1"))).toBe("1.2.3.4");
+    expect(getClientIP(new Request("https://t.local/"))).toBe("unknown");
+  });
+
+  it("counts every message of a JSON-RPC batch (countJsonRpcBatch)", async () => {
+    process.env.MYMCP_RATE_LIMIT_ENABLED = "true";
+    process.env.MYMCP_RATE_LIMIT_RPM = "3";
+    const setToken: Step = async (ctx, next) => {
+      ctx.tokenId = "batch001";
+      return next();
+    };
+    const step = rateLimitStep({ scope: "mcp", keyFrom: "token", countJsonRpcBatch: true });
+    const pipeline = composeRequestPipeline([setToken, step], async () => new Response("ok"));
+    const call = (id: number) => ({ jsonrpc: "2.0", id, method: "tools/list" });
+    const post = (body: unknown) =>
+      pipeline(
+        new Request("https://test.local/api/mcp", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(body),
+        })
+      );
+    // A batch of 5 calls in one HTTP request exceeds a limit of 3.
+    expect((await post([1, 2, 3, 4, 5].map(call))).status).toBe(429);
+    __resetInMemoryRateLimitForTests();
+    // Two single calls, then a batch of 2: the batch is the 4th and 5th call.
+    expect((await post(call(1))).status).toBe(200);
+    expect((await post(call(2))).status).toBe(200);
+    expect((await post([call(3), call(4)])).status).toBe(429);
   });
 
   it("keyFrom: 'cronSecretTokenId' derives from sha256 of CRON_SECRET", async () => {

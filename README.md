@@ -27,7 +27,7 @@
 <p align="center">
   <img src="https://img.shields.io/github/license/Yassinello/doggybrain" alt="License: AGPL-3.0" />
   <img src="https://img.shields.io/github/v/release/Yassinello/doggybrain?label=version" alt="Version" />
-  <a href="https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2FYassinello%2Fdoggybrain&project-name=doggybrain&repository-name=doggybrain&stores=%5B%7B%22type%22%3A%22integration%22%2C%22integrationSlug%22%3A%22upstash%22%2C%22productSlug%22%3A%22upstash-kv%22%7D%5D"><img src="https://img.shields.io/badge/deploy-vercel-%23000?logo=vercel" alt="Deploy on Vercel" /></a>
+  <a href="https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2FYassinello%2Fdoggybrain&project-name=doggybrain&repository-name=doggybrain&env=KEBAB_SETUP_TOKEN&envDescription=Choose%20a%20setup%20password%2C%20any%20long%20phrase.%20Your%20new%20instance%20asks%20for%20it%20once%2C%20on%20its%20welcome%20page%2C%20so%20nobody%20else%20can%20set%20it%20up.&stores=%5B%7B%22type%22%3A%22integration%22%2C%22integrationSlug%22%3A%22upstash%22%2C%22productSlug%22%3A%22upstash-kv%22%7D%5D"><img src="https://img.shields.io/badge/deploy-vercel-%23000?logo=vercel" alt="Deploy on Vercel" /></a>
   <img src="https://img.shields.io/github/stars/Yassinello/doggybrain?style=social" alt="GitHub stars" />
 </p>
 
@@ -207,7 +207,7 @@ Two paths cover ~95% of users — the Vercel Deploy Button for the recommended p
 
 ### Option A — Deploy on Vercel (recommended)
 
-**[Deploy with Vercel](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2FYassinello%2Fdoggybrain&project-name=doggybrain&repository-name=doggybrain&stores=%5B%7B%22type%22%3A%22integration%22%2C%22integrationSlug%22%3A%22upstash%22%2C%22productSlug%22%3A%22upstash-kv%22%7D%5D)** — one click creates a copy of the repo in your GitHub account, a Vercel project and a free Upstash Redis database, then deploys. Open the deployed URL → `/welcome` mints your `MCP_AUTH_TOKEN` and connects your AI client. The deploy hub at **[/deploy](https://doggybrain.ai/deploy)** shows what gets created.
+**[Deploy with Vercel](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2FYassinello%2Fdoggybrain&project-name=doggybrain&repository-name=doggybrain&env=KEBAB_SETUP_TOKEN&envDescription=Choose%20a%20setup%20password%2C%20any%20long%20phrase.%20Your%20new%20instance%20asks%20for%20it%20once%2C%20on%20its%20welcome%20page%2C%20so%20nobody%20else%20can%20set%20it%20up.&stores=%5B%7B%22type%22%3A%22integration%22%2C%22integrationSlug%22%3A%22upstash%22%2C%22productSlug%22%3A%22upstash-kv%22%7D%5D)** — one click creates a copy of the repo in your GitHub account, a Vercel project and a free Upstash Redis database, then deploys. It asks you to choose a setup password (`KEBAB_SETUP_TOKEN`). Open the deployed URL → `/welcome` asks for that password, then mints your `MCP_AUTH_TOKEN` and connects your AI client. The deploy hub at **[/deploy](https://doggybrain.ai/deploy)** shows what gets created.
 
 The copy is not a GitHub fork, so it **can stay private** (your secrets live in Vercel and Upstash either way, never in the repo).
 

@@ -421,6 +421,8 @@ describe("PRF-02 — profileId survives every writer and rotation", () => {
   });
 
   it("rotation carries profileId to the new token id", async () => {
+    // A-01: the first legacy token is the main key (rotated on the host).
+    envVars.MCP_AUTH_TOKEN = `${"f".repeat(64)},${TOKEN}`;
     putDevice(bound);
     const { newTokenId } = await rotateDeviceToken(ID);
     expect(entry(newTokenId)).toMatchObject({ profileId: "default" });

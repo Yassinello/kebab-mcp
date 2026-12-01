@@ -67,8 +67,8 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-11-29T10:30:00Z"));
   store.clear();
-  // MYMCP_RATE_LIMIT_ENABLED is NOT set. VERCEL=1 so the client IP is read
-  // from x-forwarded-for (elsewhere every caller shares the "unknown" key).
+  // MYMCP_RATE_LIMIT_ENABLED is NOT set. VERCEL=1: the client IP is the
+  // leftmost x-forwarded-for entry (self-hosted: see the A-05 test below).
   envVars = { VERCEL: "1" };
 });
 
@@ -120,5 +120,34 @@ describe("OAuth endpoints rate limits (always on)", () => {
     expect((await revoke(req("/api/oauth/revoke", "203.0.113.9", "token=x", type))).status).toBe(
       429
     );
+  });
+
+  it("A-05: off Vercel, callers are told apart by address — one cannot block /api/oauth/token for all", async () => {
+    envVars = {}; // self-hosted: no VERCEL
+    const form = "grant_type=refresh_token&client_id=kc_x&refresh_token=nope";
+    const type = "application/x-www-form-urlencoded";
+    // Next fills x-forwarded-for with the socket address; one noisy caller…
+    for (let i = 0; i < 60; i++) {
+      expect((await token(req("/api/oauth/token", "203.0.113.66", form, type))).status).toBe(400);
+    }
+    expect((await token(req("/api/oauth/token", "203.0.113.66", form, type))).status).toBe(429);
+    // …does not block another one.
+    expect((await token(req("/api/oauth/token", "198.51.100.4", form, type))).status).toBe(400);
+    // A spoofed left part of the header does not move a caller out of its bucket.
+    const spoofed = await token(req("/api/oauth/token", "192.0.2.1, 203.0.113.66", form, type));
+    expect(spoofed.status).toBe(429);
+  });
+
+  it("A-05: one client_id is bounded across addresses (120/min)", async () => {
+    const form = "grant_type=refresh_token&client_id=kc_spread&refresh_token=nope";
+    const type = "application/x-www-form-urlencoded";
+    for (let i = 0; i < 120; i++) {
+      const ip = `198.51.100.${(i % 4) + 10}`;
+      expect((await token(req("/api/oauth/token", ip, form, type))).status).toBe(400);
+    }
+    expect((await token(req("/api/oauth/token", "198.51.100.99", form, type))).status).toBe(429);
+    // Another client is unaffected.
+    const other = "grant_type=refresh_token&client_id=kc_other&refresh_token=nope";
+    expect((await token(req("/api/oauth/token", "198.51.100.99", other, type))).status).toBe(400);
   });
 });

@@ -298,20 +298,48 @@ async function profileCount(): Promise<number> {
   return (await listBrainProfiles()).length;
 }
 
-export async function readTombstones(kv: KVStore = store()): Promise<string[]> {
+function parseTombstones(raw: string | null): string[] {
   try {
-    const v: unknown = JSON.parse((await kv.get(TOMBSTONES_KEY)) ?? "[]");
+    const v: unknown = JSON.parse(raw ?? "[]");
     return isStringArray(v) ? v : [];
   } catch {
     return [];
   }
 }
 
+export async function readTombstones(kv: KVStore = store()): Promise<string[]> {
+  try {
+    return parseTombstones(await kv.get(TOMBSTONES_KEY));
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * D-05 (2026-11 audit): the list is rewritten only while it is still the one
+ * read (compare-and-set / set-if-absent), so two deletions at the same time
+ * both keep their tombstone.
+ */
 async function addTombstone(id: string): Promise<void> {
   const kv = store();
-  const list = await readTombstones(kv);
-  if (!list.includes(id)) list.push(id);
-  await kv.set(TOMBSTONES_KEY, JSON.stringify(list));
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const raw = await kv.get(TOMBSTONES_KEY);
+    const list = parseTombstones(raw);
+    if (list.includes(id)) return;
+    const next = JSON.stringify([...list, id]);
+    if (raw === null) {
+      if (typeof kv.setIfNotExists === "function") {
+        if ((await kv.setIfNotExists(TOMBSTONES_KEY, next)).ok) return;
+        continue;
+      }
+    } else if (typeof kv.compareAndSet === "function") {
+      if (await kv.compareAndSet(TOMBSTONES_KEY, raw, next)) return;
+      continue;
+    }
+    await kv.set(TOMBSTONES_KEY, next);
+    return;
+  }
+  throw new Error("Profile tombstones changed while being updated; try again");
 }
 
 async function writeProfile(p: BrainProfile): Promise<void> {

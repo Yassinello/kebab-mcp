@@ -2,6 +2,10 @@ import { composeRequestPipeline, rehydrateStep, rateLimitStep } from "@/core/pip
 import type { PipelineContext } from "@/core/pipeline";
 import { OAuthError, exchangeCode, refreshTokens } from "@/core/oauth";
 import { jsonResponse, oauthErrorResponse, preflight, readForm } from "@/core/oauth-http";
+import { checkRateLimit } from "@/core/rate-limit";
+
+/** Token requests per minute for one client_id (every address together). */
+const CLIENT_LIMIT_PER_MIN = 120;
 
 /** OAU-07 — token endpoint (authorization_code with PKCE, refresh_token). */
 async function postHandler(ctx: PipelineContext): Promise<Response> {
@@ -10,6 +14,24 @@ async function postHandler(ctx: PipelineContext): Promise<Response> {
     const grant = form.get("grant_type");
     const clientId = form.get("client_id") ?? "";
     if (!clientId) throw new OAuthError("invalid_client", "client_id is required", 401);
+    // A-05 (2026-11 audit): a second budget per client_id, on top of the
+    // per-IP one, so callers that share an address (or an unknown one) do
+    // not all draw from a single bucket, and one client is bounded across
+    // addresses.
+    const perClient = await checkRateLimit(`oauth-client:${clientId}`, {
+      scope: "oauth-token-client",
+      limit: CLIENT_LIMIT_PER_MIN,
+    });
+    if (!perClient.allowed) {
+      return new Response(JSON.stringify({ error: "Rate limit exceeded" }), {
+        status: 429,
+        headers: {
+          "Content-Type": "application/json",
+          "Retry-After": String(Math.max(1, Math.ceil((perClient.resetAt - Date.now()) / 1000))),
+          "X-RateLimit-Remaining": "0",
+        },
+      });
+    }
     if (grant === "authorization_code") {
       const code = form.get("code");
       const redirectUri = form.get("redirect_uri");

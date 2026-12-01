@@ -1,5 +1,16 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { parseTokens, tokenId, checkMcpAuth, checkAdminAuth, checkCsrf } from "./auth";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import {
+  parseTokens,
+  tokenId,
+  checkMcpAuth,
+  checkAdminAuth,
+  checkCsrf,
+  resolveAdminTokens,
+} from "./auth";
+import * as kvStore from "./kv-store";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { __resetFirstRunForTests, getOrCreateClaim } from "./first-run";
 
 // ── parseTokens ──────────────────────────────────────────────────────
@@ -268,17 +279,74 @@ describe("checkAdminAuth — first-run mode", () => {
     expect((result as Response).status).toBe(401);
   });
 
-  it("allows a non-loopback request that holds a valid first-run claim cookie", async () => {
+  /** An empty (fresh instance) or seeded KV for the first-run checks. */
+  function stubKv(seed: Record<string, string> = {}) {
+    const store = new Map(Object.entries(seed));
+    const kv = {
+      kind: "filesystem" as const,
+      get: async (k: string) => store.get(k) ?? null,
+      set: async (k: string, v: string) => void store.set(k, v),
+      delete: async (k: string) => void store.delete(k),
+      list: async (prefix?: string) =>
+        [...store.keys()].filter((k) => !prefix || k.startsWith(prefix)),
+    };
+    return vi
+      .spyOn(kvStore, "getKVStore")
+      .mockReturnValue(kv as unknown as ReturnType<typeof kvStore.getKVStore>);
+  }
+
+  async function claimerRequest(): Promise<Request> {
     const claim = await getOrCreateClaim(
       new Request("http://example.com/api/welcome/claim", {
         headers: { "x-forwarded-for": "8.8.8.8" },
       })
     );
     const cookie = `mymcp_firstrun_claim=${encodeURIComponent(claim.cookieToSet || "")}`;
-    const req = new Request("http://example.com/api/admin/status", {
+    return new Request("http://example.com/api/admin/status", {
       headers: { "x-forwarded-for": "8.8.8.8", cookie },
     });
-    expect(await checkAdminAuth(req)).toBeNull();
+  }
+
+  it("allows a non-loopback request that holds a valid first-run claim cookie (empty instance)", async () => {
+    const spy = stubKv();
+    try {
+      expect(await checkAdminAuth(await claimerRequest())).toBeNull();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("A-02: never grants admin to a claimer while the instance holds data", async () => {
+    // A recovery reset put a populated instance back in first-run mode.
+    const spy = stubKv({
+      "devices:abcd1234": JSON.stringify({ label: "Claude", createdAt: "x" }),
+      "cred:GITHUB_TOKEN": "ghp_secret",
+    });
+    try {
+      const res = await checkAdminAuth(await claimerRequest());
+      expect(res?.status).toBe(401);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("A-02: the recovery flag alone counts as populated", async () => {
+    const spy = stubKv();
+    vi.stubEnv("KEBAB_RECOVERY_RESET", "1");
+    try {
+      expect((await checkAdminAuth(await claimerRequest()))?.status).toBe(401);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("A-02: an instance that was set up once (marker) is populated too", async () => {
+    const spy = stubKv({ "mymcp:firstrun:initialized": "2026-11-01T00:00:00.000Z" });
+    try {
+      expect((await checkAdminAuth(await claimerRequest()))?.status).toBe(401);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
 
@@ -411,5 +479,84 @@ describe("admin misconfiguration page is shared with the proxy (audit C1.7)", ()
     expect(res.status).toBe(503);
     expect(res.headers.get("content-type")).toMatch(/text\/html/);
     expect(await res.text()).toMatch(/ADMIN_AUTH_TOKEN/);
+  });
+});
+
+// ── A-01 (2026-11 audit): only the main key opens the dashboard ─────────
+
+describe("checkAdminAuth — A-01 the admin list is the main key only", () => {
+  const MAIN = "a".repeat(64);
+  const LEGACY_DEVICE = "b".repeat(64);
+  const MANAGED_DEVICE = `kbm_${"c".repeat(64)}`;
+  let tmp: string;
+
+  beforeEach(() => {
+    __resetFirstRunForTests();
+    tmp = mkdtempSync(join(tmpdir(), "kebab-a01-"));
+    vi.stubEnv("MYMCP_KV_PATH", join(tmp, "kv.json"));
+    kvStore.resetKVStoreCache();
+    vi.stubEnv("ADMIN_AUTH_TOKEN", "");
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("KEBAB_ADMIN_TOKEN_FALLBACK", "1");
+    vi.stubEnv("MCP_AUTH_TOKEN", `${MAIN},${LEGACY_DEVICE},${MANAGED_DEVICE}`);
+  });
+
+  afterEach(async () => {
+    await kvStore.flushKVWrites();
+    vi.unstubAllEnvs();
+    kvStore.resetKVStoreCache();
+    rmSync(tmp, { recursive: true, force: true });
+    __resetFirstRunForTests();
+  });
+
+  const as = (token: string, extra: Record<string, string> = {}) =>
+    new Request("https://example.com/api/admin/status", {
+      headers: { "x-forwarded-for": "8.8.8.8", authorization: `Bearer ${token}`, ...extra },
+    });
+
+  it("the main key opens the dashboard", async () => {
+    expect(await checkAdminAuth(as(MAIN))).toBeNull();
+    expect(resolveAdminTokens()).toMatchObject({ tokens: [MAIN], source: "main" });
+  });
+
+  it("a legacy device key listed in MCP_AUTH_TOKEN does not, even with the fallback flag", async () => {
+    expect((await checkAdminAuth(as(LEGACY_DEVICE)))?.status).toBe(401);
+  });
+
+  it("a managed (kbm_) device key listed in MCP_AUTH_TOKEN does not", async () => {
+    expect((await checkAdminAuth(as(MANAGED_DEVICE)))?.status).toBe(401);
+  });
+
+  it("a device key cannot forge the browser session with a cookie either", async () => {
+    const req = new Request("https://example.com/api/admin/status", {
+      headers: {
+        "x-forwarded-for": "8.8.8.8",
+        cookie: `kebab_admin_token=${LEGACY_DEVICE}`,
+        "sec-fetch-site": "same-origin",
+      },
+    });
+    expect((await checkAdminAuth(req))?.status).toBe(401);
+  });
+
+  it("a revoked main key stops opening the dashboard at once (tombstone), env unchanged", async () => {
+    await kvStore
+      .getKVStore()
+      .set(
+        `devices:${tokenId(MAIN)}`,
+        JSON.stringify({ label: "Main", createdAt: "x", revokedAt: "2026-11-30T00:00:00.000Z" })
+      );
+    expect((await checkAdminAuth(as(MAIN)))?.status).toBe(401);
+  });
+
+  it("an MCP_AUTH_TOKEN of managed keys only has no admin key (never first-run)", async () => {
+    vi.stubEnv("MCP_AUTH_TOKEN", MANAGED_DEVICE);
+    expect((await checkAdminAuth(as(MANAGED_DEVICE)))?.status).toBe(401);
+    expect(resolveAdminTokens()).toMatchObject({ tokens: [], configured: true });
+  });
+
+  it("ADMIN_AUTH_TOKEN, when set, is the only admin credential", async () => {
+    vi.stubEnv("ADMIN_AUTH_TOKEN", "d".repeat(64));
+    expect(await checkAdminAuth(as("d".repeat(64)))).toBeNull();
+    expect((await checkAdminAuth(as(MAIN)))?.status).toBe(401);
   });
 });

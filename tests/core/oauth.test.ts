@@ -231,6 +231,46 @@ describe("tokens (OAU-07/08/09)", () => {
     }
   });
 
+  it("two concurrent exchanges of one code: only one gets tokens (compare-and-delete)", async () => {
+    const c = await registerClient({ redirect_uris: ["https://app.example/cb"] });
+    const { code, verifier } = await authorized(c.client_id, "https://app.example/cb");
+    // An atomic store: both exchanges read the code before either deletes it.
+    const cas = vi.fn(async (k: string, expected: string, v: string) => {
+      if (store.get(k) !== expected) return false;
+      store.set(k, v);
+      return true;
+    });
+    (kv as { compareAndSet?: typeof cas }).compareAndSet = cas;
+    const realGet = kv.get;
+    let gate: () => void = () => undefined;
+    const bothRead = new Promise<void>((r) => (gate = r));
+    let reads = 0;
+    kv.get = async (k: string) => {
+      const v = await realGet(k);
+      if (k.startsWith("oauth:code:")) {
+        reads++;
+        if (reads === 2) gate();
+        await bothRead;
+      }
+      return v;
+    };
+    try {
+      const args = {
+        code,
+        client_id: c.client_id,
+        redirect_uri: "https://app.example/cb",
+        code_verifier: verifier,
+      };
+      const results = await Promise.allSettled([exchangeCode(args), exchangeCode(args)]);
+      expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+      const failed = results.find((r) => r.status === "rejected") as PromiseRejectedResult;
+      expect(failed.reason).toMatchObject({ error: "invalid_grant" });
+    } finally {
+      kv.get = realGet;
+      delete (kv as { compareAndSet?: typeof cas }).compareAndSet;
+    }
+  });
+
   it("refuses a wrong verifier, another client or another redirect", async () => {
     const c = await registerClient({ redirect_uris: ["https://app.example/cb"] });
     const a = await authorized(c.client_id, "https://app.example/cb");

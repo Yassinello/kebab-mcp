@@ -12,6 +12,7 @@ import { StorageStep } from "./steps/storage";
 import { MintStep } from "./steps/mint";
 import { TestStep } from "./steps/test";
 import { AlreadyInitializedPanel } from "./steps/already-initialized";
+import { SetupProofPanel } from "./steps/setup-proof";
 import { useClaimStatus } from "./hooks/useClaimStatus";
 import {
   PreviewBanner,
@@ -187,6 +188,19 @@ function WelcomeShellBody({
     return (
       <Shell>
         <AlreadyInitializedPanel skipClaimSync />
+        <RecoveryFooter />
+      </Shell>
+    );
+  }
+
+  if (claim === "setup-token-required") {
+    return (
+      <Shell>
+        <SetupProofPanel
+          source={claimHook.setupSource ?? "log"}
+          rejected={claimHook.setupRejected}
+          onSubmit={claimHook.submitSetup}
+        />
         <RecoveryFooter />
       </Shell>
     );

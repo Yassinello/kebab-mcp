@@ -8,6 +8,7 @@ import type { NextRequest } from "next/server";
 import {
   ensureBootstrapRehydratedFromUpstash,
   getEdgeBootstrapAuthToken,
+  isTokenRevokedEdge,
 } from "@/core/first-run-edge";
 
 /**
@@ -294,27 +295,12 @@ function parseTokensEdge(envValue: string): string[] {
 }
 
 /**
- * Constant-time membership check: returns true if `provided` matches any
- * token in `candidates`. Always walks every candidate (no early return)
- * so timing does not leak which token matched or how many exist.
+ * The admin token the request presents and that matches one of `tokens`
+ * (Bearer, `?token=`, then the admin cookies), or null. Returns the
+ * listed token itself, never the whole list.
  */
-function safeEqualAny(provided: string, candidates: string[]): boolean {
-  let matched = false;
-  for (const c of candidates) {
-    if (safeEqual(provided, c)) matched = true;
-  }
-  return matched;
-}
-
-function isAuthorized(request: NextRequest, adminToken: string): boolean {
-  // HIGH-3: MCP_AUTH_TOKEN / ADMIN_AUTH_TOKEN may be a comma-separated list
-  // (multi-client / multi-device deploys — see src/core/devices.ts). The
-  // Node auth layer splits via parseTokens(); the Edge middleware previously
-  // compared against the whole raw string, so a device holding ONE valid
-  // token was denied at /config. Split here too so every listed token works.
-  const tokens = parseTokensEdge(adminToken);
-  if (tokens.length === 0) return false;
-
+function matchedAdminToken(request: NextRequest, tokens: string[]): string | null {
+  if (tokens.length === 0) return null;
   const queryToken = request.nextUrl.searchParams.get("token")?.trim() || "";
   const authHeader = request.headers.get("authorization");
   const bearer = authHeader?.replace(/^Bearer\s+/i, "").trim() || "";
@@ -322,12 +308,36 @@ function isAuthorized(request: NextRequest, adminToken: string): boolean {
   // mymcp_admin_token remains accepted during the 2-release transition.
   const kebabCookie = request.cookies.get("kebab_admin_token")?.value || "";
   const legacyCookie = request.cookies.get("mymcp_admin_token")?.value || "";
-  return (
-    (bearer !== "" && safeEqualAny(bearer, tokens)) ||
-    (queryToken !== "" && safeEqualAny(queryToken, tokens)) ||
-    (kebabCookie !== "" && safeEqualAny(kebabCookie, tokens)) ||
-    (legacyCookie !== "" && safeEqualAny(legacyCookie, tokens))
-  );
+  for (const candidate of [bearer, queryToken, kebabCookie, legacyCookie]) {
+    if (candidate === "") continue;
+    let hit: string | null = null;
+    for (const t of tokens) if (safeEqual(candidate, t)) hit = t;
+    if (hit) return hit;
+  }
+  return null;
+}
+
+/**
+ * A-01 (2026-11 audit) — the tokens that open the dashboard. Mirrors
+ * `resolveAdminTokens()` in src/core/auth.ts (this module cannot import it):
+ * ADMIN_AUTH_TOKEN when set; otherwise the MAIN KEY only — the first legacy
+ * (not `kbm_`) token of MCP_AUTH_TOKEN, else the bootstrap token. The other
+ * tokens of MCP_AUTH_TOKEN are device keys and never open the dashboard.
+ */
+function adminTokenSet(edgeBootstrapToken: string | null): {
+  tokens: string[];
+  source: "admin" | "main" | "none";
+} {
+  const admin = parseTokensEdge(process.env.ADMIN_AUTH_TOKEN ?? "");
+  if (admin.length > 0) return { tokens: admin, source: "admin" };
+  const mcp = parseTokensEdge(process.env.MCP_AUTH_TOKEN ?? "");
+  if (mcp.length > 0) {
+    const main = mcp.find((t) => !t.startsWith("kbm_"));
+    return main ? { tokens: [main], source: "main" } : { tokens: [], source: "none" };
+  }
+  return edgeBootstrapToken
+    ? { tokens: [edgeBootstrapToken], source: "main" }
+    : { tokens: [], source: "none" };
 }
 
 export async function proxy(request: NextRequest) {
@@ -381,7 +391,7 @@ export async function proxy(request: NextRequest) {
     process.env.MCP_AUTH_TOKEN?.trim() ||
     edgeBootstrapToken ||
     "";
-  const adminToken = effectiveAuthToken;
+  const adminSet = adminTokenSet(edgeBootstrapToken);
   const isShowcase = process.env.INSTANCE_MODE === "showcase";
   const isFirstTimeSetup = !effectiveAuthToken && !isShowcase;
 
@@ -445,21 +455,27 @@ export async function proxy(request: NextRequest) {
     return finalize(new NextResponse(res.body, { status: res.status, headers: res.headers }));
   }
 
-  if (adminGated && !adminToken) {
-    // Misconfiguration: admin surface exists but no token set.
-    // Never fall through to serving the page unauthenticated.
+  if (adminGated && adminSet.tokens.length === 0) {
+    // Misconfiguration: admin surface exists but no admin token (e.g. an
+    // MCP_AUTH_TOKEN that only lists device keys). Never fall through to
+    // serving the page unauthenticated.
     return finalize(
       new NextResponse(
         JSON.stringify({
-          error: "Admin auth not configured. Set ADMIN_AUTH_TOKEN or MCP_AUTH_TOKEN.",
+          error: "Admin auth not configured. Set ADMIN_AUTH_TOKEN.",
         }),
         { status: 500, headers: { "Content-Type": "application/json" } }
       )
     );
   }
 
-  if (adminGated && adminToken) {
-    if (!isAuthorized(request, adminToken)) {
+  if (adminGated) {
+    let matched = matchedAdminToken(request, adminSet.tokens);
+    // A-01: a revoked main key (rotated, revoked) no longer opens the dashboard.
+    if (matched && adminSet.source === "main" && (await isTokenRevokedEdge(matched))) {
+      matched = null;
+    }
+    if (!matched) {
       // For browser-facing dashboard paths, render an HTML sign-in page so
       // the user has a recoverable action instead of a dead-end 401. JSON
       // API consumers (curl, fetch, MCP clients hitting /api/config/*)
@@ -518,7 +534,7 @@ export async function proxy(request: NextRequest) {
     // SEC-12: multi-token lists — compare against each listed token and
     // store only the token that matched (never the whole list).
     const queryToken = request.nextUrl.searchParams.get("token")?.trim();
-    if (queryToken && safeEqualAny(queryToken, parseTokensEdge(adminToken))) {
+    if (queryToken && safeEqual(queryToken, matched)) {
       const cleanUrl = new URL(request.url);
       cleanUrl.searchParams.delete("token");
       const res = finalize(NextResponse.redirect(cleanUrl));
@@ -545,8 +561,8 @@ export async function proxy(request: NextRequest) {
         path: "/",
         maxAge: 60 * 60 * 24 * cookieDays,
       };
-      res.cookies.set("kebab_admin_token", queryToken, cookieOpts);
-      res.cookies.set("mymcp_admin_token", queryToken, cookieOpts);
+      res.cookies.set("kebab_admin_token", matched, cookieOpts);
+      res.cookies.set("mymcp_admin_token", matched, cookieOpts);
       return res;
     }
   }

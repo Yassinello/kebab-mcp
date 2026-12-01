@@ -1,6 +1,8 @@
 import { timingSafeEqual, createHash } from "crypto";
 import { isLoopbackRequest } from "./request-utils";
-import { isClaimer, getBootstrapAuthToken } from "./first-run";
+import { isClaimer, getBootstrapAuthToken, isInstancePopulated } from "./first-run";
+import { getTenantKVStore } from "./kv-store";
+import { toMsg } from "./error-utils";
 import { getTenantId } from "./tenant";
 import { withSpan, withSpanSync } from "./tracing";
 import { getConfig } from "./config-facade";
@@ -13,8 +15,9 @@ import { isManagedToken } from "./managed-token";
  * Two auth scopes:
  * - MCP auth: protects the /api/mcp endpoint (MCP_AUTH_TOKEN)
  *   Supports comma-separated list of tokens for multi-client deployments.
- * - Admin auth: protects the dashboard/welcome UI (ADMIN_AUTH_TOKEN, falls back to MCP_AUTH_TOKEN)
- *   Always single-token.
+ * - Admin auth: protects the dashboard/welcome UI (ADMIN_AUTH_TOKEN; without it,
+ *   the main key only — never the device keys of MCP_AUTH_TOKEN, see
+ *   resolveAdminTokens).
  */
 
 let adminTokenWarned = false;
@@ -307,16 +310,87 @@ import { adminMisconfiguredResponse } from "./admin-misconfigured";
 export { ADMIN_MISCONFIGURED_MESSAGE, adminMisconfiguredResponse } from "./admin-misconfigured";
 
 /**
+ * A-01 (2026-11 audit) — which tokens open the dashboard.
+ *
+ * - `ADMIN_AUTH_TOKEN` set → those tokens only (`source: "admin"`).
+ * - In production with `MCP_AUTH_TOKEN` but no `ADMIN_AUTH_TOKEN` and no
+ *   `KEBAB_ADMIN_TOKEN_FALLBACK=1` → `misconfigured` (503, SEC-A-03).
+ * - Otherwise the MAIN KEY only (`source: "main"`): the first legacy (not
+ *   managed) token of `MCP_AUTH_TOKEN`, else the bootstrap token minted by
+ *   /welcome. The other tokens of the list are device keys: they work on
+ *   /api/mcp and never open the dashboard, whatever the fallback flag says.
+ *
+ * `configured` is false only when no token exists anywhere (first run).
+ * Shared by checkAdminAuth, admin-token-use.ts and /welcome; proxy.ts
+ * mirrors it (it cannot import this module).
+ */
+export interface AdminTokenSet {
+  tokens: string[];
+  source: "admin" | "main" | "none";
+  configured: boolean;
+  misconfigured: boolean;
+}
+
+export function isAdminFallbackOptIn(): boolean {
+  const v = getConfig("KEBAB_ADMIN_TOKEN_FALLBACK");
+  return v === "1" || v === "true";
+}
+
+export function resolveAdminTokens(): AdminTokenSet {
+  const adminTokens = parseTokens(getConfig("ADMIN_AUTH_TOKEN"));
+  if (adminTokens.length > 0) {
+    return { tokens: adminTokens, source: "admin", configured: true, misconfigured: false };
+  }
+  const mcpTokens = parseTokens(getConfig("MCP_AUTH_TOKEN"));
+  const isProd = getConfig("NODE_ENV") === "production" || getConfig("VERCEL") === "1";
+  if (isProd && mcpTokens.length > 0 && !isAdminFallbackOptIn()) {
+    return { tokens: [], source: "none", configured: true, misconfigured: true };
+  }
+  if (mcpTokens.length > 0) {
+    const main = mcpTokens.find((t) => !isManagedToken(t));
+    return {
+      tokens: main ? [main] : [],
+      source: main ? "main" : "none",
+      configured: true,
+      misconfigured: false,
+    };
+  }
+  const bootstrap = getBootstrapAuthToken();
+  if (bootstrap)
+    return { tokens: [bootstrap], source: "main", configured: true, misconfigured: false };
+  return { tokens: [], source: "none", configured: false, misconfigured: false };
+}
+
+/**
+ * A-01: a main key whose device entry was revoked (rotation, revocation)
+ * stops opening the dashboard at once, on every instance — the env list or
+ * a warm lambda's bootstrap cache may still hold it until the next deploy.
+ * A KV read error does not lock the owner out (logged): the dashboard is
+ * where a storage outage is diagnosed, and the tombstone lives in that
+ * same storage.
+ */
+export async function isMainKeyRevoked(token: string): Promise<boolean> {
+  try {
+    const raw = await getTenantKVStore(null).get(`devices:${tokenId(token)}`);
+    if (!raw) return false;
+    const entry = JSON.parse(raw) as { revokedAt?: unknown } | null;
+    return typeof entry?.revokedAt === "string" && entry.revokedAt.length > 0;
+  } catch (err) {
+    console.warn(
+      `[Doggybrain Security] could not read the main key's revocation state: ${toMsg(err)}`
+    );
+    return false;
+  }
+}
+
+/**
  * Check admin dashboard auth. Returns error Response or null if OK.
  *
  * Also runs the Origin-header CSRF check for mutating methods — cheaper
  * than requiring every individual route to call checkCsrf() separately,
  * and impossible to forget.
  *
- * Multi-token aware: `ADMIN_AUTH_TOKEN` / `MCP_AUTH_TOKEN` can be a
- * comma-separated list so one deployment can hand different tokens to
- * different clients. Fix shipped in v0.5 phase 13 after route tests
- * caught that the prior single-string compare broke multi-token setups.
+ * Token resolution: see resolveAdminTokens (A-01).
  */
 export async function checkAdminAuth(request: Request): Promise<Response | null> {
   return withSpan("auth.check", () => _checkAdminAuthImpl(request), {
@@ -334,30 +408,24 @@ async function _checkAdminAuthImpl(request: Request): Promise<Response | null> {
   // SEC-A-03: refuse silent fallback in production. If MCP_AUTH_TOKEN is set
   // but ADMIN_AUTH_TOKEN is not, the dashboard would otherwise be reachable
   // with the same token every MCP client holds. That defeats the two-scope
-  // model. To opt back into the legacy behavior (single token shared
-  // between MCP + admin), set KEBAB_ADMIN_TOKEN_FALLBACK=1 explicitly.
-  const adminTokenEnv = getConfig("ADMIN_AUTH_TOKEN");
-  const mcpTokenEnv = getConfig("MCP_AUTH_TOKEN");
-  const fallbackOptIn =
-    getConfig("KEBAB_ADMIN_TOKEN_FALLBACK") === "1" ||
-    getConfig("KEBAB_ADMIN_TOKEN_FALLBACK") === "true";
-  const isProd = getConfig("NODE_ENV") === "production" || getConfig("VERCEL") === "1";
-  if (isProd && !adminTokenEnv && mcpTokenEnv && !fallbackOptIn) {
-    return adminMisconfiguredResponse(request);
-  }
+  // model. To opt back into the legacy behavior (the main key opens the
+  // dashboard too), set KEBAB_ADMIN_TOKEN_FALLBACK=1 explicitly.
+  const admin = resolveAdminTokens();
+  if (admin.misconfigured) return adminMisconfiguredResponse(request);
 
-  const adminRaw = adminTokenEnv || mcpTokenEnv || getBootstrapAuthToken() || "";
-  const tokens = parseTokens(adminRaw);
-  if (tokens.length === 0) {
+  if (!admin.configured) {
     // First-run mode (no token configured anywhere). We must NOT silently
     // grant admin access to the public internet — that would let anyone seize
     // a fresh Vercel deploy. Allow access only when:
     //   (a) the request is from loopback (local dev), or
     //   (b) the request carries a valid first-run claim cookie (the user who
-    //       initialized this instance via /welcome).
+    //       initialized this instance via /welcome) AND the instance holds
+    //       no data yet (A-02: an instance put back in first-run mode by a
+    //       recovery reset keeps its secrets; its claimer gets no admin
+    //       until a new key is minted).
     if (isLoopbackRequest(request)) return null;
     try {
-      if (await isClaimer(request)) return null;
+      if ((await isClaimer(request)) && !(await isInstancePopulated())) return null;
     } catch {
       // SigningSecretUnavailableError or any other failure → deny.
     }
@@ -366,8 +434,11 @@ async function _checkAdminAuthImpl(request: Request): Promise<Response | null> {
 
   const provided = extractToken(request);
   if (provided) {
-    for (const t of tokens) {
-      if (safeCompare(provided, t)) return null;
+    for (const t of admin.tokens) {
+      if (safeCompare(provided, t)) {
+        if (admin.source === "main" && (await isMainKeyRevoked(t))) break;
+        return null;
+      }
     }
   }
 

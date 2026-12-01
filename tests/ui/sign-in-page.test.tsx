@@ -31,6 +31,7 @@ describe("sign-in page", () => {
     vi.doMock("@/core/first-run-edge", () => ({
       ensureBootstrapRehydratedFromUpstash: vi.fn(async () => undefined),
       getEdgeBootstrapAuthToken: (): string | null => null,
+      isTokenRevokedEdge: async () => false,
     }));
     process.env.MCP_AUTH_TOKEN = "admin-token";
   });
