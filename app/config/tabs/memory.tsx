@@ -27,6 +27,11 @@ import { MemoryStorageSection } from "./memory-storage";
  * Memory spec v2, lot 2 (MST-02): a third section, Storage (where the notes
  * are stored, moving them, Obsidian — `./memory-storage.tsx`),
  * `?section=storage`.
+ *
+ * UX 2026-12: the page says which storage it browses (database, GitHub,
+ * Google Drive), and the empty states are honest: "no notes in your
+ * storage" (with a way to Memory → Storage) is not "no facts remembered
+ * yet" (facts are the `Memory/` notes written by "remember that…").
  */
 
 type Provenance = "user" | "assistant" | "external";
@@ -117,6 +122,19 @@ function ProvenanceBadge({ value }: { value: Provenance }) {
   );
 }
 
+type StorageKind = "kv" | "github" | "drive";
+
+/** Where the notes are, in the owner's words. */
+const STORAGE_LABEL: Record<StorageKind, { short: string; long: string }> = {
+  kv: { short: "Database", long: "this instance's database" },
+  github: { short: "GitHub", long: "your GitHub repository" },
+  drive: { short: "Google Drive", long: "your Google Drive folder" },
+};
+
+function storageLabel(kind: string | undefined) {
+  return kind && kind in STORAGE_LABEL ? STORAGE_LABEL[kind as StorageKind] : null;
+}
+
 function folderLabel(path: string): string {
   return path === "" ? "Top level" : path;
 }
@@ -128,8 +146,9 @@ async function getJson<T>(url: string): Promise<T> {
   return data;
 }
 
-function MemoryNotes() {
+function MemoryNotes({ onOpenStorage }: { onOpenStorage: () => void }) {
   const [overview, setOverview] = useState<{
+    backend: string | undefined;
     totalNotes: number;
     folders: FolderEntry[];
   } | null>(null);
@@ -160,10 +179,14 @@ function MemoryNotes() {
 
   const loadOverview = useCallback(async () => {
     try {
-      const d = await getJson<{ totalNotes: number; folders: FolderEntry[] }>(
+      const d = await getJson<{ backend?: string; totalNotes: number; folders: FolderEntry[] }>(
         "/api/config/memory?view=folders"
       );
-      const next = { totalNotes: d.totalNotes ?? 0, folders: d.folders ?? [] };
+      const next = {
+        backend: d.backend,
+        totalNotes: d.totalNotes ?? 0,
+        folders: d.folders ?? [],
+      };
       setOverview(next);
       setOverviewError(null);
       return next;
@@ -279,12 +302,30 @@ function MemoryNotes() {
   }
   if (!overview) return <p className="text-sm text-text-muted">Loading…</p>;
 
+  const storage = storageLabel(overview.backend);
+  const storageLink = (
+    <button
+      type="button"
+      onClick={onOpenStorage}
+      className="text-accent-ink underline underline-offset-2 hover:no-underline"
+    >
+      Memory → Storage
+    </button>
+  );
+
   if (overview.totalNotes === 0) {
     return (
       <div className="border border-border rounded-lg p-8 text-center" data-testid="memory-empty">
-        <p className="text-base font-semibold">Nothing saved yet.</p>
+        <p className="text-base font-semibold">No notes in your storage yet.</p>
         <p className="text-sm text-text-dim mt-1">
-          Say “remember that…” in any connected AI client.
+          {storage ? `Doggybrain reads ${storage.long} and found no note there. ` : ""}
+          Notes your AI clients save, and the ones you add to it yourself, show up here.
+        </p>
+        <p className="text-sm text-text-dim mt-3" data-testid="memory-facts-empty">
+          No facts remembered yet either: say “remember that…” in any connected AI client.
+        </p>
+        <p className="text-xs text-text-muted mt-3">
+          Your notes are somewhere else? Check where they are stored in {storageLink}.
         </p>
       </div>
     );
@@ -322,6 +363,17 @@ function MemoryNotes() {
       {status && (
         <p className="text-xs text-green" role="status">
           {status}
+        </p>
+      )}
+
+      {subjects && subjects.length === 0 && (
+        <p
+          className="text-xs text-text-muted border border-dashed border-border rounded-lg px-3 py-2"
+          data-testid="memory-facts-empty"
+        >
+          No facts remembered yet. Say “remember that…” in any connected AI client: each fact lands
+          in a note under <span className="font-mono">Memory/</span>, one per person, project or
+          topic. Your other notes are below.
         </p>
       )}
 
@@ -416,6 +468,12 @@ function MemoryNotes() {
         <nav aria-label="Folders" className="border border-border rounded-lg p-2 self-start">
           <p className="text-xs font-medium text-text-dim px-2 py-1">
             {overview.totalNotes} {overview.totalNotes === 1 ? "note" : "notes"}
+            {storage && (
+              <span className="font-normal text-text-muted" title={`Stored in ${storage.long}`}>
+                {" "}
+                · {storage.short}
+              </span>
+            )}
           </p>
           <ul className="space-y-0.5 max-h-[28rem] overflow-y-auto">
             {overview.folders.map((f) => (
@@ -612,7 +670,7 @@ export function MemoryTab() {
         ) : section === "storage" ? (
           <MemoryStorageSection />
         ) : (
-          <MemoryNotes />
+          <MemoryNotes onOpenStorage={() => choose("storage")} />
         )}
       </div>
     </div>

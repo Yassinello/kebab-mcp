@@ -92,12 +92,53 @@ afterEach(() => {
 });
 
 describe("<MemoryTab />", () => {
-  it("shows the empty state when nothing is saved", async () => {
+  it("shows the empty state when the storage has no note: no notes, no facts, where to look", async () => {
     stubMemory(0);
     render(<MemoryTab />);
     const empty = await screen.findByTestId("memory-empty");
-    expect(empty).toHaveTextContent("Nothing saved yet.");
-    expect(empty).toHaveTextContent("Say “remember that…” in any connected AI client.");
+    expect(empty).toHaveTextContent("No notes in your storage yet.");
+    expect(empty).toHaveTextContent("Doggybrain reads this instance's database");
+    expect(screen.getByTestId("memory-facts-empty")).toHaveTextContent(
+      "No facts remembered yet either: say “remember that…” in any connected AI client."
+    );
+    // The storage screen stays loading here: only the switch is checked.
+    const base = globalThis.fetch;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) =>
+        String(input).includes("/api/config/memory") ? base(input, init) : new Promise(() => {})
+      )
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Memory → Storage" }));
+    expect(screen.getByRole("tab", { name: "Storage" })).toHaveAttribute("aria-selected", "true");
+    window.history.replaceState(null, "", "/");
+  });
+
+  it("UX 2026-12 — notes but no fact: the notes are listed, the facts say they are empty", async () => {
+    const base = (stubMemory(), globalThis.fetch);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url === "/api/config/memory?view=subjects") {
+          return Promise.resolve(json({ subjects: [], totalFacts: 0, truncated: false }));
+        }
+        if (url.includes("view=folders")) {
+          return Promise.resolve(
+            json({ backend: "github", totalNotes: 472, folders: [{ path: "Inbox", count: 2 }] })
+          );
+        }
+        return base(input, init);
+      })
+    );
+    render(<MemoryTab />);
+    expect(await screen.findByText("idea.md")).toBeInTheDocument();
+    expect(screen.queryByTestId("memory-empty")).toBeNull();
+    expect(screen.getByText("472 notes")).toBeInTheDocument();
+    expect(screen.getByTitle("Stored in your GitHub repository")).toHaveTextContent("GitHub");
+    expect(await screen.findByTestId("memory-facts-empty")).toHaveTextContent(
+      "No facts remembered yet."
+    );
   });
 
   it("lists folders with counts and opens the first one", async () => {

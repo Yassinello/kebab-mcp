@@ -7,8 +7,10 @@ import h from "./how-it-works.module.css";
 const FIRST = SECTIONS[0] ?? { id: "in-one-minute", label: "In one minute", group: "Understand" };
 
 /**
- * The "On this page" navigation, in four groups: a sticky sidebar on wide
- * screens, a dropdown bar under the header on phones. The link of the
+ * The "On this page" navigation, in four groups: on wide screens the left
+ * column, pinned under the header at the full height of the screen (it
+ * scrolls itself only when taller); a dropdown bar under the header on
+ * phones. The link of the
  * section being read is marked (`aria-current="location"`) as the page
  * scrolls, and the sidebar keeps it in view. Without JS it is a plain list
  * of anchors.
@@ -19,6 +21,7 @@ export default function DocsNav() {
   const [ready, setReady] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
+  const nav = useRef<HTMLElement>(null);
 
   useEffect(() => {
     setReady(true);
@@ -50,12 +53,15 @@ export default function DocsNav() {
     };
   }, []);
 
-  // Keep the active link visible in a sidebar taller than the screen.
+  // Keep the active link visible in a sidebar taller than the screen: the
+  // sidebar itself scrolls on wide screens, the dropdown's list on phones.
   useEffect(() => {
-    const box = list.current;
+    const box = [nav.current, list.current].find(
+      (el): el is HTMLElement => el !== null && el.scrollHeight > el.clientHeight + 1
+    );
     const link = box?.querySelector<HTMLElement>('[aria-current="location"]');
-    if (!box || !link || box.scrollHeight <= box.clientHeight) return;
-    const top = link.offsetTop - box.offsetTop;
+    if (!box || !link) return;
+    const top = link.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
     if (top < box.scrollTop + 40 || top > box.scrollTop + box.clientHeight - 80)
       box.scrollTop = Math.max(0, top - box.clientHeight / 3);
   }, [active]);
@@ -75,6 +81,7 @@ export default function DocsNav() {
 
   return (
     <nav
+      ref={nav}
       className={h.toc}
       aria-label="On this page"
       data-open={open ? "true" : "false"}

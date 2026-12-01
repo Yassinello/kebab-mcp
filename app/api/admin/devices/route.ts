@@ -94,6 +94,7 @@ import {
   authStep,
   browserSessionStep,
   rateLimitStep,
+  hydrateCredentialsStep,
   type PipelineContext,
 } from "@/core/pipeline";
 import {
@@ -1065,6 +1066,8 @@ const pipelineSteps = [
   rehydrateStep,
   authStep("admin"),
   rateLimitStep({ scope: "admin-devices", keyFrom: "token", limit: 10 }),
+  // The work-folder lookup lists the vault in use (GitHub saved in Connectors, Memory → Storage).
+  hydrateCredentialsStep,
 ];
 
 export const GET = composeRequestPipeline(pipelineSteps, getHandler);
