@@ -121,7 +121,7 @@ describe("built-in search by meaning (/api/admin/vault/semantic)", () => {
       settings: { enabled: true, provider: "redis" },
       builtin: { probe: { ok: true }, health: { exists: true, documents: 2, pending: 0 } },
       vector: { provider: "redis", notes: 2 },
-      thresholds: { minSimilarity: 0.7 },
+      thresholds: { minSimilarity: 0.715 },
     });
 
     const t = (await (

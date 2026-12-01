@@ -42,6 +42,12 @@
  * constant, not a setting: Measure shows each question's coverage
  * (`signals`), so it can be revisited on real numbers.
  *
+ * Raised to 0.85 on 01/12/2026 after the first real-vault measure
+ * (30 questions, ~470 notes, built-in provider): one question without an
+ * answer reached coverage 0.81 (common words of a recurring meeting) with a
+ * similarity under the threshold; no answerable question needed the rescue
+ * (the four above 0.8 all had similarity ≥ 0.76).
+ *
  * LEXICAL_MIN_COVERAGE (0.35, keywords only) is unchanged: on the CI sample
  * best-note coverage is 0.00–0.32 on the original 8 negatives and 0.13–1.00
  * on the positives; see tests/evals/recall/README.md.
@@ -52,7 +58,7 @@ import type { EngineHit, EngineSearchOptions, EngineSearchResult, SearchEngine }
 
 export const LEXICAL_MIN_COVERAGE = 0.35;
 /** With meaning on: keywords coverage that makes an answer relevant on its own (a near-quote). */
-export const COVERAGE_RESCUE = 0.8;
+export const COVERAGE_RESCUE = 0.85;
 export const WEAK_LEADS = 3;
 /**
  * Added to the fused score (0–1 scale) of a note whose file name or title
