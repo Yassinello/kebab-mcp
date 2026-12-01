@@ -100,6 +100,8 @@ function idHash16(token: string): string {
 
 const TOKEN_A = "a".repeat(64);
 const TOKEN_B = "b".repeat(64);
+/** The main key (first legacy token): rotated on the host, never here (A-01). */
+const MAIN = "f".repeat(64);
 
 beforeEach(() => {
   store.clear();
@@ -189,7 +191,7 @@ describe("setDeviceLabel — SEC-03b exploit regression", () => {
 
 describe("rotateDeviceToken — SEC-06", () => {
   it("carries the scope to the new token and tombstones the old one", async () => {
-    envVars.MCP_AUTH_TOKEN = `${TOKEN_A}`;
+    envVars.MCP_AUTH_TOKEN = `${MAIN},${TOKEN_A}`;
     const tidA = tokenId(TOKEN_A);
     store.set(
       `devices:${tidA}`,
@@ -256,8 +258,9 @@ describe("deleteDevice", () => {
 });
 
 describe("rotateDeviceToken", () => {
-  it("replaces the correct token; preserves others; returns 64-hex distinct token", async () => {
-    envVars.MCP_AUTH_TOKEN = `${TOKEN_A},${TOKEN_B}`;
+  it("A-01: rotates an env-listed device key into a managed key held in KV; never writes the env", async () => {
+    envVars.MCP_AUTH_TOKEN = `${MAIN},${TOKEN_A},${TOKEN_B}`;
+    const before = envVars.MCP_AUTH_TOKEN;
     const tidA = tokenId(TOKEN_A);
     store.set(
       `devices:${tidA}`,
@@ -266,22 +269,27 @@ describe("rotateDeviceToken", () => {
 
     const { newToken, newTokenId } = await rotateDeviceToken(tidA);
 
-    expect(newToken).toMatch(/^[a-f0-9]{64}$/);
-    expect(newToken).not.toBe(TOKEN_A);
+    expect(newToken).toMatch(/^kbm_[a-f0-9]{64}$/);
     expect(newTokenId).toBe(tokenId(newToken));
+    // The env list is untouched: nothing is put back in MCP_AUTH_TOKEN.
+    expect(envVars.MCP_AUTH_TOKEN).toBe(before);
+    expect(envVars.MCP_AUTH_TOKEN).not.toContain(newToken);
 
-    const parts = envVars.MCP_AUTH_TOKEN!.split(",");
-    expect(parts).toHaveLength(2);
-    expect(parts).toContain(newToken);
-    expect(parts).toContain(TOKEN_B);
-    expect(parts).not.toContain(TOKEN_A);
-
-    // SEC-06: old entry becomes a revocation tombstone; new one carries the label
+    // SEC-06: old entry becomes a revocation tombstone; the new one carries
+    // the label and the new key's hash.
     expect(JSON.parse(store.get(`devices:${tidA}`)!).revokedAt).toBeTruthy();
-    const newRaw = store.get(`devices:${newTokenId}`);
-    expect(newRaw).toBeTruthy();
-    const parsed = JSON.parse(newRaw!);
+    const parsed = JSON.parse(store.get(`devices:${newTokenId}`)!);
     expect(parsed.label).toBe("Device A");
+    expect(parsed.managed).toBe(true);
+    expect(parsed.tokenHash).toBe(createHash("sha256").update(newToken).digest("hex"));
+    // A legacy key without a level had full access: so has its successor.
+    expect(parsed.access).toBe("full");
+  });
+
+  it("A-01: refuses to rotate the main key held in MCP_AUTH_TOKEN (changed on the host)", async () => {
+    envVars.MCP_AUTH_TOKEN = `${MAIN},${TOKEN_A}`;
+    await expect(rotateDeviceToken(tokenId(MAIN))).rejects.toThrow(/main_key_env/);
+    expect(store.has(`devices:${tokenId(MAIN)}`)).toBe(false);
   });
 
   it("throws when tokenId not found", async () => {
@@ -290,7 +298,7 @@ describe("rotateDeviceToken", () => {
   });
 
   it("preserves the connector allowlist across rotation (no privilege escalation)", async () => {
-    envVars.MCP_AUTH_TOKEN = TOKEN_A;
+    envVars.MCP_AUTH_TOKEN = `${MAIN},${TOKEN_A}`;
     const tidA = tokenId(TOKEN_A);
     store.set(
       `devices:${tidA}`,
@@ -309,7 +317,7 @@ describe("rotateDeviceToken", () => {
   });
 
   it("does not add a connectors field when the source token was unscoped", async () => {
-    envVars.MCP_AUTH_TOKEN = TOKEN_A;
+    envVars.MCP_AUTH_TOKEN = `${MAIN},${TOKEN_A}`;
     const tidA = tokenId(TOKEN_A);
     store.set(
       `devices:${tidA}`,
@@ -499,7 +507,7 @@ describe("skills v2 — setDeviceSkillTags / field preservation", () => {
   });
 
   it("rotation carries skill tags to the new token", async () => {
-    envVars.MCP_AUTH_TOKEN = TOKEN_A;
+    envVars.MCP_AUTH_TOKEN = `${MAIN},${TOKEN_A}`;
     const id = tokenId(TOKEN_A);
     store.set(`devices:${id}`, JSON.stringify({ label: "T", createdAt: "x", skillTags: ["work"] }));
     const { newTokenId } = await rotateDeviceToken(id);
@@ -520,11 +528,11 @@ describe("skills v2 — setDeviceSkillTags / field preservation", () => {
 
 describe("device profile (Doggybrain CTX-04)", () => {
   it("binds a profile, shows it in listDevices and keeps it across rename, scope edits and rotation", async () => {
-    envVars.MCP_AUTH_TOKEN = TOKEN_A;
+    envVars.MCP_AUTH_TOKEN = `${MAIN},${TOKEN_A}`;
     const id = tokenId(TOKEN_A);
     await setDeviceConnectors(id, []);
     await setDeviceProfile(id, "Work");
-    expect((await listDevices())[0]!.profile).toBe("work");
+    expect((await listDevices()).find((r) => r.tokenId === id)!.profile).toBe("work");
 
     await setDeviceLabel(id, "laptop");
     await setDeviceSkillTags(id, ["perso"]);
@@ -626,13 +634,13 @@ describe("access levels (audit 2026-11, contract 1)", () => {
   });
 
   it("lets the owner set the level of any device, keeping the other fields", async () => {
-    envVars.MCP_AUTH_TOKEN = TOKEN_A;
+    envVars.MCP_AUTH_TOKEN = `${MAIN},${TOKEN_A}`;
     const id = tokenId(TOKEN_A);
     await setDeviceConnectors(id, []);
     await setDeviceAccessLevel(id, "memory");
     expect(await getDeviceAccessLevelFrom(id, kv)).toBe("memory");
     expect(await getDeviceConnectors(id)).toEqual([]);
-    const [row] = await listDevices();
+    const row = (await listDevices()).find((r) => r.tokenId === id);
     expect(row).toMatchObject({ tokenId: id, access: "memory", writeAllowed: false });
     await expect(setDeviceAccessLevel(id, "root" as never)).rejects.toThrow();
     // A lowered level survives a rename and a rotation.

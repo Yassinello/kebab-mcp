@@ -106,7 +106,7 @@ let currentTenantId: string | null = null;
 
 // Import route handlers AFTER mocks.
 import { GET, POST, DELETE } from "../../app/api/admin/devices/route";
-import { tokenId, parseTokens } from "@/core/auth";
+import { tokenId } from "@/core/auth";
 
 const TOKEN_A = "a".repeat(64);
 const TOKEN_B = "b".repeat(64);
@@ -165,24 +165,33 @@ describe("/api/admin/devices — GET", () => {
 });
 
 describe("/api/admin/devices — POST rotate", () => {
-  it("returns 200 + new token + updates MCP_AUTH_TOKEN", async () => {
+  it("returns 200 + a new managed key held in KV; MCP_AUTH_TOKEN untouched (A-01)", async () => {
     envVars.MCP_AUTH_TOKEN = `${TOKEN_A},${TOKEN_B}`;
     kvStore.set(
-      `devices:${tokenId(TOKEN_A)}`,
+      `devices:${tokenId(TOKEN_B)}`,
       JSON.stringify({ label: "Old", createdAt: "2026-01-01T00:00:00.000Z" })
     );
 
-    const res = await POST(makeReq("POST", { action: "rotate", tokenId: tokenId(TOKEN_A) }));
+    const res = await POST(makeReq("POST", { action: "rotate", tokenId: tokenId(TOKEN_B) }));
     expect(res.status).toBe(200);
     const body = await res.json();
-    expect(body.newToken).toMatch(/^[a-f0-9]{64}$/);
+    expect(body.newToken).toMatch(/^kbm_[a-f0-9]{64}$/);
     expect(body.newTokenId).toMatch(/^[a-f0-9]{8}$/);
 
-    const tokens = parseTokens(envVars.MCP_AUTH_TOKEN);
-    expect(tokens).toHaveLength(2);
-    expect(tokens).toContain(body.newToken);
-    expect(tokens).toContain(TOKEN_B);
-    expect(tokens).not.toContain(TOKEN_A);
+    expect(envVars.MCP_AUTH_TOKEN).toBe(`${TOKEN_A},${TOKEN_B}`);
+    expect(JSON.parse(kvStore.get(`devices:${tokenId(TOKEN_B)}`)!).revokedAt).toBeTruthy();
+    expect(JSON.parse(kvStore.get(`devices:${body.newTokenId}`)!)).toMatchObject({
+      label: "Old",
+      managed: true,
+    });
+  });
+
+  it("answers 409 main_key_env for the main key listed in MCP_AUTH_TOKEN (A-01)", async () => {
+    envVars.MCP_AUTH_TOKEN = `${TOKEN_A},${TOKEN_B}`;
+    const res = await POST(makeReq("POST", { action: "rotate", tokenId: tokenId(TOKEN_A) }));
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toBe("main_key_env");
+    expect(envVars.MCP_AUTH_TOKEN).toBe(`${TOKEN_A},${TOKEN_B}`);
   });
 
   it("returns 404 when rotating an unknown tokenId", async () => {

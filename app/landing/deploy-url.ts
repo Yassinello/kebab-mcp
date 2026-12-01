@@ -49,12 +49,22 @@ const VERCEL_DEPLOY_BUTTON_STORES = [
   { type: "integration", integrationSlug: "upstash", productSlug: "upstash-kv" },
 ] as const;
 
+/**
+ * A-03 (2026-11 audit): the button asks for a setup password at deploy time
+ * (KEBAB_SETUP_TOKEN). /welcome asks for it before anyone can claim the
+ * new instance, so the first visitor of its public URL cannot take it.
+ */
+const VERCEL_DEPLOY_BUTTON_ENV_DESCRIPTION =
+  "Choose a setup password, any long phrase. Your new instance asks for it once, on its welcome page, so nobody else can set it up.";
+
 export const VERCEL_DEPLOY_BUTTON_URL =
   "https://vercel.com/new/clone?" +
   [
     `repository-url=${encodeURIComponent(REPO_URL)}`,
     "project-name=doggybrain",
     "repository-name=doggybrain",
+    "env=KEBAB_SETUP_TOKEN",
+    `envDescription=${encodeURIComponent(VERCEL_DEPLOY_BUTTON_ENV_DESCRIPTION)}`,
     `stores=${encodeURIComponent(JSON.stringify(VERCEL_DEPLOY_BUTTON_STORES))}`,
   ].join("&");
 

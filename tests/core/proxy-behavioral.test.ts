@@ -24,6 +24,8 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type { NextRequest } from "next/server";
 
 type RehydrateMock = ReturnType<typeof vi.fn>;
+/** Token ids (raw tokens here) the mocked KV says are revoked. */
+const revokedTokens = new Set<string>();
 
 describe("Phase 50 / COV-03 — proxy.ts middleware behavioral coverage", () => {
   const savedEnv = { ...process.env };
@@ -37,7 +39,9 @@ describe("Phase 50 / COV-03 — proxy.ts middleware behavioral coverage", () => 
     vi.doMock("@/core/first-run-edge", () => ({
       ensureBootstrapRehydratedFromUpstash: rehydrateMock,
       getEdgeBootstrapAuthToken: (): string | null => null,
+      isTokenRevokedEdge: async (t: string) => revokedTokens.has(t),
     }));
+    revokedTokens.clear();
 
     // Clean process.env for each test — each test sets its own shape.
     for (const k of [
@@ -157,28 +161,48 @@ describe("Phase 50 / COV-03 — proxy.ts middleware behavioral coverage", () => 
     expect(res.status).toBe(200);
   });
 
-  it("HIGH-3 — multi-token list authorizes a device holding any one token", async () => {
-    // Comma-separated multi-device deploy. A device that holds only the
-    // SECOND token must still get into /config — the pre-fix middleware
-    // compared against the whole raw "tok1,tok2" string and denied it.
-    process.env.MCP_AUTH_TOKEN = "device-a-token, device-b-token";
+  it("A-01 — of a multi-token MCP_AUTH_TOKEN, only the main key opens the dashboard", async () => {
+    // Comma-separated multi-device deploy: the first legacy token is the
+    // main key; the others are device keys (they work on /api/mcp only).
+    process.env.MCP_AUTH_TOKEN = "kbm_managed-device, main-token, device-b-token";
     const { proxy } = await import("@/../proxy");
 
-    const reqB = makeReq("https://example.test/config", {
-      cookies: { kebab_admin_token: "device-b-token" },
+    const main = makeReq("https://example.test/config", {
+      cookies: { kebab_admin_token: "main-token" },
     });
-    expect((await proxy(reqB)).status).toBe(200);
+    expect((await proxy(main)).status).toBe(200);
 
-    const reqA = makeReq("https://example.test/config", {
-      cookies: { kebab_admin_token: "device-a-token" },
-    });
-    expect((await proxy(reqA)).status).toBe(200);
+    for (const device of ["device-b-token", "kbm_managed-device", "device-c-token"]) {
+      const req = makeReq("https://example.test/config", {
+        cookies: { kebab_admin_token: device },
+      });
+      expect((await proxy(req)).status).toBe(401);
+    }
+  });
 
-    // A token NOT in the list is still rejected.
-    const reqBad = makeReq("https://example.test/config", {
-      cookies: { kebab_admin_token: "device-c-token" },
+  it("A-01 — even with KEBAB_ADMIN_TOKEN_FALLBACK=1 in production, a device key is refused", async () => {
+    process.env.MCP_AUTH_TOKEN = "main-token,device-b-token";
+    process.env.VERCEL = "1";
+    process.env.KEBAB_ADMIN_TOKEN_FALLBACK = "1";
+    const { proxy } = await import("@/../proxy");
+    const viaHeader = makeReq("https://example.test/api/config/env", {
+      headers: { authorization: "Bearer device-b-token" },
     });
-    expect((await proxy(reqBad)).status).toBe(401);
+    expect((await proxy(viaHeader)).status).toBe(401);
+    const viaQuery = await proxy(makeReq("https://example.test/config?token=device-b-token"));
+    expect(viaQuery.status).toBe(401);
+    expect(viaQuery.headers.get("set-cookie")).toBeNull();
+    delete process.env.KEBAB_ADMIN_TOKEN_FALLBACK;
+  });
+
+  it("A-01 — a revoked (tombstoned) main key stops opening the dashboard at once", async () => {
+    process.env.MCP_AUTH_TOKEN = "main-token";
+    revokedTokens.add("main-token");
+    const { proxy } = await import("@/../proxy");
+    const res = await proxy(
+      makeReq("https://example.test/config", { cookies: { kebab_admin_token: "main-token" } })
+    );
+    expect(res.status).toBe(401);
   });
 
   it("first-time setup — missing MCP_AUTH_TOKEN redirects /config → /welcome", async () => {

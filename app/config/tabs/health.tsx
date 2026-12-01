@@ -26,8 +26,9 @@ import { ServerSection } from "./health/server-section";
 interface HealthBody {
   ok: boolean;
   version: string;
-  bootstrap: { state: string };
-  kv: { reachable: boolean; lastRehydrateAt: string | null };
+  /** Absent when the request was not signed in (A-02: public probes get `{ ok, version }`). */
+  bootstrap?: { state: string };
+  kv?: { reachable: boolean; lastRehydrateAt: string | null };
   warnings?: Array<{ code: string; var: string; message: string }>;
 }
 
@@ -134,7 +135,7 @@ export function HealthTab({ rootScope = true, tenantIds = [] }: HealthTabProps =
     return () => clearInterval(t);
   }, [refresh]);
 
-  const bootstrapState = health?.bootstrap.state;
+  const bootstrapState = health?.bootstrap?.state;
   const bootstrapTone: Tone =
     bootstrapState === "active" ? "ok" : bootstrapState === "pending" ? "warn" : "bad";
   const packs = status?.packs ?? [];

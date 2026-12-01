@@ -40,6 +40,8 @@ const ALLOWLIST = new Set<string>([
   "src/core/first-run.ts",
   "src/core/first-run/bootstrap.ts",
   "src/core/first-run/obs.ts",
+  // A-03 (2026-11 audit): the first-run setup code, pre-tenant like the claim.
+  "src/core/first-run/setup-proof.ts",
   "src/core/signing-secret.ts",
   // Dashboard env writes — global by design (transitional; see SEC-02)
   "src/core/env-store.ts",

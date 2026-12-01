@@ -22,12 +22,23 @@ export type ClaimStatus =
   | "new"
   | "claimer"
   | "claimed-by-other"
-  | "already-initialized";
+  | "already-initialized"
+  /** A-03: the instance asks for its setup password / setup code first. */
+  | "setup-token-required";
+
+/** Where the expected setup proof comes from (see src/core/first-run/setup-proof.ts). */
+export type SetupProofSource = "env" | "log";
 
 export interface UseClaimStatusResult {
   claim: ClaimStatus;
   error: string | null;
   refetch: () => Promise<void>;
+  /** Set when `claim === "setup-token-required"`. */
+  setupSource: SetupProofSource | null;
+  /** True when the last proof sent was refused. */
+  setupRejected: boolean;
+  /** Retry the claim with a setup password / code typed by the owner. */
+  submitSetup: (code: string) => void;
 }
 
 export function useClaimStatus(initialClaim: ClaimStatus = "loading"): UseClaimStatusResult {
@@ -35,6 +46,14 @@ export function useClaimStatus(initialClaim: ClaimStatus = "loading"): UseClaimS
   const [error, setError] = useState<string | null>(null);
   // A token that `refetch()` flips to force a new run of the effect.
   const [fetchNonce, setFetchNonce] = useState(0);
+  const [setupSource, setSetupSource] = useState<SetupProofSource | null>(null);
+  const [setupCode, setSetupCode] = useState<string | null>(null);
+  const [setupRejected, setSetupRejected] = useState(false);
+
+  const submitSetup = useCallback((code: string) => {
+    setSetupCode(code.trim());
+    setFetchNonce((n) => n + 1);
+  }, []);
 
   const refetch = useCallback(async (): Promise<void> => {
     setFetchNonce((n) => n + 1);
@@ -46,21 +65,31 @@ export function useClaimStatus(initialClaim: ClaimStatus = "loading"): UseClaimS
 
     (async () => {
       try {
-        // SEC-07: forward the optional deploy-time setup token
-        // (`/welcome?setup=…`) so instances that set KEBAB_SETUP_TOKEN can
-        // be claimed.
+        // A-03: the setup proof typed on the page, else `/welcome?setup=…`.
         const setup =
-          typeof window !== "undefined"
+          setupCode ||
+          (typeof window !== "undefined"
             ? new URLSearchParams(window.location.search).get("setup")
-            : null;
+            : null);
         const res = await fetch("/api/welcome/claim", {
           method: "POST",
           signal: controller.signal,
           headers: setup ? { "x-kebab-setup-token": setup } : {},
         });
         if (cancelled) return;
-        const data = (await res.json()) as { status?: ClaimStatus; error?: string };
+        const data = (await res.json()) as {
+          status?: ClaimStatus;
+          error?: string;
+          source?: SetupProofSource;
+        };
         if (cancelled) return;
+        if (data.status === "setup-token-required") {
+          setSetupSource(data.source === "env" ? "env" : "log");
+          setSetupRejected(Boolean(setup));
+          setClaim("setup-token-required");
+          setError(null);
+          return;
+        }
         // 423 Locked + "claimed-by-other": another browser is running the
         // setup. That is a state to explain, not a connection error.
         if ((res.ok || data.status === "claimed-by-other") && data.status) {
@@ -83,7 +112,7 @@ export function useClaimStatus(initialClaim: ClaimStatus = "loading"): UseClaimS
       cancelled = true;
       controller.abort();
     };
-  }, [fetchNonce]);
+  }, [fetchNonce, setupCode]);
 
-  return { claim, error, refetch };
+  return { claim, error, refetch, setupSource, setupRejected, submitSetup };
 }

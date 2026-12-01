@@ -11,6 +11,7 @@
  *   3. Device B claims via POST /api/welcome/device-claim → receives
  *      its own managed key, held in KV only (MCP_AUTH_TOKEN still A).
  *   4. Operator rotates A via POST /api/admin/devices { action:"rotate" }
+ *      (A-01: the new key lives in KV; MCP_AUTH_TOKEN is never written)
  *      → old tokenA gone, new tokenA2 in list, B untouched.
  *   5. Operator revokes A2 via DELETE
  *      /api/admin/devices?tokenId=<A2> → the env list is empty, B (KV) stays.
@@ -114,6 +115,8 @@ import { resolveManagedKvToken } from "@/core/devices";
 import { getContextKVStore as kv } from "@/core/request-context";
 
 const TOKEN_A = "a".repeat(64);
+/** The main key (A-01: rotated on the host, never by the dashboard). */
+const MAIN = "f".repeat(64);
 
 function adminReq(method: string, body?: unknown, url?: string): Request {
   const headers: Record<string, string> = {};
@@ -144,8 +147,8 @@ beforeEach(() => {
 
 describe("devices-two-device integration (DEV-05)", () => {
   it("mint A → invite B → claim B → rotate A → revoke A → replay → expiry", async () => {
-    // Step 1: Seed device A (production: welcome-init does this).
-    envVars.MCP_AUTH_TOKEN = TOKEN_A;
+    // Step 1: Seed device A, a legacy key listed after the main key.
+    envVars.MCP_AUTH_TOKEN = `${MAIN},${TOKEN_A}`;
     const tidA = tokenId(TOKEN_A);
     kvStore.set(
       `devices:${tidA}`,
@@ -169,24 +172,25 @@ describe("devices-two-device integration (DEV-05)", () => {
     const tokenB = claimBody.token as string;
     const tidB = tokenId(tokenB);
 
-    // Env still carries A only (B lives in KV); KV has both device entries.
+    // Env still carries MAIN and A only (B lives in KV); KV has both device entries.
     let tokens = parseTokens(envVars.MCP_AUTH_TOKEN);
-    expect(tokens).toEqual([TOKEN_A]);
+    expect(tokens).toEqual([MAIN, TOKEN_A]);
     expect(await resolveManagedKvToken(tokenB, kv())).toBe(tidB);
     expect(kvStore.has(`devices:${tidA}`)).toBe(true);
     expect(kvStore.has(`devices:${tidB}`)).toBe(true);
 
-    // Step 4: Rotate A → tokenA disappears, A2 takes its place, B untouched.
+    // Step 4: Rotate A → A2 is a managed key held in KV (A-01: the env is
+    // never written); A is refused by its tombstone; B untouched.
     const rotateRes = await adminPost(adminReq("POST", { action: "rotate", tokenId: tidA }));
     expect(rotateRes.status).toBe(200);
     const rotateBody = await rotateRes.json();
     const tokenA2 = rotateBody.newToken as string;
     const tidA2 = rotateBody.newTokenId as string;
-    expect(tokenA2).toMatch(/^[a-f0-9]{64}$/);
-    expect(tokenA2).not.toBe(TOKEN_A);
+    expect(tokenA2).toMatch(/^kbm_[a-f0-9]{64}$/);
+    expect(await resolveManagedKvToken(tokenA2, kv())).toBe(tidA2);
 
     tokens = parseTokens(envVars.MCP_AUTH_TOKEN);
-    expect(tokens).toEqual([tokenA2]);
+    expect(tokens).toEqual([MAIN, TOKEN_A]);
     // SEC-06: old tokenId keeps a revocation tombstone
     expect(JSON.parse(kvStore.get(`devices:${tidA}`)!).revokedAt).toBeTruthy();
     expect(kvStore.has(`devices:${tidA2}`)).toBe(true);
@@ -201,8 +205,9 @@ describe("devices-two-device integration (DEV-05)", () => {
     expect(revokeBody.revoked).toBe(true);
 
     tokens = parseTokens(envVars.MCP_AUTH_TOKEN);
-    expect(tokens).toEqual([]);
+    expect(tokens).toEqual([MAIN, TOKEN_A]);
     expect(JSON.parse(kvStore.get(`devices:${tidA2}`)!).revokedAt).toBeTruthy();
+    expect(await resolveManagedKvToken(tokenA2, kv())).toBeNull();
     expect(kvStore.has(`devices:${tidB}`)).toBe(true);
 
     // Step 5b: rotate then revoke B — in KV, env untouched.
@@ -220,7 +225,7 @@ describe("devices-two-device integration (DEV-05)", () => {
     );
     expect(revB.status).toBe(200);
     expect(await resolveManagedKvToken(tokenB2, kv())).toBeNull();
-    expect(parseTokens(envVars.MCP_AUTH_TOKEN)).toEqual([]);
+    expect(parseTokens(envVars.MCP_AUTH_TOKEN)).toEqual([MAIN, TOKEN_A]);
 
     // Step 6: Replay invite — nonce already consumed.
     const replayRes = await claimPost(claimReq({ token: inviteToken }));
@@ -242,6 +247,6 @@ describe("devices-two-device integration (DEV-05)", () => {
 
     // MCP_AUTH_TOKEN unchanged by the expired claim.
     tokens = parseTokens(envVars.MCP_AUTH_TOKEN);
-    expect(tokens).toEqual([]);
+    expect(tokens).toEqual([MAIN, TOKEN_A]);
   });
 });

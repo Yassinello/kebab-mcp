@@ -39,6 +39,9 @@ function extractCookie(res: Response): string | null {
 }
 
 beforeEach(async () => {
+  // These tests walk the flow itself; the setup proof (A-03) has its own
+  // tests in tests/api/welcome-claim-setup-token.test.ts.
+  vi.stubEnv("KEBAB_SETUP_OPEN", "1");
   delete process.env.MCP_AUTH_TOKEN;
   delete process.env.VERCEL_TOKEN;
   delete process.env.VERCEL_PROJECT_ID;

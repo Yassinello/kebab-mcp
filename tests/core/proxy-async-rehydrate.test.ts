@@ -34,6 +34,7 @@ let edgeTokenCache: string | null = null;
 vi.mock("@/core/first-run-edge", () => ({
   ensureBootstrapRehydratedFromUpstash: () => ensureRehydrateMock(),
   getEdgeBootstrapAuthToken: (): string | null => edgeTokenCache,
+  isTokenRevokedEdge: async () => false,
 }));
 
 // Minimal Next shim. Real Next types are complex and the middleware

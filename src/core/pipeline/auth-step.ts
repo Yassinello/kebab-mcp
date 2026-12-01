@@ -111,6 +111,16 @@ async function managedKvKey(
   }
 }
 
+/** Never fails the request: the env list keeps authenticating the key meanwhile. */
+async function migrateEnvManagedKeysOnce(): Promise<void> {
+  try {
+    const { migrateEnvManagedKeys } = await import("../devices");
+    await migrateEnvManagedKeys();
+  } catch (err) {
+    console.warn(`[Doggybrain] env managed-key migration skipped: ${toMsg(err)}`);
+  }
+}
+
 export function authStep(kind: AuthKind): Step {
   if (kind === "mcp") {
     /** Serve the request unless the token's standing refuses it. */
@@ -155,6 +165,9 @@ export function authStep(kind: AuthKind): Step {
       ctx.tenantId = tenantId;
       ctx.tokenManaged = managed === true;
       ctx.authKind = "mcp";
+      // A-01: a managed key still listed in MCP_AUTH_TOKEN gets its KV entry
+      // (key hash) on first use — once per env value per process.
+      if (managed === true) await migrateEnvManagedKeysOnce();
       return serve(ctx, next);
     };
   }

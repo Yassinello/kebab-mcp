@@ -570,6 +570,9 @@ async function issueTokens(
 }
 
 /** OAU-07 — authorization_code grant. */
+/** Value an authorization code takes once an exchange has claimed it (then deleted). */
+const CODE_CONSUMED = "consumed";
+
 export async function exchangeCode(p: {
   code: string;
   client_id: string;
@@ -580,9 +583,18 @@ export async function exchangeCode(p: {
   const kv = getKVStore();
   const key = `oauth:code:${sha256(p.code)}`;
   const raw = await kv.get(key);
-  // Single use: delete before any further check so a replay never succeeds.
-  if (raw) await kv.delete(key);
-  if (!raw) throw new OAuthError("invalid_grant", "authorization code is invalid or expired");
+  if (!raw || raw === CODE_CONSUMED) {
+    throw new OAuthError("invalid_grant", "authorization code is invalid or expired");
+  }
+  // Single use, before any further check so a replay never succeeds. Two
+  // concurrent exchanges of the same code both read it; only the one whose
+  // compare-and-set turns it into the "consumed" marker goes on.
+  if (typeof kv.compareAndSet === "function") {
+    if (!(await kv.compareAndSet(key, raw, CODE_CONSUMED))) {
+      throw new OAuthError("invalid_grant", "authorization code is invalid or expired");
+    }
+  }
+  await kv.delete(key);
   const rec = JSON.parse(raw) as CodeRecord;
   if (rec.exp < Math.floor(Date.now() / 1000)) {
     throw new OAuthError("invalid_grant", "authorization code is invalid or expired");

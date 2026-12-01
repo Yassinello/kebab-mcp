@@ -78,20 +78,38 @@ export function isLoopbackRequest(request: Request): boolean {
 /**
  * Best-effort client IP extraction for per-IP rate limiting.
  *
- * Priority: x-forwarded-for leftmost → x-real-ip → NextRequest.ip → "unknown".
- * Only trust x-forwarded-for when running behind Vercel (VERCEL=1) — otherwise
- * a malicious client could spoof it.
+ * - On Vercel: the platform sets `x-forwarded-for` (leftmost = client),
+ *   then `x-real-ip`.
+ * - Elsewhere (A-05, 2026-11 audit): Next's own server fills
+ *   `x-forwarded-for` with the socket address when the request has none,
+ *   and each proxy in front appends the address it received the request
+ *   from. The client is therefore the entry `KEBAB_TRUSTED_PROXY_HOPS`
+ *   positions from the right (default 1: the socket address, or the address
+ *   seen by a single reverse proxy). Entries further left are written by
+ *   the client and never trusted. Set it to the number of proxies in front
+ *   of the server (2 for CDN + reverse proxy).
+ * - "unknown" only when nothing is available (no header at all).
  */
 export function getClientIP(request: Request): string {
   const isVercel = getConfig("VERCEL") === "1";
+  const xff = request.headers.get("x-forwarded-for");
   if (isVercel) {
-    const xff = request.headers.get("x-forwarded-for");
     if (xff) {
       const leftmost = xff.split(",")[0]?.trim();
       if (leftmost) return leftmost;
     }
     const xri = request.headers.get("x-real-ip");
     if (xri) return xri.trim();
+  } else if (xff) {
+    const entries = xff
+      .split(",")
+      .map((e) => e.trim())
+      .filter((e) => e.length > 0);
+    if (entries.length > 0) {
+      const hopsRaw = Number.parseInt(getConfig("KEBAB_TRUSTED_PROXY_HOPS") ?? "", 10);
+      const hops = Number.isFinite(hopsRaw) && hopsRaw >= 1 ? hopsRaw : 1;
+      return entries[Math.max(0, entries.length - hops)]!;
+    }
   }
   const ip = (request as unknown as NextRequest & { ip?: string }).ip;
   if (ip) return ip;

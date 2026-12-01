@@ -49,6 +49,52 @@ export interface RateLimitStepOptions {
    * revocation).
    */
   alwaysOn?: boolean;
+  /**
+   * Low (2026-11 audit): count every message of a JSON-RPC batch, not one
+   * per HTTP request (MCP transport).
+   */
+  countJsonRpcBatch?: boolean;
+}
+
+/** Most messages counted for one request: past it the request is refused anyway. */
+const MAX_COUNTED_MESSAGES = 1000;
+
+/**
+ * How many JSON-RPC messages a request carries: the length of a batch
+ * (array body), else 1. A body that is not JSON counts as 1 (the handler
+ * answers the parse error).
+ */
+export async function jsonRpcMessageCount(request: Request): Promise<number> {
+  if (request.method !== "POST") return 1;
+  try {
+    const body: unknown = JSON.parse(await request.clone().text());
+    return jsonRpcMessageCountOf(body);
+  } catch {
+    return 1;
+  }
+}
+
+/** Same count, from a body already parsed. */
+export function jsonRpcMessageCountOf(body: unknown): number {
+  return Array.isArray(body) ? Math.min(Math.max(1, body.length), MAX_COUNTED_MESSAGES) : 1;
+}
+
+/**
+ * Spend `cost` units of one bucket (one check per unit, stopping at the
+ * first refusal). Returns the refusal, or null when every unit fit.
+ */
+async function spend(
+  identifier: string,
+  cost: number,
+  opts: Parameters<typeof checkRateLimit>[1]
+): Promise<{ resetAt: number } | null> {
+  const limit = opts?.limit;
+  const units = limit !== undefined ? Math.min(cost, limit + 1) : cost;
+  for (let i = 0; i < units; i++) {
+    const result = await checkRateLimit(identifier, opts);
+    if (!result.allowed) return { resetAt: result.resetAt };
+  }
+  return null;
 }
 
 function deriveKey(keyFrom: RateLimitKeyFrom, request: Request, tokenId: string | null): string {
@@ -86,10 +132,13 @@ function rateLimitedResponse(resetAt: number): Response {
  * Otherwise the same limit (`KEBAB_RATE_LIMIT_RPM`, default 60/min) applies
  * here, and a store error refuses (fail closed, §7.5 rule 1).
  */
-export async function enforceAssistRateLimit(tokenId: string | null): Promise<Response | null> {
+export async function enforceAssistRateLimit(
+  tokenId: string | null,
+  cost = 1
+): Promise<Response | null> {
   if (getConfig("MYMCP_RATE_LIMIT_ENABLED") === "true") return null;
-  const result = await checkRateLimit(tokenId ?? "unknown", { scope: "mcp", failClosed: true });
-  return result.allowed ? null : rateLimitedResponse(result.resetAt);
+  const refused = await spend(tokenId ?? "unknown", cost, { scope: "mcp", failClosed: true });
+  return refused ? rateLimitedResponse(refused.resetAt) : null;
 }
 
 export function rateLimitStep(options: RateLimitStepOptions): Step {
@@ -98,17 +147,18 @@ export function rateLimitStep(options: RateLimitStepOptions): Step {
     if (!options.alwaysOn && getConfig(envKey) !== "true") return next();
 
     const identifier = deriveKey(options.keyFrom, ctx.request, ctx.tokenId);
-    const result = await checkRateLimit(identifier, {
+    const cost = options.countJsonRpcBatch ? await jsonRpcMessageCount(ctx.request) : 1;
+    const refused = await spend(identifier, cost, {
       scope: options.scope,
       limit: options.limit,
       windowSeconds: options.windowSeconds,
     });
-    if (!result.allowed) {
+    if (refused) {
       return new Response(JSON.stringify({ error: "Rate limit exceeded" }), {
         status: 429,
         headers: {
           "Content-Type": "application/json",
-          "Retry-After": String(Math.ceil((result.resetAt - Date.now()) / 1000)),
+          "Retry-After": String(Math.ceil((refused.resetAt - Date.now()) / 1000)),
           "X-RateLimit-Remaining": "0",
         },
       });

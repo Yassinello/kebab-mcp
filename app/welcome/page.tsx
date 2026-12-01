@@ -1,36 +1,22 @@
-import { cookies, headers } from "next/headers";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { timingSafeEqual } from "node:crypto";
 import { isFirstRunMode, isBootstrapActive } from "@/core/first-run";
+import { checkAdminAuth, extractToken, parseTokens } from "@/core/auth";
+import { isManagedToken } from "@/core/managed-token";
 import { WelcomeShell } from "./WelcomeShell";
 import { getConfig } from "@/core/config-facade";
 
 export const dynamic = "force-dynamic";
 
-function safeEq(a: string, b: string) {
-  const ab = Buffer.from(a);
-  const bb = Buffer.from(b);
-  if (ab.length !== bb.length) return false;
-  return timingSafeEqual(ab, bb);
-}
-
+/**
+ * Same rule as every admin route (A-01: ADMIN_AUTH_TOKEN, else the main key
+ * only — never a device key), applied to this page's request.
+ */
 async function isAdminAuthed(): Promise<boolean> {
-  const expected = (getConfig("ADMIN_AUTH_TOKEN") || getConfig("MCP_AUTH_TOKEN"))?.trim();
-  if (!expected) return false;
-  const cookieStore = await cookies();
-  // Phase 50 / BRAND-02: prefer kebab_admin_token; fall back to legacy
-  // mymcp_admin_token during the 2-release transition.
-  const kebabCookie = cookieStore.get("kebab_admin_token")?.value?.trim();
-  if (kebabCookie && safeEq(kebabCookie, expected)) return true;
-  const legacyCookie = cookieStore.get("mymcp_admin_token")?.value?.trim();
-  if (legacyCookie && safeEq(legacyCookie, expected)) return true;
   const hdrs = await headers();
-  const authHeader = hdrs.get("authorization");
-  if (authHeader) {
-    const bearer = authHeader.replace(/^Bearer\s+/i, "").trim();
-    if (bearer && safeEq(bearer, expected)) return true;
-  }
-  return false;
+  const request = new Request("http://welcome.local/welcome", { headers: new Headers(hdrs) });
+  if (!extractToken(request)) return false;
+  return (await checkAdminAuth(request).catch(() => new Response(null, { status: 500 }))) === null;
 }
 
 export default async function WelcomePage({
@@ -53,7 +39,8 @@ export default async function WelcomePage({
       // the normal redirect path. They can sign in at /config first.
       if (alreadyInitialized) redirect("/config");
     } else {
-      const token = (getConfig("MCP_AUTH_TOKEN") || "").split(",")[0]?.trim() || "";
+      // The main key: the first legacy token of the list (never a device key).
+      const token = parseTokens(getConfig("MCP_AUTH_TOKEN")).find((t) => !isManagedToken(t)) ?? "";
       const hdrs = await headers();
       const host = hdrs.get("x-forwarded-host") || hdrs.get("host") || "";
       const proto = hdrs.get("x-forwarded-proto") || "https";
