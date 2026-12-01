@@ -300,7 +300,7 @@ PERF-05 (Phase 43) adds a CI gate that fails on first-load JS regressions.
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | No | OTLP HTTP endpoint (default: localhost:4318) |
 | `UPSTASH_REDIS_REST_URL` | No | Upstash Redis URL for production KV |
 | `UPSTASH_REDIS_REST_TOKEN` | No | Upstash Redis token |
-| `CRON_SECRET` | No | Auth for /api/cron/health |
+| `CRON_SECRET` | No | Auth for the Vercel crons (/api/cron/*); optional — without it, Vercel Cron's daily call is accepted once per slot (D-07) |
 
 ## Security Notes
 

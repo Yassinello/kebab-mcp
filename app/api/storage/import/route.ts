@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { detectStorageMode } from "@/core/storage-mode";
-import { saveCredentialsToKV, readAllCredentialsFromKV } from "@/core/credential-store";
+import { readAllCredentialsFromKV } from "@/core/credential-store";
+import { isRuntimeSavableKey, saveOwnerCredentials } from "@/core/credential-save";
 import { getEnvStore, parseEnvFile } from "@/core/env-store";
 import { saveInstanceConfig, SETTINGS_ENV_KEYS } from "@/core/config";
 import { withAdminAuth } from "@/core/with-admin-auth";
@@ -15,7 +16,9 @@ import { toMsg } from "@/core/error-utils";
  * Restores a previously-exported backup. Routes vars to the right backend
  * based on the current storage mode:
  *   - Settings keys (MYMCP_DISPLAY_NAME, etc) → KV-backed instance config
- *   - Other vars → KV (kv mode) or env store (file mode)
+ *   - Other vars → KV (Upstash in kv mode, the filesystem KV in file mode)
+ *   - Boot-only keys (MCP_AUTH_TOKEN, Upstash, KV path) → skipped, listed
+ *     in `skipped`: they stay in the environment (D-02)
  *   - static / kv-degraded → 422, no writes
  *
  * Settings keys are ALWAYS allowed (they're framework config, not creds)
@@ -64,8 +67,15 @@ async function postHandler(ctx: PipelineContext) {
     "__NEXT_PRIVATE_STANDALONE_CONFIG",
   ]);
   const filtered: Record<string, string> = {};
+  // D-02: the instance's own keys and the KV location are read at boot and
+  // never restored at runtime — they stay in the environment.
+  const bootOnlySkipped: string[] = [];
   for (const [k, v] of Object.entries(parsed)) {
     if (SKIP_KEYS.has(k)) continue;
+    if (!isRuntimeSavableKey(k)) {
+      bootOnlySkipped.push(k);
+      continue;
+    }
     if (!/^[A-Z_][A-Z0-9_]*$/.test(k)) continue;
     if (!v) continue;
     filtered[k] = v;
@@ -114,6 +124,7 @@ async function postHandler(ctx: PipelineContext) {
       dryRun: true,
       mode: report.mode,
       diff: { added, updated, unchanged },
+      skipped: bootOnlySkipped,
     });
   }
 
@@ -185,13 +196,11 @@ async function postHandler(ctx: PipelineContext) {
 
   if (Object.keys(credsToWrite).length > 0) {
     try {
-      if (report.mode === "kv") {
-        await saveCredentialsToKV(credsToWrite);
-      } else {
-        // mode === "file"
-        const store = getEnvStore();
-        await store.write(credsToWrite);
-      }
+      // D-02: the one owner-settings write path — `kv` or `file` mode both
+      // land in the KV (the filesystem KV on a local / Docker instance),
+      // never in `.env` nor `process.env`.
+      const saved = await saveOwnerCredentials(credsToWrite, report);
+      if (!saved.ok) writeErrors.push(`Credential write failed: ${saved.message}`);
     } catch (err) {
       writeErrors.push(`Credential write failed: ${toMsg(err)}`);
     }
@@ -220,6 +229,7 @@ async function postHandler(ctx: PipelineContext) {
     updated: updated.length,
     unchanged: unchanged.length,
     diff: { added, updated, unchanged },
+    skipped: bootOnlySkipped,
   });
 }
 

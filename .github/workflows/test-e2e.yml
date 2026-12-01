@@ -1,4 +1,6 @@
-# Playwright E2E — welcome flow end-to-end coverage (TEST-02, TEST-05).
+# Playwright E2E — welcome flow (TEST-02, TEST-05) and, since D-04 (audit
+# v0.1.32), a profile + approval roundtrip, against a PRODUCTION build
+# (`next start`), not `next dev`.
 #
 # Does NOT block merges on missing Upstash secrets — the welcome spec
 # skips durability scenarios gracefully when env is incomplete. The
@@ -22,6 +24,15 @@ on:
       - "proxy.ts"
       - "src/core/first-run*.ts"
       - "src/core/signing-secret.ts"
+      - "src/core/approvals.ts"
+      - "src/core/brain-profiles*.ts"
+      - "src/core/tool-access.ts"
+      - "src/core/tool-rules.ts"
+      - "src/core/pipeline/**"
+      - "app/api/admin/profiles/**"
+      - "app/api/admin/approvals/**"
+      - "app/api/approvals/**"
+      - "app/api/*transport*/**"
       - "playwright.config.ts"
       - "tests/e2e/**"
       - ".github/workflows/test-e2e.yml"
@@ -34,6 +45,15 @@ on:
       - "proxy.ts"
       - "src/core/first-run*.ts"
       - "src/core/signing-secret.ts"
+      - "src/core/approvals.ts"
+      - "src/core/brain-profiles*.ts"
+      - "src/core/tool-access.ts"
+      - "src/core/tool-rules.ts"
+      - "src/core/pipeline/**"
+      - "app/api/admin/profiles/**"
+      - "app/api/admin/approvals/**"
+      - "app/api/approvals/**"
+      - "app/api/*transport*/**"
       - "playwright.config.ts"
       - "tests/e2e/**"
 
@@ -68,20 +88,23 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Build
         run: npm run build
-      - name: Start dev server
+      # D-04: the production server, as deployed — not `next dev`.
+      - name: Start production server
         run: |
-          # Run dev in the background; pipe logs for debuggability.
-          nohup npm run dev > dev-server.log 2>&1 &
-          echo "Started dev server as PID $!"
+          nohup npm start > server.log 2>&1 &
+          echo "Started production server as PID $!"
         env:
           MCP_AUTH_TOKEN: ${{ secrets.MCP_AUTH_TOKEN_E2E || 'ci-e2e-token-placeholder-16chars-min' }}
           UPSTASH_REDIS_REST_URL: ${{ secrets.UPSTASH_REDIS_REST_URL || '' }}
           UPSTASH_REDIS_REST_TOKEN: ${{ secrets.UPSTASH_REDIS_REST_TOKEN || '' }}
           MYMCP_ALLOW_EPHEMERAL_SECRET: "1"
-      - name: Wait for dev server
+          # The production admin auth refuses MCP_AUTH_TOKEN as the dashboard
+          # key unless the operator opts in (same as the integration test).
+          KEBAB_ADMIN_TOKEN_FALLBACK: "1"
+      - name: Wait for the server
         run: npx wait-on http://localhost:3000/api/health --timeout 60000
       - name: Run Playwright e2e
-        run: npm run test:e2e
+        run: npm run test:e2e -- --trace off
         env:
           MCP_AUTH_TOKEN: ${{ secrets.MCP_AUTH_TOKEN_E2E || 'ci-e2e-token-placeholder-16chars-min' }}
           PLAYWRIGHT_BASE_URL: http://localhost:3000
@@ -93,10 +116,10 @@ jobs:
           name: playwright-report
           path: playwright-report/
           retention-days: 7
-      - name: Upload dev server logs on failure
+      - name: Upload server logs on failure
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: dev-server-log
-          path: dev-server.log
+          name: server-log
+          path: server.log
           retention-days: 7

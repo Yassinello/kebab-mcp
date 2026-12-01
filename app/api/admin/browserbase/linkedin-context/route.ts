@@ -26,9 +26,7 @@ import {
   type PipelineContext,
 } from "@/core/pipeline";
 import { getConfig } from "@/core/config-facade";
-import { saveCredentialsToKV, isVercelApiConfigured } from "@/core/credential-store";
-import { getEnvStore } from "@/core/env-store";
-import { detectStorageMode } from "@/core/storage-mode";
+import { saveOwnerCredentials } from "@/core/credential-save";
 import { errorResponse } from "@/core/error-response";
 import { toMsg } from "@/core/error-utils";
 import { emit } from "@/core/events";
@@ -46,22 +44,17 @@ function need(key: string): { ok: true; value: string } | { ok: false; reason: s
 }
 
 async function persistContextId(id: string): Promise<{ ok: true } | { ok: false; reason: string }> {
-  const mode = await detectStorageMode();
-  if (mode.mode === "kv-degraded") {
-    return { ok: false, reason: `KV unreachable: ${mode.error ?? "unknown"} — context not saved.` };
-  }
-  if (mode.mode === "kv") {
-    await saveCredentialsToKV({ [CONTEXT_ENV_KEY]: id });
-  } else if (mode.mode === "file") {
-    await getEnvStore().write({ [CONTEXT_ENV_KEY]: id });
-  } else if (mode.mode === "static") {
-    if (!isVercelApiConfigured()) {
-      return {
-        ok: false,
-        reason: `Static mode without Vercel API — set ${CONTEXT_ENV_KEY}=${id} in your deploy env manually.`,
-      };
-    }
-    await getEnvStore().write({ [CONTEXT_ENV_KEY]: id });
+  // D-02: the one owner-settings write path (KV, or the Vercel API on
+  // Vercel without a KV) — never `.env` nor `process.env`.
+  const saved = await saveOwnerCredentials({ [CONTEXT_ENV_KEY]: id });
+  if (!saved.ok) {
+    return {
+      ok: false,
+      reason:
+        saved.error === "static"
+          ? `This instance cannot save settings — set ${CONTEXT_ENV_KEY}=${id} in your deploy env manually.`
+          : `${saved.message} — context not saved.`,
+    };
   }
   emit("env.changed");
   return { ok: true };

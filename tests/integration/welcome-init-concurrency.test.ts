@@ -15,8 +15,8 @@
  *     (single-process write-queue serialization; documented limit).
  *   - CORR-03a: no-external-KV dev mode — handler mints normally,
  *     race window is documented acceptable behavior.
- *   - CORR-03b: auto-magic Vercel env-write path (Vercel REST mocked
- *     at the env-store module boundary).
+ *   - CORR-03b: no Vercel env write / redeploy on mint, even with Vercel
+ *     creds (D-02; env-store mocked at the module boundary).
  *   - CORR-03c: `MYMCP_RECOVERY_RESET=1` refuses mint.
  *
  * This file runs under `npm run test:integration` (NOT under the default
@@ -587,7 +587,7 @@ describe("CORR-03a — no-KV mode", () => {
 // assertion shape (vars object passed to write()) directly readable
 // without re-parsing HTTP request bodies.
 
-describe("CORR-03b — auto-magic Vercel env-write path", () => {
+describe("CORR-03b — no Vercel env write on mint (D-02)", () => {
   beforeEach(() => {
     saveEnv();
     resetTestFilesystem();
@@ -630,7 +630,11 @@ describe("CORR-03b — auto-magic Vercel env-write path", () => {
     });
   }
 
-  it("happy path: 200 + token + envWritten:true + redeployTriggered:true; write() sees MCP_AUTH_TOKEN = body.token", async () => {
+  // D-02 (audit v0.1.32): the auto-magic path is gone. Even with
+  // VERCEL_TOKEN + VERCEL_PROJECT_ID, the minted main key stays in the
+  // bootstrap / KV: it is never written to the MCP_AUTH_TOKEN env var (that
+  // led to a 503 after the redeploy) and no redeploy is triggered.
+  it("D-02: with Vercel creds, no env write and no redeploy; autoMagic:false", async () => {
     installKvMock();
 
     const writeMock = vi.fn(async (_vars: Record<string, string>) => ({ written: 1 }));
@@ -662,107 +666,14 @@ describe("CORR-03b — auto-magic Vercel env-write path", () => {
       autoMagic?: boolean;
       envWritten?: boolean;
       redeployTriggered?: boolean;
-      redeployError?: string;
     };
     expect(body.ok).toBe(true);
     expect(body.token).toMatch(/^[a-f0-9]{64}$/);
-    expect(body.autoMagic).toBe(true);
-    expect(body.envWritten).toBe(true);
-    expect(body.redeployTriggered).toBe(true);
-    // redeployError is either undefined or null (the route doesn't
-    // populate it on success).
-    expect(body.redeployError ?? null).toBeNull();
-
-    // Value-equality: the vars object passed to write() must contain
-    // MCP_AUTH_TOKEN with the SAME value the response body echoed.
-    expect(writeMock).toHaveBeenCalledTimes(1);
-    expect(writeMock).toHaveBeenCalledWith({ MCP_AUTH_TOKEN: body.token });
-    expect(redeployMock).toHaveBeenCalledTimes(1);
-  });
-
-  it("env-write failure: 200 with envWritten:false, token still present (best-effort catch)", async () => {
-    installKvMock();
-
-    const writeMock = vi.fn(async () => {
-      throw new Error("Vercel rate-limited");
-    });
-    const redeployMock = vi.fn(async () => ({ ok: true as const, deploymentId: "dep_ok" }));
-
-    vi.doMock("@/core/env-store", async (orig) => {
-      const actual = (await orig()) as typeof import("@/core/env-store");
-      return {
-        ...actual,
-        isVercelAutoMagicAvailable: () => true,
-        getEnvStore: () => ({ write: writeMock, kind: "vercel" as const }),
-        triggerVercelRedeploy: redeployMock,
-      };
-    });
-
-    await resetRouteState();
-    const { POST } = await import("../../app/api/welcome/init/route");
-    const { bootstrapToken } = await import("@/core/first-run");
-
-    const claim = "c".repeat(64);
-    bootstrapToken(claim);
-    const cookie = await signClaimCookie(claim);
-
-    const r = await POST(await buildInitRequest(cookie));
-    expect(r.status).toBe(200);
-    const body = (await r.json()) as {
-      ok?: boolean;
-      token?: string;
-      autoMagic?: boolean;
-      envWritten?: boolean;
-    };
-    expect(body.ok).toBe(true);
-    expect(body.token).toMatch(/^[a-f0-9]{64}$/);
-    expect(body.autoMagic).toBe(true);
-    expect(body.envWritten).toBe(false);
-    // The route's catch around the write() call swallows the throw
-    // (it logs but does not bubble) so the user still gets a working
-    // in-memory token.
-  });
-
-  it("redeploy failure: 200 with redeployTriggered:false, redeployError populated", async () => {
-    installKvMock();
-
-    const writeMock = vi.fn(async () => ({ written: 1 }));
-    const redeployMock = vi.fn(async () => ({ ok: false as const, error: "rate_limit" }));
-
-    vi.doMock("@/core/env-store", async (orig) => {
-      const actual = (await orig()) as typeof import("@/core/env-store");
-      return {
-        ...actual,
-        isVercelAutoMagicAvailable: () => true,
-        getEnvStore: () => ({ write: writeMock, kind: "vercel" as const }),
-        triggerVercelRedeploy: redeployMock,
-      };
-    });
-
-    await resetRouteState();
-    const { POST } = await import("../../app/api/welcome/init/route");
-    const { bootstrapToken } = await import("@/core/first-run");
-
-    const claim = "d".repeat(64);
-    bootstrapToken(claim);
-    const cookie = await signClaimCookie(claim);
-
-    const r = await POST(await buildInitRequest(cookie));
-    expect(r.status).toBe(200);
-    const body = (await r.json()) as {
-      ok?: boolean;
-      token?: string;
-      autoMagic?: boolean;
-      envWritten?: boolean;
-      redeployTriggered?: boolean;
-      redeployError?: string;
-    };
-    expect(body.ok).toBe(true);
-    expect(body.token).toMatch(/^[a-f0-9]{64}$/);
-    expect(body.autoMagic).toBe(true);
-    expect(body.envWritten).toBe(true);
-    expect(body.redeployTriggered).toBe(false);
-    expect(body.redeployError).toBe("rate_limit");
+    expect(body.autoMagic).toBe(false);
+    expect(body.envWritten).toBeUndefined();
+    expect(body.redeployTriggered).toBeUndefined();
+    expect(writeMock).not.toHaveBeenCalled();
+    expect(redeployMock).not.toHaveBeenCalled();
   });
 });
 

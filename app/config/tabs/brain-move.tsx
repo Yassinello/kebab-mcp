@@ -4,12 +4,16 @@ import { useEffect, useRef, useState } from "react";
 import { BUTTON } from "../../components/buttons";
 import { Cesar } from "../../components/cesar";
 import { CONNECT_CLIENT_HREF } from "../tab-aliases";
+import { PRODUCT } from "@/core/constants/brand";
 import {
   passphraseStrength,
   STRENGTH_TEXT,
   type PassphraseStrength,
 } from "@/core/passphrase-strength";
 import { readBrainFile, type BrainFileContents } from "./brain-file-reader";
+
+/** D-08: the backup and restore procedure (docs/BACKUP.md). */
+const BACKUP_GUIDE_HREF = `${PRODUCT.repoUrl}/blob/main/docs/BACKUP.md`;
 
 /**
  * Settings → Your data: "Take your brain to go" (download one .dbrain file
@@ -370,6 +374,20 @@ export function TakeYourBrain() {
                 (the main key, the admin key, the database and host credentials), the tokens of your
                 AI clients (you connect them again), the activity log, budgets, usage counters and
                 the search index (rebuilt after the import).
+              </p>
+              <p>
+                <strong className="text-text">Backups:</strong> download a file before every update
+                and keep it off this instance. How to restore it, and how to back up Upstash or the{" "}
+                <code>data/</code> folder of a server:{" "}
+                <a
+                  href={BACKUP_GUIDE_HREF}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-accent-ink underline underline-offset-2 hover:no-underline"
+                >
+                  backup and restore guide
+                </a>
+                .
               </p>
             </div>
           </details>

@@ -16,6 +16,7 @@
  *   - Rehydrate counter (total + last 24h)
  *   - KV latency samples (ring buffer, last ≤20)
  *   - Environment presence checklist
+ *   - Scheduled jobs (D-07): last run of each Vercel cron, failing / overdue
  */
 
 import { useCallback, useEffect, useState } from "react";
@@ -31,8 +32,18 @@ interface HealthBody {
   warnings?: Array<{ code: string; var: string; message: string }>;
 }
 
+interface CronStatus {
+  name: string;
+  path: string;
+  schedule: string;
+  state: "ok" | "failing" | "overdue" | "never";
+  lastRun: { at: string; ok: boolean; status: number; reason: string; auth: string } | null;
+}
+
 interface AdminStatusBody {
   version?: string;
+  crons?: CronStatus[];
+  cronSecretSet?: boolean;
   commitSha?: string | null;
   totalTools?: number;
   packs?: Array<{ id: string; enabled: boolean }>;
@@ -84,6 +95,32 @@ function Grid({ children }: { children: React.ReactNode }) {
     <dl className="grid grid-cols-[minmax(8rem,11rem)_1fr] gap-x-4 gap-y-1.5 text-sm">
       {children}
     </dl>
+  );
+}
+
+const CRON_TONE: Record<CronStatus["state"], Tone> = {
+  ok: "ok",
+  failing: "bad",
+  overdue: "warn",
+  never: "dim",
+};
+
+function CronRow({ cron }: { cron: CronStatus }) {
+  const last = cron.lastRun;
+  return (
+    <>
+      <dt className="font-mono text-text-dim">{cron.name}</dt>
+      <dd className="flex flex-wrap items-center gap-2">
+        <Badge tone={CRON_TONE[cron.state]}>
+          {cron.state === "never" ? "no run yet" : cron.state}
+        </Badge>
+        <span className="text-text-muted">
+          {last
+            ? `${new Date(last.at).toLocaleString()} · ${last.reason} (${last.status})`
+            : `schedule ${cron.schedule} (UTC)`}
+        </span>
+      </dd>
+    </>
   );
 }
 
@@ -201,6 +238,30 @@ export function HealthTab({ rootScope = true, tenantIds = [] }: HealthTabProps =
             </ul>
           </Block>
         )}
+
+        {/* D-07: scheduled jobs (vercel.json crons) */}
+        <Block title="Scheduled jobs">
+          {adminError ? (
+            <Muted>admin auth required</Muted>
+          ) : status?.crons ? (
+            <>
+              <Grid>
+                {status.crons.map((c) => (
+                  <CronRow key={c.name} cron={c} />
+                ))}
+              </Grid>
+              {status.crons.some((c) => c.state === "failing" || c.state === "overdue") && (
+                <p className="mt-2 text-sm text-text-muted">
+                  {status.cronSecretSet
+                    ? "A job failed or has not run lately. Check that CRON_SECRET in your host matches the one Vercel sends, then look at the job's logs."
+                    : "A job failed or has not run lately. On Vercel, Cron calls each job once a day; check the Cron Jobs page of your project."}
+                </p>
+              )}
+            </>
+          ) : (
+            <Muted>loading…</Muted>
+          )}
+        </Block>
 
         {/* First-run diagnostics (admin-gated) */}
         <Block title="Rehydrate counters (24h sliding window)">

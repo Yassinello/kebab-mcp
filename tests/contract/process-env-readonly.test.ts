@@ -5,8 +5,8 @@
  * grep-style test.
  *
  * Allowlist matches the ESLint override in eslint.config.mjs:
- *  - src/core/env-store.ts (dashboard save — transitional, v0.11 removes)
- *  - app/api/storage/migrate/route.ts (admin migration endpoint)
+ *  - src/core/env-store.ts (legacy MCP_AUTH_TOKEN device list only —
+ *    transitional until A-01; every other runtime save goes to the KV, D-02)
  *  - scripts/**
  *  - tests/** + *.test.ts / *.e2e.test.ts + test-utils
  *  - playwright.config.ts
@@ -17,7 +17,6 @@ import { join, relative, sep } from "node:path";
 
 const ALLOWLIST_PREFIXES = [
   "src/core/env-store.ts",
-  "app/api/storage/migrate/route.ts",
   "scripts/",
   "tests/",
   "playwright.config.ts",

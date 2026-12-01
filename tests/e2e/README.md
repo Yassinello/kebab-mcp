@@ -28,6 +28,24 @@ The `test:e2e` script targets the Playwright `e2e` project
 (`playwright.config.ts`), which has `testDir: "tests/e2e"` and
 `retries: 1` in CI.
 
+## Specs
+
+- `welcome.spec.ts` — the welcome flow (browser).
+- `profiles-approvals.spec.ts` — D-04: a profile whose rule puts
+  `skill_template_install` under approval, a client key bound to it, the
+  held call, the owner's approval and the single execution (API only, no
+  browser). It needs the dashboard to accept `MCP_AUTH_TOKEN`: on a
+  production server set `KEBAB_ADMIN_TOKEN_FALLBACK=1`.
+
+CI runs both against a production build (`npm run build && npm start`), with
+`--trace off`:
+
+```bash
+npm run build
+MCP_AUTH_TOKEN=… KEBAB_ADMIN_TOKEN_FALLBACK=1 MYMCP_ALLOW_EPHEMERAL_SECRET=1 npm start
+CI=1 MCP_AUTH_TOKEN=… PLAYWRIGHT_BASE_URL=http://localhost:3000 npm run test:e2e -- --trace off
+```
+
 ## State reset between runs
 
 The welcome flow is stateful — a completed init on one run affects

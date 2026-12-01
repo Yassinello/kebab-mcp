@@ -59,6 +59,12 @@ export interface PipelineContext {
   /** Set by `authStep(kind)` so downstream steps can discriminate. */
   authKind?: "mcp" | "admin" | "cron" | undefined;
   /**
+   * D-07: set by `authStep('cron')` for Vercel Cron's call on an instance
+   * without CRON_SECRET. That call cannot be told from a forged one, so the
+   * handler must answer it without any detail (src/core/cron-status.ts).
+   */
+  cronUnsigned?: boolean | undefined;
+  /**
    * Per-request credentials snapshot. Seeded by `hydrateCredentialsStep`;
    * consumed by the handler when it wraps its work in
    * `runWithCredentials(ctx.credentials, ...)`.
