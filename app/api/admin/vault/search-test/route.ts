@@ -7,7 +7,8 @@
  * its section and a short passage; below the threshold, "nothing
  * relevant" with the weak leads (keywords + meaning) or the results flagged
  * low confidence (keywords only); and the two relevance signals (keywords coverage, meaning
- * similarity) against their thresholds.
+ * similarity) against their thresholds — with meaning on, meaning decides
+ * and coverage only rescues a near-quote (`COVERAGE_RESCUE`).
  *
  * Admin only (a read: no browser-session requirement, like the other GETs).
  * When search by meaning is on, the query is sent to its provider.
@@ -24,6 +25,7 @@ import { getVaultSearchEngine, getVaultSemantic } from "@/connectors/vault/lib/s
 import {
   answerMode,
   hybridSearch,
+  COVERAGE_RESCUE,
   LEXICAL_MIN_COVERAGE,
   type HybridHit,
 } from "@/connectors/vault/lib/search/hybrid";
@@ -80,11 +82,14 @@ async function getHandler(ctx: PipelineContext): Promise<Response> {
         ms: Date.now() - t0,
         results: r.hits.map(row),
         weakLeads: r.weakLeads.map(row),
+        // v0.1.34: which signal decided ("meaning" when it is on and answering).
+        gate: r.gate,
         signals: {
           coverage: r.signals.coverage,
-          minCoverage: LEXICAL_MIN_COVERAGE,
+          minCoverage: r.gate === "meaning" ? COVERAGE_RESCUE : LEXICAL_MIN_COVERAGE,
           similarity: r.signals.similarity,
           minSimilarity,
+          threshold: r.signals.threshold,
         },
       },
       { headers: NO_STORE }

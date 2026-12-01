@@ -616,5 +616,102 @@
     "expected": "Meetings/2026-11-27-journee-strategie.md",
     "lang": "fr",
     "kind": "same"
+  },
+  {
+    "question": "Who is Margaux Lefèvre?",
+    "expected": "Wiki/people/margaux-lefevre.md",
+    "lang": "en",
+    "kind": "same",
+    "category": "entity hub"
+  },
+  {
+    "question": "Margaux Lefèvre background and role",
+    "expected": "Wiki/people/margaux-lefevre.md",
+    "lang": "en",
+    "kind": "same",
+    "category": "entity hub"
+  },
+  {
+    "question": "Qui est Margaux Lefèvre et quel est son rôle ?",
+    "expected": "Wiki/people/margaux-lefevre.md",
+    "lang": "fr",
+    "kind": "cross",
+    "category": "entity hub"
+  },
+  {
+    "question": "What is Héliotrope?",
+    "expected": "Wiki/projects/heliotrope.md",
+    "lang": "en",
+    "kind": "same",
+    "category": "entity hub"
+  },
+  {
+    "question": "Héliotrope project owner and goal",
+    "expected": "Wiki/projects/heliotrope.md",
+    "lang": "en",
+    "kind": "same",
+    "category": "entity hub"
+  },
+  {
+    "question": "C'est quoi le projet Héliotrope ?",
+    "expected": "Wiki/projects/heliotrope.md",
+    "lang": "fr",
+    "kind": "cross",
+    "category": "entity hub"
+  },
+  {
+    "question": "Quand a-t-on décidé de passer Quartzline en facturation annuelle ?",
+    "expected": "Meetings/2026-10-08-quartzline-sync.md",
+    "lang": "fr",
+    "kind": "cross",
+    "category": "meeting series"
+  },
+  {
+    "question": "Quelle remise pour un engagement de trois ans chez Quartzline ?",
+    "expected": "Meetings/2026-10-22-quartzline-sync.md",
+    "lang": "fr",
+    "kind": "cross",
+    "category": "meeting series"
+  },
+  {
+    "question": "Quartzline : le déploiement du SSO est reporté à quel mois ?",
+    "expected": "Meetings/2026-11-05-quartzline-sync.md",
+    "lang": "fr",
+    "kind": "cross",
+    "category": "meeting series"
+  },
+  {
+    "question": "Où seront hébergées les données de Quartzline ?",
+    "expected": "Meetings/2026-11-19-quartzline-sync.md",
+    "lang": "fr",
+    "kind": "cross",
+    "category": "meeting series"
+  },
+  {
+    "question": "Which payment provider did we pick for Nimbus?",
+    "expected": "Meetings/2026-10-23-point-nimbus.md",
+    "lang": "en",
+    "kind": "cross",
+    "category": "meeting series"
+  },
+  {
+    "question": "When was the Nimbus beta launch postponed to?",
+    "expected": "Meetings/2026-11-06-point-nimbus.md",
+    "lang": "en",
+    "kind": "cross",
+    "category": "meeting series"
+  },
+  {
+    "question": "Did we decide to hire a second mobile developer for Nimbus?",
+    "expected": "Meetings/2026-10-09-point-nimbus.md",
+    "lang": "en",
+    "kind": "cross",
+    "category": "meeting series"
+  },
+  {
+    "question": "What is Quartzline's marketing budget for 2027?",
+    "expected": null,
+    "lang": "en",
+    "kind": "negative"
   }
 ]

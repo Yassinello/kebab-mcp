@@ -113,12 +113,17 @@ export function categoryOf(q: EvalQuestion): string {
   return [q.kind, q.lang].filter(Boolean).join(" ") || "positive";
 }
 
-export async function evaluateEngine(
+/** An answer to one question, with how long the search took (ms). */
+export interface TimedAnswer extends EvalAnswer {
+  ms: number;
+}
+
+/** Score answers already collected (one per question, in order). */
+export function scoreAnswers(
   engine: string,
   questions: readonly EvalQuestion[],
-  search: (q: string) => Promise<EvalAnswer>,
-  clock: () => number = () => performance.now()
-): Promise<EvalReport> {
+  answers: readonly TimedAnswer[]
+): EvalReport {
   const ranks: Array<number | null> = [];
   const latencies: number[] = [];
   const signals: EvalReport["signals"] = [];
@@ -128,10 +133,10 @@ export async function evaluateEngine(
   let lowConfidence = 0;
   let nothing = 0;
   const positives: Array<number | null> = [];
-  for (const q of questions) {
-    const t0 = clock();
-    const a = await search(q.question);
-    latencies.push(clock() - t0);
+  questions.forEach((q, i) => {
+    const a = answers[i];
+    if (!a) return;
+    latencies.push(a.ms);
     signals.push({
       relevant: a.relevant,
       similarity: a.similarity ?? null,
@@ -144,16 +149,14 @@ export async function evaluateEngine(
       else if (a.mode === "low" && a.paths.length > 0) lowConfidence++;
       else nothing++;
       ranks.push(null);
-      continue;
+      return;
     }
-    const ok = Array.isArray(q.expected) ? q.expected : [q.expected];
-    const idx = a.paths.slice(0, 10).findIndex((p) => ok.includes(p));
-    const rank = idx === -1 ? null : idx + 1;
+    const rank = rankOf(q, a.paths);
     ranks.push(rank);
     positives.push(rank);
     const cat = categoryOf(q);
     byCat.set(cat, [...(byCat.get(cat) ?? []), rank]);
-  }
+  });
   return {
     engine,
     overall: metrics(positives),
@@ -166,6 +169,29 @@ export async function evaluateEngine(
     ranks,
     signals,
   };
+}
+
+/** Rank (1–10) of the expected note among `paths`, null when absent (or no expected note). */
+export function rankOf(q: EvalQuestion, paths: readonly string[]): number | null {
+  if (q.expected === null) return null;
+  const ok = Array.isArray(q.expected) ? q.expected : [q.expected];
+  const idx = paths.slice(0, 10).findIndex((p) => ok.includes(p));
+  return idx === -1 ? null : idx + 1;
+}
+
+export async function evaluateEngine(
+  engine: string,
+  questions: readonly EvalQuestion[],
+  search: (q: string) => Promise<EvalAnswer>,
+  clock: () => number = () => performance.now()
+): Promise<EvalReport> {
+  const answers: TimedAnswer[] = [];
+  for (const q of questions) {
+    const t0 = clock();
+    const a = await search(q.question);
+    answers.push({ ...a, ms: clock() - t0 });
+  }
+  return scoreAnswers(engine, questions, answers);
 }
 
 /**

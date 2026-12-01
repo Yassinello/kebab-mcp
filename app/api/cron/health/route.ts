@@ -4,16 +4,45 @@ import {
   rehydrateStep,
   authStep,
   rateLimitStep,
+  hydrateCredentialsStep,
   type PipelineContext,
 } from "@/core/pipeline";
 import { getLogger } from "@/core/logging";
 import { getConfig } from "@/core/config-facade";
 import { toMsg } from "@/core/error-utils";
 import { getContextKVStore } from "@/core/request-context";
+import { getVaultSemantic } from "@/connectors/vault/lib/select";
+import { continueInBackground, originOf } from "@/connectors/vault/lib/search/background";
+import { jobStep } from "@/connectors/vault/lib/search/jobs";
 
 const DEBOUNCE_TTL_SECONDS = 1800; // 30 min
 
 const logger = getLogger("cron.health");
+
+/**
+ * v0.1.34: the meaning index keeps indexing without the dashboard open —
+ * the daily run resumes an unfinished indexing (on the server, link after
+ * link, `background.ts`). Never fails the health check.
+ */
+async function resumeMeaningIndex(ctx: PipelineContext): Promise<boolean> {
+  try {
+    const s = await getVaultSemantic();
+    if (s.state !== "on") return false;
+    const st = await s.engine.status();
+    if (st.state === "ready" || st.full || st.job?.pausedUntil) return false;
+    continueInBackground({
+      kv: getContextKVStore,
+      task: "vector",
+      origin: originOf(ctx.request),
+      link: 0,
+      step: jobStep("vector"),
+    });
+    return true;
+  } catch (err) {
+    logger.warn("meaning index resume skipped", { error: toMsg(err) });
+    return false;
+  }
+}
 
 /**
  * Hourly cron health check (Vercel Cron).
@@ -34,7 +63,7 @@ const logger = getLogger("cron.health");
  * misconfigured cron or attacker cannot exhaust quota by spraying from
  * many IPs because the key is per-deployment-per-secret.
  */
-async function cronHealthHandler(_ctx: PipelineContext): Promise<Response> {
+async function cronHealthHandler(ctx: PipelineContext): Promise<Response> {
   // PERF-01: lazy resolve. Handler is already async.
   const registry = await resolveRegistryAsync();
   const results: { pack: string; ok: boolean; message: string }[] = [];
@@ -106,11 +135,14 @@ async function cronHealthHandler(_ctx: PipelineContext): Promise<Response> {
     }
   }
 
+  const meaningIndexResumed = await resumeMeaningIndex(ctx);
+
   return Response.json({
     ok: degraded.length === 0,
     checked: results.length,
     degraded: degraded.length,
     results,
+    ...(meaningIndexResumed ? { meaningIndexResumed } : {}),
   });
 }
 
@@ -119,6 +151,7 @@ export const GET = composeRequestPipeline(
     rehydrateStep,
     authStep("cron"),
     rateLimitStep({ scope: "cron", keyFrom: "cronSecretTokenId", limit: 120 }),
+    hydrateCredentialsStep,
   ],
   cronHealthHandler
 );

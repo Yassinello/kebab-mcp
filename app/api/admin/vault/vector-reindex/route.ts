@@ -4,12 +4,14 @@
  *
  * GET  → the vector index status: notes and passages indexed, last sync,
  *        progress, estimated time left, today's updates.
- * POST → `{ restart?: boolean }` runs one step (≤ ~40 s) of the progressive
+ * POST → `{ restart?: boolean }` runs one step (≤ ~15 s) of the progressive
  *        indexing: notes missing from the vector index (or changed) are
  *        embedded in batches, within the daily budget of updates (Upstash
- *        free tier: 10 000 a day). Resumable: the Search screen calls it
- *        again while indexing is not finished. `restart: true` deletes this
- *        instance's vectors first and indexes everything again.
+ *        free tier: 10 000 a day). v0.1.34: when work remains, the indexing
+ *        goes on on the server after the response, link after link
+ *        (`background.ts`) — the page only shows the progress and can be
+ *        closed. `restart: true` deletes this instance's vectors first and
+ *        indexes everything again.
  *
  * 409 when search by meaning is off or not set up. Admin only; the POST is
  * a browser-session write like the other dashboard decisions.
@@ -23,12 +25,15 @@ import {
   type PipelineContext,
 } from "@/core/pipeline";
 import { errorResponse } from "@/core/error-response";
+import { getContextKVStore } from "@/core/request-context";
 import { getVaultSearchEngine, getVaultSemantic } from "@/connectors/vault/lib/select";
+import { continueInBackground, originOf } from "@/connectors/vault/lib/search/background";
+import { jobStep } from "@/connectors/vault/lib/search/jobs";
 
 export const maxDuration = 60;
 
 const NO_STORE = { "Cache-Control": "no-store" };
-const STEP_BUDGET_MS = 40_000;
+const STEP_BUDGET_MS = 15_000;
 
 async function engineOr409() {
   const s = await getVaultSemantic();
@@ -72,6 +77,15 @@ async function postHandler(ctx: PipelineContext): Promise<Response> {
     const r = await engineOr409();
     if ("response" in r) return r.response;
     const progress = await r.engine.reindex(undefined, { budgetMs: STEP_BUDGET_MS, restart });
+    if (!progress.finished && !progress.pausedUntil && !progress.full) {
+      continueInBackground({
+        kv: getContextKVStore,
+        task: "vector",
+        origin: originOf(ctx.request),
+        link: 0,
+        step: jobStep("vector"),
+      });
+    }
     const lexical = await getVaultSearchEngine().status();
     const status = await r.engine.status({ totalNotes: lexical.notes });
     return Response.json({ ok: true, progress, status }, { headers: NO_STORE });

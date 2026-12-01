@@ -24,7 +24,14 @@ import {
   type VectorIndex,
 } from "../vector-index";
 import { createVectorEngine, vectorFilter, vectorId } from "../vector";
-import { answerMode, answerPaths, hybridSearch, LEXICAL_MIN_COVERAGE } from "../hybrid";
+import {
+  answerMode,
+  answerPaths,
+  COVERAGE_RESCUE,
+  ENTITY_BOOST,
+  hybridSearch,
+  LEXICAL_MIN_COVERAGE,
+} from "../hybrid";
 import { checkVectorIndex, readSemanticSettingsRaw } from "../semantic";
 import { evaluateEngine, parseEvalQuestions, suggestMinSimilarity } from "../evaluate";
 import { fakeUpstashVector } from "../../../../../../tests/helpers/fake-upstash-vector";
@@ -359,8 +366,57 @@ describe("hybrid search (MSR-04)", () => {
     expect(r.relevant).toBe(true);
     expect(r.hits[0]?.path).toBe("Projects/atlas.md");
     expect(r.hits[0]?.foundBy).toEqual(["keywords", "meaning"]);
-    // RRF: a note first in both lists scores 2 / (60 + 1).
-    expect(r.hits[0]?.rrf).toBeCloseTo(2 / 61, 6);
+    // First in both lists: both normalised parts are 1, plus the entity boost (it is named).
+    expect(r.hits[0]?.parts.keywords).toBe(1);
+    expect(r.hits[0]?.parts.meaning).toBe(1);
+    expect(r.hits[0]?.parts.boost).toBe(ENTITY_BOOST);
+    expect(r.hits[0]?.fused).toBeCloseTo(1 + ENTITY_BOOST, 6);
+    expect(r.gate).toBe("meaning");
+    expect(r.signals).toEqual({
+      coverage: expect.any(Number),
+      similarity: expect.any(Number),
+      threshold: 0.6,
+    });
+  });
+
+  it("meaning decides: a high keywords coverage below COVERAGE_RESCUE no longer makes it relevant", async () => {
+    const { lexical, vector } = await engines();
+    const r = await hybridSearch({ lexical, vector, minSimilarity: 0.99 }, "Atlas migration", {
+      k: 10,
+    });
+    // Keywords only, the same question is answered with confidence.
+    const kw = await hybridSearch({ lexical }, "Atlas migration", { k: 10 });
+    expect(kw.signals.coverage).toBeGreaterThanOrEqual(LEXICAL_MIN_COVERAGE);
+    expect(answerMode(kw)).toBe("relevant");
+    expect(kw.signals.threshold).toBeNull();
+    if (r.signals.coverage >= COVERAGE_RESCUE) {
+      // An exact phrase: the rescue applies.
+      expect(answerMode(r)).toBe("relevant");
+    } else {
+      expect(answerMode(r)).toBe("nothing");
+    }
+    const loose = await hybridSearch(
+      { lexical, vector, minSimilarity: 0.99, minCoverage: 0.01 },
+      "Atlas plumber wifi kubernetes",
+      { k: 10 }
+    );
+    expect(loose.signals.coverage).toBeLessThan(COVERAGE_RESCUE);
+    expect(loose.signals.coverage).toBeGreaterThan(0);
+    expect(answerMode(loose)).toBe("nothing");
+  });
+
+  it("an empty meaning index cannot judge: keywords decide (low confidence below them)", async () => {
+    const { lexical } = await engines();
+    const empty = { search: async () => ({ hits: [], total: 0 }) };
+    const r = await hybridSearch(
+      { lexical, vector: empty, minSimilarity: 0.7 },
+      "kubernetes wifi password plumber Atlas",
+      { k: 10 }
+    );
+    expect(r.vector).toBe("on");
+    expect(r.gate).toBe("keywords");
+    expect(answerMode(r)).toBe("low");
+    expect(r.signals.threshold).toBeNull();
   });
 
   it("below the threshold with meaning on: nothing relevant, at most 3 weak leads", async () => {

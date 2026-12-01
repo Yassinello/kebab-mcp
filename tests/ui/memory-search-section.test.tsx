@@ -473,9 +473,164 @@ describe("Memory → Search (MSR-07)", () => {
     await waitFor(() =>
       expect(calls.some((c) => c.url === "/api/admin/vault/vector-reindex")).toBe(true)
     );
+    // v0.1.34: one passage count, the same on the switch line and in the meaning index card.
     expect(await screen.findByTestId("builtin-health")).toHaveTextContent(
-      "12 of 10,000 passages stored"
+      "410 of 10,000 passages stored"
     );
+    const card = screen.getByTestId("meaning-index");
+    expect(card).toHaveTextContent("410 of 10,000");
+    // The daily updates budget is an Upstash Vector figure: not shown for the built-in index.
+    expect(within(card).queryByText("Updates today")).not.toBeInTheDocument();
+  });
+
+  it("v0.1.34: indexing goes on on the server; the page follows it and says it can be closed", async () => {
+    let polls = 0;
+    const building = {
+      ...LEXICAL,
+      state: "building",
+      notes: 40,
+      passages: 120,
+      syncedAt: null,
+      provider: "redis",
+      model: "OpenAI",
+      etaMs: 5 * 60_000,
+      quota: { used: 120, budget: 9000, day: "2026-11-30" },
+      lastError: null,
+      full: false,
+      capacity: 10_000,
+      job: { phase: "read", done: 40, total: 120, finished: false },
+    };
+    const calls = stub((url) => {
+      if (url.startsWith("/api/admin/vault/semantic")) {
+        polls++;
+        return json(
+          semanticState({
+            settings: { enabled: true, provider: "redis", acceptedAt: new Date().toISOString() },
+            builtin: {
+              available: true,
+              probe: null,
+              health: { exists: true, documents: 100, pending: 20, hybrid: true },
+              healthError: null,
+              capacity: 10_000,
+            },
+            vector: polls > 2 ? { ...building, state: "ready", notes: 120, job: null } : building,
+          })
+        );
+      }
+      if (url.startsWith("/api/admin/vault/vector-reindex")) {
+        return json({ ok: true, progress: { finished: false, done: 40, total: 120 } });
+      }
+      if (url.startsWith("/api/admin/vault/search-eval")) return json({ ok: true, job: null });
+      return undefined;
+    });
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      render(<MemorySearchSection />);
+      const card = await screen.findByTestId("meaning-index");
+      expect(card).toHaveTextContent(/you can close this page/);
+      expect(screen.getByTestId("builtin-health")).toHaveTextContent(
+        "120 of 10,000 passages stored · Upstash is still computing the meaning of 20 of them"
+      );
+      // One step is asked for, then the page only reads the status.
+      await waitFor(() =>
+        expect(calls.filter((c) => c.url === "/api/admin/vault/vector-reindex")).toHaveLength(1)
+      );
+      await vi.advanceTimersByTimeAsync(12_000);
+      await waitFor(() => expect(within(card).getByText("Ready")).toBeInTheDocument());
+      expect(calls.filter((c) => c.url === "/api/admin/vault/vector-reindex")).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("v0.1.34: Measure shows its progress, resumes a run in progress, then per-question numbers", async () => {
+    let gets = 0;
+    const view = (done: number) => ({
+      id: "j1",
+      status: "running",
+      startedAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      done,
+      total: 60,
+      questions: 30,
+      engine: done < 30 ? "keywords" : "keywords + meaning",
+      question: (done % 30) + 1,
+      engines: ["keywords", "keywords + meaning"],
+      etaMs: 90_000,
+      error: null,
+    });
+    const lastEval = {
+      at: new Date().toISOString(),
+      questions: 2,
+      suggestedMinSimilarity: 0.715,
+      minSimilarity: 0.7,
+      engines: [
+        {
+          engine: "keywords",
+          overall: { n: 1, r1: 1, r5: 1, r10: 1, mrr: 1 },
+          negatives: 1,
+          falsePositives: 1,
+          latency: { p50: 10, p95: 20 },
+        },
+        {
+          engine: "keywords + meaning",
+          overall: { n: 1, r1: 1, r5: 1, r10: 1, mrr: 1 },
+          negatives: 1,
+          falsePositives: 0,
+          latency: { p50: 100, p95: 200 },
+        },
+      ],
+      perQuestion: [
+        {
+          expected: true,
+          category: "same en",
+          results: [
+            { rank: 1, similarity: null, coverage: 0.9, mode: "relevant" },
+            { rank: 1, similarity: 0.812, coverage: 0.9, mode: "relevant" },
+          ],
+        },
+        {
+          expected: false,
+          category: "negative",
+          results: [
+            { rank: null, similarity: null, coverage: 0.4, mode: "relevant" },
+            { rank: null, similarity: 0.655, coverage: 0.4, mode: "nothing" },
+          ],
+        },
+      ],
+    };
+    stub((url) => {
+      if (url.startsWith("/api/admin/vault/semantic")) {
+        return json(semanticState({ lastEval: gets > 2 ? lastEval : null }));
+      }
+      if (url.startsWith("/api/admin/vault/search-eval")) {
+        gets++;
+        return json({ ok: true, job: gets === 1 ? view(41) : gets === 2 ? view(50) : null });
+      }
+      return undefined;
+    });
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      render(<MemorySearchSection />);
+      const progress = await screen.findByTestId("search-eval-progress");
+      expect(progress).toHaveTextContent(
+        "Question 12 of 30 · keywords + meaning (2 of 2) · about 2 minutes left"
+      );
+      expect(progress).toHaveTextContent(/you can leave this page/);
+      expect(screen.getByRole("progressbar", { name: "Measure" })).toHaveAttribute(
+        "aria-valuenow",
+        "68"
+      );
+      await vi.advanceTimersByTimeAsync(5_000);
+      await waitFor(() => expect(screen.queryByTestId("search-eval-progress")).toBeNull());
+      const table = await screen.findByTestId("search-eval-questions");
+      expect(table).toHaveTextContent("Per question (2)");
+      expect(table).toHaveTextContent("0.812");
+      expect(table).toHaveTextContent("nothing relevant");
+      expect(table).not.toHaveTextContent(/\?/);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("built in, not available on this database: the reason, Check again, advanced open", async () => {

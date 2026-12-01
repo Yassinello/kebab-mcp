@@ -58,20 +58,35 @@ export const VECTOR_ENV = {
 } as const;
 
 /**
+ * The built-in provider's similarity threshold — PROVISIONAL, and the one
+ * number to recalibrate on a real database. Since v0.1.34 meaning decides
+ * relevance (`hybrid.ts`), so this threshold alone separates "answered"
+ * from "Nothing relevant found.".
+ *
+ * Upstash documents `$ann` scores as "between 0 and 1, a higher score
+ * means a closer match" (github.com/upstash/docs,
+ * redis/search/retrievers/ann.mdx, checked 01/12/2026) but gives no
+ * formula; only Upstash Vector documents its cosine score as
+ * (1 + cosine) / 2 (vector/features/similarityfunctions.mdx). With the same
+ * OpenAI model, 0.7 on that scale is cosine 0.4, the usual edge between
+ * related and unrelated text for text-embedding-3. To recalibrate: Memory →
+ * Search → Measure with a few questions whose answer is NOT in the notes;
+ * it suggests the value just above the best of them (`suggestMinSimilarity`)
+ * and "Use it" stores it for this instance (`settings.minSimilarity`), or
+ * `KEBAB_VECTOR_MIN_SCORE` overrides it everywhere. Change this constant
+ * only from measures on several real vaults.
+ */
+export const REDIS_MIN_SIMILARITY = 0.7;
+
+/**
  * MSR-04: the similarity (0–1, Upstash's dense score) above which the best
  * vector hit counts as relevant, per provider. Provisional values from the
  * usual similarity ranges of each model (unrelated text vs an answer);
  * `npm run eval:bakeoff` prints the value calibrated on your own questions,
  * and the Search screen's evaluation stores it (`minSimilarity`).
- *
- * "redis" is PROVISIONAL: the same OpenAI model as "upstash", and Upstash
- * documents `$ann` scores as 0–1, higher is closer, without the formula;
- * we assume the same (1 + cosine) / 2 normalisation as Upstash Vector.
- * Re-calibrate on a real database (Memory → Search → Measure) before
- * changing it.
  */
 export const DEFAULT_MIN_SIMILARITY: Record<SemanticProvider, number> = {
-  redis: 0.7,
+  redis: REDIS_MIN_SIMILARITY,
   upstash: 0.7,
   "workers-ai": 0.75,
 };

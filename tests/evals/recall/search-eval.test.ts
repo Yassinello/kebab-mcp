@@ -30,6 +30,7 @@ let kv: SearchReport;
 let index: SearchReport;
 let keywords: EvalReport;
 let fakeHybrid: EvalReport;
+let toyHybrid: EvalReport;
 
 beforeAll(async () => {
   engines = await sampleEngines();
@@ -38,8 +39,13 @@ beforeAll(async () => {
   index = await evaluateSearch("index (BM25)", questions, engines.index);
   keywords = await evaluateEngine("keywords + threshold", questions, engines.keywords);
   fakeHybrid = await evaluateEngine("keywords + fake vectors", questions, engines.fakeHybrid);
+  toyHybrid = await evaluateEngine(
+    "keywords + toy bilingual vectors",
+    questions,
+    engines.toyHybrid
+  );
   console.info(formatSearchReports([github, kv, index]));
-  for (const r of [keywords, fakeHybrid]) {
+  for (const r of [keywords, fakeHybrid, toyHybrid]) {
     console.info(
       `${r.engine}: R@5 ${(r.overall.r5 * 100).toFixed(1)} %, MRR ${r.overall.mrr.toFixed(2)}, negatives: ${r.falsePositives} confident, ${r.lowConfidence} low confidence, ${r.nothing} nothing relevant (of ${r.negatives})`
     );
@@ -120,13 +126,36 @@ describe("MSR-00 — vault_search evaluation (bilingual sample)", () => {
     expect(keywords.overall.r10).toBeGreaterThanOrEqual(index.overall.r10 - 3 / 95);
   });
 
-  it("MSR-03/04: fusion with a vector engine (fake embedder) keeps recall and the threshold", () => {
-    expect(fakeHybrid.falsePositives).toBeLessThanOrEqual(1);
-    // Meaning on: below the threshold, "Nothing relevant found." (weak leads only).
+  it("MSR-03/04: fusion with a vector engine (fake embedder): plumbing and the meaning gate", () => {
+    // The fake's similarity has no meaning (bag of hashed stems): only the plumbing is checked.
+    expect(fakeHybrid.falsePositives).toBe(0);
+    // Meaning on: below the threshold, "Nothing relevant found." (weak leads only), never "low".
     expect(fakeHybrid.lowConfidence).toBe(0);
     expect(fakeHybrid.nothing + fakeHybrid.falsePositives).toBe(fakeHybrid.negatives);
-    const tol = 2 / Math.max(1, index.overall.n) + 1e-9;
-    expect(fakeHybrid.overall.r5).toBeGreaterThanOrEqual(index.overall.r5 - tol);
-    expect(fakeHybrid.overall.r10).toBeGreaterThanOrEqual(index.overall.r10 - tol);
+    const tol = (k: number) => k / Math.max(1, index.overall.n) + 1e-9;
+    expect(fakeHybrid.overall.r1).toBeGreaterThanOrEqual(index.overall.r1 - tol(2));
+    // Meaning decides: positives the fake scores low come back as 3 weak leads, so R@5 may lose a few.
+    expect(fakeHybrid.overall.r5).toBeGreaterThanOrEqual(index.overall.r5 - tol(6));
+  });
+
+  it("v0.1.34: fusion uses meaning — the toy bilingual embedder beats keywords, no wrong answer", () => {
+    expect(toyHybrid.falsePositives).toBe(0);
+    expect(toyHybrid.nothing).toBe(toyHybrid.negatives);
+    expect(toyHybrid.overall.r1).toBeGreaterThanOrEqual(keywords.overall.r1);
+    expect(toyHybrid.overall.mrr).toBeGreaterThan(keywords.overall.mrr);
+    expect(toyHybrid.overall.r5).toBeGreaterThanOrEqual(keywords.overall.r5 - 1e-9);
+    // One specific meeting among similar ones, asked in the other language.
+    const series = toyHybrid.byCategory["meeting series"]!;
+    expect(series.n).toBe(7);
+    expect(series.r1).toBeGreaterThanOrEqual(keywords.byCategory["meeting series"]!.r1 + 0.4);
+    expect(series.r5).toBe(1);
+  });
+
+  it("v0.1.34: a person's or project's own page beats the meeting notes that mention it", () => {
+    for (const r of [keywords, toyHybrid]) {
+      const hub = r.byCategory["entity hub"]!;
+      expect(hub.n).toBe(6);
+      expect(hub.r1, r.engine).toBe(1);
+    }
   });
 });

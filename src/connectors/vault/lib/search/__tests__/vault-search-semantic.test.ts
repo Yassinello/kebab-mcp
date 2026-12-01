@@ -43,6 +43,7 @@ interface Out {
   message?: string;
   results: Row[];
   weakLeads?: Row[];
+  signals?: { coverage: number; similarity: number | null; threshold: number | null };
 }
 const out = (r: { content: Array<{ text: string }> }) => JSON.parse(r.content[0]!.text) as Out;
 
@@ -107,6 +108,13 @@ describe("vault_search with search by meaning", () => {
     expect(o.engine).toBe("keywords+meaning");
     expect(o.results[0]).toMatchObject({ path: "Work/atlas.md", foundBy: ["keywords", "meaning"] });
     expect(o.note).toBeUndefined();
+    // v0.1.34: the decision signals, numbers only (the provider's default threshold).
+    expect(o.signals).toEqual({
+      coverage: expect.any(Number),
+      similarity: expect.any(Number),
+      threshold: 0.7,
+    });
+    expect(o.signals!.similarity!).toBeGreaterThanOrEqual(0.7);
   });
 
   it("a write reaches the vector index after the response", async () => {
@@ -149,6 +157,26 @@ describe("vault_search with search by meaning", () => {
     });
     expect((o.weakLeads ?? []).length).toBeLessThanOrEqual(3);
     for (const w of o.weakLeads ?? []) expect(w.weak).toBe(true);
+    expect(o.signals!.threshold).toBe(0.7);
+    expect(o.signals!.similarity!).toBeLessThan(0.7);
+  });
+
+  it("meaning decides: words found in a note no longer make an answer relevant on their own", async () => {
+    // "Atlas" and "March" are both in a note (coverage ≥ 0.35), but meaning is not close.
+    await kvRef.current.set(
+      SEMANTIC_SETTINGS_KEY,
+      JSON.stringify({
+        enabled: true,
+        provider: "upstash",
+        acceptedAt: "2026-11-30T00:00:00Z",
+        minSimilarity: 0.99,
+      })
+    );
+    const o = out(await handleVaultSearch({ query: "Atlas March holidays" }));
+    expect(o.signals!.coverage).toBeGreaterThanOrEqual(0.35);
+    expect(o.signals!.coverage).toBeLessThan(0.8);
+    expect(o.signals!.threshold).toBe(0.99);
+    expect(o.message).toBe("Nothing relevant found.");
   });
 
   it("the provider fails: keywords only, with a note", async () => {
@@ -173,6 +201,7 @@ describe("vault_search with search by meaning", () => {
     expect(o.totalCount).toBe(o.results.length);
     for (const r of o.results) expect(r.weak).toBe(true);
     expect(o.weakLeads).toBeUndefined();
+    expect(o.signals).toEqual({ coverage: expect.any(Number), similarity: null, threshold: null });
     // Above the threshold: no flag.
     const sure = out(await handleVaultSearch({ query: "Atlas migration" }));
     expect(sure.confidence).toBeUndefined();

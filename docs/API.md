@@ -144,15 +144,19 @@ Search by meaning (MSR-03/07). GET: `settings` (`enabled`, `provider`: `upstash`
 
 ### GET|POST /api/admin/vault/vector-reindex
 
-The vector equivalent of `/reindex`. GET: vector index status. POST `{ restart? }` (browser session): one step (~40 s) of the progressive indexing, within the daily budget of updates; `restart` deletes this instance's vectors first. 409 when search by meaning is off or not set up.
+The vector equivalent of `/reindex`. GET: vector index status. POST `{ restart? }` (browser session): one step (~15 s) of the progressive indexing, within the daily budget of updates; when work remains it goes on on the server after the response, link after link (`/continue`), so the page can be closed; `restart` deletes this instance's vectors first. 409 when search by meaning is off or not set up.
+
+### POST /api/admin/vault/continue
+
+Called by the instance itself, never by a person: the next link of a background job of Memory → Search (`{ task: "vector" | "eval" }`), authorised by the one-time token the previous link stored (`x-doggybrain-continue` header; 403 otherwise). Answers 202 and works after its response; the chain stops when the job is finished, paused or failed. The daily cron (`/api/cron/health`) also resumes an unfinished meaning indexing.
 
 ### GET /api/admin/vault/search-test?q=
 
-The "Test a search" box: the first 10 notes for the owner (no read zone) with `foundBy`, section and a short passage, and `mode`: `relevant`, `nothing` (keywords + meaning below the threshold: show `weakLeads`) or `low` (keywords only below the threshold: the results, low confidence); the relevance `signals` and their thresholds. The query goes to the vector provider when search by meaning is on.
+The "Test a search" box: the first 10 notes for the owner (no read zone) with `foundBy`, section and a short passage, and `mode`: `relevant`, `nothing` (keywords + meaning below the threshold: show `weakLeads`) or `low` (keywords only below the threshold: the results, low confidence); the relevance `signals` and their thresholds, and `gate` (`meaning` when search by meaning is on and answering: the best similarity decides, keywords coverage only rescues a near-quote ≥ 0.8; `keywords` otherwise: coverage ≥ 0.35). The query goes to the vector provider when search by meaning is on.
 
 ### POST /api/admin/vault/search-eval
 
-`{ questions: [{ question, expected: path | path[] | null, lang?, kind?, category? }] }` (≤ 60; browser session). Returns, for `keywords` and (when on) `keywords + meaning`: R@1/5/10, MRR, by category, negatives answered with confidence (`falsePositives`) and with low confidence (`lowConfidence`), latency p50/p95, the rank of the expected note per question, and `suggestedMinSimilarity`. Metrics only; the questions are not stored, the summary is (`lastEval`).
+A resumable job (v0.1.34). POST `{ questions: [{ question, expected: path | path[] | null, lang?, kind?, category? }] }` (≤ 60; browser session) starts a measure, runs a first step and goes on on the server; `{ action: "step" }` resumes it, `{ action: "cancel" }` stops it. Every answer has `job` (`status`, `done`/`total` searches, the current `engine` and `question` number, `etaMs`); GET returns `job` and `lastEval`. When finished: for `keywords` and (when on) `keywords + meaning`, R@1/5/10, MRR, by category, negatives answered with confidence (`falsePositives`) and with low confidence (`lowConfidence`), latency p50/p95, `suggestedMinSimilarity`, and per question (`lastEval.perQuestion`, in the order pasted) the rank found, similarity, coverage and answer mode. Numbers only; the questions stay in the KV only while the job runs.
 
 ### GET|POST /api/admin/vault/storage
 

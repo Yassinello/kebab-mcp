@@ -24,13 +24,13 @@ import { makeMemoryKV } from "../../helpers/memory-kv";
 import type { KVStore } from "@/core/kv-store";
 import { blobSha, createKvVaultBackend } from "@/connectors/vault/lib/kv-backend";
 import { vaultSearch } from "@/connectors/vault/lib/github";
-import { createLexicalEngine } from "@/connectors/vault/lib/search/lexical";
+import { createLexicalEngine, type LexicalEngine } from "@/connectors/vault/lib/search/lexical";
 import type { NoteSource } from "@/connectors/vault/lib/search/sources";
 import { answerMode, answerPaths, hybridSearch } from "@/connectors/vault/lib/search/hybrid";
-import { createVectorEngine } from "@/connectors/vault/lib/search/vector";
+import { createVectorEngine, type VectorEngine } from "@/connectors/vault/lib/search/vector";
 import { memoryVectorIndex, type VectorIndex } from "@/connectors/vault/lib/search/vector-index";
 import type { EvalAnswer } from "@/connectors/vault/lib/search/evaluate";
-import { fakeEmbedder } from "../../helpers/fake-embedder";
+import { bilingualEmbedder, fakeEmbedder } from "../../helpers/fake-embedder";
 
 export const SEARCH_SAMPLE_DIR = join(__dirname, "search", "vault");
 export const SEARCH_QUESTIONS = join(__dirname, "search", "questions.json");
@@ -43,6 +43,8 @@ export interface SearchQuestion {
   expected: string | string[] | null;
   lang: "fr" | "en";
   kind: QuestionKind;
+  /** Groups the figures (`evaluate.ts` `categoryOf`); default: kind + lang. */
+  category?: string | undefined;
 }
 
 export type Searcher = (query: string) => Promise<string[]>;
@@ -119,10 +121,11 @@ export type AnswerSearcher = (query: string) => Promise<EvalAnswer>;
 
 /**
  * MSR-04: the threshold for the CI fake embedder (bag of stems — no
- * meaning). Calibrated on this sample like the real providers' are on the
- * owner's questions (`npm run eval:bakeoff`).
+ * meaning) and the toy bilingual one. Calibrated on this sample the way
+ * Measure calibrates a real provider (`suggestMinSimilarity`: just above
+ * the best negative, 0.661) since meaning decides relevance (v0.1.34).
  */
-export const FAKE_MIN_SIMILARITY = 0.65;
+export const FAKE_MIN_SIMILARITY = 0.665;
 
 export interface SampleEngines {
   legacyGithub: Searcher;
@@ -130,8 +133,17 @@ export interface SampleEngines {
   index: Searcher;
   /** The index with the "nothing relevant" threshold (MSR-04): relevant results or weak leads. */
   keywords: AnswerSearcher;
-  /** Keywords + a vector engine (fake embedder, in memory), fused by RRF, with the threshold. */
+  /** Keywords + a vector engine (fake embedder, in memory), fused, with the threshold. */
   fakeHybrid: AnswerSearcher;
+  /**
+   * Keywords + a vector engine whose toy embedder knows a small FR/EN
+   * lexicon (`bilingualEmbedder`): the fusion on cross-language questions.
+   */
+  toyHybrid: AnswerSearcher;
+  /** The engines themselves (tuning scripts, tests). */
+  lexicalEngine: LexicalEngine;
+  fakeVector: VectorEngine;
+  toyVector: VectorEngine;
   /** Restore what the GitHub engine changed (global fetch, env). */
   restore(): void;
 }
@@ -189,14 +201,24 @@ export async function sampleEngines(dir = SEARCH_SAMPLE_DIR): Promise<SampleEngi
   });
   for (let i = 0; i < 20; i++)
     if ((await vector.reindex(undefined, { budgetMs: 60_000 })).finished) break;
+  const toyVector = createVectorEngine({
+    kv: () => idxMem.kv as unknown as KVStore,
+    index: memoryVectorIndex(bilingualEmbedder()),
+    namespace: "eval-toy",
+    source: () => source,
+    dailyBudget: 1_000_000,
+    dailyLimit: 1_000_000,
+  });
+  for (let i = 0; i < 20; i++)
+    if ((await toyVector.reindex(undefined, { budgetMs: 60_000 })).finished) break;
 
   const answer =
-    (withVector: boolean): AnswerSearcher =>
+    (withVector: typeof vector | null): AnswerSearcher =>
     async (q) => {
       const r = await hybridSearch(
         {
           lexical: engine,
-          vector: withVector ? vector : null,
+          vector: withVector,
           minSimilarity: FAKE_MIN_SIMILARITY,
         },
         q,
@@ -221,8 +243,12 @@ export async function sampleEngines(dir = SEARCH_SAMPLE_DIR): Promise<SampleEngi
       }
     },
     index: async (q) => (await engine.search(q, { k: 10 })).hits.map((h) => h.path),
-    keywords: answer(false),
-    fakeHybrid: answer(true),
+    keywords: answer(null),
+    fakeHybrid: answer(vector),
+    toyHybrid: answer(toyVector),
+    lexicalEngine: engine,
+    fakeVector: vector,
+    toyVector,
     restore() {
       globalThis.fetch = savedFetch;
       if (savedEnv.pat === undefined) delete process.env.GITHUB_PAT;
