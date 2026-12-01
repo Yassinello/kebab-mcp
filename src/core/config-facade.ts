@@ -178,6 +178,16 @@ export function getConfig(key: string): string | undefined {
 }
 
 /**
+ * Read a key from the host's environment only — never from a request-context
+ * override (a saved credential). For keys that must not be settable from the
+ * dashboard, such as the master key of the secret store (S1).
+ */
+export function getHostConfig(key: string): string | undefined {
+  if (RUNTIME_READ_THROUGH.has(key)) return process.env[key];
+  return resolveAlias(key);
+}
+
+/**
  * Required-key accessor. Throws `McpConfigError` on missing / empty —
  * catchable at the pipeline layer so handlers don't have to repeat
  * "missing env" boilerplate. For optional keys with defaults, prefer

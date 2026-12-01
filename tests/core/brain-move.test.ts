@@ -328,6 +328,40 @@ describe("Bring your brain — round trip", () => {
     expect(conns[0]!.auth).toEqual({ type: "bearer", token: "SECRET-TOKEN-VALUE" });
   });
 
+  it("S1: secrets sealed with A's master key travel decrypted, then sealed with B's key", async () => {
+    const { MASTER_KEY_ENV, isSealedValue, loadSecretBox } = await import("@/core/secret-box");
+    const { encryptPlaintextCredentials, resetHydrationFlag } =
+      await import("@/core/credential-store");
+    const { randomBytes } = await import("node:crypto");
+    const saved = process.env[MASTER_KEY_ENV];
+    try {
+      use(a);
+      resetHydrationFlag();
+      process.env[MASTER_KEY_ENV] = randomBytes(32).toString("base64");
+      await encryptPlaintextCredentials(a.kv);
+      expect(isSealedValue(await a.kv.get("cred:acct:slack:work"))).toBe(true);
+      const zip = await buildBrainExport({ notes: "include", passphrase: PASS });
+
+      const b = makeInstance();
+      use(b);
+      resetHydrationFlag();
+      process.env[MASTER_KEY_ENV] = randomBytes(32).toString("base64");
+      await bringBrain(zip, { passphrase: PASS });
+      const stored = (await b.kv.get("cred:acct:slack:work"))!;
+      expect(isSealedValue(stored)).toBe(true);
+      const box = await loadSecretBox(b.kv, null);
+      expect(box.open("cred:acct:slack:work", stored)).toBe(
+        JSON.stringify({ SLACK_BOT_TOKEN: "xoxb-work" })
+      );
+      // The account index holds no secret and stays readable.
+      expect(isSealedValue(await b.kv.get("cred:acct:slack:__index__"))).toBe(false);
+    } finally {
+      if (saved === undefined) delete process.env[MASTER_KEY_ENV];
+      else process.env[MASTER_KEY_ENV] = saved;
+      resetHydrationFlag();
+    }
+  });
+
   it("refuses a wrong passphrase, and the import can leave the secrets out", async () => {
     use(a);
     const zip = await buildBrainExport({ notes: "include", passphrase: PASS });

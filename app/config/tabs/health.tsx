@@ -23,6 +23,7 @@ import { useCallback, useEffect, useState } from "react";
 import { BADGE_TONES } from "../../components/list-rows";
 import { MetricsSection } from "./health/MetricsSection";
 import { ServerSection } from "./health/server-section";
+import { SecretsSection } from "./health/secrets-section";
 
 interface HealthBody {
   ok: boolean;
@@ -206,6 +207,8 @@ export function HealthTab({ rootScope = true, tenantIds = [] }: HealthTabProps =
         <h2 id="instance-title" className="text-[19px] font-bold tracking-[-0.02em] text-text">
           Instance
         </h2>
+
+        <SecretsSection />
 
         <Block title="Bootstrap and storage">
           <Grid>

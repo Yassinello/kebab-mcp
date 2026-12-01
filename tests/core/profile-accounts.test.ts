@@ -38,6 +38,8 @@ vi.mock("@/core/request-context", () => ({
 
 vi.mock("@/core/config-facade", () => ({
   getConfig: (k: string) => hoist.config.get(k),
+  // S1: the master key of the secret store (unset: plaintext, as before).
+  getHostConfig: (k: string) => hoist.config.get(k),
 }));
 
 vi.mock("@/connectors/unipile/provider", () => ({

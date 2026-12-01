@@ -42,6 +42,7 @@
  */
 
 import { getContextKVStore, getCredential } from "./request-context";
+import { openStoredValue, sealStoredValue } from "./credential-store";
 import { getCallerMeta } from "./token-scope";
 
 /** A token SET for one account, keyed by env var name. */
@@ -249,8 +250,13 @@ async function writeIndex(connectorId: string, index: AccountIndex): Promise<voi
 
 async function readTokens(connectorId: string, slug: string): Promise<AccountTokenSet | null> {
   const kv = getContextKVStore();
-  const raw = await kv.get(accountKey(connectorId, slug));
-  if (!raw) return null;
+  const key = accountKey(connectorId, slug);
+  const stored = await kv.get(key);
+  if (!stored) return null;
+  // S1: a token set is sealed at rest; one we cannot open reads as absent
+  // (the account needs reconnecting).
+  const raw = await openStoredValue(key, stored, kv);
+  if (raw === undefined) return null;
   try {
     const parsed = JSON.parse(raw) as unknown;
     if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
@@ -336,7 +342,9 @@ export async function saveAccount(
     : slugifyUnique(name, new Set(index.accounts.map((a) => a.slug)));
 
   const kv = getContextKVStore();
-  await kv.set(accountKey(connectorId, slug), JSON.stringify(tokens));
+  const key = accountKey(connectorId, slug);
+  // S1: sealed with the instance's data key (refused when the store is locked).
+  await kv.set(key, await sealStoredValue(key, JSON.stringify(tokens), kv));
 
   if (existing) {
     existing.name = name; // name is unchanged here, but keep upsert explicit

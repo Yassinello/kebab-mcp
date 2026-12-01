@@ -541,13 +541,20 @@ export function getEnvStore(): EnvStore {
   return cached;
 }
 
-/** Mask a sensitive value for display. */
+/** Names whose value is a secret (or a session): never sent to a browser. */
+export function isSensitiveEnvKey(key: string): boolean {
+  return /TOKEN|SECRET|KEY|PAT|PASSWORD|PASSPHRASE|CREDENTIAL|_SID$|COOKIE|SESSION|AUTH/i.test(key);
+}
+
+/** The placeholder the dashboard shows for a saved secret ("connected"). */
+export const MASKED_VALUE = "••••••••";
+
+/**
+ * Mask a sensitive value for display. S1 (secrets write-only): a secret is
+ * replaced as a whole — no first / last characters — the dashboard only
+ * learns that it is set.
+ */
 export function maskValue(key: string, value: string): string {
-  const sensitive =
-    /TOKEN|SECRET|KEY|PAT|PASSWORD|CREDENTIAL/i.test(key) ||
-    key === "MCP_AUTH_TOKEN" ||
-    key === "ADMIN_AUTH_TOKEN";
-  if (!sensitive || !value) return value;
-  if (value.length <= 12) return "••••••••";
-  return `${value.slice(0, 4)}${"•".repeat(Math.max(8, value.length - 8))}${value.slice(-4)}`;
+  if (!value || !isSensitiveEnvKey(key)) return value;
+  return MASKED_VALUE;
 }

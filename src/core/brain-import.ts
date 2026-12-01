@@ -35,7 +35,7 @@ import { getConfig } from "./config-facade";
 import { bumpConfigRevision } from "./config-revision";
 import { emit } from "./events";
 import { toMsg } from "./error-utils";
-import { resetCredentialHydration } from "./credential-store";
+import { openStoredValue, resetCredentialHydration, sealStoredValue } from "./credential-store";
 import { importBrainProfile, type BrainProfile } from "./brain-profiles";
 import { profileWidening, type ProfileRights } from "./brain-profile-diff";
 import { listDevices } from "./devices";
@@ -1262,11 +1262,14 @@ async function applySecrets(
   await applyValues(job, "secrets", payload.values);
   const r = counters(job, "secrets");
   for (const [key, value] of Object.entries(payload.kv)) {
-    const current = await kv.get(key);
+    const stored = await kv.get(key);
+    // S1: compared decrypted, written sealed with this instance's data key.
+    const current = stored === null ? null : ((await openStoredValue(key, stored, kv)) ?? stored);
     if (current === value) r.unchanged++;
     else if (current !== null && job.strategy !== "replace") r.kept++;
     else {
-      await kv.set(key, value);
+      const isIndex = /^cred:acct:[^:]+:__index__$/.test(key);
+      await kv.set(key, isIndex ? value : await sealStoredValue(key, value, kv));
       if (current === null) r.added++;
       else r.replaced++;
     }

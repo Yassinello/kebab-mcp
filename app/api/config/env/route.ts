@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getEnvStore, maskValue } from "@/core/env-store";
 import { saveInstanceConfig, SETTINGS_ENV_KEYS } from "@/core/config";
-import { readAllCredentialsFromKV } from "@/core/credential-store";
+import { getSecretStoreStatus, readAllCredentialsFromKV } from "@/core/credential-store";
 import { saveOwnerCredentials, type OwnerCredentialBackend } from "@/core/credential-save";
 import { detectStorageMode, clearStorageModeCache } from "@/core/storage-mode";
 import { withAdminAuth } from "@/core/with-admin-auth";
@@ -59,12 +59,12 @@ async function persistKvSettings(
 
 /**
  * GET /api/config/env
- * Returns current env vars. Sensitive values are masked unless `?reveal=1`.
+ * Returns current env vars. S1 (secrets write-only): sensitive values are
+ * always replaced by a placeholder ("connected") — there is no way to read
+ * a saved secret back (the old `?reveal=1` is gone). `locked` lists the
+ * saved values this instance can no longer decrypt ("reconnect needed").
  */
-async function getHandler(ctx: PipelineContext) {
-  const url = new URL(ctx.request.url);
-  const reveal = url.searchParams.get("reveal") === "1";
-
+async function getHandler(_ctx: PipelineContext) {
   try {
     const store = getEnvStore();
     const vars = await store.read();
@@ -79,8 +79,11 @@ async function getHandler(ctx: PipelineContext) {
     const merged: Record<string, string> = { ...vars, ...kvCreds };
     const out: Record<string, string> = {};
     for (const [k, v] of Object.entries(merged)) {
-      out[k] = reveal ? v : maskValue(k, v);
+      out[k] = maskValue(k, v);
     }
+    const locked = await getSecretStoreStatus()
+      .then((s) => s.unreadable.filter((k) => !k.startsWith("acct:")))
+      .catch(() => [] as string[]);
     // Overlay KV-backed settings so the dashboard always sees the
     // authoritative value regardless of whether env was the last writer.
     const { getInstanceConfigAsync } = await import("@/core/config");
@@ -89,7 +92,7 @@ async function getHandler(ctx: PipelineContext) {
     out.MYMCP_TIMEZONE = cfg.timezone;
     out.MYMCP_LOCALE = cfg.locale;
     out.MYMCP_CONTEXT_PATH = cfg.contextPath;
-    return NextResponse.json({ ok: true, kind: store.kind, vars: out });
+    return NextResponse.json({ ok: true, kind: store.kind, vars: out, locked });
   } catch (err) {
     // P1 fold-in: never leak err.message to the client — server log
     // has the full sanitized detail + errorId for correlation.

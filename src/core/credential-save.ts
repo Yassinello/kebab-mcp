@@ -35,9 +35,15 @@ import { clearStorageModeCache, detectStorageMode, type StorageModeReport } from
 import { getConfig } from "./config-facade";
 import { getCredential, requestContext } from "./request-context";
 import { isProtectedConfigName } from "./credential-names";
+import { MASTER_KEY_ENV, SecretBoxLockedError } from "./secret-box";
 
 /** Keys that never go through a runtime save. */
-const NEVER_SAVED_AT_RUNTIME = new Set(["MCP_AUTH_TOKEN", "ADMIN_AUTH_TOKEN"]);
+const NEVER_SAVED_AT_RUNTIME = new Set([
+  "MCP_AUTH_TOKEN",
+  "ADMIN_AUTH_TOKEN",
+  // S1: the key that encrypts the saved secrets cannot live next to them.
+  MASTER_KEY_ENV,
+]);
 
 /** Keys read at boot to pick the KV: allowed only as remote (Vercel) env vars. */
 const BOOT_ONLY_KEYS = new Set([
@@ -74,8 +80,8 @@ export type SaveOwnerCredentialsResult =
     }
   | {
       ok: false;
-      status: 400 | 422 | 503;
-      error: "storage_unavailable" | "static" | "boot_only";
+      status: 400 | 409 | 422 | 503;
+      error: "storage_unavailable" | "static" | "boot_only" | "secrets_locked";
       mode: StorageModeReport["mode"];
       message: string;
     };
@@ -149,7 +155,16 @@ export async function saveOwnerCredentials(
         message: `${protectedKeys.join(", ")} ${protectedKeys.length === 1 ? "is a security setting" : "are security settings"}: set ${protectedKeys.length === 1 ? "it" : "them"} in your environment (.env or your host's settings) and restart.`,
       };
     }
-    await saveCredentialsToKV(vars);
+    try {
+      await saveCredentialsToKV(vars);
+    } catch (err) {
+      // S1: the secret store is locked (master key missing or changed):
+      // refuse rather than write a secret in clear.
+      if (err instanceof SecretBoxLockedError) {
+        return { ok: false, status: 409, error: "secrets_locked", mode, message: err.message };
+      }
+      throw err;
+    }
     resetCredentialHydration();
     clearStorageModeCache();
     const shadowedByEnv = envShadowed(keys);

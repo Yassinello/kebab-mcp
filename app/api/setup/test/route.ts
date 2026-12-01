@@ -4,7 +4,7 @@ import { checkAdminAuth } from "@/core/auth";
 import { isLoopbackRequest, getClientIP } from "@/core/request-utils";
 import { checkRateLimit } from "@/core/rate-limit";
 import { loadConnectorManifest } from "@/core/registry";
-import { hydrateCredentialsFromKV, getHydratedCredentialSnapshot } from "@/core/credential-store";
+import { hydrateCredentialsFromKV, readSavedCredential } from "@/core/credential-store";
 import { getConfig } from "@/core/config-facade";
 import { withTimeout } from "@/core/timeout";
 import { composeRequestPipeline, rehydrateStep, type PipelineContext } from "@/core/pipeline";
@@ -93,13 +93,13 @@ async function postHandler(ctx: PipelineContext) {
   // values still take precedence (lets the user re-test new creds before
   // saving them).
   await hydrateCredentialsFromKV();
-  const snapshot = getHydratedCredentialSnapshot();
   const merged: Record<string, string> = {};
   for (const key of manifest.requiredEnvVars ?? []) {
     if (credentials[key]) {
       merged[key] = credentials[key];
     } else {
-      const fromSnapshot = snapshot[key] ?? getConfig(key);
+      // S1: decrypted here, for this test only.
+      const fromSnapshot = readSavedCredential(key) ?? getConfig(key);
       if (fromSnapshot) merged[key] = fromSnapshot;
     }
   }

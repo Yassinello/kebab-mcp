@@ -107,6 +107,9 @@ export interface ExportOptions {
  */
 export const SECRET_KEY_PREFIXES: readonly string[] = [
   "cred:",
+  // S1: the wrapped data key of the `cred:*` values (useless without the
+  // master key, but it travels with them).
+  "secretbox:",
   "mymcp:firstrun:",
   "api:connections",
   "google:oauth:access-token",
@@ -367,6 +370,16 @@ export async function importBackup(
     if (isProtected(key) || isEphemeralKey(key)) {
       skipped++;
       continue;
+    }
+    // S1: never replace this instance's own data key — every value it sealed
+    // would become unreadable. Sealed values of the backup then read as
+    // "reconnect needed" unless both instances share the data key.
+    if (stripTenantPrefix(key).startsWith("secretbox:")) {
+      const current = await kv.get(key);
+      if (current !== null && current !== value) {
+        skipped++;
+        continue;
+      }
     }
     await kv.set(key, value);
     count++;

@@ -123,6 +123,7 @@ export const SETUP_FAILURES_KV_KEY = "mymcp:firstrun:setup-failures";
 const DATA_PREFIXES = [
   "devices:",
   "cred:",
+  "secretbox:",
   "settings:",
   "vault:",
   "brainprofile:",

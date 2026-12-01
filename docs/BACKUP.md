@@ -11,8 +11,16 @@ memory, custom tools, settings and saved connector keys) in its **storage**:
   storage itself.
 
 The instance's own keys (`MCP_AUTH_TOKEN`, `ADMIN_AUTH_TOKEN`, the storage
-credentials, `CRON_SECRET`) live in your host's environment variables or
-`.env`. They are never in a backup file: keep them in your password manager.
+credentials, `CRON_SECRET`, `DOGGYBRAIN_MASTER_KEY`) live in your host's
+environment variables or `.env`. They are never in a backup file: keep them in
+your password manager.
+
+**The master key (`DOGGYBRAIN_MASTER_KEY`) encrypts the connector keys saved
+in the storage** (Settings → Health → Protect your secrets). Back it up: a
+storage backup without it holds only ciphertext. **Losing it = reconnecting
+your connectors** — your notes, skills, profiles and settings are not
+affected; set a new key, choose *Start over* in Settings → Health, then
+reconnect the connectors that say "reconnect needed".
 
 There are three layers. Use the first one; add the second for a server you
 cannot afford to lose; the third is for operators.
@@ -80,8 +88,9 @@ tar czf "doggybrain-data-$(date +%F).tgz" data/
 docker compose start
 ```
 
-Restore by putting the folder back before starting the container. Keep the
-archive private: it contains the connector keys saved from the dashboard.
+Restore by putting the folder back before starting the container, with the
+same `DOGGYBRAIN_MASTER_KEY` in `.env`. Keep the archive private: with a
+master key its connector keys are encrypted, without one they are in clear.
 
 Never build the Docker image from a folder whose `data/` or `.env` you would
 not publish — `.dockerignore` and the build check keep them out, but a backup
@@ -98,7 +107,8 @@ npm run backup:export -- --no-secrets > backup.json # shareable, secrets redacte
 npm run backup:import -- backup.json --mode=merge   # or --mode=replace
 ```
 
-`--scope=all` covers every tenant. A full export contains secrets: treat it
+`--scope=all` covers every tenant. A full export contains secrets (encrypted
+when the instance has a master key — restore it with the same key): treat it
 like a password.
 
 ## What is never backed up
@@ -110,7 +120,8 @@ like a password.
 
 ## Checklist
 
-- [ ] Main key, admin key and storage credentials in a password manager.
+- [ ] Main key, admin key, storage credentials and `DOGGYBRAIN_MASTER_KEY` in
+      a password manager.
 - [ ] A recent `.dbrain` file (with secrets, passphrase stored separately).
 - [ ] On a server: Upstash backups enabled, or a scheduled copy of `./data`.
 - [ ] Once a year, restore the `.dbrain` file into a throwaway instance to

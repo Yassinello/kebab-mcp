@@ -12,19 +12,25 @@ import { withAdminAuth } from "@/core/with-admin-auth";
 import type { PipelineContext } from "@/core/pipeline";
 import { getConfig } from "@/core/config-facade";
 import { toMsg } from "@/core/error-utils";
+import { loadSecretBox } from "@/core/secret-box";
 
-/** All `cred:*` values of a KV, keyed by env-var name. */
+/**
+ * All `cred:*` values of a KV, keyed by env-var name, decrypted with that
+ * KV's own data key (S1). Values it cannot open are left out.
+ */
 async function readCredentials(kv: KVStore): Promise<Record<string, string>> {
   const credKeys = await kvScanAll(kv, `${CRED_PREFIX}*`);
   const credValues = kv.mget
     ? await kv.mget(credKeys)
     : await Promise.all(credKeys.map((k) => kv.get(k)));
+  const box = await loadSecretBox(kv, null);
   const out: Record<string, string> = {};
   for (let i = 0; i < credKeys.length; i++) {
     const k = credKeys[i];
     if (!k) continue;
     const v = credValues[i];
-    if (v) out[k.slice(CRED_PREFIX.length)] = v;
+    const plain = v ? box.open(k, v) : undefined;
+    if (plain) out[k.slice(CRED_PREFIX.length)] = plain;
   }
   return out;
 }
@@ -141,13 +147,15 @@ async function postHandler(ctx: PipelineContext) {
     // Promise.all because Promise.all rejects on first failure and we'd lose
     // visibility on which keys actually landed.
     const kv = getKVStore();
+    // S1: sealed with the destination's data key (refused when locked).
+    const box = await loadSecretBox(kv, null);
     const errors: { key: string; error: string }[] = [];
     let migrated = 0;
     for (const k of [...toAdd, ...toUpdate]) {
       try {
         const v = sourceVars[k];
         if (v === undefined) continue;
-        await kv.set(`${CRED_PREFIX}${k}`, v);
+        await kv.set(`${CRED_PREFIX}${k}`, box.seal(`${CRED_PREFIX}${k}`, v));
         migrated++;
       } catch (err) {
         errors.push({
@@ -228,8 +236,12 @@ async function postHandler(ctx: PipelineContext) {
   const target = getLocalFilesystemKV();
   let written = 0;
   try {
+    // S1: re-sealed with the file KV's own data key.
+    const box = await loadSecretBox(target, null);
     for (const [k, v] of Object.entries(sourceVars)) {
-      await target.set(`${CRED_PREFIX}${k}`, v);
+      const key = `${CRED_PREFIX}${k}`;
+      // The multi-account index holds no secret and stays readable.
+      await target.set(key, /^acct:[^:]+:__index__$/.test(k) ? v : box.seal(key, v));
       written++;
     }
   } catch (err) {

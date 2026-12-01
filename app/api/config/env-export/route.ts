@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getEnvStore } from "@/core/env-store";
+import { getEnvStore, isSensitiveEnvKey } from "@/core/env-store";
 import { readAllCredentialsFromKV } from "@/core/credential-store";
 import { getInstanceConfigAsync, SETTINGS_ENV_KEYS } from "@/core/config";
 import { withAdminAuth } from "@/core/with-admin-auth";
@@ -7,8 +7,13 @@ import { toMsg } from "@/core/error-utils";
 
 /**
  * GET /api/config/env-export
- * Returns all credentials as plain text .env format (unmasked).
- * Auth-gated. KV credentials take precedence over env vars.
+ * Returns the instance's settings as a `.env` file. Auth-gated. KV values
+ * take precedence over env vars.
+ *
+ * S1 (secrets write-only): secret values are NOT exported — each saved
+ * secret appears as a commented, empty line so the file documents what to
+ * set again. A full backup with the secrets is the `.dbrain` export with
+ * "Include secrets" (encrypted with a passphrase).
  */
 async function getHandler() {
   try {
@@ -57,7 +62,7 @@ async function getHandler() {
     ]);
 
     const lines: string[] = [
-      "# Doggybrain — exported credentials",
+      "# Doggybrain — exported settings (secret values are not exported)",
       `# Exported: ${new Date().toISOString()}`,
       "",
     ];
@@ -72,10 +77,15 @@ async function getHandler() {
     });
 
     let section = "";
+    const secretKeys: string[] = [];
     for (const key of sortedKeys) {
       if (skipKeys.has(key)) continue;
       const value = merged[key];
       if (!value) continue;
+      if (isSensitiveEnvKey(key) || key === "DOGGYBRAIN_MASTER_KEY") {
+        secretKeys.push(key);
+        continue;
+      }
 
       const newSection = settingsKeys.has(key) ? "settings" : "credentials";
       if (newSection !== section) {
@@ -86,13 +96,22 @@ async function getHandler() {
       lines.push(`${key}=${value}`);
     }
 
+    if (secretKeys.length > 0) {
+      if (section) lines.push("");
+      lines.push(
+        "# Secrets (set, not exported: saved secrets are write-only.",
+        '# Enter them again, or use Settings → Export brain with "Include secrets".)'
+      );
+      for (const key of secretKeys) lines.push(`# ${key}=`);
+    }
+
     lines.push("");
     const text = lines.join("\n");
 
     return new NextResponse(text, {
       headers: {
         "Content-Type": "text/plain; charset=utf-8",
-        "Content-Disposition": 'attachment; filename="doggybrain-credentials.env"',
+        "Content-Disposition": 'attachment; filename="doggybrain-settings.env"',
       },
     });
   } catch (err) {

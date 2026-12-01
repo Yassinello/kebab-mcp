@@ -19,6 +19,7 @@
 
 import { AsyncLocalStorage } from "node:async_hooks";
 import { getTenantKVStore, type KVStore } from "./kv-store";
+import { openCredential } from "./credential-opener";
 
 export interface RequestContextData {
   tenantId: string | null;
@@ -89,7 +90,11 @@ export function getContextKVStore(): KVStore {
 export function getCredential(envKey: string): string | undefined {
   const ctx = requestContext.getStore();
   if (ctx?.credentials && Object.prototype.hasOwnProperty.call(ctx.credentials, envKey)) {
-    return ctx.credentials[envKey];
+    const value = ctx.credentials[envKey];
+    // S1: the hydrated snapshot holds saved credentials as stored —
+    // sealed when the instance has a master key. Decrypt the one value
+    // asked for, now, for this caller only.
+    return value ? openCredential(ctx.tenantId, envKey, value) : value;
   }
   if (RUNTIME_READ_THROUGH.has(envKey)) return process.env[envKey];
   return bootEnv[envKey];
