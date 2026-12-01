@@ -410,7 +410,7 @@ Google OAuth is handled specially (not a regular connector credential form) beca
 - **Rate limit:** Phase 41 added a gate (previously unprotected).
 - **Body:** arbitrary JSON (the sender's shape).
 - **Behavior:** forwards to the connector's `onReceive` handler, which may post to Slack or append to Vault.
-- **Config:** `MYMCP_WEBHOOKS=name1,name2,...` (the route also reads `KEBAB_WEBHOOKS`, but the Webhook connector only turns on with `MYMCP_WEBHOOKS`; see [legacy names](LEGACY-NAMES.md)).
+- **Config:** `KEBAB_WEBHOOKS=name1,name2,...` (legacy `MYMCP_WEBHOOKS` still read).
 
 ---
 

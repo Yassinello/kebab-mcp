@@ -293,7 +293,7 @@ PERF-05 (Phase 43) adds a CI gate that fails on first-load JS regressions.
 | `KEBAB_UNIPILE_LINKEDIN_DAILY_DM_CAP` | No | Max LinkedIn DMs per day (default: 50) |
 | `KEBAB_UNIPILE_LINKEDIN_DAILY_INMAIL_CAP` | No | Max LinkedIn InMails per day (default: 15) |
 | `KEBAB_UNIPILE_RATELIMIT_FAIL_MODE` | No | `closed` (default — refuse on quota-store error) or `open` (allow) |
-| `MYMCP_WEBHOOKS` | Webhook connector | Comma-separated webhook names |
+| `KEBAB_WEBHOOKS` | Webhook connector | Comma-separated webhook names |
 | `INSTANCE_MODE` | No | Set to `showcase` to render the marketing landing on `/`. Otherwise `/` redirects to `/welcome` (no token) or `/config` (token present). |
 | `KEBAB_TOOL_TIMEOUT` | No | Tool timeout in ms (default: 80000; keep it below the platform's function max duration). Legacy `MYMCP_TOOL_TIMEOUT` still read |
 | `KEBAB_ERROR_WEBHOOK_URL` | No | Webhook URL for error alerts |

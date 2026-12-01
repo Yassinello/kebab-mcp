@@ -71,7 +71,7 @@ When self-hosting Doggybrain, follow these guidelines:
 ### Admin key vs device tokens
 
 - **Admin key** (`ADMIN_AUTH_TOKEN`, or the token minted by `/welcome` on a zero-config deploy): it **opens the dashboard** and approves outgoing messages. Keep it like a password. **Do not paste it into an AI client.** In production `MCP_AUTH_TOKEN` is not an admin credential unless `KEBAB_ADMIN_TOKEN_FALLBACK=1` is set (Docker: set `ADMIN_AUTH_TOKEN`, see `.env.example`). When an AI client calls the MCP endpoint with the admin key, Overview shows a warning.
-- **Device tokens**: one per AI client that cannot sign in (Codex, Windsurf, n8n…), created in **Devices → Add device**. Each can be renamed, rotated or revoked on its own; a revoked token is refused at once.
+- **Device tokens**: one per AI client that cannot sign in (Codex, Windsurf, n8n…), created in **AI clients → Connect an AI client**. Each can be renamed, rotated or revoked on its own; a revoked token is refused at once.
 - **Sign-in (OAuth)**: Claude, ChatGPT, Cursor and Claude Code sign in through your instance's consent page instead of holding a token you copied. They appear in Devices and are revoked the same way.
 - Store all secrets in environment variables or the dashboard — never hard-code them in source files.
 

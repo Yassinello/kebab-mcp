@@ -174,7 +174,7 @@ Provides 7 tools: list bases, list tables, list records, get record, create reco
 
 ## Webhook Receiver
 
-Set `MYMCP_WEBHOOKS` to a comma-separated list of webhook names (e.g. `stripe,github`). Inbound payloads are POSTed to `/api/webhook/<name>`.
+Set `KEBAB_WEBHOOKS` to a comma-separated list of webhook names (e.g. `stripe,github`). Inbound payloads are POSTed to `/api/webhook/<name>`.
 
 Optional HMAC-SHA256 validation: set `KEBAB_WEBHOOK_SECRET_<NAME>` per webhook (e.g. `KEBAB_WEBHOOK_SECRET_STRIPE=whsec_...`). The receiver validates the `x-webhook-signature` header against the payload.
 

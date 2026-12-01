@@ -13,7 +13,7 @@
  *      `kebab_config` action "status" can tell the model what happened.
  *
  * What can change: the instance display name, timezone and locale; one AI
- * client's access level or label; one tool on or off. Never: a client's
+ * client's mode (legacy access level) or label; one tool on or off. Never: a client's
  * profile (PRF-07), the approval mode, keys, tokens, credentials, deleting
  * clients.
  */
@@ -109,7 +109,7 @@ const ACCESS_WORDS: Record<AccessLevel, string> = {
 
 /** AGT-10: what an `assist` caller is told when it proposes to change a client or a tool. */
 export const ASSIST_NO_SELF_ELEVATION =
-  "This client's profile is Asks first: it cannot propose changes to AI clients (access, profile, name) or turn tools on or off. The owner makes these changes in the dashboard (Devices, Tools).";
+  "This client's profile is Asks first: it cannot propose changes to AI clients (mode, profile, name) or turn tools on or off. The owner makes these changes in the dashboard (AI clients, Profiles, Settings → Tools).";
 
 /** PRF-07: what `kebab_config` answers to a profile change. */
 export const NO_PROFILE_CHANGE =
@@ -207,15 +207,15 @@ async function validateDevice(
   scope: ProposerScope
 ): Promise<ValidationResult> {
   if (getCurrentTenantId() !== null) {
-    return fail("AI clients of this space are managed in the dashboard (Devices).");
+    return fail("AI clients of this space are managed in the dashboard (AI clients).");
   }
   const id = typeof input.id === "string" ? input.id.trim().toLowerCase() : "";
   if (input.access === undefined && input.profile === undefined && input.label === undefined) {
-    return fail("Say what to change for this client: access, profile and/or label.");
+    return fail("Say what to change for this client: its mode (access) and/or its name (label).");
   }
   if (scope.restricted && id !== scope.selfId) {
     return fail(
-      "This client can only propose changes to its own settings. Other clients are changed from a client with full access, or in the dashboard (Devices)."
+      "This client can only propose changes to its own settings. Other clients are changed from a client in Acts directly, or in the dashboard (AI clients)."
     );
   }
   const device = (await listDevices()).find((d) => d.tokenId === id);
@@ -230,13 +230,13 @@ async function validateDevice(
     // AGT-10: `assist` is never proposable from a conversation, whoever asks.
     if (!isAccessLevel(input.access) || input.access === "assist") {
       return fail(
-        'Access must be "read", "memory" or "full". The Asks first mode is only set in the dashboard (Profiles).'
+        'The mode (access) must be "read" (Read only), "memory" (Notes only) or "full" (Acts directly). The Asks first mode is only set in the dashboard (Profiles).'
       );
     }
     const from = device.access ?? "full";
     if (input.access !== from) {
       change.access = input.access;
-      lines.push({ field: "Access", from: ACCESS_WORDS[from], to: ACCESS_WORDS[input.access] });
+      lines.push({ field: "Mode", from: ACCESS_WORDS[from], to: ACCESS_WORDS[input.access] });
     }
   }
   // PRF-07 (profiles spec §4.2): no conversation changes what a client
@@ -274,7 +274,9 @@ async function validateTool(input: ToolChange): Promise<ValidationResult> {
   const name = typeof input.name === "string" ? input.name.trim() : "";
   if (typeof input.enabled !== "boolean") return fail("Say enabled: true or false.");
   if (name === CONFIG_TOOL) {
-    return fail("kebab_config itself can only be turned off in the dashboard (Tools).");
+    return fail(
+      "kebab_config itself can only be turned off in the dashboard (Settings → Tools, in developer mode)."
+    );
   }
   if (!(await knownToolNames()).has(name)) {
     return fail(

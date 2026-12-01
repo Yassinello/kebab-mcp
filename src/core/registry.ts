@@ -406,9 +406,12 @@ function gateConnector(
     return { kind: "reject", reason: "not listed in KEBAB_ENABLED_PACKS" };
   }
   // Check force-disable
-  const disableKey = `MYMCP_DISABLE_${entry.id.toUpperCase()}`;
-  if (env[disableKey] === "true") {
-    return { kind: "reject", reason: `disabled via ${disableKey}` };
+  // KEBAB_DISABLE_<ID>, or the legacy MYMCP_DISABLE_<ID> (docs/LEGACY-NAMES.md).
+  const suffix = `DISABLE_${entry.id.toUpperCase()}`;
+  for (const disableKey of [`KEBAB_${suffix}`, `MYMCP_${suffix}`]) {
+    if (env[disableKey] === "true") {
+      return { kind: "reject", reason: `disabled via ${disableKey}` };
+    }
   }
   // Connectors with custom isActive: defer to manifest load.
   if (entry.hasCustomActive) {

@@ -88,7 +88,7 @@ export async function GET(request: Request) {
       body.warnings = activeDestructive.map((a) => ({
         code: "DESTRUCTIVE_ENV_VAR_ACTIVE",
         var: a.var.name,
-        message: `${a.var.name} is set in a ${getConfig("NODE_ENV") || "unknown"} deployment; ${a.var.effect}`,
+        message: `${a.var.name} (or its legacy spelling ${a.var.legacyName}) is set in a ${getConfig("NODE_ENV") || "unknown"} deployment; ${a.var.effect}`,
       }));
     }
 

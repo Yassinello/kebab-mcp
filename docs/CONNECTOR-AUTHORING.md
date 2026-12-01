@@ -47,7 +47,7 @@ export default helloManifest;
 ```
 
 **Required fields:**
-- `id` — unique lowercase string; used in env var prefixes (`MYMCP_DISABLE_HELLO`) and tool names (`hello_*`).
+- `id` — unique lowercase string; used in env var names (`KEBAB_DISABLE_HELLO=true` turns the connector off; the legacy `MYMCP_DISABLE_HELLO` still works) and tool names (`hello_*`).
 - `name` — human-readable for the dashboard.
 - `requiredEnvVars` — ALL must be present for the connector to activate. Missing any → connector appears disabled with a reason.
 - `tools` — array of `{ schema, handler }` pairs.
