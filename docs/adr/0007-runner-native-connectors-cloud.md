@@ -55,7 +55,7 @@ Un serveur MCP doit lire les notes pour répondre : le zéro-connaissance est im
 - **L'abonnement Claude n'est utilisé que par son propriétaire, sur son serveur.** Kebab Cloud ne fera pas tourner l'abonnement Claude de tiers : un Runner hébergé utilisera la clé API de l'utilisateur (à confirmer dans les conditions d'Anthropic avant toute offre).
 - **Au sens du RGPD, Kebab Cloud reste sous-traitant**, puisqu'il traite les données en transit, même sans les stocker.
 - **Licence.** L'AGPL protège l'offre hébergée contre un concurrent qui hébergerait Kebab. Garder la possibilité de changer de licence suppose un accord de contributeur (CLA) pour les contributions extérieures.
-- **Les autres documents à amender**, dans leur propre branche :
+- **Les autres documents à amender**, dans leur propre branche (fait le 01/12/2026 pour la règle 5 dans `docs/SECURITY.md` §3e, la phrase de la recette T3 dans `docs/CHIEF-OF-STAFF.md`, et la vision §3 et §5 ; restent le CDC Mémoire et le CDC Profiles) :
   - CDC Profiles : plus de « type de connexion » à ajouter (v3 n'en a pas) ; le Runner est un client d'un profil Asks first. Reste à inscrire la règle 5 ci-dessus dans `docs/SECURITY.md` §3e ;
   - CDC Mémoire : backend Drive, et MST-01 à MST-03 avant MSR ;
   - CDC Sobriété : la phrase « Captain n'a pas accès aux connecteurs du compte claude.ai (recette T3) » n'est vraie qu'avec `setup-token`, pas avec `/login` ;

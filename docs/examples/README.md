@@ -66,7 +66,7 @@ cp ../../.env.example .env    # fill in MCP_AUTH_TOKEN + UPSTASH_*
 docker compose -f docker-compose.multi.yml up -d --scale kebab-mcp=3
 ```
 
-**Caveat.** `MYMCP_DURABLE_LOGS=1` is set automatically in this compose.
+**Caveat.** `KEBAB_DURABLE_LOGS=1` is set automatically in this compose.
 Do not override it — per-replica in-memory log rings diverge across
 replicas and `mcp_logs` becomes non-deterministic otherwise. See
 [`../HOSTING.md`](../HOSTING.md) §"Durable logs mandatory for N-replica".

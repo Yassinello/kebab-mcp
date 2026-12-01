@@ -299,8 +299,8 @@ recipe stays as the human-in-the-loop gate before tagging a release.
    force-push, and wait for Vercel to deploy.
 
 2. **Save PAT via Settings → Test connection passes.**
-   - Open `/config?tab=settings&sub=advanced`
-   - Paste the PAT into the Updates → "Update token" field
+   - Open **Settings → General → Backup, updates and diagnostics**
+   - Paste the PAT into the "Update token" field
    - Click "Save token" → the green "Token saved" indicator appears
    - Click "Test connection" → confirm result is NOT "No token configured."
    - Expected: result message reflects the live Compare state (e.g.,
@@ -378,7 +378,7 @@ boot, so any newly-minted token vanishes within minutes. See
 As of `5273add`, `/api/welcome/init` now returns 409 while the var
 is set, so you can't accidentally mint a doomed token.
 
-> **Note:** The legacy alias `MYMCP_RECOVERY_RESET` still works but is
+> **Note:** The older spelling `MYMCP_RECOVERY_RESET` still works but is
 > deprecated — use `KEBAB_RECOVERY_RESET` for new deployments.
 
 ### "Welcome flow says 'already initialized' but I can't paste my token"
@@ -394,7 +394,7 @@ already-initialized screen now accepts either:
 
 Usually one of:
 
-- KV not configured AND `MYMCP_ALLOW_EPHEMERAL_SECRET` not set — the
+- KV not configured AND `KEBAB_ALLOW_EPHEMERAL_SECRET` not set — the
   welcome routes refuse to mint claims on production-like deploys
   without a durable signing secret (SEC-05).
 - Cold-lambda rehydrate failing silently — check

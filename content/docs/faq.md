@@ -27,7 +27,7 @@ In-memory state (recent logs, runtime caches) is wiped. Persistent state (skills
 
 ## Can I run Doggybrain without Vercel?
 
-Yes — Docker is supported. `docker build -t kebab-house .` and run with env vars passed via `-e` or `--env-file`. Set both `MCP_AUTH_TOKEN` and `ADMIN_AUTH_TOKEN` (each `openssl rand -hex 32`), or `KEBAB_ADMIN_TOKEN_FALLBACK=1`: Docker runs in production mode, where the dashboard refuses the MCP token on its own. Local dev (`npm run dev`) works the same.
+Yes — Docker is supported. `docker build -t doggybrain .` and run with env vars passed via `-e` or `--env-file`. Set both `MCP_AUTH_TOKEN` and `ADMIN_AUTH_TOKEN` (each `openssl rand -hex 32`), or `KEBAB_ADMIN_TOKEN_FALLBACK=1`: Docker runs in production mode, where the dashboard refuses the MCP token on its own. Local dev (`npm run dev`) works the same.
 
 ## Is Doggybrain open source?
 

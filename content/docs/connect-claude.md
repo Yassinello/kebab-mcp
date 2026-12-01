@@ -37,7 +37,7 @@ Add it once and Claude uses your profile, your skills and the Doggybrain rules o
 
 ## 5. Confirming changes to your settings
 
-Claude can propose changes to your settings (an access level, a tool turned on or off, a setting). Nothing changes when it proposes: Claude gives you a link, you read what will change and confirm it in your browser. The link works for 15 minutes.
+Claude can propose changes to your settings (the name of an AI client, a tool turned on or off, your time zone or language). It never changes a client's profile: you do that in [AI clients](/config?tab=devices). Nothing changes when it proposes: Claude gives you a link, you read what will change and confirm it in your browser. The link works for 15 minutes.
 
 ## 6. Other AI clients
 

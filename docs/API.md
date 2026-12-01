@@ -1,16 +1,16 @@
 # Doggybrain — API Reference
 
-Route-by-route reference for all 42 HTTP endpoints under `app/api/**`. This document is the operator-facing counterpart to [CONNECTORS.md](CONNECTORS.md) (tools) and [HOSTING.md](HOSTING.md) (deployment).
+Reference for the HTTP routes under `app/api/**`, grouped by concern. The sections below describe the routes an operator meets; the [route index](#route-index) at the end lists every route handler with its methods, generated from the code (`npm run test:doc-counts` fails when it drifts). This document is the operator-facing counterpart to [CONNECTORS.md](CONNECTORS.md) (tools) and [HOSTING.md](HOSTING.md) (deployment).
 
 ## Conventions
 
 - **Auth gates:** three scopes — `MCP_AUTH_TOKEN` for `/api/[transport]`, the admin cookie (`kebab_admin_token` or the legacy `mymcp_admin_token`) for `/api/admin/*` + `/api/config/*`, per-route tokens for the rest.
 - **Pipeline:** every request-handling route (except `PIPELINE_EXEMPT` ones) composes through `src/core/pipeline.ts` (see [CONNECTORS.md § Pipeline](CONNECTORS.md)). Rate-limit + auth + CSRF + first-run gate + body parse run in one ordered chain.
-- **Rate limits:** `KEBAB_RATE_LIMIT_RPM` (default 60). Per-tenant bucket keying was added in Phase 41. The legacy `MYMCP_RATE_LIMIT_RPM` is still read via the Phase 50 alias fallback.
+- **Rate limits:** `KEBAB_RATE_LIMIT_RPM` (default 60). Per-tenant bucket keying was added in Phase 41. Every `KEBAB_*` variable also accepts its older `MYMCP_*` spelling ([legacy names](LEGACY-NAMES.md)).
 - **Error shape:** 4xx/5xx bodies are plain text unless noted otherwise; the MCP endpoint returns Streamable HTTP. Sanitization strips token values from error messages.
 - **Conditional auth** means the route inspects headers before gating: `/api/config/*` allows unauthenticated GET when `INSTANCE_MODE=showcase` but not when personal.
 
-Routes below are grouped by concern (9 groups).
+Routes below are grouped by concern.
 
 ---
 
@@ -22,7 +22,7 @@ Routes below are grouped by concern (9 groups).
 - **Body:** MCP Streamable HTTP envelope (JSON-RPC 2.0)
 - **Pipeline:** rehydrate → auth → rateLimit → firstRunGate → bodyParse → csrf → handler
 - **Rate limit:** `KEBAB_RATE_LIMIT_RPM` (default 60 per token, per-tenant bucket)
-- **Tenant header:** `x-mymcp-tenant: <id>` optional (Phase 42 — renamed to `x-kebab-tenant` is a Phase 51+ candidate; legacy accepted for the 2-release transition)
+- **Tenant header:** `x-kebab-tenant: <id>` optional (the older `x-mymcp-tenant` is still accepted)
 - **Response:** Streamable HTTP response forwarded from `mcp-handler` 2.x — JSON or a one-event SSE stream
 - **Protocol generations:** 2026-07-28 clients (`server/discover`, per-request `_meta` envelope + `MCP-Protocol-Version` / `Mcp-Method` / `Mcp-Name` headers) and 2025-era clients (`initialize`, served statelessly) on the same URL — see [ADR 0005](adr/0005-mcp-protocol-generation.md)
 - **Example methods:** `tools/list`, `tools/call`, `resources/list`, `resources/read` (Phase 50), `prompts/list`, `prompts/get`
@@ -96,7 +96,7 @@ All routes in this group: admin cookie required (HttpOnly `kebab_admin_token` or
 - **Auth:** admin
 - **Body:** `{ tool: string, params: Record<string, unknown> }`
 - **Pipeline:** same as `[transport]` but bypasses the MCP wrapping — the dashboard uses this to invoke tools on behalf of the logged-in admin.
-- **Tenant:** `x-mymcp-tenant` header for per-tenant scoping.
+- **Tenant:** `x-kebab-tenant` header for per-tenant scoping.
 
 ### GET /api/admin/verify
 
@@ -290,7 +290,7 @@ The dashboard at `/config` is an SPA; these are its data-plane endpoints. All ga
 ### GET /api/config/context
 
 - **Auth:** admin
-- **Response:** current `KEBAB_CONTEXT_PATH` (legacy `MYMCP_CONTEXT_PATH` via alias) + the markdown body of the context file.
+- **Response:** current `KEBAB_CONTEXT_PATH` + the markdown body of the context file.
 
 ### GET|PUT /api/config/env
 
@@ -324,7 +324,7 @@ The dashboard at `/config` is an SPA; these are its data-plane endpoints. All ga
 ### GET /api/config/tool-toggle-list
 
 - **Auth:** admin
-- **Query:** `x-mymcp-tenant` header optional — tenant-scoped toggles since Phase 42.
+- **Query:** `x-kebab-tenant` header optional — tenant-scoped toggles since Phase 42.
 - **Response:** per-connector per-tool enable/disable state.
 
 ### POST /api/config/tool-toggle
@@ -414,7 +414,7 @@ Google OAuth is handled specially (not a regular connector credential form) beca
 - **Rate limit:** Phase 41 added a gate (previously unprotected).
 - **Body:** arbitrary JSON (the sender's shape).
 - **Behavior:** forwards to the connector's `onReceive` handler, which may post to Slack or append to Vault.
-- **Config:** `MYMCP_WEBHOOKS=name1,name2,...` (alias-resolved `KEBAB_WEBHOOKS` in Phase 50+).
+- **Config:** `KEBAB_WEBHOOKS=name1,name2,...` (legacy `MYMCP_WEBHOOKS` still read).
 
 ---
 
@@ -424,13 +424,144 @@ Google OAuth is handled specially (not a regular connector credential form) beca
 
 - **Auth:** `Authorization: Bearer $CRON_SECRET` (what Vercel Cron sends when the project defines `CRON_SECRET`). Without `CRON_SECRET`: loopback requests, and on Vercel the daily Vercel Cron call (user agent `vercel-cron/…`) at most once per 20 h, answered without detail (D-07, `src/core/cron-status.ts`). Each run, and each refused Vercel Cron call, is shown in Settings → Health → Scheduled jobs. Same rules for `/api/cron/update-check`.
 - **Pipeline:** rate-limit gate (Phase 41 — prevents abuse even with the secret).
-- **Behavior:** persists a health-history sample into KV; fires `MYMCP_ERROR_WEBHOOK_URL` alert on degraded state (alias-resolved `KEBAB_ERROR_WEBHOOK_URL`).
+- **Behavior:** persists a health-history sample into KV; fires the `KEBAB_ERROR_WEBHOOK_URL` alert on degraded state.
+
+---
+
+## Route index
+
+<!-- routes:start (generated by scripts/check-doc-counts.ts --write) -->
+
+118 route handlers under `app/`.
+
+| Route | Methods |
+| ----- | ------- |
+| `/.well-known/oauth-authorization-server` | GET, OPTIONS |
+| `/.well-known/oauth-protected-resource` | GET, OPTIONS |
+| `/.well-known/oauth-protected-resource/api/mcp` | GET, OPTIONS |
+| `/api/[transport]` | GET, POST, DELETE |
+| `/api/admin/approvals` | GET |
+| `/api/admin/assistants` | GET |
+| `/api/admin/audit/devices` | GET |
+| `/api/admin/audit/unipile` | GET |
+| `/api/admin/brain/export` | GET, POST |
+| `/api/admin/brain/import` | GET, POST |
+| `/api/admin/browserbase/linkedin-context` | POST |
+| `/api/admin/call` | POST |
+| `/api/admin/connector-status` | GET |
+| `/api/admin/custom-tools` | GET, POST |
+| `/api/admin/custom-tools/[id]` | GET, PUT, DELETE |
+| `/api/admin/custom-tools/[id]/rollback` | POST |
+| `/api/admin/custom-tools/[id]/runs` | GET |
+| `/api/admin/custom-tools/[id]/test` | POST |
+| `/api/admin/custom-tools/[id]/versions` | GET |
+| `/api/admin/devices` | GET, POST, DELETE |
+| `/api/admin/health-history` | GET |
+| `/api/admin/inbox/summary` | GET |
+| `/api/admin/metrics` | GET |
+| `/api/admin/metrics/errors` | GET |
+| `/api/admin/metrics/kv-quota` | GET |
+| `/api/admin/metrics/latency` | GET |
+| `/api/admin/metrics/ratelimit` | GET |
+| `/api/admin/metrics/requests` | GET |
+| `/api/admin/metrics/unipile-quotas` | GET |
+| `/api/admin/metrics/unipile-quotas/summary` | GET |
+| `/api/admin/profiles` | GET, POST |
+| `/api/admin/profiles/[id]` | GET, PATCH, DELETE |
+| `/api/admin/profiles/[id]/diff` | POST |
+| `/api/admin/profiles/[id]/permissions` | GET |
+| `/api/admin/profiles/[id]/preview` | GET |
+| `/api/admin/rate-limits` | GET |
+| `/api/admin/registry/tool-names` | GET |
+| `/api/admin/sign-out` | POST |
+| `/api/admin/stats` | GET |
+| `/api/admin/status` | GET |
+| `/api/admin/unipile/cache/urn` | DELETE |
+| `/api/admin/vault` | GET, POST |
+| `/api/admin/vault/reindex` | GET, POST |
+| `/api/admin/vault/search-eval` | POST |
+| `/api/admin/vault/search-test` | GET |
+| `/api/admin/vault/semantic` | GET, POST |
+| `/api/admin/vault/storage` | GET, POST |
+| `/api/admin/vault/vector-reindex` | GET, POST |
+| `/api/admin/verify` | GET |
+| `/api/approvals/[id]` | POST |
+| `/api/auth/google` | GET |
+| `/api/auth/google/callback` | GET |
+| `/api/config/accounts` | GET, POST, DELETE |
+| `/api/config/accounts/default` | PUT |
+| `/api/config/api-connections` | GET, POST |
+| `/api/config/api-connections/[id]` | GET, PATCH, DELETE |
+| `/api/config/api-connections/[id]/test` | POST |
+| `/api/config/api-tools` | GET, POST |
+| `/api/config/api-tools/[id]` | GET, PATCH, DELETE |
+| `/api/config/api-tools/parse-curl` | POST |
+| `/api/config/api-tools/sample` | POST |
+| `/api/config/auth-token` | GET |
+| `/api/config/available-tools` | GET |
+| `/api/config/context` | GET, PUT |
+| `/api/config/env` | GET, PUT |
+| `/api/config/env-export` | GET |
+| `/api/config/export` | GET, POST |
+| `/api/config/health` | GET |
+| `/api/config/hub` | GET, POST |
+| `/api/config/logs` | GET |
+| `/api/config/memory` | GET, DELETE |
+| `/api/config/profiles` | GET, POST, PUT, DELETE |
+| `/api/config/proposals` | GET |
+| `/api/config/proposals/[id]` | POST |
+| `/api/config/proposals/batch` | POST |
+| `/api/config/sandbox` | POST |
+| `/api/config/skill-rollback` | POST |
+| `/api/config/skill-versions` | GET |
+| `/api/config/skills` | GET, POST |
+| `/api/config/skills-sync-targets` | GET |
+| `/api/config/skills/[id]` | GET, PATCH, DELETE |
+| `/api/config/skills/[id]/export` | GET |
+| `/api/config/skills/[id]/files` | GET, PUT |
+| `/api/config/skills/[id]/refresh` | POST |
+| `/api/config/skills/[id]/sync` | POST |
+| `/api/config/skills/bundle-import` | POST |
+| `/api/config/skills/export-all` | GET |
+| `/api/config/skills/import` | POST |
+| `/api/config/skills/relay-master` | GET |
+| `/api/config/skills/templates` | GET, POST |
+| `/api/config/storage-status` | GET |
+| `/api/config/tool-schema` | GET |
+| `/api/config/tool-toggle` | POST |
+| `/api/config/tool-toggle-list` | GET |
+| `/api/config/update` | GET, POST |
+| `/api/config/usage` | GET |
+| `/api/cron/health` | GET |
+| `/api/cron/update-check` | GET |
+| `/api/health` | GET |
+| `/api/oauth/authorize` | POST |
+| `/api/oauth/register` | POST, OPTIONS |
+| `/api/oauth/revoke` | POST, OPTIONS |
+| `/api/oauth/token` | POST, OPTIONS |
+| `/api/projections/[format]` | GET |
+| `/api/setup/save` | POST |
+| `/api/setup/test` | POST |
+| `/api/skills/bundle` | GET |
+| `/api/storage/import` | POST |
+| `/api/storage/migrate` | POST |
+| `/api/storage/status` | GET |
+| `/api/unipile/webhook` | POST |
+| `/api/webhook/[name]` | POST |
+| `/api/welcome/claim` | POST |
+| `/api/welcome/device-claim` | POST |
+| `/api/welcome/init` | POST |
+| `/api/welcome/starter-skills` | GET, POST |
+| `/api/welcome/status` | GET |
+| `/api/welcome/test-mcp` | POST |
+
+<!-- routes:end -->
 
 ---
 
 ## See also
 
-- [CONNECTORS.md](CONNECTORS.md) — the 14 connectors + 86 tools, plus the Pipeline conceptual model.
+- [CONNECTORS.md](CONNECTORS.md) — the connectors and their tools, plus the Pipeline conceptual model.
 - [CONNECTOR-AUTHORING.md](CONNECTOR-AUTHORING.md) — zero-to-live walkthrough for adding your own.
 - [HOSTING.md](HOSTING.md) — deployment modes + degraded-mode contract.
 - [TROUBLESHOOTING.md](TROUBLESHOOTING.md) — FAQ + the 17 catalogued bugs from v0.10 hardening.
@@ -439,4 +570,4 @@ Google OAuth is handled specially (not a regular connector credential form) beca
 
 ---
 
-_Last updated: Phase 50 (v0.12). This is a living document — rough edges are filed as issues rather than blocking releases._
+_This is a living document — rough edges are filed as issues rather than blocking releases._

@@ -78,7 +78,7 @@ describe("/api/health enrichment (OBS-01, SAFE-02)", () => {
     expect(Array.isArray(body.warnings)).toBe(true);
     expect(body.warnings.length).toBe(1);
     expect(body.warnings[0].code).toBe("DESTRUCTIVE_ENV_VAR_ACTIVE");
-    expect(body.warnings[0].var).toBe("MYMCP_RECOVERY_RESET");
+    expect(body.warnings[0].var).toBe("KEBAB_RECOVERY_RESET");
     expect(body.warnings[0].message).toContain("MYMCP_RECOVERY_RESET");
   });
 

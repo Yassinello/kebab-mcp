@@ -144,6 +144,22 @@ describe("webhook connector activation", () => {
     } as unknown as NodeJS.ProcessEnv);
     expect(result.active).toBe(true);
   });
+
+  it("is active when KEBAB_WEBHOOKS is set (gate env or config)", async () => {
+    const { webhookConnector } = await import("@/connectors/webhook/manifest");
+    expect(
+      webhookConnector.isActive!({ KEBAB_WEBHOOKS: "stripe" } as unknown as NodeJS.ProcessEnv)
+        .active
+    ).toBe(true);
+    const saved = process.env.KEBAB_WEBHOOKS;
+    process.env.KEBAB_WEBHOOKS = "stripe";
+    try {
+      expect(webhookConnector.isActive!({} as NodeJS.ProcessEnv).active).toBe(true);
+    } finally {
+      if (saved === undefined) delete process.env.KEBAB_WEBHOOKS;
+      else process.env.KEBAB_WEBHOOKS = saved;
+    }
+  });
 });
 
 describe("webhook API route", () => {

@@ -35,7 +35,7 @@ Pick option 1 unless you're explicitly building a static showcase. See the [Stor
 Cause: the request didn't carry a valid token. Fix:
 
 - Browser dashboard: visit `/config?token=YOUR_ADMIN_KEY` once. Doggybrain sets a cookie and you can navigate normally afterward.
-- MCP client: sign in again from the client (Claude, ChatGPT, Cursor, Claude Code), or check that it sends its device token as `Authorization: Bearer <token>`. A key in the URL (`?token=`) is refused on `/api/mcp`; a client that only accepts a URL can go through `npx mcp-remote <url> --header`. A revoked device stops working at once.
+- MCP client: sign in again from the client (Claude, ChatGPT, Cursor, Claude Code), or check that it sends its key as `Authorization: Bearer <token>`. A key in the URL (`?token=`) is refused on `/api/mcp`; a client that only accepts a URL can go through `npx mcp-remote <url> --header`. A revoked client stops working at once.
 
 ## "Admin auth misconfigured" on /config (Docker)
 
@@ -63,7 +63,7 @@ Cause: complex pages exceed the 60s Vercel function timeout. Fix: bump `BROWSER_
 
 ## Tool calls succeed but return empty content
 
-Likely the connector's underlying API hit a transient error and the handler swallowed it. Check **Activity** for the most recent call (tick **Errors only**), or **Settings → Health → Technical logs** for the error message. If logs aren't useful, increase `MYMCP_LOG_LEVEL=debug` and reproduce.
+Likely the connector's underlying API hit a transient error and the handler swallowed it. Check **Activity** for the most recent call (tick **Errors only**), or **Settings → Health → Technical logs** for the error message. If logs aren't useful, set `KEBAB_DEBUG=1` for debug logs and reproduce.
 
 ## "Test connection" fails right after I save (Missing X)
 

@@ -35,13 +35,17 @@ describe("env-safety (SAFE-01)", () => {
     const names = DESTRUCTIVE_ENV_VARS.map((v) => v.name).sort();
     expect(names).toEqual(
       [
-        "MYMCP_ALLOW_EPHEMERAL_SECRET",
-        "MYMCP_DEBUG_LOG_SECRETS",
-        "MYMCP_RATE_LIMIT_INMEMORY",
-        "MYMCP_RECOVERY_RESET",
-        "MYMCP_SKIP_TOOL_TOGGLE_CHECK",
+        "KEBAB_ALLOW_EPHEMERAL_SECRET",
+        "KEBAB_DEBUG_LOG_SECRETS",
+        "KEBAB_RATE_LIMIT_INMEMORY",
+        "KEBAB_RECOVERY_RESET",
+        "KEBAB_SKIP_TOOL_TOGGLE_CHECK",
       ].sort()
     );
+    // Shown as KEBAB_*, the legacy MYMCP_* spelling named alongside.
+    for (const v of DESTRUCTIVE_ENV_VARS) {
+      expect(v.legacyName).toBe(v.name.replace(/^KEBAB_/, "MYMCP_"));
+    }
     // Every entry has the required shape
     for (const v of DESTRUCTIVE_ENV_VARS) {
       expect(typeof v.name).toBe("string");
@@ -64,7 +68,9 @@ describe("env-safety (SAFE-01)", () => {
     const { getActiveDestructiveVars } = await import("@/core/env-safety");
     const active = getActiveDestructiveVars();
     expect(active.length).toBe(1);
-    expect(active[0]!.var.name).toBe("MYMCP_RECOVERY_RESET");
+    // Set through the legacy spelling: still detected, shown as KEBAB_*.
+    expect(active[0]!.var.name).toBe("KEBAB_RECOVERY_RESET");
+    expect(active[0]!.var.legacyName).toBe("MYMCP_RECOVERY_RESET");
     expect(active[0]!.value).toBe("<set>");
     expect(active[0]!.allowed).toBe(false);
   });
