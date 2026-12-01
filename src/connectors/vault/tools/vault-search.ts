@@ -58,6 +58,8 @@ async function resolveProvenance(
   );
 }
 
+const round3 = (x: number) => Math.round(x * 1000) / 1000;
+
 function textResult(body: unknown) {
   return { content: [{ type: "text" as const, text: JSON.stringify(body, null, 2) }] };
 }
@@ -92,9 +94,11 @@ function resultOf(h: HybridHit, terms: ReturnType<typeof queryTerms>, weak = fal
 
 /**
  * MSR-01 / MSR-03 / MSR-04 / MSR-05 / MSR-06: the search index — keywords,
- * plus meaning when it is on — and the relevance threshold: below it,
- * "Nothing relevant found." with ≤ 3 weak leads when meaning was searched
- * too, or the results flagged `confidence: "low"` with keywords only.
+ * plus meaning when it is on — and the relevance gate: below it,
+ * "Nothing relevant found." with ≤ 3 weak leads when meaning decides, or
+ * the results flagged `confidence: "low"` with keywords only. Every index
+ * answer carries `signals: { coverage, similarity, threshold }` (numbers;
+ * similarity and threshold null when meaning does not decide).
  * Returns a `Fallback` when the index cannot answer (not built yet,
  * unavailable, or a query of stopwords only) — the caller then uses the
  * legacy search.
@@ -163,6 +167,12 @@ async function searchIndex(params: SearchParams, limit: number, page: number) {
         ? "Search by meaning is on but not set up: these results come from keywords only."
         : null;
   const mode = answerMode(found);
+  // v0.1.34 (additive): the numbers behind the relevance decision, to calibrate from a client.
+  const signals = {
+    coverage: round3(found.signals.coverage),
+    similarity: found.signals.similarity === null ? null : round3(found.signals.similarity),
+    threshold: found.signals.threshold,
+  };
   if (mode === "low" && found.hits.length > 0) {
     // Keywords only, below the threshold: the results anyway (never an empty
     // answer when notes match), flagged low confidence.
@@ -174,6 +184,7 @@ async function searchIndex(params: SearchParams, limit: number, page: number) {
       engine: engineLabel,
       confidence: "low" as const,
       note: note ? `${LOW_CONFIDENCE_NOTE} ${note}` : LOW_CONFIDENCE_NOTE,
+      signals,
       results: found.hits.map((h) => resultOf(h, terms, true)),
     };
   }
@@ -187,6 +198,7 @@ async function searchIndex(params: SearchParams, limit: number, page: number) {
       ...(note ? { note } : {}),
       relevant: false,
       message: "Nothing relevant found.",
+      signals,
       results: [],
       // Owner decision 4: at most 3 weak leads, labelled as such.
       ...(page === 1 && found.weakLeads.length
@@ -205,6 +217,7 @@ async function searchIndex(params: SearchParams, limit: number, page: number) {
     method: "index" as const,
     engine: engineLabel,
     ...(note ? { note } : {}),
+    signals,
     results: found.hits.map((h) => resultOf(h, terms)),
   };
 }

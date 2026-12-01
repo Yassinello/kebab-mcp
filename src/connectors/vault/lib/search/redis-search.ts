@@ -36,10 +36,12 @@
  *     is checked again (key prefix and `tenant` field) before it is used.
  *
  * Scores: `$ann` returns a similarity between 0 and 1, higher is closer
- * (ann.mdx). The docs do not give the formula; we assume Upstash's usual
- * dense normalisation (1 + cosine) / 2, the scale of the Upstash Vector
- * provider with the same OpenAI model, so the provisional threshold is the
- * same (`DEFAULT_MIN_SIMILARITY.redis` in `semantic.ts`).
+ * (ann.mdx, re-checked 01/12/2026: still no formula, and "no score
+ * threshold"). We assume Upstash's usual dense normalisation
+ * (1 + cosine) / 2, the documented scale of Upstash Vector with the same
+ * OpenAI model, so the provisional threshold is the same
+ * (`REDIS_MIN_SIMILARITY` in `semantic.ts`, recalibrated per instance by
+ * Measure → "Use it").
  */
 import { createHash, randomBytes } from "node:crypto";
 import type { RawRedis } from "@/core/kv-store";

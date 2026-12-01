@@ -467,6 +467,8 @@ export function createVectorEngine(deps: VectorEngineDeps): VectorEngine {
             advanced++;
           }
           cursor += advanced;
+          // Save as we go: the screen's counts (notes, passages) move during a long step.
+          if (advanced > 0) await saveShards(kv, maps, dirty);
           if (paused || job.full) break;
         }
       } catch (err) {

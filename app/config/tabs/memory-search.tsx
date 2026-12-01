@@ -20,7 +20,13 @@
  * - "Test a search": the first results and which engine found each one, or
  *   "Nothing relevant found" with the weak leads (keywords + meaning), or
  *   the results flagged low confidence (keywords only).
- * - "Measure on your own questions": metrics only (MSR-08).
+ * - "Measure on your own questions": metrics only (MSR-08). v0.1.34: a
+ *   resumable job on the server — progress ("Question 12 of 30", per
+ *   engine, time left), it goes on when the page is closed, and the numbers
+ *   of each question (rank found, similarity, coverage) in a folded table.
+ * - v0.1.34: the meaning index builds on the server (the page only follows
+ *   its progress); the built-in provider shows no daily-updates figure
+ *   (an Upstash Vector limit) and one passage count everywhere.
  *
  * UX 2026-11: a "How search works" explainer first, then the status (what
  * is on, notes indexed, last update, health), then the actions. Opening the
@@ -97,11 +103,41 @@ interface EvalEngine {
   latency: { p50: number; p95: number };
 }
 
+interface QuestionRow {
+  expected: boolean;
+  category: string;
+  results: Array<{
+    rank: number | null;
+    similarity: number | null;
+    coverage: number | null;
+    mode: "relevant" | "nothing" | "low" | null;
+  }>;
+}
+
 interface StoredEval {
   at: string;
   questions: number;
   engines: EvalEngine[];
   suggestedMinSimilarity: number | null;
+  minSimilarity?: number;
+  /** Per question, in the order pasted: numbers only. */
+  perQuestion?: QuestionRow[];
+}
+
+/** A Measure run in progress (`/api/admin/vault/search-eval`). */
+export interface EvalJobView {
+  id: string;
+  status: "running" | "failed" | "done";
+  startedAt: string;
+  updatedAt: string;
+  done: number;
+  total: number;
+  questions: number;
+  engine: string | null;
+  question: number;
+  engines: string[];
+  etaMs: number | null;
+  error: string | null;
 }
 
 interface SemanticState {
@@ -326,10 +362,12 @@ function ProgressBar({
   total,
   label,
   walker = false,
+  unit = "notes",
 }: {
   done: number;
   total: number;
   label: string;
+  unit?: string;
   /** César walks along the bar (meaning index), fetching notes. */
   walker?: boolean;
 }) {
@@ -356,9 +394,82 @@ function ProgressBar({
         <div className="h-full bg-accent" style={{ width: `${value}%` }} />
       </div>
       <p className="mt-1 text-xs text-text-dim">
-        {done} of {total} notes · {value} %
+        {done} of {total} {unit} · {value} %
       </p>
     </div>
+  );
+}
+
+const num = (x: number | null) => (x === null ? "–" : x.toFixed(3));
+
+/**
+ * v0.1.34: the numbers of each question of the last measure (in the order
+ * pasted; never the question): where the expected note came, and the two
+ * signals the relevance decision uses — to calibrate the strictness.
+ */
+export function PerQuestion({
+  rows,
+  engines,
+  threshold,
+}: {
+  rows: QuestionRow[];
+  engines: string[];
+  threshold: number | null;
+}) {
+  const hybrid = engines.length - 1;
+  return (
+    <details className="text-xs" data-testid="search-eval-questions">
+      <summary className="cursor-pointer text-text-dim">Per question ({rows.length})</summary>
+      <p className="mt-1 text-[11px] text-text-muted">
+        In the order you pasted them. “Found at”: where the expected note came (– = not in the first
+        10, or no answer expected). Meaning: the closest passage
+        {threshold !== null ? ` (strictness ${threshold})` : ""}; words: the share of the
+        question&apos;s words in the best note.
+      </p>
+      <div className="mt-1 overflow-x-auto">
+        <table className="w-full">
+          <thead>
+            <tr className="text-left text-text-muted">
+              <th className="py-1 pr-2 font-medium">#</th>
+              <th className="py-1 pr-2 font-medium">Answer in notes</th>
+              {engines.map((e) => (
+                <th key={e} className="py-1 pr-2 font-medium">
+                  Found at ({e})
+                </th>
+              ))}
+              <th className="py-1 pr-2 font-medium">Meaning</th>
+              <th className="py-1 pr-2 font-medium">Words</th>
+              <th className="py-1 pr-2 font-medium">Answer</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r, i) => {
+              const last = r.results[hybrid];
+              return (
+                <tr key={i} className="border-t border-border">
+                  <td className="py-1 pr-2">{i + 1}</td>
+                  <td className="py-1 pr-2">{r.expected ? "yes" : "no"}</td>
+                  {r.results.map((x, j) => (
+                    <td key={j} className="py-1 pr-2">
+                      {x.rank ?? "–"}
+                    </td>
+                  ))}
+                  <td className="py-1 pr-2">{num(last?.similarity ?? null)}</td>
+                  <td className="py-1 pr-2">{num(last?.coverage ?? null)}</td>
+                  <td className="py-1 pr-2">
+                    {last?.mode === "nothing"
+                      ? "nothing relevant"
+                      : last?.mode === "low"
+                        ? "low confidence"
+                        : "answered"}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </details>
   );
 }
 
@@ -375,7 +486,10 @@ export function MemorySearchSection() {
   const [query, setQuery] = useState("");
   const [test, setTest] = useState<TestResult | null>(null);
   const [questions, setQuestions] = useState("");
+  const [evalJob, setEvalJob] = useState<EvalJobView | null>(null);
+  const [watching, setWatching] = useState(false);
   const indexing = useRef(false);
+  const measuring = useRef(false);
   const building = useRef(false);
   const mounted = useRef(true);
 
@@ -392,26 +506,82 @@ export function MemorySearchSection() {
     }
   }, []);
 
-  /** Run indexing steps of the meaning index while this page is open. */
+  /**
+   * v0.1.34: start (or resume) the meaning indexing — one step here, then
+   * the server goes on by itself, page open or not — and follow its
+   * progress while this page is open.
+   */
   const continueIndexing = useCallback(
     async (restart = false) => {
       if (indexing.current) return;
       indexing.current = true;
-      setBusy("vector");
+      setWatching(true);
       try {
-        for (let i = 0; i < 40 && mounted.current; i++) {
-          const r = await call<{ progress: Progress & { pausedUntil?: number; full?: boolean } }>(
-            "/api/admin/vault/vector-reindex",
-            { method: "POST", body: JSON.stringify({ restart: restart && i === 0 }) }
-          );
-          await load();
-          if (r.progress.finished || r.progress.pausedUntil || r.progress.full) break;
+        const r = await call<{ progress: Progress & { pausedUntil?: number; full?: boolean } }>(
+          "/api/admin/vault/vector-reindex",
+          { method: "POST", body: JSON.stringify({ restart }) }
+        );
+        let d = await load();
+        let done = Boolean(r.progress.finished || r.progress.pausedUntil || r.progress.full);
+        for (let i = 0; !done && i < 360 && mounted.current; i++) {
+          await sleep(5000);
+          if (!mounted.current) break;
+          d = await load();
+          const v = d?.vector;
+          done =
+            !v ||
+            v.state === "ready" ||
+            Boolean(v.full) ||
+            Boolean(v.job?.pausedUntil) ||
+            Boolean(v.lastError);
         }
       } catch (err) {
         setError(err instanceof Error ? err.message : "Indexing stopped.");
       } finally {
         indexing.current = false;
-        if (mounted.current) setBusy(null);
+        if (mounted.current) setWatching(false);
+      }
+    },
+    [load]
+  );
+
+  /**
+   * v0.1.34: follow a Measure run (it goes on on the server); resume it
+   * when it has not moved for a while (closed page, lost background step).
+   */
+  const followEval = useCallback(
+    async (first: EvalJobView | null) => {
+      if (measuring.current) return;
+      measuring.current = true;
+      let job = first;
+      try {
+        while (job && job.status === "running" && mounted.current) {
+          setEvalJob(job);
+          await sleep(2000);
+          if (!mounted.current) break;
+          const r = await call<{ job: EvalJobView | null }>("/api/admin/vault/search-eval");
+          job = r.job;
+          if (job?.status === "running" && Date.now() - Date.parse(job.updatedAt) > 60_000) {
+            const s = await call<{ job: EvalJobView | null }>("/api/admin/vault/search-eval", {
+              method: "POST",
+              body: JSON.stringify({ action: "step" }),
+            });
+            job = s.job;
+          }
+        }
+        if (!mounted.current) return;
+        setEvalJob(job && job.status === "failed" ? job : null);
+        if (job?.status === "failed") {
+          setError(`The measurement stopped: ${job.error ?? "error"}`);
+        } else if (first) {
+          setInfo("Measured. The numbers are below.");
+        }
+        await load();
+      } catch (err) {
+        if (mounted.current)
+          setError(err instanceof Error ? err.message : "The measurement failed.");
+      } finally {
+        measuring.current = false;
       }
     },
     [load]
@@ -504,13 +674,20 @@ export function MemorySearchSection() {
       const lex = d?.lexical;
       if (lex && !lex.ready && !lex.job?.pausedUntil) await buildKeywords(false);
       else if (lex?.ready && isStale(lex.syncedAt ?? lex.builtAt)) await syncKeywords(true);
+      // A Measure run started earlier (maybe from another visit) is followed.
+      try {
+        const m = await call<{ job: EvalJobView | null }>("/api/admin/vault/search-eval");
+        if (m.job?.status === "running") void followEval(m.job);
+      } catch {
+        // silent-swallow-ok: the Measure section works without it.
+      }
       const v = d?.vector;
-      if (v && v.state !== "ready" && !v.job?.pausedUntil) await continueIndexing();
+      if (v && v.state !== "ready" && !v.job?.pausedUntil && !v.full) await continueIndexing();
     })();
     return () => {
       mounted.current = false;
     };
-  }, [load, continueIndexing, buildKeywords, syncKeywords]);
+  }, [load, continueIndexing, buildKeywords, syncKeywords, followEval]);
 
   const post = async (body: unknown, label: string, done: string) => {
     setBusy(label);
@@ -625,17 +802,33 @@ export function MemorySearchSection() {
     setError(null);
     setInfo(null);
     try {
-      await call("/api/admin/vault/search-eval", {
+      const r = await call<{ job: EvalJobView | null }>("/api/admin/vault/search-eval", {
         method: "POST",
         body: JSON.stringify({ questions: parsed }),
       });
-      setInfo("Measured. The numbers are below.");
+      setBusy(null);
+      if (r.job?.status === "running") await followEval(r.job);
+      else {
+        setInfo("Measured. The numbers are below.");
+        await load();
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "The measurement failed.");
     } finally {
       setBusy(null);
-      await load();
     }
+  };
+
+  const cancelEval = async () => {
+    try {
+      await call("/api/admin/vault/search-eval", {
+        method: "POST",
+        body: JSON.stringify({ action: "cancel" }),
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not stop the measurement.");
+    }
+    setEvalJob(null);
   };
 
   if (loadError && !state) {
@@ -864,10 +1057,13 @@ export function MemorySearchSection() {
                     tip={<InfoTip term="Passages">{TERMS.passages}</InfoTip>}
                   />
                   <Stat label="Last update" value={when(vector.syncedAt)} />
-                  <Stat
-                    label="Updates today"
-                    value={`${vector.quota.used} of ${vector.quota.budget}`}
-                  />
+                  {/* The daily budget of updates is an Upstash Vector limit, not the built-in one's. */}
+                  {vector.provider !== "redis" && (
+                    <Stat
+                      label="Updates today"
+                      value={`${vector.quota.used} of ${vector.quota.budget}`}
+                    />
+                  )}
                 </dl>
                 {vector.state !== "ready" && !vector.full && (
                   <>
@@ -880,9 +1076,7 @@ export function MemorySearchSection() {
                     <p className="text-xs text-text-dim">
                       {paused
                         ? `Paused for today (the daily budget of ${vector.quota.budget} updates is used); it continues on its own${eta ? `, ${eta} left` : ""}.`
-                        : eta
-                          ? `Indexing: ${eta} left while this page is open. Searches already use what is indexed.`
-                          : "Indexing…"}
+                        : `Indexing${eta ? `: ${eta} left` : "…"}. It goes on on the server, so you can close this page. Searches already use what is indexed.`}
                     </p>
                   </>
                 )}
@@ -906,10 +1100,10 @@ export function MemorySearchSection() {
                   <button
                     type="button"
                     onClick={() => void continueIndexing(false)}
-                    disabled={busy !== null || Boolean(paused)}
+                    disabled={busy !== null || watching || Boolean(paused)}
                     className={BTN}
                   >
-                    {busy === "vector" ? "Indexing…" : "Continue indexing"}
+                    {watching ? "Indexing on the server…" : "Continue indexing"}
                   </button>
                   <button
                     type="button"
@@ -1072,11 +1266,12 @@ export function MemorySearchSection() {
               <>
                 <p className="text-xs text-text-muted" data-testid="builtin-health">
                   Built in, in your Upstash Redis
-                  {builtin.health
-                    ? ` · ${builtin.health.documents} of ${builtin.capacity.toLocaleString("en")} passages stored`
+                  {/* One count everywhere: the passages stored, as the meaning index card says. */}
+                  {vector || builtin.health
+                    ? ` · ${vector ? vector.passages : builtin.health!.documents} of ${builtin.capacity.toLocaleString("en")} passages stored`
                     : ""}
                   {builtin.health && builtin.health.pending > 0
-                    ? ` · Upstash is computing the meaning of ${builtin.health.pending} more`
+                    ? ` · Upstash is still computing the meaning of ${builtin.health.pending} of them`
                     : ""}
                   .
                 </p>
@@ -1351,7 +1546,8 @@ export function MemorySearchSection() {
         </h2>
         <p className="text-xs text-text-dim">
           Paste up to 60 questions with the note that answers each one (or null when the answer is
-          not in your notes). Only numbers come back; the questions are not kept. Example:{" "}
+          not in your notes). Only numbers come back; the questions are kept only while the measure
+          runs (it goes on on the server if you leave this page). Example:{" "}
           <code className="break-all">
             [{"{"}&quot;question&quot;: &quot;When is the party?&quot;, &quot;expected&quot;:
             &quot;Events/party.md&quot;{"}"}]
@@ -1370,12 +1566,44 @@ export function MemorySearchSection() {
           />
           <button
             type="submit"
-            disabled={!questions.trim() || busy !== null}
+            disabled={!questions.trim() || busy !== null || evalJob?.status === "running"}
             className="text-xs font-medium px-3 py-1.5 rounded-md border border-border hover:bg-bg-muted disabled:opacity-60"
           >
-            {busy === "eval" ? "Measuring…" : "Measure"}
+            {busy === "eval"
+              ? "Starting…"
+              : evalJob?.status === "running"
+                ? "Measuring…"
+                : "Measure"}
           </button>
         </form>
+        {evalJob?.status === "running" && (
+          <div className="space-y-2" data-testid="search-eval-progress" role="status">
+            <p className="text-xs text-text-dim">
+              {evalJob.engine
+                ? `Question ${evalJob.question} of ${evalJob.questions} · ${evalJob.engine}${
+                    evalJob.engines.length > 1
+                      ? ` (${evalJob.engines.indexOf(evalJob.engine) + 1} of ${evalJob.engines.length})`
+                      : ""
+                  }`
+                : "Finishing…"}
+              {formatEta(evalJob.etaMs) ? ` · ${formatEta(evalJob.etaMs)} left` : ""}. It goes on on
+              the server, so you can leave this page.
+            </p>
+            <ProgressBar
+              done={evalJob.done}
+              total={evalJob.total}
+              label="Measure"
+              unit="searches"
+            />
+            <button
+              type="button"
+              onClick={() => void cancelEval()}
+              className="text-xs font-medium px-2 py-1 rounded-md border border-border hover:bg-bg-muted"
+            >
+              Stop
+            </button>
+          </div>
+        )}
         {state.lastEval && (
           <div className="space-y-2" data-testid="search-last-eval">
             <p className="text-xs text-text-muted">
@@ -1410,6 +1638,13 @@ export function MemorySearchSection() {
               “Wrong answers”: questions without an answer in your notes that still got results
               presented as relevant. “Low confidence”: results given with a warning.
             </p>
+            {state.lastEval.perQuestion && state.lastEval.perQuestion.length > 0 && (
+              <PerQuestion
+                rows={state.lastEval.perQuestion}
+                engines={state.lastEval.engines.map((e) => e.engine)}
+                threshold={state.lastEval.minSimilarity ?? null}
+              />
+            )}
             {on && state.lastEval.suggestedMinSimilarity !== null && (
               <div className="flex flex-wrap items-center gap-2 text-xs">
                 <span className="text-text-dim">

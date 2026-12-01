@@ -13,15 +13,22 @@ npm run eval:search             # the table below
 npm run eval:search -- --misses # plus the questions each engine misses at 5
 ```
 
-- `search/vault/` — 62 fictional notes, French and English: long meeting
+- `search/vault/` — 71 fictional notes, French and English: long meeting
   notes (comité produit, board, rétro, customer call, atelier pricing,
   journée stratégie, all-hands…), LinkedIn-style posts, people, projects,
   journal, clippings under `Raw/` (`provenance: external`), an agent's note,
   and distractors that mention every topic in passing (weekly reviews, a
-  todo list).
-- `search/questions.json` — 103 questions: 64 same-language, 4 paraphrases,
-  27 cross-language (FR question → EN note or the reverse) and 8 negatives
-  (the answer is not in the vault). `expected` is a path, a list of
+  todo list). Since v0.1.34 also a `Wiki/` (a person's page, a project's
+  page) and two series of near-identical meetings (four EN customer syncs,
+  three FR weekly points) that mention that person and project again and
+  again.
+- `search/questions.json` — 117 questions: 68 same-language, 4 paraphrases,
+  36 cross-language (FR question → EN note or the reverse) and 9 negatives
+  (the answer is not in the vault). Two categories target known misses of
+  real vaults: `entity hub` (6: "who is <person>", "what is <project>" —
+  the person's or project's own page must beat the meeting notes that
+  mention it) and `meeting series` (7: one specific meeting among similar
+  ones, asked in the other language). `expected` is a path, a list of
   acceptable paths, or `null`.
 - `search-eval.test.ts` runs in `npm test`: the index must not regress
   against the legacy engines (by more than two questions on a recall figure;
@@ -102,6 +109,42 @@ engine (meaning "on"), the 8 negatives answer "Nothing relevant found.".
 CI also fuses the index with a vector engine fed by a deterministic fake
 embedder (bag of stems, no meaning: plumbing only) and checks that recall
 and the threshold hold.
+
+### v0.1.34: meaning decides, score fusion, entity boost
+
+Three changes (`hybrid.ts`, `fusion.ts`):
+
+- **Relevance gate**: with search by meaning on and answering, the best
+  similarity decides; keywords coverage only rescues a near-quote
+  (≥ 0.8). Keywords only: unchanged (coverage ≥ 0.35, else low confidence).
+- **Fusion**: a 50/50 combination of the two engines' scores normalised
+  within the query (keywords: BM25 / best; meaning: min–max of the
+  similarities), at note level, instead of RRF k = 60 (ranks only).
+- **Entity boost**: +0.15 (on a 0–1 scale) for a note whose file name or
+  title the question names in full (half for a capitalised partial match).
+
+`npm run eval:search` (117 questions) — before (v0.1.33) → after. "toy
+bilingual" is the fake embedder plus a small FR/EN lexicon
+(`bilingualEmbedder`): a stand-in for a multilingual model, so CI can see
+the fusion work on cross-language questions; its numbers say nothing about
+a real model. Thresholds: 0.65 before, 0.665 after (recalibrated like
+Measure does, just above the best negative, since meaning now decides).
+
+| Engine              | R@1         | R@5         | MRR         | entity hub R@1 | meeting series R@1 | Negatives answered |
+| ------------------- | ----------- | ----------- | ----------- | -------------- | ------------------ | ------------------ |
+| keywords            | 82 % → 84 % | 93 % → 94 % | 0.87 → 0.88 | 67 % → 100 %   | 29 % → 29 %        | 0 / 9 (low: 8)     |
+| keywords + fake     | 75 % → 81 % | 91 % → 89 % | 0.81 → 0.85 | 50 % → 100 %   | 29 % → 29 %        | 1 → 0 / 9          |
+| keywords + toy bil. | 80 % → 86 % | 94 % → 94 % | 0.86 → 0.90 | 50 % → 100 %   | 71 % → 86 %        | 1 → 0 / 9          |
+
+Reading: RRF made the hybrid *worse* than keywords alone at rank 1 (75 %
+and 80 % vs 82 %); the score fusion makes meaning count (toy: 86 % at
+rank 1). With meaning deciding, positives whose similarity is under the
+threshold come back as "Nothing relevant found." with three weak leads
+(57 of 117 with the toy embedder, whose similarities barely separate
+answers from non-answers; the fake loses 4 points of R@5 that way) — a
+real model separates far better, but the threshold must be checked on
+real questions: Measure now shows each question's similarity and
+coverage.
 
 ### Bake-off of the embedding providers (MSR-08)
 

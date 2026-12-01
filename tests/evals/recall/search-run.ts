@@ -25,12 +25,27 @@ async function main() {
     for (const [name, f] of [
       ["keywords + threshold", engines.keywords],
       ["keywords + fake vectors (CI plumbing only)", engines.fakeHybrid],
+      ["keywords + toy bilingual vectors", engines.toyHybrid],
     ] as const) {
       const r = await evaluateEngine(name, questions, f);
       const pct = (x: number) => `${(x * 100).toFixed(0)} %`;
+      const cats = Object.entries(r.byCategory)
+        .map(([k, m]) => `${k} R@1 ${pct(m.r1)} R@5 ${pct(m.r5)} (n ${m.n})`)
+        .join("; ");
       console.log(
-        `\n${name}: R@1 ${pct(r.overall.r1)}, R@5 ${pct(r.overall.r5)}, R@10 ${pct(r.overall.r10)}, MRR ${r.overall.mrr.toFixed(2)}; negatives: ${r.falsePositives} confident, ${r.lowConfidence} low confidence, ${r.nothing} "nothing relevant" (of ${r.negatives}); below the threshold on ${r.signals.filter((x) => !x.relevant).length} questions`
+        `\n${name}: R@1 ${pct(r.overall.r1)}, R@5 ${pct(r.overall.r5)}, R@10 ${pct(r.overall.r10)}, MRR ${r.overall.mrr.toFixed(2)}; negatives: ${r.falsePositives} confident, ${r.lowConfidence} low confidence, ${r.nothing} "nothing relevant" (of ${r.negatives}); below the threshold on ${r.signals.filter((x) => !x.relevant).length} questions\n  ${cats}`
       );
+      if (process.argv.includes("--misses")) {
+        questions.forEach((q, i) => {
+          const rank = r.ranks[i] ?? null;
+          if (q.expected !== null && (rank === null || rank > 1)) {
+            console.log(`  - rank ${rank ?? "–"}: ${q.question} → ${String(q.expected)}`);
+          }
+          if (q.expected === null && r.signals[i]!.relevant) {
+            console.log(`  - answered (negative): ${q.question}`);
+          }
+        });
+      }
     }
     if (process.argv.includes("--misses")) {
       for (const r of reports) {

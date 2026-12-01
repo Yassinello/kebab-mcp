@@ -40,7 +40,8 @@ vi.mock("@/connectors/vault/lib/search/credentials", () => ({
 import { GET, POST } from "../../app/api/admin/vault/semantic/route";
 import { POST as STEP } from "../../app/api/admin/vault/vector-reindex/route";
 import { GET as TEST } from "../../app/api/admin/vault/search-test/route";
-import { POST as EVAL } from "../../app/api/admin/vault/search-eval/route";
+import { POST as EVAL, GET as EVAL_GET } from "../../app/api/admin/vault/search-eval/route";
+import { POST as CONTINUE } from "../../app/api/admin/vault/continue/route";
 import { kvVaultBackend } from "@/connectors/vault/lib/kv-backend";
 import { getVaultSearchEngine } from "@/connectors/vault/lib/select";
 import { clearSearchIndexCache } from "@/connectors/vault/lib/search/lexical";
@@ -160,10 +161,27 @@ describe("/api/admin/vault/semantic", () => {
         ],
       })
     );
-    const evb = (await ev.json()) as { engines: Array<{ engine: string }> };
+    const evb = (await ev.json()) as {
+      engines: Array<{ engine: string }>;
+      job: { status: string; done: number; total: number };
+    };
     expect(evb.engines.map((e) => e.engine)).toEqual(["keywords", "keywords + meaning"]);
+    expect(evb.job).toMatchObject({ status: "done", done: 4, total: 4 });
     expect(JSON.stringify(evb)).not.toContain("Physiotherapy exercises");
     expect(mem.map.has("vsearch:eval:last")).toBe(true);
+    // v0.1.34: the job (and its questions) is gone; per-question numbers are kept, no text.
+    expect(mem.map.has("vsearch:eval:job")).toBe(false);
+    const last = JSON.parse(mem.map.get("vsearch:eval:last")!) as {
+      perQuestion: Array<{ expected: boolean; results: Array<{ rank: number | null }> }>;
+    };
+    expect(last.perQuestion.map((q) => q.expected)).toEqual([true, false]);
+    expect(last.perQuestion[0]!.results[1]!.rank).toBe(1);
+    expect(mem.map.get("vsearch:eval:last")).not.toMatch(/knee physiotherapy|wifi/);
+    const g = (await (await EVAL_GET(req("/api/admin/vault/search-eval", "GET"))).json()) as {
+      job: unknown;
+      lastEval: { questions: number };
+    };
+    expect(g).toMatchObject({ job: null, lastEval: { questions: 2 } });
 
     // The provider fails: keywords only, said in the answer.
     fake.failNext(10, 503);
@@ -179,6 +197,26 @@ describe("/api/admin/vault/semantic", () => {
     expect(await off.json()).toMatchObject({ ok: true, enabled: false, forgotten: true });
     expect(fake.namespaces.has("doggybrain-default")).toBe(false);
     expect([...mem.map.keys()].some((k) => k.startsWith("vsearch:vec:"))).toBe(false);
+  });
+
+  it("v0.1.34: the continue endpoint needs the one-time token of a running chain", async () => {
+    const cont = (headers: Record<string, string>, body: unknown = { task: "vector" }) =>
+      CONTINUE(
+        new Request(`${ORIGIN}/api/admin/vault/continue`, {
+          method: "POST",
+          headers: { "content-type": "application/json", ...headers },
+          body: JSON.stringify(body),
+        })
+      );
+    expect((await cont({}, { task: "other" })).status).toBe(400);
+    expect((await cont({})).status).toBe(403);
+    expect((await cont({ "x-doggybrain-continue": "guess" })).status).toBe(403);
+    mem.map.set("vsearch:cont:vector", JSON.stringify({ t: "a".repeat(36), n: 3 }));
+    const ok = await cont({ "x-doggybrain-continue": "a".repeat(36) });
+    expect(ok.status).toBe(202);
+    expect(await ok.json()).toMatchObject({ ok: true, task: "vector", link: 3 });
+    // Single use.
+    expect((await cont({ "x-doggybrain-continue": "a".repeat(36) })).status).toBe(403);
   });
 
   it("refuses an index without hosted model, with a plain explanation", async () => {
