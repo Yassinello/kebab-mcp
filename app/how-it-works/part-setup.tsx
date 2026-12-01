@@ -221,9 +221,9 @@ export function PartSetUp() {
           <li>
             <h3>Name your assistant</h3>
             <p>
-              Your AI clients start on one profile. Give it a name and, if you like, a role (say,
-              Captain, chief of staff), then <b>Save the name</b>. Your AI clients call it that. You
-              can change both later in Profiles.
+              Your AI clients start on one profile, called Chief of Staff. Keep that name or give it
+              your own (say, Captain) and, if you like, a role, then <b>Save the name</b>. Your AI
+              clients call it that. You can change both later in Profiles.
             </p>
           </li>
         </ol>

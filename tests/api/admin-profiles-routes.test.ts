@@ -122,7 +122,7 @@ describe("PRF-09 — /api/admin/profiles", () => {
     expect(body.defaultProfileId).toBe("default");
     const def = body.profiles.find((p) => p.id === "default")!;
     expect(def).toMatchObject({
-      name: "Assistant",
+      name: "Chief of Staff",
       role: null,
       mode: "full",
       custom: false,
@@ -274,7 +274,7 @@ describe("PRF-09 — /api/admin/profiles", () => {
     expect(await missing.json()).toMatchObject({ error: "not_found", message: expect.any(String) });
   });
 
-  it("the permission grid: 'Your brain' first, then connectors with read and write groups", async () => {
+  it("the permission grid: every connector, tagged Your brain / Connectors / Doggybrain, with read and write groups", async () => {
     const p = await create({ name: "Reader", mode: "read", connectors: ["vault"] });
     const res = await call(GRID, "GET", `/api/admin/profiles/${p.id}/permissions`, undefined, {
       id: p.id,
@@ -287,17 +287,39 @@ describe("PRF-09 — /api/admin/profiles", () => {
         label: string;
         enabled: boolean;
         accountsSupported: boolean;
+        category: string;
+        section?: string;
+        alwaysOn: boolean;
         read: { name: string; state: string; description: string }[];
         write: { name: string; state: string }[];
       }[];
     };
     expect(body.approvalMode).toBe("link");
-    const [brain, ...connectors] = body.groups;
-    expect(brain).toMatchObject({ id: "brain", label: "Your brain", read: [] });
-    expect(brain!.write.map((t) => t.name)).toEqual(
-      expect.arrayContaining(["my_context_update", "memory_remember", "vault_write"])
-    );
-    expect(brain!.write.every((t) => t.state === "blocked")).toBe(true);
+    const connectors = body.groups;
+    // No "brain" pseudo-group any more: each tool sits in its own connector.
+    expect(connectors.some((g) => g.id === "brain")).toBe(false);
+    const names = connectors.flatMap((g) => [...g.read, ...g.write].map((t) => t.name));
+    expect(new Set(names).size).toBe(names.length);
+    const byId = new Map(connectors.map((g) => [g.id, g]));
+    // The sidebar's groups (registry `category`).
+    expect(byId.get("context")).toMatchObject({ category: "brain", alwaysOn: true });
+    expect(byId.get("vault")).toMatchObject({
+      category: "brain",
+      section: "Memory",
+      label: "Notes",
+      alwaysOn: false,
+    });
+    expect(byId.get("memory")).toMatchObject({ category: "brain", section: "Memory" });
+    expect(byId.get("skills")?.category ?? "brain").toBe("brain");
+    expect(byId.get("house")).toMatchObject({ category: "doggybrain", alwaysOn: true });
+    expect(byId.get("admin")).toMatchObject({ category: "doggybrain", alwaysOn: false });
+    expect(byId.get("google")).toMatchObject({ category: "connector", alwaysOn: false });
+    expect(byId.get("slack")?.category).toBe("connector");
+    // A Read only profile: the brain's write tools are blocked.
+    for (const n of ["my_context_update", "memory_remember", "vault_write"]) {
+      const row = connectors.flatMap((g) => g.write).find((t) => t.name === n);
+      expect(row?.state, n).toBe("blocked");
+    }
     // Review: plain-English titles, never the raw name.
     const titles = new Map(
       [...body.groups.flatMap((g) => [...g.read, ...g.write])].map((t) => [
@@ -322,8 +344,8 @@ describe("PRF-09 — /api/admin/profiles", () => {
       ownApproval: false,
     });
     expect(vault.write.find((t) => t.name === "vault_delete")?.state).toBe("blocked");
-    // Brain tools are not repeated in their connector.
-    expect(vault.write.some((t) => t.name === "vault_write")).toBe(false);
+    // The brain's write tools sit in their own connector.
+    expect(vault.write.some((t) => t.name === "vault_write")).toBe(true);
     const google = connectors.find((c) => c.id === "google")!;
     expect(google).toMatchObject({ enabled: false, accountsSupported: true });
     expect(vault.read.every((t) => !/\.\s\S/.test(t.description))).toBe(true);
@@ -359,8 +381,6 @@ describe("PRF-09 — /api/admin/profiles", () => {
         write: { name: string; state: string; rule: string | null }[];
       }[];
     };
-    const brain = body.groups.find((g) => g.id === "brain")!;
-    expect(brain).toMatchObject({ readRule: null, writeRule: null });
     const vault = body.groups.find((g) => g.id === "vault")!;
     expect(vault).toMatchObject({ readRule: "approval", writeRule: "blocked" });
     expect(vault.write.find((t) => t.name === "vault_delete")).toMatchObject({

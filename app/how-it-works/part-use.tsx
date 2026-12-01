@@ -309,8 +309,9 @@ export function PartUse() {
           Connecting an AI client means choosing its <b>profile</b>: the brief an AI gets from your
           brain. A profile carries its name and role, its instructions, the apps and accounts it may
           use, the skills it sees, the folders of notes it can read and write, and one rule per
-          tool. One profile serves as many clients as you like; your default profile is the one you
-          named at set-up.
+          tool. One profile serves as many clients as you like; your default profile, Chief of Staff
+          unless you renamed it at set-up, is the one they start on. Every profile reads About you
+          unless you turn it off; its own instructions add on top.
         </p>
         <Figure
           shot={SHOTS.profiles}

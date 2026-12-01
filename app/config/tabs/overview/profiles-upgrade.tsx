@@ -8,7 +8,7 @@
  * your main key. Give it its own profile and key." with the bot flow.
  * Shown once: dismissed (or saved) is remembered like the other Overview
  * dismissals (localStorage). The naming part is also gone once the main
- * profile has a name of its own (not "Assistant") or a role, however it got
+ * profile has a name of its own (not its built-in one) or a role, however it got
  * it; the bot line then stays alone, while the server reports one.
  *
  * The bot line follows the server's main-key signal only (`main.unattended`
@@ -25,11 +25,12 @@ import { useEffect, useId, useState } from "react";
 import { BUTTON } from "../../../components/buttons";
 import { api, profileUrl, type ProfilesList } from "../profile-editor/api";
 import { PENDING_ASSISTANT_KEY } from "../../../components/pending-assistant";
+import { DEFAULT_PROFILE_NAME, LEGACY_DEFAULT_PROFILE_NAME } from "@/core/default-profile-name";
 
 export const UPGRADE_DISMISS_KEY = "kebab.overview.profilesUpgradeDismissed";
 
-/** The name the main profile has before the owner names it. */
-const UNNAMED_DEFAULT = "Assistant";
+/** The names the main profile has before the owner names it (today's, and the one before v0.1.36). */
+const UNNAMED_DEFAULTS = new Set([DEFAULT_PROFILE_NAME, LEGACY_DEFAULT_PROFILE_NAME]);
 
 const FIELD =
   "mt-1 w-full rounded-md border border-border bg-bg px-3 py-2 text-sm text-text focus-visible:outline-3 focus-visible:outline-accent";
@@ -107,7 +108,7 @@ export function ProfilesUpgradeCard({
         if (cancelled || !def) return;
         setName(def.name);
         setRole(def.role ?? "");
-        setNamed(def.name.trim() !== UNNAMED_DEFAULT || Boolean(def.role?.trim()));
+        setNamed(!UNNAMED_DEFAULTS.has(def.name.trim()) || Boolean(def.role?.trim()));
         setShown(true);
       } catch {
         // No profiles on this server yet: nothing to announce.
@@ -183,7 +184,7 @@ export function ProfilesUpgradeCard({
                 id={roleId}
                 value={role}
                 maxLength={80}
-                placeholder="For example chief of staff"
+                placeholder="For example: runs my week"
                 onChange={(e) => setRole(e.target.value)}
                 className={FIELD}
               />

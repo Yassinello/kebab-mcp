@@ -14,8 +14,10 @@
  *   brainprofile:tombstones    ids deleted once, never created again
  *
  * `default` is synthesized while it is not stored (mode `full`, every
- * setting null, name "Assistant"): a client of `default` is never refused
- * for lack of it. It can be edited, never deleted.
+ * setting null, name "Chief of Staff"): a client of `default` is never
+ * refused for lack of it. It can be edited, never deleted. A stored
+ * `default` still named "Assistant" (its built-in name before v0.1.36) is
+ * read as "Chief of Staff" (src/core/default-profile-name.ts).
  *
  * The setting fields have exactly the shape and meaning of the device
  * fields they replace, so the resolution reuses the tested code (§1.2).
@@ -41,6 +43,7 @@ import {
 import { getKnownConnectorIds, loadConnectorManifest } from "./registry";
 import { decideToolAccess, toolGroupKey, type AccessGatedTool } from "./tool-access";
 import { TOOL_RULES, isToolRule, ruleViolation, type ToolRule } from "./tool-rules";
+import { DEFAULT_PROFILE_NAME, defaultProfileName } from "./default-profile-name";
 
 export interface BrainProfile {
   id: string;
@@ -126,7 +129,7 @@ function keyOf(id: string): string {
 export function synthesizedDefaultProfile(): BrainProfile {
   return {
     id: DEFAULT_BRAIN_PROFILE_ID,
-    name: "Assistant",
+    name: DEFAULT_PROFILE_NAME,
     mode: "full",
     rules: {},
     tools: null,
@@ -219,7 +222,9 @@ export function parseBrainProfile(raw: string | null, id: string): BrainProfile 
   if (!ok) return null;
   const out: BrainProfile = {
     id,
-    name: p.name as string,
+    // `default` still carrying its pre-v0.1.36 built-in name reads as the new one.
+    name:
+      id === DEFAULT_BRAIN_PROFILE_ID ? defaultProfileName(p.name as string) : (p.name as string),
     mode: p.mode as AccessLevel,
     rules: { ...(p.rules as Record<string, ToolRule>) },
     tools: p.tools as string[] | null,

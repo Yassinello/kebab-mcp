@@ -52,7 +52,7 @@ describe("loadConsentProfiles", () => {
     expect(await loadConsentProfiles()).toEqual([DEFAULT_CONSENT_PROFILE]);
     expect(DEFAULT_CONSENT_PROFILE).toMatchObject({
       id: "default",
-      name: "Assistant",
+      name: "Chief of Staff",
       mode: "full",
       custom: false,
     });

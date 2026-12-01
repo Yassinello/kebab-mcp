@@ -25,6 +25,10 @@
  *      the dashboard whose profile would ask first (AGT-05) are left
  *      untouched ("Custom settings" in AI clients).
  *
+ * Each pass also stores the new name of `default` when it still has its
+ * pre-v0.1.36 built-in name, "Assistant" → "Chief of Staff"
+ * (renameLegacyDefaultProfile; the store already reads it that way).
+ *
  * No right is widened: a bound client resolves to the profile's values,
  * which are its own values (equality test in
  * tests/core/brain-profiles-migration.test.ts).
@@ -32,6 +36,7 @@
 import { getKVStore, kvScanAll, type KVStore } from "./kv-store";
 import { accessLevelOf, getMainKey, isProfileList, parseDeviceEntry } from "./devices";
 import {
+  BRAIN_PROFILE_KEY_PREFIX,
   DEFAULT_BRAIN_PROFILE_ID,
   MODE_LABELS,
   adminTokenAssistBlocked,
@@ -41,6 +46,7 @@ import {
   type BrainProfile,
 } from "./brain-profiles";
 import { getLogger } from "./logging";
+import { DEFAULT_PROFILE_NAME, LEGACY_DEFAULT_PROFILE_NAME } from "./default-profile-name";
 import { toMsg } from "./error-utils";
 
 const LOCK_KEY = "brainprofile:migration:lock";
@@ -280,7 +286,32 @@ export async function runBrainProfilesMigration(): Promise<MigrationReport> {
   return report;
 }
 
+/**
+ * Store "Chief of Staff" as the name of `default` while it still has its
+ * pre-v0.1.36 built-in name ("Assistant"). Idempotent; a name the owner
+ * chose is kept; only the name changes, and only on the record as read
+ * (compare-and-set). True when it renamed.
+ */
+export async function renameLegacyDefaultProfile(kv: KVStore = getKVStore()): Promise<boolean> {
+  const key = `${BRAIN_PROFILE_KEY_PREFIX}${DEFAULT_BRAIN_PROFILE_ID}`;
+  const raw = await kv.get(key);
+  if (raw === null) return false;
+  let p: Record<string, unknown>;
+  try {
+    const v: unknown = JSON.parse(raw);
+    if (!v || typeof v !== "object" || Array.isArray(v)) return false;
+    p = v as Record<string, unknown>;
+  } catch {
+    return false;
+  }
+  if (p.name !== LEGACY_DEFAULT_PROFILE_NAME) return false;
+  return writeIfUnchanged(kv, key, raw, JSON.stringify({ ...p, name: DEFAULT_PROFILE_NAME }));
+}
+
 async function migratePass(kv: KVStore, report: MigrationReport): Promise<void> {
+  await renameLegacyDefaultProfile(kv).catch((err: unknown) =>
+    log.warn("default profile rename failed", { error: toMsg(err) })
+  );
   const keys = await kvScanAll(kv, "*");
   const twins = new Set<string>();
   const ids: string[] = [];

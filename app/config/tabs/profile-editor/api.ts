@@ -99,11 +99,17 @@ export interface ToolRow {
 }
 
 export interface PermissionConnector {
-  /** Connector id, or "brain" for the brain's own tools. */
+  /** Connector id. */
   id: string;
   label: string;
   enabled: boolean;
   configured: boolean;
+  /** Where the grid shows it, as the sidebar groups the dashboard (absent = "connector"). */
+  category?: "brain" | "connector" | "doggybrain" | undefined;
+  /** A Your brain sub-section when it is not its own ("Memory" for Notes and Facts). */
+  section?: string | undefined;
+  /** Every client of the profile reaches it: no on/off switch. */
+  alwaysOn?: boolean | undefined;
   accountsSupported: boolean;
   accounts: { id: string; label: string }[];
   read: ToolRow[];
@@ -146,6 +152,20 @@ export type ProfilePatch = Partial<
 
 /** The doc name of About you in `contextDocs`. */
 export const ABOUT_YOU_DOC = "default";
+
+/**
+ * The documents a profile actually serves, in order. An empty `contextDocs`
+ * serves About you (my_context falls back to it), so About you is included
+ * by default: [] reads as [About you].
+ */
+export function effectiveContextDocs(docs: readonly string[]): string[] {
+  return docs.length === 0 ? [ABOUT_YOU_DOC] : [...docs];
+}
+
+/** The stored form of a list of documents: About you alone is stored as [] (the default). */
+export function storedContextDocs(docs: readonly string[]): string[] {
+  return docs.length === 1 && docs[0] === ABOUT_YOU_DOC ? [] : [...docs];
+}
 
 /** Spec §1.3, in display order (words from src/core/access-levels.ts). */
 export const MODES: readonly { id: ProfileMode; label: string; subtitle: string }[] = (
