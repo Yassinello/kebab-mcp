@@ -372,9 +372,9 @@ export function Sidebar({
       <div className="flex items-center justify-between gap-2">
         <a
           href={disabled ? undefined : "/config"}
-          className={`flex items-center gap-2.5 rounded-lg px-1.5 text-text ${FOCUS_RING}`}
+          className={`flex items-center gap-1 rounded-lg px-0.5 text-text ${FOCUS_RING}`}
         >
-          <DoggybrainLogo size={38} />
+          <DoggybrainLogo size={46} />
           <span className="font-display text-[21px] font-extrabold leading-none tracking-[-0.03em]">
             {PRODUCT.name}
           </span>
@@ -472,9 +472,9 @@ function MobileTopBar({
       </button>
       <a
         href="/config"
-        className={`flex items-center gap-2 rounded-md font-display text-lg font-extrabold tracking-[-0.03em] text-text ${FOCUS_RING}`}
+        className={`flex items-center gap-1 rounded-md font-display text-lg font-extrabold tracking-[-0.03em] text-text ${FOCUS_RING}`}
       >
-        <DoggybrainLogo size={29} />
+        <DoggybrainLogo size={36} />
         {PRODUCT.name}
       </a>
     </header>

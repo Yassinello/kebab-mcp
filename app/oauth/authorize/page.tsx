@@ -77,7 +77,7 @@ export default async function AuthorizePage({
     <main className="min-h-screen bg-bg-app text-text flex items-center justify-center px-4 py-10">
       <div className="w-full max-w-md border border-border rounded-lg p-6 bg-bg-card">
         <p className="mb-4 flex items-center gap-2.5 font-display text-lg font-extrabold tracking-[-0.03em] text-text">
-          <DoggybrainLogo size={30} />
+          <DoggybrainLogo size={38} />
           {PRODUCT.name}
         </p>
         {error || !client ? (

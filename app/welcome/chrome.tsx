@@ -22,8 +22,8 @@ export function Shell({ children, wide }: { children: ReactNode; wide?: boolean 
           to the viewport edge instead of shifting with each step's narrow
           content column. */}
       <header className="border-b border-border px-6 py-4">
-        <div className="flex items-center gap-2.5 text-text">
-          <DoggybrainLogo size={34} className="text-text" />
+        <div className="flex items-center gap-1 text-text">
+          <DoggybrainLogo size={42} className="text-text" />
           <span className="font-display text-[21px] font-extrabold tracking-[-0.03em]">
             {PRODUCT.name}
           </span>

@@ -44,7 +44,7 @@ function Shell({ children }: { children: React.ReactNode }) {
     <div className="min-h-dvh bg-bg-app text-text flex flex-col">
       <header className="flex items-center gap-2.5 h-14 px-4 md:px-6">
         <span className="flex h-8 w-8 shrink-0 items-center justify-center text-text">
-          <DoggybrainLogo size={30} />
+          <DoggybrainLogo size={38} />
         </span>
         <span className="min-w-0">
           <span className="block font-display text-lg font-extrabold leading-tight tracking-[-0.03em]">

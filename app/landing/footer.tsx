@@ -55,7 +55,7 @@ export default function LandingFooter({ landingUrl = "" }: { landingUrl?: string
         <div className="grid grid-cols-3 sm:grid-cols-4 gap-x-4 gap-y-8 sm:gap-10 mb-8">
           <div className="col-span-3 sm:col-span-1">
             <div className="flex items-center gap-2 mb-3">
-              <DoggybrainLogo size={22} className="text-amber-400" />
+              <DoggybrainLogo size={26} className="text-slate-100" />
               <p className="font-mono text-white font-semibold">{PRODUCT.name}</p>
             </div>
             <p className="text-xs text-slate-500 leading-relaxed max-w-xs">{PRODUCT.tagline}</p>

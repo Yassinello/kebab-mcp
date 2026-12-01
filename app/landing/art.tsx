@@ -8,34 +8,6 @@ const EAR =
 const WALK_BODY =
   "M204 100 C214 98 226 94 232 86 C244 88 258 84 260 74 C262 66 252 62 244 62 C238 50 226 38 208 38 C196 30 180 36 180 52 C180 70 190 84 198 78 C202 70 198 58 192 54 C176 60 166 76 162 92 C150 96 130 94 116 100 C108 104 106 114 108 124 C110 134 120 138 132 138 L190 138 C202 136 208 120 204 100 Z";
 
-/** The Doggybrain mark: César's face on a doggy bag, the brain peeking out. */
-export function Mark() {
-  return (
-    <svg viewBox="0 0 100 100" aria-hidden="true">
-      <path d="M30 36a11 11 0 0 1 14-13 11 11 0 0 1 18-2 9 9 0 0 1 9 15z" fill="#FF6B2C" />
-      <path
-        d="M26 34h48l-5 52H31z"
-        fill="#FAF9F7"
-        stroke="currentColor"
-        strokeWidth="5"
-        strokeLinejoin="round"
-      />
-      <path d="M28 34q-16 2-12 24 10-2 14-15z" fill="currentColor" />
-      <path d="M72 34q16 2 12 24-10-2-14-15z" fill="currentColor" />
-      <circle cx="43" cy="54" r="3.6" fill="currentColor" />
-      <circle cx="57" cy="54" r="3.6" fill="currentColor" />
-      <path
-        d="M45 63q5 3.5 10 0"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="3"
-        strokeLinecap="round"
-      />
-      <path d="M46.5 65h7v5a3.5 3.5 0 0 1-7 0z" fill="#FF6B2C" />
-    </svg>
-  );
-}
-
 function Collar() {
   return (
     <>

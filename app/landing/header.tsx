@@ -10,7 +10,7 @@ export default function LandingHeader() {
           href="/"
           className="flex items-center gap-2.5 shrink-0 text-white hover:opacity-90 transition-opacity"
         >
-          <DoggybrainLogo size={26} className="text-amber-400" />
+          <DoggybrainLogo size={30} className="text-slate-100" />
           <span className="font-mono text-lg font-bold tracking-tight whitespace-nowrap">
             {PRODUCT.name}
           </span>

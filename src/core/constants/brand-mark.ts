@@ -1,53 +1,95 @@
 /**
- * The Doggybrain mark: an orange disc hanging from a ring, with the dog's
- * head inside. Single source of the geometry, shared by the React logo
- * (app/components/doggybrain-logo.tsx), the Edge sign-in page (proxy.ts)
- * and the OG image. `app/icon.svg` is a static copy of the same drawing.
+ * The Doggybrain mark: César's face on a doggy bag, the brain peeking out
+ * of the top. Single source of the geometry and colors, shared by the
+ * React logo (app/components/doggybrain-logo.tsx, used by the public site
+ * header and the dashboard), the Edge sign-in page (proxy.ts) and the OG
+ * image. `app/icon.svg` is a static copy of `faviconSvg()`, pinned by
+ * tests/core/brand-mark.test.ts.
  *
- * Outer viewBox 0 0 100 112: the ring sits on top (cx 50, cy 11), the
- * disc below (cx 50, cy 62, r 47). The head is drawn in its own viewBox
- * (150 22 124 86) and clipped to the inside of the disc.
+ * ViewBox 0 0 100 100. Colors: the brain and the tongue are orange, the bag
+ * is paper; the bag's outline and the ears follow `outline` (default
+ * `currentColor`, so ink on light chrome and light on dark chrome, where
+ * the bag and ears read as one light silhouette); the eyes and the smile
+ * are always ink, because they sit on the paper bag.
  */
 export const MARK = {
-  viewBox: "0 0 100 112",
-  /** Width / height of the outer viewBox. */
-  aspect: 100 / 112,
+  viewBox: "0 0 100 100",
+  /** Width / height of the viewBox. */
+  aspect: 1,
+  /** The drawing's bounding box, for places that want it edge to edge (the favicon). */
+  tightViewBox: "12 16 76 76",
   orange: "#FF6B2C",
   ink: "#17171C",
   paper: "#FAF9F7",
-  head: {
-    x: 5,
-    y: 28,
-    width: 96,
-    height: 67,
-    viewBox: "150 22 124 86",
-    face: "M226 168 C232 168 232 160 224 158 L214 156 C210 136 206 118 204 100 C214 98 226 94 232 86 C244 88 258 84 260 74 C262 66 252 62 244 62 C238 50 226 38 208 38 C196 30 180 36 180 52 C180 70 190 84 198 78 C202 70 198 58 192 54 C176 60 166 76 162 92 C140 104 126 126 126 150 C126 160 132 166 142 168 Z",
-    ear: "M208 38 C196 30 180 36 180 52 C180 70 190 84 198 78 C202 70 198 58 192 54 C196 46 202 41 208 38 Z",
+  brain: "M30 36a11 11 0 0 1 14-13 11 11 0 0 1 18-2 9 9 0 0 1 9 15z",
+  bag: "M26 34h48l-5 52H31z",
+  bagStroke: 5,
+  ears: ["M28 34q-16 2-12 24 10-2 14-15z", "M72 34q16 2 12 24-10-2-14-15z"],
+  eyes: [
+    { cx: 43, cy: 54, r: 3.6 },
+    { cx: 57, cy: 54, r: 3.6 },
+  ],
+  smile: "M45 63q5 3.5 10 0",
+  smileStroke: 3,
+  tongue: "M46.5 65h7v5a3.5 3.5 0 0 1-7 0z",
+  /**
+   * The favicon's simplified variant (same drawing, legible at 16 px):
+   * a thicker outline, bigger eyes, no smile line, a bigger tongue.
+   */
+  small: {
+    bagStroke: 7,
+    eyes: [
+      { cx: 41, cy: 53, r: 5.5 },
+      { cx: 59, cy: 53, r: 5.5 },
+    ],
+    tongue: "M45 62h10v6a5 5 0 0 1-10 0z",
   },
 } as const;
 
 /**
- * The mark as an SVG string, for places without React (the Edge sign-in
- * page). `ring` is the ring's color (CSS color, default `currentColor`);
- * `clipId` must be unique in the page.
+ * The mark's shapes as SVG markup (no outer <svg>), for places without
+ * React. `outline` is the bag outline and ears color (CSS color).
  */
-export function markSvg(opts: {
-  width: number;
-  height: number;
-  ring?: string;
-  clipId?: string;
-}): string {
-  const { width, height, ring = "currentColor", clipId = "db-mark-clip" } = opts;
-  const h = MARK.head;
+function markShapes(outline: string, small = false): string {
+  const m = MARK;
+  const v = small ? m.small : m;
+  return (
+    `<path d="${m.brain}" fill="${m.orange}"/>` +
+    `<path d="${m.bag}" fill="${m.paper}" stroke="${outline}" stroke-width="${v.bagStroke}" stroke-linejoin="round"/>` +
+    m.ears.map((d) => `<path d="${d}" fill="${outline}"/>`).join("") +
+    v.eyes.map((e) => `<circle cx="${e.cx}" cy="${e.cy}" r="${e.r}" fill="${m.ink}"/>`).join("") +
+    (small
+      ? ""
+      : `<path d="${m.smile}" fill="none" stroke="${m.ink}" stroke-width="${m.smileStroke}" stroke-linecap="round"/>`) +
+    `<path d="${v.tongue}" fill="${m.orange}"/>`
+  );
+}
+
+/**
+ * The mark as an SVG string (the Edge sign-in page, the OG image).
+ * `outline` is the bag outline and ears color (default `currentColor`).
+ */
+export function markSvg(opts: { width: number; height: number; outline?: string }): string {
+  const { width, height, outline = "currentColor" } = opts;
   return (
     `<svg width="${width}" height="${height}" viewBox="${MARK.viewBox}" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">` +
-    `<defs><clipPath id="${clipId}"><circle cx="50" cy="62" r="44.5"/></clipPath></defs>` +
-    `<circle cx="50" cy="11" r="7.5" fill="none" stroke="${ring}" stroke-width="4"/>` +
-    `<circle cx="50" cy="62" r="47" fill="${MARK.orange}"/>` +
-    `<circle cx="50" cy="23" r="4.5" fill="${MARK.paper}"/>` +
-    `<g clip-path="url(#${clipId})"><svg x="${h.x}" y="${h.y}" width="${h.width}" height="${h.height}" viewBox="${h.viewBox}" fill="none" stroke="${MARK.ink}" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">` +
-    `<path fill="#fff" d="${h.face}"/><path fill="${MARK.ink}" d="${h.ear}"/>` +
-    `<circle cx="226" cy="58" r="4.4" fill="${MARK.ink}" stroke="none"/><circle cx="257" cy="69" r="5" fill="${MARK.ink}" stroke="none"/>` +
-    `</svg></g></svg>`
+    markShapes(outline) +
+    `</svg>`
+  );
+}
+
+/**
+ * The favicon (`app/icon.svg` is a static copy of this string): the
+ * simplified variant (`MARK.small`, the full face blurs at 16 px) cropped
+ * to its bounding box, the outline ink in a light browser and paper in a
+ * dark one.
+ */
+export function faviconSvg(): string {
+  return (
+    `<svg width="32" height="32" viewBox="${MARK.tightViewBox}" xmlns="http://www.w3.org/2000/svg">\n` +
+    `<!-- Doggybrain mark: static copy of faviconSvg() in src/core/constants/brand-mark.ts. -->\n` +
+    `<style>svg{color:${MARK.ink}}@media (prefers-color-scheme: dark){svg{color:${MARK.paper}}}</style>\n` +
+    markShapes("currentColor", true) +
+    `\n</svg>\n`
   );
 }
