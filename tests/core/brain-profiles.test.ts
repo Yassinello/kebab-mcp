@@ -653,3 +653,81 @@ function createdShape(): Record<string, unknown> {
     updatedAt: "2026-11-01T00:00:00.000Z",
   };
 }
+
+describe("In-client approval (spec §2.4) — approvalChannel", () => {
+  it("defaults to the client, validates, and is forced to the Inbox for Asks first", async () => {
+    const { effectiveApprovalChannel } = await import("@/core/brain-profiles");
+    const p = await createBrainProfile({ name: "Desk", mode: "full" });
+    expect(p.approvalChannel).toBeUndefined();
+    expect(effectiveApprovalChannel(p)).toBe("client");
+
+    const inbox = await updateBrainProfile(p.id, { approvalChannel: "inbox" });
+    expect(inbox.approvalChannel).toBe("inbox");
+    expect(effectiveApprovalChannel(inbox)).toBe("inbox");
+    expect((await updateBrainProfile(p.id, { approvalChannel: null })).approvalChannel).toBe(
+      undefined
+    );
+
+    await expect(
+      updateBrainProfile(p.id, { approvalChannel: "slack" as never })
+    ).rejects.toMatchObject({ field: "approvalChannel", status: 400 });
+
+    // Asks first: "client" is refused, and a mode switch drops it.
+    const cos = await createBrainProfile({ name: "Cos", mode: "assist" });
+    expect(effectiveApprovalChannel(cos)).toBe("inbox");
+    await expect(updateBrainProfile(cos.id, { approvalChannel: "client" })).rejects.toMatchObject({
+      field: "approvalChannel",
+      status: 400,
+    });
+    await updateBrainProfile(p.id, { approvalChannel: "client" });
+    const switched = await updateBrainProfile(p.id, { mode: "assist" });
+    expect(switched.approvalChannel).toBeUndefined();
+    expect(effectiveApprovalChannel(switched)).toBe("inbox");
+  });
+
+  it("a stored profile without the field still parses (migration default), a bad value does not", () => {
+    const base = {
+      id: "x",
+      name: "X",
+      mode: "full",
+      rules: {},
+      tools: null,
+      connectors: null,
+      accounts: {},
+      skillTags: null,
+      contextDocs: [],
+      vaultRead: null,
+      vaultWrite: null,
+      budgets: null,
+      approvalTtlSeconds: null,
+      origin: "owner",
+      createdAt: "2026-11-01T00:00:00.000Z",
+      updatedAt: "2026-11-01T00:00:00.000Z",
+    };
+    expect(parseBrainProfile(JSON.stringify(base), "x")).not.toBeNull();
+    expect(
+      parseBrainProfile(JSON.stringify({ ...base, approvalChannel: "inbox" }), "x")?.approvalChannel
+    ).toBe("inbox");
+    expect(parseBrainProfile(JSON.stringify({ ...base, approvalChannel: "fax" }), "x")).toBeNull();
+    // A stored "client" on an Asks first profile reads as the Inbox.
+    expect(
+      parseBrainProfile(JSON.stringify({ ...base, mode: "assist", approvalChannel: "client" }), "x")
+        ?.approvalChannel
+    ).toBeUndefined();
+  });
+});
+
+describe("In-client approval — the caller meta carries the profile's channel", () => {
+  it("only when set; the Asks first caller resolves to the Inbox", async () => {
+    const { callerMetaForProfile } = await import("@/core/token-scope");
+    const { approvalChannelOf } = await import("@/core/in-client-approval");
+    const p = await createBrainProfile({ name: "Desk", mode: "full" });
+    expect(callerMetaForProfile(p)).not.toHaveProperty("approvalChannel");
+    expect(approvalChannelOf(callerMetaForProfile(p))).toBe("client");
+    const inbox = await updateBrainProfile(p.id, { approvalChannel: "inbox" });
+    expect(callerMetaForProfile(inbox).approvalChannel).toBe("inbox");
+    expect(approvalChannelOf(callerMetaForProfile(inbox))).toBe("inbox");
+    const cos = await createBrainProfile({ name: "Cos", mode: "assist" });
+    expect(approvalChannelOf(callerMetaForProfile(cos))).toBe("inbox");
+  });
+});

@@ -11,7 +11,7 @@
 2. **Connecter un client, c'est choisir son profil.** Le client lui-même ne porte plus que son identité et son cycle de vie : nom, connexion (clé ou OAuth), suspendre, expirer, faire tourner, révoquer.
 3. **Les permissions se règlent comme dans Claude** : pour chaque outil, **Always allow**, **Needs approval** ou **Blocked**, avec un réglage par groupe (« Read-only tools », « Write tools ») et par connecteur.
 4. **Quatre points de départ au même rang** : **Acts directly**, **Asks first**, **Notes only**, **Read only**. Choisir l'un remplit la grille ; modifier une ligne fait passer le profil en « Custom ».
-5. **Needs approval veut dire : toi, dans Kebab.** Le client reçoit un aperçu et un lien ; tu valides dans l'Inbox (ou par le lien) ; le client rappelle et Kebab exécute **exactement** ce que tu as vu. Ça marche pour tous les outils et tous les clients, plus seulement pour les envois d'un assistant autonome.
+5. **Needs approval veut dire : toi, dans Kebab.** Le client reçoit un aperçu et un lien ; tu valides dans l'Inbox (ou par le lien) ; le client rappelle et Kebab exécute **exactement** ce que tu as vu. Ça marche pour tous les outils et tous les clients, plus seulement pour les envois d'un assistant autonome. Depuis le §2.4, un client qui sait te demander (élicitation MCP, protocole 2026) te montre la demande dans la conversation ; l'Inbox reste le repli, et la seule voie en Asks first.
 6. **Le profil par défaut** (ton assistant, nommé à l'installation) est complet au départ et modifiable comme les autres. Il ne se supprime pas.
 7. **Une page Profiles** liste les profils ; chaque profil a sa page.
 
@@ -56,6 +56,7 @@ interface BrainProfile {
   vaultWrite: string[] | null; // en Asks first : le dossier de travail
   budgets: DeviceBudgets | null;
   approvalTtlSeconds: number | null;
+  approvalChannel?: "client" | "inbox"; // §2.4 ; absent = "client" ; jamais "client" en Asks first
   origin: "builtin" | "owner" | "migration";
   createdAt: string;
   updatedAt: string;
@@ -75,7 +76,7 @@ interface BrainProfile {
 | **Acts directly** | `full`   | Uses every tool without asking. Emails and messages still follow "Review before sending".                           |
 | **Asks first**    | `assist` | For a client nobody watches (a bot, a scheduled agent). Reads freely; asks you before changing or sending anything. |
 | **Notes only**    | `memory` | Reads, and saves notes, facts and About you. Cannot act in your apps.                                               |
-| **Read only**     | `read`   | Reads your brain and apps. Changes nothing.                                                                        |
+| **Read only**     | `read`   | Reads your brain and apps. Changes nothing.                                                                         |
 
 Le mode garde tous ses comportements actuels (lot A et lot B) : en Asks first, audit écrit avant chaque action, budgets, contenu externe encadré, notes d'agent séparées. Les règles affinent outil par outil, dans les limites du §1.5.
 
@@ -132,6 +133,25 @@ Une règle qui viole une limite est refusée à l'enregistrement (400) et ignor�
 - Le transport fait passer **tout** appel `approval: true` (quel que soit le mode) par un chemin unique, généralisé depuis `runAssistToolCall` et `gateTransportOutbound` : audit écrit avant, aperçu stocké, exécution sur `preview_id`.
 - `needsTransportApproval` devient « la porte a dit approval et l'outil n'a pas sa propre validation ».
 - Les outils qui proposent lisent une seule fonction `shouldPropose(toolName)` (mode `assist` **ou** règle `approval`) au lieu de `access === "assist"`.
+
+### 2.4 Décision (01/12/2026) : approuver dans le client IA (élicitation MCP)
+
+**Besoin.** Le propriétaire veut valider dans la conversation (Claude, ChatGPT, Hermes…), l'Inbox restant le repli.
+
+**Transport.** `/api/mcp` est sans état (un serveur par requête HTTP, serverless). Une élicitation 2025 (`elicitation/create` serveur→client dans le flux SSE du `tools/call`) ne peut pas recevoir sa réponse : elle arrive dans un autre POST, sur une autre instance (le SDK le dit : « per-request legacy serving cannot receive server-to-client requests »). On s'appuie donc sur les **requêtes multi-allers-retours du protocole 2026-07-28** (MRTR) :
+
+1. premier `tools/call` : l'aperçu est stocké **exactement comme pour l'Inbox** (arguments exacts, lié au client, durée de vie, trace) ; si la requête porte l'enveloppe `_meta` 2026 et déclare `elicitation` (formulaire) dans `clientCapabilities`, la réponse est `input_required` avec une `elicitation/create` (le résumé : outil, compte, destinataire, détails, texte exact, caractères invisibles rendus visibles ; un booléen `approve` requis) et un `requestState` signé (HMAC : tenant, client, aperçu, SHA-256 des arguments montrés, date) ;
+2. le client montre la demande, puis **rejoue le même `tools/call`** avec la réponse : `accept` + `approve: true` ⇒ aperçu approuvé (canal « in client » dans l'audit et l'index) puis exécuté par `executeApproved` (arguments stockés, une fois, ce client seulement) ; `decline` / `cancel` ⇒ aperçu refusé, le modèle est prévenu que rien n'a été fait ; pas de réponse, réponse après 10 minutes, profil passé à l'Inbox entre-temps ⇒ la réponse « en attente d'approbation » d'aujourd'hui (Inbox) ; état falsifié, autre client, arguments différents ⇒ refus, rien ne s'exécute.
+
+Tout autre client (2025, sans élicitation, bot) garde le parcours §2.1 inchangé.
+
+**Réglage par profil** `approvalChannel` : « Where do I approve? » — _In the AI client (recommended)_ (`"client"`, défaut, migration comprise : champ absent) ou _In the Inbox_ (`"inbox"`). Composant autonome `app/config/tabs/profile-approval-channel.tsx` (onglet Permissions), enregistré tout de suite par `PATCH /api/admin/profiles/<id>`.
+
+**Asks first ⇒ Inbox seulement.** Ce mode existe pour les clients que personne ne regarde (bot, agent planifié) : une élicitation y serait répondue par le logiciel même qui a demandé. Le store refuse `"client"` sur un profil Asks first (400), l'efface quand un profil passe en Asks first, et la porte traite tout appelant `assist` comme « inbox » quoi qu'il soit stocké.
+
+**Jamais dans le client** : les décisions réservées au propriétaire dans le navigateur — changements de réglages proposés par un agent (`kebab_config`, appliqués depuis `/approve/<id>`), changements de profil ou de permissions (session navigateur, §4) — et les propositions (About you, faits, skills), qui ne sont pas des aperçus.
+
+**Hypothèse de confiance** (docs/SECURITY.md §2b) : la réponse vient de l'interface du client, pas du modèle ; un client malveillant ou compromis pourrait accepter seul. D'où le réglage par profil et l'Inbox imposée en Asks first.
 
 ## 3. Résolution d'une requête
 
