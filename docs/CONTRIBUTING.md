@@ -6,8 +6,28 @@ Thank you for considering a contribution. Doggybrain grows through community con
 
 All interactions on this project — issues, pull requests, discussions — are governed by the [Code of Conduct](CODE_OF_CONDUCT.md). By participating, you agree to abide by it.
 
+## Contributor License Agreement
+
+Before your first pull request can be merged, you sign the [Doggybrain Contributor License Agreement](../CLA.md) (CLA). You sign once, on GitHub, and it covers all your contributions.
+
+**Why.** Doggybrain is AGPL-3.0. The owner may later offer it under other terms as well, for example a hosted Doggybrain Cloud with some features that are not open source. The CLA lets him license the whole codebase, your code included, under those terms. You keep the copyright in your work, and versions already published under the AGPL stay under the AGPL.
+
+**How to sign.**
+
+1. Open your pull request. The CLA bot comments on it and marks the `CLA / cla` check as failed.
+2. Read [CLA.md](../CLA.md), then reply on the pull request with this exact sentence (the one the bot quotes):
+
+   ```
+   I have read the CLA Document and I hereby sign the CLA
+   ```
+
+3. The bot records your GitHub username, the date and the pull request number in `signatures/cla.json` on the `cla-signatures` branch, and the check turns green. If it does not, comment `recheck`.
+
+Every author of a commit in the pull request must sign, so commit with an e-mail address linked to your GitHub account. **Contributing for a company**, or does your employer own what you write? The company must sign a corporate agreement first: contact the maintainer at the address on his [GitHub profile](https://github.com/Yassinello) before you open the pull request.
+
 ## Table of Contents
 
+- [Contributor License Agreement](#contributor-license-agreement)
 - [Ways to Contribute](#ways-to-contribute)
 - [Good First Issues](#good-first-issues)
 - [Connector Ideas Wanted](#connector-ideas-wanted)
@@ -468,7 +488,8 @@ Pre-commit hook runs `lint-staged` + contract tests. Fix any failures before pus
    - A clear title: `feat: add Linear connector (6 tools)` or `fix: handle empty vault search results`
    - A description of what it does and what credentials are needed
    - Any relevant API documentation links
-6. **Respond to review** — a maintainer will review within a few days
+6. **Sign the CLA** — on your first PR, reply with the sentence the CLA bot asks for (see [Contributor License Agreement](#contributor-license-agreement))
+7. **Respond to review** — a maintainer will review within a few days
 
 ### PR Checklist
 
@@ -480,6 +501,7 @@ Pre-commit hook runs `lint-staged` + contract tests. Fix any failures before pus
 - [ ] `npm run lint` passes
 - [ ] `npm run test:contract` passes
 - [ ] `npm run build` passes
+- [ ] CLA signed (the `CLA / cla` check is green)
 
 ---
 

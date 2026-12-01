@@ -461,6 +461,8 @@ Shipped releases: [docs/CHANGELOG.md](docs/CHANGELOG.md).
 
 See [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) for how to add tools, connectors, and custom extensions. **Quick version:** create a file in `src/connectors/<connector>/tools/`, add it to the connector's `manifest.ts`. Done.
 
+Contributions require signing the [Contributor License Agreement](CLA.md) once: the CLA bot asks on your first pull request, and you reply with one sentence. You keep your copyright; the owner can license the code under other terms, including commercial ones.
+
 ## Documentation
 
 Ordered by reader journey — discover, deploy, use, author, contribute.
@@ -476,6 +478,7 @@ Ordered by reader journey — discover, deploy, use, author, contribute.
 - [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) — symptom → fix index for every shipped bug + security finding
 - [docs/SECURITY-ADVISORIES.md](docs/SECURITY-ADVISORIES.md) — published advisory index
 - [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) — contribution guide + coverage philosophy
+- [CLA.md](CLA.md) — Contributor License Agreement, signed once on your first pull request
 - [docs/CHANGELOG.md](docs/CHANGELOG.md) — version history
 - [docs/SECURITY.md](docs/SECURITY.md) — vulnerability reporting
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — developer / fork-maintainer guide (durable bootstrap pattern, conventions, env-var reference)
