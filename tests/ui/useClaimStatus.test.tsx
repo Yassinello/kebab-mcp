@@ -74,4 +74,67 @@ describe("useClaimStatus", () => {
     await waitFor(() => expect(result.current.claim).toBe("already-initialized"));
     expect(globalThis.fetch).toHaveBeenCalledTimes(2);
   });
+
+  it("A-03: asks for the setup proof, then sends what the owner typed", async () => {
+    vi.mocked(globalThis.fetch).mockResolvedValueOnce({
+      ok: false,
+      status: 401,
+      json: () => Promise.resolve({ status: "setup-token-required", source: "log" }),
+    } as unknown as Response);
+    const { result } = renderHook(() => useClaimStatus());
+    await waitFor(() => expect(result.current.claim).toBe("setup-token-required"));
+    expect(result.current.setupSource).toBe("log");
+    expect(result.current.setupRejected).toBe(false);
+    expect(result.current.error).toBeNull();
+
+    mockClaimResponse("new");
+    act(() => result.current.submitSetup("  ABCDE-FGHJK-MNPQR "));
+    await waitFor(() => expect(result.current.claim).toBe("new"));
+    const [, init] = vi.mocked(globalThis.fetch).mock.calls[1]!;
+    expect((init as RequestInit).headers).toEqual({ "x-kebab-setup-token": "ABCDE-FGHJK-MNPQR" });
+  });
+
+  it("A-03: a refused proof keeps the form and says so", async () => {
+    vi.mocked(globalThis.fetch).mockResolvedValue({
+      ok: false,
+      status: 401,
+      json: () => Promise.resolve({ status: "setup-token-required", source: "env" }),
+    } as unknown as Response);
+    const { result } = renderHook(() => useClaimStatus());
+    await waitFor(() => expect(result.current.claim).toBe("setup-token-required"));
+    act(() => result.current.submitSetup("wrong"));
+    await waitFor(() => expect(result.current.setupRejected).toBe(true));
+    expect(result.current.setupSource).toBe("env");
+  });
+
+  it("never reads the setup proof from the page URL (?setup=)", async () => {
+    window.history.replaceState(null, "", "/welcome?setup=ABCDE-FGHJK-MNPQR");
+    try {
+      mockClaimResponse("claimer");
+      const { result } = renderHook(() => useClaimStatus());
+      await waitFor(() => expect(result.current.claim).toBe("claimer"));
+      const [, init] = vi.mocked(globalThis.fetch).mock.calls[0]!;
+      expect((init as RequestInit).headers).toEqual({});
+    } finally {
+      window.history.replaceState(null, "", "/");
+    }
+  });
+
+  it("reports a temporary lockout and an ignored short KEBAB_SETUP_TOKEN", async () => {
+    vi.mocked(globalThis.fetch).mockResolvedValue({
+      ok: false,
+      status: 429,
+      json: () =>
+        Promise.resolve({
+          status: "setup-token-required",
+          source: "log",
+          locked: true,
+          setupTokenTooShort: true,
+        }),
+    } as unknown as Response);
+    const { result } = renderHook(() => useClaimStatus());
+    await waitFor(() => expect(result.current.setupLocked).toBe(true));
+    expect(result.current.setupTokenTooShort).toBe(true);
+    expect(result.current.setupRejected).toBe(false);
+  });
 });

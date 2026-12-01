@@ -15,12 +15,12 @@ For working boot examples, see [`docs/examples/`](./examples/).
 | Target              | Persistence default                       | Scaling model               | Required env vars                                                                                              | Healthcheck path | SIGTERM handling                                            | Volume mount                   | Migration checklist from Vercel                                                    |
 | ------------------- | ----------------------------------------- | --------------------------- | -------------------------------------------------------------------------------------------------------------- | ---------------- | ----------------------------------------------------------- | ------------------------------ | ---------------------------------------------------------------------------------- |
 | Vercel              | Upstash KV (Marketplace or manual)        | Serverless (ephemeral λ)    | `MCP_AUTH_TOKEN`, `KV_REST_API_URL` or `UPSTASH_REDIS_REST_URL` (+ `_TOKEN`)                                   | `/api/health`    | N/A — lambdas are SIGKILL'd by the runtime                  | N/A                            | Baseline — no migration needed                                                     |
-| Docker 1-replica    | Filesystem KV (`./data/kv.json`)          | Single persistent process   | `MCP_AUTH_TOKEN` + `ADMIN_AUTH_TOKEN` (or `KEBAB_ADMIN_TOKEN_FALLBACK=1`)                                     | `/api/health`    | 5s graceful drain (override via `MYMCP_SHUTDOWN_TIMEOUT_MS`) | `./data:/app/data`             | Export env, `docker compose up -d`                                                 |
-| Docker N-replica    | Upstash KV (mandatory)                    | Load-balanced persistent    | `MCP_AUTH_TOKEN`, `ADMIN_AUTH_TOKEN`, `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`, **`MYMCP_DURABLE_LOGS=1`** (mandatory) | `/api/health`    | 5s graceful drain (override via `MYMCP_SHUTDOWN_TIMEOUT_MS`) | None (state in Upstash)        | Export env, switch to Upstash, set `MYMCP_DURABLE_LOGS=1`                          |
-| Fly.io              | Upstash KV (recommended) or Fly volume    | Horizontal (machines)       | Same as Docker N-replica + **`MYMCP_DURABLE_LOGS=1`**                                                          | `/api/health`    | 5s graceful drain (Fly sends SIGINT then SIGTERM)           | Fly volume at `/app/data` if FS KV | Same as Docker N-replica; `fly.toml` checks at `/api/health`                       |
-| Render              | Upstash KV (Render disks are per-service) | Horizontal (instances)      | Same as Docker N-replica + **`MYMCP_DURABLE_LOGS=1`**                                                          | `/api/health`    | 5s graceful drain (Render grace window = 30s)               | N/A (state in Upstash)         | Same as Docker N-replica                                                           |
-| Cloud Run           | Upstash KV (mandatory — stateless)        | Serverless + horizontal     | Same as Docker N-replica + **`MYMCP_DURABLE_LOGS=1`**                                                          | `/api/health`    | 10s default grace window — our 5s drain fits inside it      | N/A                            | Same as Docker N-replica; set `--min-instances=1` to avoid cold starts             |
-| Bare-metal          | Filesystem KV or Upstash (operator choice) | Single or clustered (choice) | `MCP_AUTH_TOKEN` + Upstash vars if clustered (+ `MYMCP_DURABLE_LOGS=1` if multi-node)                          | `/api/health`    | 5s graceful drain via `systemd` or pm2                      | `./data/` mounted by operator  | Most flexible; filesystem for single-node, Upstash for HA                          |
+| Docker 1-replica    | Filesystem KV (`./data/kv.json`)          | Single persistent process   | `MCP_AUTH_TOKEN` + `ADMIN_AUTH_TOKEN` (or `KEBAB_ADMIN_TOKEN_FALLBACK=1`)                                     | `/api/health`    | 5s graceful drain (override via `KEBAB_SHUTDOWN_TIMEOUT_MS`) | `./data:/app/data`             | Export env, `docker compose up -d`                                                 |
+| Docker N-replica    | Upstash KV (mandatory)                    | Load-balanced persistent    | `MCP_AUTH_TOKEN`, `ADMIN_AUTH_TOKEN`, `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`, **`KEBAB_DURABLE_LOGS=1`** (mandatory) | `/api/health`    | 5s graceful drain (override via `KEBAB_SHUTDOWN_TIMEOUT_MS`) | None (state in Upstash)        | Export env, switch to Upstash, set `KEBAB_DURABLE_LOGS=1`                          |
+| Fly.io              | Upstash KV (recommended) or Fly volume    | Horizontal (machines)       | Same as Docker N-replica + **`KEBAB_DURABLE_LOGS=1`**                                                          | `/api/health`    | 5s graceful drain (Fly sends SIGINT then SIGTERM)           | Fly volume at `/app/data` if FS KV | Same as Docker N-replica; `fly.toml` checks at `/api/health`                       |
+| Render              | Upstash KV (Render disks are per-service) | Horizontal (instances)      | Same as Docker N-replica + **`KEBAB_DURABLE_LOGS=1`**                                                          | `/api/health`    | 5s graceful drain (Render grace window = 30s)               | N/A (state in Upstash)         | Same as Docker N-replica                                                           |
+| Cloud Run           | Upstash KV (mandatory — stateless)        | Serverless + horizontal     | Same as Docker N-replica + **`KEBAB_DURABLE_LOGS=1`**                                                          | `/api/health`    | 10s default grace window — our 5s drain fits inside it      | N/A                            | Same as Docker N-replica; set `--min-instances=1` to avoid cold starts             |
+| Bare-metal          | Filesystem KV or Upstash (operator choice) | Single or clustered (choice) | `MCP_AUTH_TOKEN` + Upstash vars if clustered (+ `KEBAB_DURABLE_LOGS=1` if multi-node)                          | `/api/health`    | 5s graceful drain via `systemd` or pm2                      | `./data/` mounted by operator  | Most flexible; filesystem for single-node, Upstash for HA                          |
 
 ---
 
@@ -46,6 +46,28 @@ bring the user straight back to their instance's `/welcome` after the deploy.
 It was left out because it needs a registered Vercel integration, which the
 account owner has to create by hand (phase 2 spec, DEP-05). Until then, users click *Continue to Dashboard* →
 *Visit* (the `/deploy` page says so).
+
+## Master key (`DOGGYBRAIN_MASTER_KEY`)
+
+Connector keys saved from the dashboard are encrypted at rest with a key held
+by the host, outside the storage (docs/SECURITY.md §3g). The Deploy Button
+does not ask for it — a random value cannot be generated there, and asking a
+first-time owner to produce one would block the deploy — so the instance asks
+instead: **Settings → Health → Protect your secrets** generates a key in the
+browser, shows it once, and gives the steps:
+
+- **Vercel**: Project → Settings → Environment Variables → add
+  `DOGGYBRAIN_MASTER_KEY` (all environments) → Deployments → ⋯ → Redeploy.
+  With `VERCEL_TOKEN` + `VERCEL_PROJECT_ID` set, "Set it up on Vercel for me"
+  writes the variable and redeploys.
+- **Docker**: add `DOGGYBRAIN_MASTER_KEY=<key>` to `.env` next to
+  `docker-compose.yml`, then `docker compose up -d` (`restart` does not
+  reload `.env`). Or generate one yourself: `openssl rand -base64 32`.
+
+Without the key the instance runs as before (secrets in clear, a warning in
+Health). Once set, existing secrets are encrypted in place at the next
+requests. Keep a copy in your password manager: losing it means reconnecting
+the connectors (docs/BACKUP.md). Moving hosts: carry the key with the storage.
 
 ---
 
@@ -116,7 +138,7 @@ installs a SIGTERM + SIGINT handler that:
 Defaults:
 
 - **Drain window:** 5000 ms.
-- **Override:** `MYMCP_SHUTDOWN_TIMEOUT_MS=<ms>` in the container env.
+- **Override:** `KEBAB_SHUTDOWN_TIMEOUT_MS=<ms>` in the container env.
 - **Minimum:** 1000 ms (the wrapper clamps small values upward).
 
 Tune per host based on the orchestrator's termination grace period:
@@ -130,29 +152,56 @@ Tune per host based on the orchestrator's termination grace period:
 | Kubernetes | `terminationGracePeriodSeconds` (default 30) | 5000–10000 |
 
 Vercel lambdas ignore SIGTERM — the runtime SIGKILLs them at the
-invocation deadline. `MYMCP_SHUTDOWN_TIMEOUT_MS` is a no-op on Vercel.
+invocation deadline. `KEBAB_SHUTDOWN_TIMEOUT_MS` is a no-op on Vercel.
+
+---
+
+## Client IP and reverse proxies (`KEBAB_TRUSTED_PROXY_HOPS`)
+
+Anonymous endpoints (first-run claim, OAuth, webhooks, setup checks) are
+rate limited per client IP. Where that IP comes from depends on the host:
+
+- **Vercel:** the platform writes `x-forwarded-for`; nothing to set.
+- **Behind a reverse proxy** (Caddy, nginx, Traefik, a load balancer, a
+  CDN): set `KEBAB_TRUSTED_PROXY_HOPS` to the number of proxies in front
+  of the server that append to `x-forwarded-for` (1 for one reverse proxy,
+  2 for CDN + reverse proxy). The client is the entry that many positions
+  from the right; entries further left are written by the client and are
+  never trusted. Only set it when the server is reachable **only** through
+  those proxies.
+- **Not set (the default off Vercel):** `x-forwarded-for` is ignored. Next
+  fills that header from the socket only when the request has none, so on
+  a server reached directly (`next start`, a published Docker port) it is
+  whatever the client sent, and Next 16 does not expose the socket address
+  to route handlers. Every anonymous caller then shares **one** bucket:
+  the limits still hold, but one noisy caller can slow down the others.
+
+With Docker, put a reverse proxy in front of the container, publish the
+container port on the proxy's network only, and set
+`KEBAB_TRUSTED_PROXY_HOPS=1` in `.env` (see the comment in the root
+`docker-compose.yml`).
 
 ---
 
 ## Durable logs mandatory for N-replica
 
 When running more than one replica behind a load balancer, **set
-`MYMCP_DURABLE_LOGS=1`**. Without it, each replica writes tool-call
+`KEBAB_DURABLE_LOGS=1`**. Without it, each replica writes tool-call
 logs to its own in-process ring buffer, and the `mcp_logs` tool will
 return a non-deterministic slice depending on which replica serves the
 request.
 
-With `MYMCP_DURABLE_LOGS=1`:
+With `KEBAB_DURABLE_LOGS=1`:
 
 - Logs aggregate in KV at the `log:*` key prefix.
 - `mcp_logs` reads from KV, so every replica sees the same view.
-- Retention controlled by `MYMCP_LOG_MAX_ENTRIES` and
-  `MYMCP_LOG_MAX_AGE_SECONDS` (see `.env.example`).
+- Retention controlled by `KEBAB_LOG_MAX_ENTRIES` and
+  `KEBAB_LOG_MAX_AGE_SECONDS` (see `.env.example`).
 
 The matrix rows for **Docker N-replica**, **Fly** (multi-machine),
 **Render**, and **Cloud Run** list this as the default expectation.
 Single-replica Vercel and Docker deploys are fine on the default
-(`MYMCP_DURABLE_LOGS=false`) because there is only one ring buffer.
+(`KEBAB_DURABLE_LOGS=false`) because there is only one ring buffer.
 
 **Phase 39 note:** the code default stays `false` — we only mandate
 `=1` in the deployment docs. A future milestone may auto-flip on
@@ -168,7 +217,7 @@ a horizontally scaled one:
 1. **Switch to Upstash.** Create an Upstash Redis instance (free tier
    at https://upstash.com) and set `UPSTASH_REDIS_REST_URL` +
    `UPSTASH_REDIS_REST_TOKEN` in the deployment env.
-2. **Set `MYMCP_DURABLE_LOGS=1`.** Mandatory per above.
+2. **Set `KEBAB_DURABLE_LOGS=1`.** Mandatory per above.
 3. **Remove the `./data` volume mount.** Once state is in Upstash,
    the filesystem mount is not used and keeping it on one replica
    risks confusion about which backend is authoritative.
@@ -183,10 +232,12 @@ a horizontally scaled one:
 
 ## Migration checklist from Vercel to self-hosted
 
-1. **Export env** from Vercel (`vercel env pull .env`).
+1. **Export env** from Vercel (`vercel env pull .env`) — it must include
+   `DOGGYBRAIN_MASTER_KEY` if you copy the storage, or the saved connector
+   keys will need reconnecting.
 2. **Decide filesystem vs Upstash.** Single-replica → filesystem is
    fine. N-replica or zero-downtime deploys → keep Upstash.
-3. **Adjust `MYMCP_DURABLE_LOGS`** per the matrix (default `false` for
+3. **Adjust `KEBAB_DURABLE_LOGS`** per the matrix (default `false` for
    single-replica, `1` for multi-replica).
 4. **Rotate `MCP_AUTH_TOKEN`** — the Vercel-minted token should not be
    re-used cross-environment.

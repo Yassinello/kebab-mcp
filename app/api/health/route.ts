@@ -1,12 +1,17 @@
-// BOOTSTRAP_EXEMPT: public liveness endpoint — cannot block on KV rehydrate; handler has a hard 1.5s budget. Bootstrap state is surfaced as a read-only field (`bootstrap.state`) and never mutated here (a persisted bootstrap is peeked read-only, within the budget).
+// BOOTSTRAP_EXEMPT: public liveness endpoint — cannot block on KV rehydrate; handler has a hard 1.5s budget. Bootstrap state is surfaced as a read-only field (`bootstrap.state`) and never mutated by an anonymous probe (a persisted bootstrap is peeked read-only, within the budget); a request carrying a key may rehydrate (bounded) so a signed-in owner is recognised on a cold lambda.
 // PIPELINE_EXEMPT: public liveness endpoint with 1.5s hard budget; cannot afford pipeline overhead on the uptime-monitor hot path. `?deep=1` branch does admin-auth inline.
 import { VERSION } from "@/core/version";
 import { resolveRegistryAsync } from "@/core/registry";
-import { checkAdminAuth } from "@/core/auth";
+import { checkAdminAuth, extractToken } from "@/core/auth";
 import { withTimeout } from "@/core/timeout";
 import { getContextKVStore } from "@/core/request-context";
 import { pingKV } from "@/core/kv-store";
-import { getBootstrapState, getLastRehydrateAt, hasPersistedBootstrap } from "@/core/first-run";
+import {
+  getBootstrapState,
+  getLastRehydrateAt,
+  hasPersistedBootstrap,
+  rehydrateBootstrapAsync,
+} from "@/core/first-run";
 import { getActiveDestructiveVars } from "@/core/env-safety";
 import { getConfig } from "@/core/config-facade";
 import { toMsg } from "@/core/error-utils";
@@ -15,8 +20,9 @@ import { classifyHealthMessage, type HealthReason } from "@/core/connector-statu
 /**
  * Public health endpoint.
  *
- * `GET /api/health` — liveness + lightweight observability (OBS-01, SAFE-02).
- * Returns:
+ * `GET /api/health` — liveness. Without admin auth: `{ ok, version }` only
+ * (A-02). With admin auth (dashboard session), the observability payload
+ * (OBS-01, SAFE-02):
  *   {
  *     ok,
  *     version,
@@ -38,7 +44,26 @@ export async function GET(request: Request) {
   const deep = url.searchParams.get("deep") === "1";
 
   if (!deep) {
-    // OBS-01 / SAFE-02: enriched public payload. Everything inside this
+    // A-02 (2026-11 audit): an anonymous caller (uptime monitor, scanner)
+    // only learns that the instance is up and its version. Whether it is
+    // waiting to be claimed, its storage and its env warnings are for the
+    // signed-in owner (the dashboard calls this with its session).
+    // A signed-in owner on a cold lambda of a /welcome-installed instance:
+    // load the key from KV first, so the session is recognised.
+    if (extractToken(request) && getBootstrapState() === "pending") {
+      await Promise.race([
+        rehydrateBootstrapAsync().catch(() => undefined),
+        new Promise((resolve) => setTimeout(resolve, 700)),
+      ]);
+    }
+    const anonymous = await checkAdminAuth(request).then(
+      (denied) => denied !== null,
+      () => true
+    );
+    if (anonymous) {
+      return Response.json({ ok: true, version: VERSION });
+    }
+    // OBS-01 / SAFE-02: enriched payload for the owner. Everything inside this
     // block has to finish in <1500 ms — use Promise.race / timeouts
     // defensively so a slow KV cannot hang a public liveness probe.
     const HEALTH_BUDGET_MS = 1500;
@@ -88,7 +113,7 @@ export async function GET(request: Request) {
       body.warnings = activeDestructive.map((a) => ({
         code: "DESTRUCTIVE_ENV_VAR_ACTIVE",
         var: a.var.name,
-        message: `${a.var.name} is set in a ${getConfig("NODE_ENV") || "unknown"} deployment; ${a.var.effect}`,
+        message: `${a.var.name} (or its legacy spelling ${a.var.legacyName}) is set in a ${getConfig("NODE_ENV") || "unknown"} deployment; ${a.var.effect}`,
       }));
     }
 

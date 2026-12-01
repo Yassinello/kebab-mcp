@@ -4,12 +4,16 @@ import { useEffect, useRef, useState } from "react";
 import { BUTTON } from "../../components/buttons";
 import { Cesar } from "../../components/cesar";
 import { CONNECT_CLIENT_HREF } from "../tab-aliases";
+import { PRODUCT } from "@/core/constants/brand";
 import {
   passphraseStrength,
   STRENGTH_TEXT,
   type PassphraseStrength,
 } from "@/core/passphrase-strength";
 import { readBrainFile, type BrainFileContents } from "./brain-file-reader";
+
+/** D-08: the backup and restore procedure (docs/BACKUP.md). */
+const BACKUP_GUIDE_HREF = `${PRODUCT.repoUrl}/blob/main/docs/BACKUP.md`;
 
 /**
  * Settings → Your data: "Take your brain to go" (download one .dbrain file
@@ -371,6 +375,20 @@ export function TakeYourBrain() {
                 AI clients (you connect them again), the activity log, budgets, usage counters and
                 the search index (rebuilt after the import).
               </p>
+              <p>
+                <strong className="text-text">Backups:</strong> download a file before every update
+                and keep it off this instance. How to restore it, and how to back up Upstash or the{" "}
+                <code>data/</code> folder of a server:{" "}
+                <a
+                  href={BACKUP_GUIDE_HREF}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-accent-ink underline underline-offset-2 hover:no-underline"
+                >
+                  backup and restore guide
+                </a>
+                .
+              </p>
             </div>
           </details>
 
@@ -412,6 +430,21 @@ interface CategoryReport {
   skipped: number;
   samples: { added: string[]; conflicts: string[] };
   notes: string[];
+  /** B-04: existing profiles the file would give more rights. */
+  rights?: RightsChange[];
+  /** 2026-12 review: settings that would change where the notes are stored or sent. */
+  storage?: StorageChange[];
+}
+
+interface StorageChange {
+  name: string;
+  when: "always" | "replace";
+}
+
+interface RightsChange {
+  profile: string;
+  when: "always" | "replace";
+  changes: string[];
 }
 
 interface Counters {
@@ -640,6 +673,8 @@ export function BringYourBrain({ highlight = false }: { highlight?: boolean }) {
   const [passChecked, setPassChecked] = useState<CategoryReport | null>(null);
   const [passError, setPassError] = useState<string | null>(null);
   const [checkingPass, setCheckingPass] = useState(false);
+  const [rightsOk, setRightsOk] = useState(false);
+  const [storageOk, setStorageOk] = useState(false);
   const sectionRef = useRef<HTMLElement>(null);
 
   const loadState = async () => {
@@ -668,6 +703,8 @@ export function BringYourBrain({ highlight = false }: { highlight?: boolean }) {
     setPass("");
     setPassChecked(null);
     setPassError(null);
+    setRightsOk(false);
+    setStorageOk(false);
     if (fileRef.current) fileRef.current.value = "";
   };
 
@@ -675,6 +712,8 @@ export function BringYourBrain({ highlight = false }: { highlight?: boolean }) {
     setError(null);
     setPassChecked(null);
     setPassError(null);
+    setRightsOk(false);
+    setStorageOk(false);
     if (!file) return;
     setStage({ kind: "reading" });
     try {
@@ -743,7 +782,13 @@ export function BringYourBrain({ highlight = false }: { highlight?: boolean }) {
     const total = fileTotal(c);
     try {
       let job = (
-        await postImport<{ job: ImportJob }>({ action: "start", manifest: c.manifest, strategy })
+        await postImport<{ job: ImportJob }>({
+          action: "start",
+          manifest: c.manifest,
+          strategy,
+          confirmRights: rightsOk,
+          confirmStorage: storageOk,
+        })
       ).job;
       setStage({ kind: "importing", done: job.done.length, total, text: stepText(job.next) });
       let guard = 0;
@@ -800,7 +845,26 @@ export function BringYourBrain({ highlight = false }: { highlight?: boolean }) {
   const c = contents.current;
   const m = c ? manifestOf(c) : null;
   const needsPass = Boolean(m?.secrets?.included) && secretsChoice === "import";
-  const canRun = stage.kind === "preview" && (!needsPass || passChecked !== null);
+  // B-04: profiles of the file that give existing clients more rights.
+  const rights =
+    stage.kind === "preview"
+      ? stage.reports
+          .flatMap((r) => r.rights ?? [])
+          .filter((x) => x.when === "always" || strategy === "replace")
+      : [];
+  // 2026-12 review: settings of the file that change where the notes go
+  // (secrets count once the passphrase is checked). Left out unless confirmed.
+  const storageChanges =
+    stage.kind === "preview"
+      ? [
+          ...stage.reports.flatMap((r) => r.storage ?? []),
+          ...(needsPass ? (passChecked?.storage ?? []) : []),
+        ].filter((x) => x.when === "always" || strategy === "replace")
+      : [];
+  const canRun =
+    stage.kind === "preview" &&
+    (!needsPass || passChecked !== null) &&
+    (rights.length === 0 || rightsOk);
 
   return (
     <section
@@ -904,6 +968,68 @@ export function BringYourBrain({ highlight = false }: { highlight?: boolean }) {
               connect again.
             </p>
           </fieldset>
+
+          {rights.length > 0 && (
+            <div
+              className="border border-orange/40 bg-orange-bg rounded-lg p-4 space-y-2"
+              data-testid="brain-rights"
+            >
+              <p className="text-sm font-medium text-text">
+                This file gives AI clients more rights here
+              </p>
+              <p className="text-xs text-text-dim">
+                These profiles exist here; the version in the file lets the clients bound to them do
+                more. Check it is what you want, especially for a file you did not export yourself.
+              </p>
+              <ul className="text-xs text-text-dim list-disc pl-5 space-y-1 break-words">
+                {rights.map((x) => (
+                  <li key={x.profile}>
+                    <strong className="text-text">{x.profile}</strong>: {x.changes.join("; ")}
+                  </li>
+                ))}
+              </ul>
+              <label className="flex items-start gap-2 text-sm text-text-dim">
+                <input
+                  type="checkbox"
+                  className="mt-1"
+                  checked={rightsOk}
+                  onChange={(e) => setRightsOk(e.target.checked)}
+                />
+                <span>I confirm these profiles get these rights</span>
+              </label>
+            </div>
+          )}
+
+          {storageChanges.length > 0 && (
+            <div
+              className="border border-orange/40 bg-orange-bg rounded-lg p-4 space-y-2"
+              data-testid="brain-storage"
+            >
+              <p className="text-sm font-medium text-text">
+                This file changes where your notes are stored or sent
+              </p>
+              <p className="text-xs text-text-dim">
+                These settings decide which repository, account or service receives your notes. They
+                are left out unless you confirm, especially for a file you did not export yourself.
+              </p>
+              <ul className="text-xs text-text-dim list-disc pl-5 space-y-1 break-words">
+                {storageChanges.map((x) => (
+                  <li key={x.name}>
+                    <code className="font-mono">{x.name}</code>
+                  </li>
+                ))}
+              </ul>
+              <label className="flex items-start gap-2 text-sm text-text-dim">
+                <input
+                  type="checkbox"
+                  className="mt-1"
+                  checked={storageOk}
+                  onChange={(e) => setStorageOk(e.target.checked)}
+                />
+                <span>Also apply these storage settings</span>
+              </label>
+            </div>
+          )}
 
           {m.secrets?.included && (
             <fieldset className="space-y-2">

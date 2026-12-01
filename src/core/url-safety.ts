@@ -79,9 +79,19 @@ type Result = { ok: true } | { ok: false; error: UrlSafetyError };
 // Hostnames that must never be reached regardless of IP resolution.
 const CLOUD_METADATA_HOSTNAMES = new Set<string>([
   "metadata.google.internal",
+  "metadata.goog",
   "metadata",
+  "instance-data",
   "instance-data.ec2.internal",
 ]);
+
+/**
+ * Metadata services reachable at an address outside 169.254.169.254
+ * (Low, 2026-11 audit): Alibaba Cloud (inside CGNAT), Oracle Cloud (inside
+ * 192.0.0.0/24). Classified as `cloud_metadata`, so `allowPrivateNetwork`
+ * never lifts them.
+ */
+const CLOUD_METADATA_IPV4 = new Set<string>(["100.100.100.200", "192.0.0.192"]);
 
 function err(code: UrlSafetyCode, message: string): Result {
   return { ok: false, error: new UrlSafetyError(code, message) };
@@ -117,6 +127,8 @@ function classifyIPv4(host: string): UrlSafetyCode | null {
   if (a === 169 && b === 254 && parts[2] === 169 && parts[3] === 254) {
     return "cloud_metadata";
   }
+  // Other providers' metadata addresses (before CGNAT and 192.0.0/24).
+  if (CLOUD_METADATA_IPV4.has(parts.join("."))) return "cloud_metadata";
   // Link-local 169.254/16
   if (a === 169 && b === 254) return "link_local";
 
@@ -127,6 +139,17 @@ function classifyIPv4(host: string): UrlSafetyCode | null {
 
   // CGNAT 100.64/10 → 100.64.0.0 .. 100.127.255.255
   if (a === 100 && b >= 64 && b <= 127) return "cgnat";
+
+  // Low (2026-11 audit) — special-purpose ranges that are never a public
+  // destination: IETF protocol assignments 192.0.0/24, documentation
+  // (TEST-NET-1/2/3), benchmarking 198.18/15, multicast 224/4, reserved
+  // 240/4 (with the broadcast address).
+  if (a === 192 && b === 0 && parts[2] === 0) return "private_ip";
+  if (a === 192 && b === 0 && parts[2] === 2) return "private_ip";
+  if (a === 198 && b === 51 && parts[2] === 100) return "private_ip";
+  if (a === 203 && b === 0 && parts[2] === 113) return "private_ip";
+  if (a === 198 && (b === 18 || b === 19)) return "private_ip";
+  if (a >= 224) return "private_ip";
 
   return null;
 }
@@ -212,6 +235,18 @@ function classifyIPv6(host: string): UrlSafetyCode | null {
   if (g0 === 0x2002) {
     return classifyIPv4(v4FromGroups(g1, g2));
   }
+  // Teredo 2001:0::/32 embeds the client's IPv4, bit-inverted, in groups 6-7.
+  if (g0 === 0x2001 && g1 === 0) {
+    return classifyIPv4(v4FromGroups(~g6 & 0xffff, ~g7 & 0xffff));
+  }
+  // Documentation 2001:db8::/32 — never a real destination.
+  if (g0 === 0x2001 && g1 === 0x0db8) return "private_ip";
+  // AWS instance metadata over IPv6 (fd00:ec2::254), before the ULA rule.
+  if (g0 === 0xfd00 && g1 === 0x0ec2 && g2 === 0 && g3 === 0 && g4 === 0 && g5 === 0) {
+    if (g6 === 0 && g7 === 0x254) return "cloud_metadata";
+  }
+  // Deprecated site-local fec0::/10.
+  if ((g0 & 0xffc0) === 0xfec0) return "private_ip";
   // Link-local fe80::/10
   if ((g0 & 0xffc0) === 0xfe80) return "link_local";
   // ULA fc00::/7 (AWS IMDS IPv6 fd00:ec2::254 is in here)

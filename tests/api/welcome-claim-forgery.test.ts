@@ -195,11 +195,13 @@ describe("welcome forgery + 503 regression (SEC-04/05)", () => {
     env.VERCEL = "1";
     env.NODE_ENV = "production";
     env.MYMCP_ALLOW_EPHEMERAL_SECRET = "1";
+    // A-03: on Vercel a claim always needs the setup proof.
+    vi.stubEnv("KEBAB_SETUP_TOKEN", "deploy-time-setup-password");
 
     const { POST } = await import("../../app/api/welcome/claim/route");
     const req = new Request("http://mymcp.example.com/api/welcome/claim", {
       method: "POST",
-      headers: { host: "mymcp.example.com" },
+      headers: { host: "mymcp.example.com", "x-kebab-setup-token": "deploy-time-setup-password" },
     });
     const res = await POST(req);
 

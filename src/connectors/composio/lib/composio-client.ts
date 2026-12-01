@@ -1,15 +1,15 @@
 import { Composio } from "@composio/core";
 import { getConfig } from "@/core/config-facade";
+import { TenantKeyedCache, credentialFingerprint } from "@/core/tenant-cache";
 
-let client: Composio | null = null;
+// F-2 (2026-11 audit): one client per tenant and API key — a single slot
+// handed tenant A's Composio key to tenant B on a warm instance.
+const clients = new TenantKeyedCache<Composio>(32);
 
 export function getComposioClient(): Composio {
-  if (!client) {
-    const apiKey = getConfig("COMPOSIO_API_KEY");
-    if (!apiKey) throw new Error("COMPOSIO_API_KEY not configured");
-    client = new Composio({ apiKey });
-  }
-  return client;
+  const apiKey = getConfig("COMPOSIO_API_KEY");
+  if (!apiKey) throw new Error("COMPOSIO_API_KEY not configured");
+  return clients.getOrCreate([credentialFingerprint(apiKey)], () => new Composio({ apiKey }));
 }
 
 export async function executeAction(

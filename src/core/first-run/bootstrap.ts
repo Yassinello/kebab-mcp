@@ -104,6 +104,68 @@ async function deleteBootstrapFromKv(): Promise<void> {
   }
 }
 
+// ── A-02: does this instance already hold data? ──────────────────────────────
+
+/**
+ * Written once a first-run token was minted and persisted (welcome/init).
+ * Never deleted by a recovery reset: it records that the instance was set
+ * up, hence may hold secrets.
+ */
+export const KV_INITIALIZED_KEY = "mymcp:firstrun:initialized";
+
+/** A-03: the instance-generated setup code (see setup-proof.ts). */
+export const SETUP_CODE_KV_KEY = "mymcp:firstrun:setup-code";
+
+/** Instance-wide counter of wrong setup proofs (setup-proof.ts checkSetupProof). */
+export const SETUP_FAILURES_KV_KEY = "mymcp:firstrun:setup-failures";
+
+/** KV prefixes of durable owner data (devices, credentials, settings, vault, profiles…). */
+const DATA_PREFIXES = [
+  "devices:",
+  "cred:",
+  "secretbox:",
+  "settings:",
+  "vault:",
+  "brainprofile:",
+  "skills:",
+  "oauth:",
+  "audit:",
+  "tenant:",
+];
+
+/**
+ * A-02 (2026-11 audit): true when the instance was set up before or holds
+ * owner data — a recovery reset puts such an instance back in first-run
+ * mode, but its secrets are still there. The first-run claimer is then
+ * never treated as an admin (checkAdminAuth); claiming itself needs the
+ * setup proof (setup-proof.ts). Fails closed: any doubt → populated.
+ */
+export async function isInstancePopulated(): Promise<boolean> {
+  if (process.env.KEBAB_RECOVERY_RESET === "1" || process.env.MYMCP_RECOVERY_RESET === "1") {
+    return true;
+  }
+  try {
+    const kv = getKVStore();
+    if ((await kv.get(KV_INITIALIZED_KEY)) !== null) return true;
+    for (const prefix of DATA_PREFIXES) {
+      if ((await kv.list(prefix)).length > 0) return true;
+    }
+    return false;
+  } catch (err) {
+    console.info(`[Doggybrain first-run] data check failed, assuming populated: ${toMsg(err)}`);
+    return true;
+  }
+}
+
+/** Record that this instance was set up (see KV_INITIALIZED_KEY). Best effort. */
+export async function markInstanceInitialized(): Promise<void> {
+  try {
+    await getKVStore().set(KV_INITIALIZED_KEY, new Date().toISOString());
+  } catch (err) {
+    console.info(`[Doggybrain first-run] initialized marker not written: ${toMsg(err)}`);
+  }
+}
+
 // ── Prune helper ─────────────────────────────────────────────────────────────
 
 function pruneExpired(): void {

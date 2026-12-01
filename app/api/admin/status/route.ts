@@ -8,6 +8,7 @@ import { getKVLatencySamples } from "@/core/kv-store";
 import { getEnvPresence } from "@/core/env-safety";
 import { toMsg } from "@/core/error-utils";
 import { getConfig } from "@/core/config-facade";
+import { getCronStatuses } from "@/core/cron-status";
 
 const logger = getLogger("diagnose");
 
@@ -62,6 +63,8 @@ async function getHandler() {
   // in-process ring buffer populated by pingKV and future per-op hooks.
   // `envPresent` returns only booleans — `getEnvPresence` scrubs values.
   const rehydrateCount = await getRehydrateCount();
+  // D-07: scheduled jobs (vercel.json) — last run and whether it failed.
+  const crons = await getCronStatuses().catch(() => []);
 
   return Response.json({
     version: VERSION,
@@ -81,6 +84,8 @@ async function getHandler() {
       timestamp: l.timestamp,
       error: l.error,
     })),
+    crons,
+    cronSecretSet: Boolean(getConfig("CRON_SECRET")),
     firstRun: {
       rehydrateCount,
       kvLatencySamples: getKVLatencySamples(),

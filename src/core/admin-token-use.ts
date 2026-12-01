@@ -10,12 +10,11 @@
  *
  *   KV `security:admin-token-mcp-last` → ISO timestamp (throttled, 1/hour)
  *
- * The token set mirrors `checkAdminAuth` in auth.ts (which this module must
- * not change): `ADMIN_AUTH_TOKEN || MCP_AUTH_TOKEN || bootstrap token`, with
- * the production refusal of the MCP fallback unless explicitly opted in.
+ * The token set is `resolveAdminTokens()` in auth.ts, shared with
+ * checkAdminAuth: `ADMIN_AUTH_TOKEN`, else the main key only (never a device
+ * key), with the production refusal of the fallback unless opted in.
  */
 
-import { getConfig } from "./config-facade";
 import { getContextKVStore } from "./request-context";
 import { runAfterResponse } from "./after-response";
 
@@ -31,33 +30,17 @@ export function __resetAdminTokenUseForTests(): void {
 }
 
 /**
- * checkAdminAuth answers 503 in this configuration (production, no
- * ADMIN_AUTH_TOKEN, no explicit fallback): no MCP token opens the dashboard.
+ * Token ids that also open the dashboard — same resolution as
+ * checkAdminAuth (`resolveAdminTokens`, A-01): ADMIN_AUTH_TOKEN, else the
+ * main key only. Empty when the production guard refuses the fallback.
  */
-function mcpFallbackRefused(): boolean {
-  const adminEnv = getConfig("ADMIN_AUTH_TOKEN");
-  const mcpEnv = getConfig("MCP_AUTH_TOKEN");
-  const fallback = getConfig("KEBAB_ADMIN_TOKEN_FALLBACK");
-  const fallbackOptIn = fallback === "1" || fallback === "true";
-  const isProd = getConfig("NODE_ENV") === "production" || getConfig("VERCEL") === "1";
-  return Boolean(isProd && !adminEnv && mcpEnv && !fallbackOptIn);
-}
-
-/** Token ids that also open the dashboard (same resolution as checkAdminAuth). */
 export async function adminTokenIds(): Promise<Set<string>> {
-  const adminEnv = getConfig("ADMIN_AUTH_TOKEN");
-  const mcpEnv = getConfig("MCP_AUTH_TOKEN");
-  // checkAdminAuth answers 503 in this configuration: the MCP token does
-  // not open the dashboard.
-  if (mcpFallbackRefused()) return new Set();
-  // Loaded lazily: auth/first-run pull logging and bootstrap state that the
+  // Loaded lazily: auth pulls logging and bootstrap state that the
   // transport module must not load eagerly.
-  const [{ parseTokens, tokenId }, { getBootstrapAuthToken }] = await Promise.all([
-    import("./auth"),
-    import("./first-run"),
-  ]);
-  const raw = adminEnv || mcpEnv || getBootstrapAuthToken() || "";
-  return new Set(parseTokens(raw).map(tokenId));
+  const { resolveAdminTokens, tokenId } = await import("./auth");
+  const admin = resolveAdminTokens();
+  if (admin.misconfigured) return new Set();
+  return new Set(admin.tokens.map(tokenId));
 }
 
 /** True when this MCP caller authenticated with a token that also opens the dashboard. */

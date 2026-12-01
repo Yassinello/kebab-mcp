@@ -520,7 +520,7 @@ export function ConnectorsTab({ connectors }: { connectors: ConnectorSummary[] }
         ...p,
         [packId]:
           storageMode === "static"
-            ? "Static mode — toggle this connector via env vars (MYMCP_DISABLE_<id>) and redeploy."
+            ? "Static mode — toggle this connector via env vars (KEBAB_DISABLE_<id>, or the legacy MYMCP_DISABLE_<id>) and redeploy."
             : `KV unreachable${storageError ? ` — ${storageError}` : ""} — toggle blocked until KV recovers.`,
       }));
       // Make sure the card is open so the error is visible.

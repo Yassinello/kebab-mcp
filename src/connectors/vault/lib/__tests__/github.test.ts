@@ -269,4 +269,89 @@ describe("Phase 50 / COV-04 — vault/lib/github.ts", () => {
       expect(res.results[0]!.textMatches[0]).toContain("pricing");
     });
   });
+
+  describe("B-02 — the code search stays in the configured repository", () => {
+    function treeAndContents(notes: Record<string, string>) {
+      return async (url: string) => {
+        if (url.includes("/git/trees/")) {
+          return okResponse({
+            sha: "t",
+            truncated: false,
+            tree: Object.keys(notes).map((p) => ({
+              path: p,
+              mode: "100644",
+              type: "blob",
+              sha: p,
+            })),
+          });
+        }
+        const p = decodeURIComponent(url.split("/contents/")[1] ?? "");
+        return okResponse({
+          path: p,
+          name: p,
+          sha: "x",
+          size: 1,
+          content: Buffer.from(notes[p] ?? "").toString("base64"),
+        });
+      };
+    }
+
+    it("a folder carrying a qualifier never reaches the code search query", async () => {
+      const notes = { "Notes/a.md": "secret plan" };
+      const fallback = treeAndContents(notes);
+      fetchMock.mockImplementation(async (url: string) => {
+        if (url.includes("/search/code")) {
+          return okResponse({
+            total_count: 1,
+            items: [
+              {
+                name: "x.md",
+                path: "Notes/x.md",
+                sha: "1",
+                repository: { full_name: "owner/other-private" },
+              },
+            ],
+          });
+        }
+        return fallback(url);
+      });
+      const { vaultSearch } = await loadModule();
+      const res = await vaultSearch("plan", "Notes repo:owner/other-private");
+      const searched = fetchMock.mock.calls
+        .map((c) => String(c[0]))
+        .filter((u) => u.includes("/search/code"));
+      expect(searched).toEqual([]);
+      expect(res.method).toBe("tree_grep");
+      expect(res.results).toEqual([]);
+    });
+
+    it("results of another repository are dropped", async () => {
+      fetchMock.mockImplementation(async (url: string) => {
+        if (url.includes("/search/code")) {
+          return okResponse({
+            total_count: 2,
+            items: [
+              { name: "a.md", path: "a.md", sha: "1", repository: { full_name: "owner/repo" } },
+              { name: "b.md", path: "b.md", sha: "2", repository: { full_name: "owner/other" } },
+              { name: "c.md", path: "c.md", sha: "3" },
+            ],
+          });
+        }
+        return okResponse({ total_count: 0, items: [] });
+      });
+      const { vaultSearch } = await loadModule();
+      const res = await vaultSearch("plan");
+      expect(res.method).toBe("github_search");
+      expect(res.results.map((r) => r.path)).toEqual(["a.md"]);
+      expect(res.totalCount).toBe(1);
+    });
+
+    it("isQualifierSafeFolder refuses spaces, colons and quotes", async () => {
+      const { isQualifierSafeFolder } = await loadModule();
+      expect(isQualifierSafeFolder("Projects/2026")).toBe(true);
+      for (const bad of ["My Notes", "a:b", 'a"b', "a\tb", "x repo:o/r"]) {
+        expect(isQualifierSafeFolder(bad), bad).toBe(false);
+      }
+    });
+  });
 });

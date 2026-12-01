@@ -90,7 +90,9 @@ export function renderSkillMarkdown(skill: Skill): string {
  * configures their own paths and owns that trust boundary.
  */
 function assertSafeTargetPath(targetPath: string): string {
-  const resolved = path.resolve(targetPath);
+  // D-01: the target is an operator-chosen directory, never a build input —
+  // `turbopackIgnore` stops the tracer from shipping every `*.md` of the repo.
+  const resolved = path.resolve(/* turbopackIgnore: true */ targetPath);
   if (resolved === "") {
     throw new Error("refuses to sync to empty path");
   }
@@ -117,7 +119,7 @@ export async function syncSkillToTarget(skill: Skill, target: SyncTarget): Promi
   const dir = assertSafeTargetPath(target.path);
   await fs.mkdir(dir, { recursive: true });
 
-  const filePath = path.join(dir, `${skill.id}.md`);
+  const filePath = path.join(/* turbopackIgnore: true */ dir, `${skill.id}.md`);
   const content = renderSkillMarkdown(skill);
   await fs.writeFile(filePath, content, "utf-8");
 

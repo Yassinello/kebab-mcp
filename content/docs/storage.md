@@ -51,7 +51,7 @@ Knowing which mode you're in matters because each one has a different durability
 
 This is the failure mode that prompted the v3 storage UX rework, and it's still the single most common gotcha.
 
-When you click "Deploy with Vercel" and skip the Upstash integration, Doggybrain boots, finds no `UPSTASH_REDIS_REST_URL`, then finds that `/tmp` is writable, then picks **File mode** pointing at `/tmp/mymcp-data/`. The dashboard works. You save your Notion token. The Connectors tab shows ✓. You move on.
+When you click "Deploy with Vercel" and skip the Upstash integration, Doggybrain boots, finds no `UPSTASH_REDIS_REST_URL`, then finds that `/tmp` is writable, then picks **File mode** pointing at `/tmp` (the file `/tmp/mymcp-kv.json`). The dashboard works. You save your Notion token. The Connectors tab shows ✓. You move on.
 
 15 minutes later, the function cold-starts. Vercel wipes `/tmp`. The next dashboard load shows your Notion token gone. There's no error, no warning, no log entry — the data was written successfully, then the storage layer got recycled.
 
@@ -69,7 +69,7 @@ We don't silently fall back to env-vars-only because that hides a real problem f
 | ---------------------------------------- | ---------------- | ---------------------------------------------------------------------------------- |
 | Vercel personal instance                 | **KV**           | Add the [Upstash integration](https://vercel.com/integrations/upstash) (free tier) |
 | Vercel showcase / demo (no saves needed) | **Static**       | Set credentials as Vercel env vars only — no `/tmp` writes                         |
-| Docker, single container                 | **File**         | Mount a volume at `/app/data` — `docker run -v mymcp-data:/app/data ...`           |
+| Docker, single container                 | **File**         | Mount a volume at `/app/data` — `docker run -v doggybrain-data:/app/data ...`           |
 | Docker, multiple replicas                | **KV**           | Same Upstash setup, each replica reads/writes the same store                       |
 | Local development                        | **File**         | Default — writes to `./data/`, gitignored                                          |
 
@@ -99,7 +99,7 @@ npx tsx scripts/backup.ts export --no-secrets > backup-redacted.json
 
 Then start the new instance with file storage and run `npm run backup:import backup.json`.
 
-> The `mcp_backup_export` / `mcp_backup_import` MCP tools are disabled by default since the 2026-11 security audit (any MCP token could otherwise dump every stored secret). Set `KEBAB_MCP_BACKUP_TOOLS=1` to re-enable them; even then they never export or import credentials, first-run material or device scopes.
+> The `mcp_backup_export` / `mcp_backup_import` MCP tools are disabled by default since the 2026-11 security audit (any MCP token could otherwise dump every stored secret). Set `KEBAB_MCP_BACKUP_TOOLS=1` to re-enable them; even then they never export or import credentials, first-run material or AI client keys.
 
 ### KV-degraded recovery
 

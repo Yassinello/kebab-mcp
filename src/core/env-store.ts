@@ -2,15 +2,25 @@
  * EnvStore — abstraction over .env persistence.
  *
  * Two implementations:
- * - FilesystemEnvStore: reads/writes `./.env` on disk. Used for local dev and Docker.
- * - VercelEnvStore: uses Vercel REST API (VERCEL_TOKEN + VERCEL_PROJECT_ID). Triggers auto-redeploy.
+ * - FilesystemEnvStore: READS `./.env` (local dev and Docker). Writes go to
+ *   the KV credential store, not to the file (D-02, see `write()`).
+ * - VercelEnvStore: uses Vercel REST API (VERCEL_TOKEN + VERCEL_PROJECT_ID).
+ *   Only for the owner's explicit save on Vercel without a KV; the change
+ *   applies at the next deploy.
+ *
+ * D-02 rule (audit v0.1.32): configuration has one runtime source, the KV.
+ * The environment is read at boot; nothing writes `process.env` at runtime
+ * (one transitional exception, LEGACY_ENV_FILE_KEYS).
  *
  * Selection: `process.env.VERCEL === "1"` → Vercel. Otherwise → Filesystem.
  */
 
 import { promises as fs } from "node:fs";
+import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 import { toMsg } from "./error-utils";
+import { CRED_PREFIX, resetCredentialHydration, saveCredentialsToKV } from "./credential-store";
+import { getContextKVStore } from "./request-context";
 
 async function pathExists(p: string): Promise<boolean> {
   try {
@@ -103,6 +113,23 @@ export function serializeEnv(existingLines: string[], updates: Record<string, st
   return text;
 }
 
+/**
+ * D-02 (audit v0.1.32): a unique temp name per write. The fixed `.env.tmp`
+ * let two concurrent writes rename each other's half-written file.
+ */
+function uniqueTmpPath(target: string): string {
+  return `${target}.${process.pid}.${randomBytes(6).toString("hex")}.tmp`;
+}
+
+/**
+ * The legacy device-token list. Until the security lot (A-01) moves the old
+ * `kbm_` keys out of the environment, devices.ts splices this one variable
+ * in `.env` on a local / Docker instance and the live auth check reads it
+ * from `process.env`. It is the ONLY key written to `.env` / `process.env`
+ * at runtime; everything else goes to the KV.
+ */
+const LEGACY_ENV_FILE_KEYS = new Set(["MCP_AUTH_TOKEN"]);
+
 class FilesystemEnvStore implements EnvStore {
   kind = "filesystem" as const;
   private envPath: string;
@@ -117,7 +144,41 @@ class FilesystemEnvStore implements EnvStore {
     return parseEnvFile(content).vars;
   }
 
+  /**
+   * D-02 rule — the environment is read at boot only. A runtime save on a
+   * local / Docker instance goes to the KV credential store (`cred:<KEY>`
+   * in the filesystem KV, `data/kv.json`), loaded by
+   * hydrateCredentialsFromKV(); it never edits `.env` nor `process.env`.
+   * Prefer `saveOwnerCredentials()` (credential-save.ts) in new code.
+   *
+   * Transitional exception: LEGACY_ENV_FILE_KEYS (see above).
+   */
   async write(vars: Record<string, string>): Promise<{ written: number; note?: string }> {
+    const legacy: Record<string, string> = {};
+    const runtime: Record<string, string> = {};
+    for (const [k, v] of Object.entries(vars)) {
+      if (LEGACY_ENV_FILE_KEYS.has(k)) legacy[k] = v;
+      else runtime[k] = v;
+    }
+
+    if (Object.keys(runtime).length > 0) {
+      await saveCredentialsToKV(runtime);
+      resetCredentialHydration();
+    }
+    if (Object.keys(legacy).length > 0) {
+      await this.writeLegacyEnvFile(legacy);
+    }
+
+    return {
+      written: Object.keys(vars).length,
+      note:
+        Object.keys(runtime).length > 0
+          ? "Saved to the instance's storage (data/)."
+          : "Written to .env.",
+    };
+  }
+
+  private async writeLegacyEnvFile(vars: Record<string, string>): Promise<void> {
     let existingLines: string[];
     if (await pathExists(this.envPath)) {
       const content = await fs.readFile(this.envPath, "utf-8");
@@ -132,46 +193,36 @@ class FilesystemEnvStore implements EnvStore {
 
     const serialized = serializeEnv(existingLines, vars);
 
-    // Atomic write: .env.tmp → rename
-    const tmpPath = this.envPath + ".tmp";
-    await fs.writeFile(tmpPath, serialized, "utf-8");
-    await fs.rename(tmpPath, this.envPath);
-
-    // Also update process.env so subsequent reads in the same process see new values
-    // (Next.js will auto-reload the dev server but this makes the change visible immediately)
-    for (const [k, v] of Object.entries(vars)) {
-      process.env[k] = v;
+    // Atomic write: unique temp file → rename.
+    const tmpPath = uniqueTmpPath(this.envPath);
+    try {
+      await fs.writeFile(tmpPath, serialized, { encoding: "utf-8", mode: 0o600 });
+      await fs.rename(tmpPath, this.envPath);
+    } catch (err) {
+      await fs.unlink(tmpPath).catch(() => undefined);
+      throw err;
     }
 
-    return {
-      written: Object.keys(vars).length,
-      note: "Written to .env. Dev server auto-reloads on change.",
-    };
+    // Transitional (A-01): the legacy token list is checked live from
+    // process.env; mirror ONLY these keys so a rotated device key works
+    // before the next restart.
+    for (const [k, v] of Object.entries(vars)) {
+      if (LEGACY_ENV_FILE_KEYS.has(k)) process.env[k] = v;
+    }
   }
 
+  /**
+   * Removes a saved setting from the KV credential store. The `.env` file
+   * is never edited (D-02): a key set there stays until the owner removes
+   * it and restarts.
+   */
   async delete(key: string): Promise<{ deleted: boolean; note?: string }> {
-    if (!(await pathExists(this.envPath))) return { deleted: false };
-    const content = await fs.readFile(this.envPath, "utf-8");
-    const { rawLines } = parseEnvFile(content);
-    let deleted = false;
-    const out: string[] = [];
-    for (const line of rawLines) {
-      const m = line.match(ENV_LINE);
-      if (m && m[1] === key) {
-        deleted = true;
-        continue;
-      }
-      out.push(line);
-    }
-    if (!deleted) return { deleted: false };
-
-    let text = out.join("\n");
-    if (!text.endsWith("\n")) text += "\n";
-    const tmpPath = this.envPath + ".tmp";
-    await fs.writeFile(tmpPath, text, "utf-8");
-    await fs.rename(tmpPath, this.envPath);
-    delete process.env[key];
-    return { deleted: true, note: `Removed ${key} from .env.` };
+    const kv = getContextKVStore();
+    const existed = (await kv.get(`${CRED_PREFIX}${key}`)) !== null;
+    if (!existed) return { deleted: false };
+    await kv.delete(`${CRED_PREFIX}${key}`);
+    resetCredentialHydration();
+    return { deleted: true, note: `Removed ${key} from the instance's storage.` };
   }
 }
 
@@ -469,7 +520,6 @@ class VercelEnvStore implements EnvStore {
         `Vercel DELETE ${key} failed: ${res.status} ${sanitizeVercelBody(text, this.token)}`
       );
     }
-    delete process.env[key];
     return {
       deleted: true,
       note: "Vercel env entry removed. A redeploy is typically required (~30s) for changes to apply.",
@@ -491,13 +541,20 @@ export function getEnvStore(): EnvStore {
   return cached;
 }
 
-/** Mask a sensitive value for display. */
+/** Names whose value is a secret (or a session): never sent to a browser. */
+export function isSensitiveEnvKey(key: string): boolean {
+  return /TOKEN|SECRET|KEY|PAT|PASSWORD|PASSPHRASE|CREDENTIAL|_SID$|COOKIE|SESSION|AUTH/i.test(key);
+}
+
+/** The placeholder the dashboard shows for a saved secret ("connected"). */
+export const MASKED_VALUE = "••••••••";
+
+/**
+ * Mask a sensitive value for display. S1 (secrets write-only): a secret is
+ * replaced as a whole — no first / last characters — the dashboard only
+ * learns that it is set.
+ */
 export function maskValue(key: string, value: string): string {
-  const sensitive =
-    /TOKEN|SECRET|KEY|PAT|PASSWORD|CREDENTIAL/i.test(key) ||
-    key === "MCP_AUTH_TOKEN" ||
-    key === "ADMIN_AUTH_TOKEN";
-  if (!sensitive || !value) return value;
-  if (value.length <= 12) return "••••••••";
-  return `${value.slice(0, 4)}${"•".repeat(Math.max(8, value.length - 8))}${value.slice(-4)}`;
+  if (!value || !isSensitiveEnvKey(key)) return value;
+  return MASKED_VALUE;
 }

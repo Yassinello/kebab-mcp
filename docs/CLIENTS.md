@@ -1,13 +1,13 @@
 # Connect your clients
 
-Doggybrain is one MCP endpoint, `https://<your-instance>/api/mcp`, shared by every AI client you use. Each client gets its own identity (a sign-in or a device token), so you can give it its own access level, profile, skill tags and connectors.
+Doggybrain is one MCP endpoint, `https://<your-instance>/api/mcp`, shared by every AI client you use. Each client gets its own identity (a sign-in or a dedicated key) and uses one **profile**: its instructions, the apps and accounts it may use, the skills and folders it sees, and one rule per tool. One profile can serve several clients.
 
 Once a client is connected, type **“Set up my Doggybrain”** in it to run the guided setup (interview, profile, rituals, connectors). You can run it again at any time.
 
 ## Two steps: your clients, then a chief of staff
 
 1. **The brain alone** (about 10 minutes from the Vercel button): connect the clients you already use, below. Each one reads the same profile, skills, notes and facts.
-2. **A chief of staff** (one to two hours): an assistant that runs without you, on a small server, reachable on Telegram, is one more client of the same endpoint. It connects with its own device token and a profile in **Asks first** (_AI clients → Connect a client → An assistant that works without you_), reads its instructions from `GET /api/projections/claude-md` (or `agents-md`, `soul-md`, `user-md`), and every message it prepares waits for your approval. Kit and recipe: [Chief of staff](CHIEF-OF-STAFF.md).
+2. **A chief of staff** (one to two hours): an assistant that runs without you, on a small server, reachable on Telegram, is one more client of the same endpoint. It connects with its own key and a profile in **Asks first** (_AI clients → Connect an AI client → An assistant that works without you_), reads its instructions from `GET /api/projections/claude-md` (or `agents-md`, `soul-md`, `user-md`), and every message it prepares waits for your approval. Kit and recipe: [Chief of staff](CHIEF-OF-STAFF.md).
 
 ## Your admin key is not for AI clients
 
@@ -15,16 +15,18 @@ The **admin key** (minted by the welcome page, or `ADMIN_AUTH_TOKEN`) opens your
 
 ## Two ways to connect a client
 
-- **Sign-in (OAuth) — Claude, ChatGPT, Cursor, Claude Code.** Paste the endpoint URL only. The client opens your instance's consent page; sign in with your admin key and pick the client's **profile** (your main profile is preselected). Each profile starts from one of four modes:
-  - **Acts directly** — uses every tool without asking. Emails and messages still follow "Review before sending".
-  - **Asks first** — for a client nobody watches (a bot, a scheduled agent). Reads freely; asks you before changing or sending anything.
-  - **Notes only** — reads, and saves notes, facts and About you. Cannot act in your apps.
-  - **Read only** — reads.
+- **Sign-in (OAuth) — Claude, ChatGPT, Cursor, Claude Code.** Paste the endpoint URL only. The client opens your instance's consent page; sign in with your admin key and pick the client's **profile** (your main profile is preselected). Each profile starts from one of four modes, four leash lengths:
+  - **Acts directly** (Lead dog) — uses every tool without asking. Emails and messages still wait for your OK.
+  - **Asks first** (Short leash) — for a client nobody watches (a bot, a scheduled agent). Reads freely; asks you before changing or sending anything.
+  - **Notes only** (Retriever) — reads, and saves notes, facts and About you. Cannot act in your apps.
+  - **Read only** (Watchdog) — reads.
+
+  Then, tool by tool, the profile can change the rule: **Always allow**, **Needs approval** (the request waits in your **Inbox**) or **Blocked** (the client does not even see the tool). What each client did is in **Activity**.
 
   The client then appears in _AI clients_, where you can move it to another profile or revoke it.
-- **Device token — every other client** (Codex, Windsurf, n8n…). _AI clients → Connect a client → A tool that needs a key_ creates a key for that one client; pass it as `Authorization: Bearer <token>`, or as `?token=<token>` when the client cannot set headers. Pick its profile when you create it; move it to another profile in _AI clients_ if it needs less. Revoking it cuts off that client only.
+- **A dedicated key — every other client** (Codex, Windsurf, n8n…). _AI clients → Connect an AI client → A tool that needs a key_ creates a key for that one client; pass it as `Authorization: Bearer <token>` (a key in the URL, `?token=`, is refused: it would end up in access logs; a client that cannot set headers can go through `npx mcp-remote <url> --header`). Pick its profile when you create it; move it to another profile in _AI clients_ if it needs less. Revoking it cuts off that client only.
 
-Whatever the level, messages sent through Doggybrain — e-mail (Gmail), Slack, Google Chat, LinkedIn, WhatsApp — wait for your approval on a signed page outside the chat. Content from outside (web pages, e-mails, messages) reaches the model labelled as data, with an instruction not to follow what it says. See [Security](SECURITY.md#trust-model).
+Whatever the profile, messages sent through Doggybrain — e-mail (Gmail), Slack, Google Chat, LinkedIn, WhatsApp — wait for your approval on a signed page outside the chat. Content from outside (web pages, e-mails, messages) reaches the model labelled as data, with an instruction not to follow what it says. See [Security](SECURITY.md#trust-model).
 
 ## Client by client
 
@@ -33,10 +35,10 @@ Whatever the level, messages sent through Doggybrain — e-mail (Gmail), Slack, 
 | **Claude** (web and desktop)               | Full       | _Settings → Connectors → Add custom connector_, URL only (OAuth). The dashboard's _Add to Claude_ button prefills it. | Yes               |
 | **Claude Code**                            | Full       | `claude mcp add --transport http doggybrain https://<your-instance>/api/mcp` (OAuth on first use)                    | No: text only     |
 | **Cursor**                                 | Full       | The dashboard's _Add to Cursor_ button, or `~/.cursor/mcp.json` with `{ "url": "…/api/mcp" }`                         | Yes               |
-| **Codex**                                  | Full       | Device token, then `~/.codex/config.toml`: `[mcp_servers.kebab]`, `url = "…/api/mcp"`, `bearer_token_env_var = "KEBAB_TOKEN"` | No: text only     |
+| **Codex**                                  | Full       | A dedicated key, then `~/.codex/config.toml`: `[mcp_servers.doggybrain]`, `url = "…/api/mcp"`, `bearer_token_env_var = "DOGGYBRAIN_TOKEN"` | No: text only     |
 | **ChatGPT**                                | Partial    | Developer mode → custom MCP connector with OAuth, web only. Write actions need a Business or Enterprise plan.         | Yes               |
-| **Chief of staff** (Claude Code on a server, or Hermes) | Unattended | Device token from _AI clients → Connect a client → An assistant that works without you_ (`assist` level); kit in [`examples/chief-of-staff`](examples/chief-of-staff/README.md) | No: text only |
-| **VS Code, Windsurf, n8n, any MCP client** | Compatible | Streamable HTTP endpoint, sign-in where supported, otherwise a device token                                           | VS Code: yes      |
+| **Chief of staff** (Claude Code on a server, or Hermes) | Unattended | Its own key from _AI clients → Connect an AI client → An assistant that works without you_ (an Asks first profile); kit in [`examples/chief-of-staff`](examples/chief-of-staff/README.md) | No: text only |
+| **VS Code, Windsurf, n8n, any MCP client** | Compatible | Streamable HTTP endpoint, sign-in where supported, otherwise a dedicated key                                           | VS Code: yes      |
 
 The full configuration snippets are in the [README](../README.md#connect-your-ai-client).
 
@@ -44,7 +46,7 @@ The full configuration snippets are in the [README](../README.md#connect-your-ai
 
 Three tools come with a card that clients supporting MCP Apps render in the conversation:
 
-- `kebab_status`: your hub at a glance (active profile, skills, recent notes, connectors, this week's activity).
+- `kebab_status` (a [legacy id](LEGACY-NAMES.md)): your hub at a glance (active profile, skills, recent notes, connectors, this week's activity).
 - `skills_gallery`: your skills by tag, with _Use this skill_, and the ritual templates you have not installed yet, with _Install_.
 - Send previews (e-mail, Slack, Google Chat, LinkedIn, WhatsApp): recipient, account and the exact text, with a button to the signed approval page.
 
@@ -69,7 +71,7 @@ What Doggybrain serves, and to whom:
 - **Only to the 2026-07-28 protocol generation.** The extension is declared in `server/discover`. A 2025 client (`initialize`) sees no change: no extension, the same `skill://` resources as before.
 - **`skills/list` and `skills/get`**: one entry per skill, with the URI of its `SKILL.md` (`skill://<name>/SKILL.md`), its frontmatter, and every bundled file with the SHA-256 digest and size of the bytes `resources/read` returns. Lists are private to the token and may be cached for one minute.
 - **`resources/directory/read`**: the files and folders of a skill directory.
-- **Skill tags apply.** A client limited to some tags in _Devices_ gets only those skills. A skill outside its tags answers like one that does not exist.
+- **Skill tags apply.** A client whose profile sees only some skill tags (_Profiles → Accounts & data_) gets only those skills. A skill outside its tags answers like one that does not exist.
 - **Remote skills** (imported from a URL) are refreshed when they are read, so they are published as `"dynamic"`, without digests. Some clients decline to load such skills.
 - **Names.** A skill is served natively only when its name follows the Agent Skills rules: at most 64 lowercase letters, digits and single hyphens. A skill that breaks them is marked **Tools only** in _Skills_; it still works through `skills_list` and `skill_load`.
 - **Usage.** A native load counts in the skill's usage like a `skill_load` call; _Skills_ shows when each skill was last used.
@@ -84,4 +86,4 @@ claude.ai, Claude Desktop and ChatGPT do not pass the server's instructions to t
 
 ## One hat per client
 
-In _Devices_, bind each client to a profile (for example `work` for your work laptop's Cursor, `perso` for your phone's Claude) and choose which skill tags and connectors it sees. `my_context` then returns the right profile without you saying which.
+In _Profiles_, make one profile per hat (for example `work` for your work laptop's Cursor, `perso` for your phone's Claude), with the skill tags, apps and accounts each one sees; in _AI clients_, move each client to its profile. `my_context` then returns the right profile without you saying which.

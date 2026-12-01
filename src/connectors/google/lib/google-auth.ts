@@ -1,6 +1,7 @@
 import { McpToolError, ErrorCode } from "@/core/errors";
 import { getContextKVStore } from "@/core/request-context";
 import type { AccountTokenSet } from "@/core/connector-accounts";
+import { TenantKeyedCache, credentialFingerprint } from "@/core/tenant-cache";
 
 /**
  * Per-account auth context threaded through every Google API call.
@@ -21,11 +22,24 @@ interface CachedToken {
   expires_at: number;
 }
 
-// L1 in-process cache, keyed by account slug. Still useful for the warm-lambda
-// hot path (sub-ms read). The L2 KV cache is the cross-lambda layer: a fresh
-// lambda can borrow another lambda's still-valid token instead of hitting
-// Google's token endpoint.
-const tokenCache = new Map<string, CachedToken>();
+// L1 in-process cache. Still useful for the warm-lambda hot path (sub-ms
+// read). The L2 KV cache is the cross-lambda layer: a fresh lambda can
+// borrow another lambda's still-valid token instead of hitting Google's
+// token endpoint.
+//
+// F-2 (2026-11 audit): keyed by tenant + account slug + a fingerprint of
+// the credentials — two tenants both have a "default" account, and a warm
+// lambda serves both. (L2 lives in the tenant's KV namespace already.)
+const tokenCache = new TenantKeyedCache<CachedToken>(256);
+
+/** The L1 key parts of an account: its slug, then its credentials' fingerprint. */
+function l1Parts(ctx: GoogleAuthContext): string[] {
+  const t = ctx.tokens;
+  return [
+    ctx.slug,
+    credentialFingerprint(t.GOOGLE_CLIENT_ID, t.GOOGLE_CLIENT_SECRET, t.GOOGLE_REFRESH_TOKEN),
+  ];
+}
 
 const KV_KEY_PREFIX = "google:oauth:access-token";
 const REFRESH_MARGIN_MS = 300_000; // 5 min before expiry
@@ -81,7 +95,7 @@ async function writeKvCachedToken(slug: string, tok: CachedToken): Promise<void>
  * token) never serves a stale derived access token.
  */
 export async function evictGoogleTokenCache(slug: string): Promise<void> {
-  tokenCache.delete(slug);
+  tokenCache.deleteWhere([slug]);
   try {
     const kv = getContextKVStore();
     await kv.delete(kvKey(slug));
@@ -97,9 +111,10 @@ export function __resetGoogleTokenCacheForTests(): void {
 
 export async function getGoogleAccessToken(ctx: GoogleAuthContext): Promise<string> {
   const { tokens, slug } = ctx;
+  const l1Key = l1Parts(ctx);
 
-  // L1: In-process cache (warm lambda, sub-ms), per account slug.
-  const l1 = tokenCache.get(slug);
+  // L1: In-process cache (warm lambda, sub-ms), per tenant and account.
+  const l1 = tokenCache.get(l1Key);
   if (l1 && Date.now() < l1.expires_at - REFRESH_MARGIN_MS) {
     return l1.access_token;
   }
@@ -109,7 +124,7 @@ export async function getGoogleAccessToken(ctx: GoogleAuthContext): Promise<stri
   // when at least one warm lambda has minted a token in the last ~55min.
   const kvHit = await readKvCachedToken(slug);
   if (kvHit) {
-    tokenCache.set(slug, kvHit);
+    tokenCache.set(l1Key, kvHit);
     return kvHit.access_token;
   }
 
@@ -173,7 +188,7 @@ export async function getGoogleAccessToken(ctx: GoogleAuthContext): Promise<stri
     access_token: data.access_token,
     expires_at: Date.now() + (data.expires_in || 3600) * 1000,
   };
-  tokenCache.set(slug, minted);
+  tokenCache.set(l1Key, minted);
 
   // Persist to KV so other lambdas skip the OAuth roundtrip.
   await writeKvCachedToken(slug, minted);

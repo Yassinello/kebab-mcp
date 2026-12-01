@@ -472,35 +472,105 @@ async function updateDeviceEntry(
 ): Promise<void> {
   const kv = getContextKVStore();
   const key = `${DEVICE_KEY_PREFIX}${id}`;
-  const state = parseDeviceEntry(await kv.get(key));
-  if (state.kind === "corrupt" && !opts.allowCorruptReset) {
-    throw new Error("Device entry is corrupt; re-set its connector scope before editing it");
-  }
-  const entry: DeviceKVEntry = { label: "unnamed", createdAt: new Date().toISOString() };
-  if (state.kind === "ok") {
-    const prev = state.entry;
-    if (typeof prev.label === "string" && prev.label.length > 0) entry.label = prev.label;
-    if (typeof prev.createdAt === "string" && prev.createdAt.length > 0) {
-      entry.createdAt = prev.createdAt;
+  // D-05 (2026-11 audit): the write only lands while the entry is still the
+  // one that was read (compare-and-set), so a revocation, rotation or other
+  // update written meanwhile is never undone. A lost race re-reads and
+  // re-applies the mutation.
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const raw = await kv.get(key);
+    const state = parseDeviceEntry(raw);
+    if (state.kind === "corrupt" && !opts.allowCorruptReset) {
+      throw new Error("Device entry is corrupt; re-set its connector scope before editing it");
     }
-    if (prev.connectors !== undefined) entry.connectors = prev.connectors;
-    if (prev.skillTags !== undefined) entry.skillTags = prev.skillTags;
-    if (typeof prev.profile === "string") entry.profile = prev.profile;
-    if (prev.oauth && typeof prev.oauth === "object") entry.oauth = prev.oauth;
-    if (typeof prev.writeAllowed === "boolean") entry.writeAllowed = prev.writeAllowed;
-    if (prev.access !== undefined) entry.access = accessLevelOf(prev);
-    if (typeof prev.revokedAt === "string") entry.revokedAt = prev.revokedAt;
-    if (typeof prev.tokenHash === "string") entry.tokenHash = prev.tokenHash;
-    copyAgentFields(prev, entry);
-  } else if (isManagedTokenId(id)) {
-    // A managed token never falls back to an implicit "full": an entry
-    // rebuilt from nothing (it was lost, or it is corrupt and being reset)
-    // stays managed, at the lowest level, until the owner sets it again.
-    entry.managed = true;
-    entry.access = "read";
+    const entry: DeviceKVEntry = { label: "unnamed", createdAt: new Date().toISOString() };
+    if (state.kind === "ok") {
+      const prev = state.entry;
+      if (typeof prev.label === "string" && prev.label.length > 0) entry.label = prev.label;
+      if (typeof prev.createdAt === "string" && prev.createdAt.length > 0) {
+        entry.createdAt = prev.createdAt;
+      }
+      if (prev.connectors !== undefined) entry.connectors = prev.connectors;
+      if (prev.skillTags !== undefined) entry.skillTags = prev.skillTags;
+      if (typeof prev.profile === "string") entry.profile = prev.profile;
+      if (prev.oauth && typeof prev.oauth === "object") entry.oauth = prev.oauth;
+      if (typeof prev.writeAllowed === "boolean") entry.writeAllowed = prev.writeAllowed;
+      if (prev.access !== undefined) entry.access = accessLevelOf(prev);
+      if (typeof prev.revokedAt === "string") entry.revokedAt = prev.revokedAt;
+      if (typeof prev.tokenHash === "string") entry.tokenHash = prev.tokenHash;
+      copyAgentFields(prev, entry);
+    } else if (isManagedTokenId(id)) {
+      // A managed token never falls back to an implicit "full": an entry
+      // rebuilt from nothing (it was lost, or it is corrupt and being reset)
+      // stays managed, at the lowest level, until the owner sets it again.
+      entry.managed = true;
+      entry.access = "read";
+    }
+    mutate(entry);
+    if (await writeIfUnchanged(kv, key, raw, JSON.stringify(entry))) return;
   }
-  mutate(entry);
-  await kv.set(key, JSON.stringify(entry));
+  throw new Error("Device entry changed while it was being updated; try again");
+}
+
+/**
+ * Write `next` under `key` only while it still holds `raw` (null = absent).
+ * Compare-and-set / set-if-absent when the store offers them; otherwise a
+ * re-read right before the write (the window left is one round-trip).
+ */
+async function writeIfUnchanged(
+  kv: ReturnType<typeof getContextKVStore>,
+  key: string,
+  raw: string | null,
+  next: string
+): Promise<boolean> {
+  if (raw === null) return createEntryIfAbsent(kv, key, next);
+  if (typeof kv.compareAndSet === "function") return kv.compareAndSet(key, raw, next);
+  if ((await kv.get(key)) !== raw) return false;
+  await kv.set(key, next);
+  return true;
+}
+
+/**
+ * A-01 (2026-11 audit) — managed (`kbm_`) keys still listed in
+ * MCP_AUTH_TOKEN (minted before keys moved to KV) get their key hash
+ * written into their own entry, the way keys created since are stored
+ * (`devices:<id>` with `tokenHash`). They then keep working on /api/mcp if
+ * they leave the env list, and rotate/revoke in KV like the others. They
+ * never open the dashboard either way (only the main key does).
+ *
+ * Idempotent: an entry that already has a hash, is revoked, is corrupt or
+ * is missing is left alone (a managed key without an entry stays refused —
+ * nothing is created from nothing). Runs once per env value per process
+ * (devices list, first MCP request of such a key). Returns how many entries
+ * were migrated.
+ */
+let envManagedMigrated: string | null = null;
+
+export async function migrateEnvManagedKeys(
+  kv: ReturnType<typeof getContextKVStore> = getTenantKVStore(null)
+): Promise<number> {
+  const raw = getConfig("MCP_AUTH_TOKEN") ?? "";
+  if (envManagedMigrated === raw) return 0;
+  let migrated = 0;
+  for (const token of parseTokens(raw)) {
+    if (!isManagedToken(token)) continue;
+    const key = `${DEVICE_KEY_PREFIX}${tokenId(token)}`;
+    const current = await kv.get(key);
+    const state = parseDeviceEntry(current);
+    if (current === null || state.kind !== "ok") continue;
+    if (isRevoked(state.entry) || state.entry.tokenHash !== undefined) continue;
+    const next = JSON.stringify({ ...state.entry, managed: true, tokenHash: tokenHashOf(token) });
+    if (await writeIfUnchanged(kv, key, current, next)) migrated++;
+  }
+  envManagedMigrated = raw;
+  if (migrated > 0) {
+    console.info(`[Doggybrain] moved ${migrated} managed key(s) listed in MCP_AUTH_TOKEN to KV`);
+  }
+  return migrated;
+}
+
+/** Test-only: forget which env value was migrated. */
+export function __resetEnvManagedMigrationForTests(): void {
+  envManagedMigrated = null;
 }
 
 /**
@@ -1663,80 +1733,54 @@ async function rotateKvManagedDevice(
 }
 
 /**
- * Mint a fresh 64-hex token for an existing device, splice it into
- * `MCP_AUTH_TOKEN` replacing the matched tokenId, and move the KV label
- * entry to the new tokenId. Rate-limit buckets keyed on the OLD idHash
- * are cleared so the new token starts with a clean slate.
+ * Rotate a device key. MCP_AUTH_TOKEN is never written (A-01, 2026-11
+ * audit): the new key is always a managed key held in KV (its entry keeps
+ * the old label, scope, profile, stable id and agent fields), and the old
+ * token id gets a revocation tombstone, which refuses the old key at once
+ * even while it is still listed in the env.
  *
- * Throws when the tokenId is not present in the current env list.
+ * The main key (first legacy token of MCP_AUTH_TOKEN) is not rotated here:
+ * it lives in the host's environment, and replacing it there is the owner's
+ * call (`main_key_env`). The bootstrap main key rotates through
+ * rotateBootstrapMainKey.
+ *
+ * Throws `not_found` when the id is neither a KV key nor a listed token.
  */
 export async function rotateDeviceToken(
   id: string
 ): Promise<{ newToken: string; newTokenId: string }> {
-  const currentEnv = getConfig("MCP_AUTH_TOKEN");
-  const tokens = parseTokens(currentEnv);
-  const matchIdx = tokens.findIndex((t) => tokenId(t) === id);
-  if (matchIdx === -1) {
-    // A managed key held in KV rotates in KV.
-    const kvEntry = await kvManagedEntry(id);
-    if (kvEntry) return rotateKvManagedDevice(id, kvEntry);
-    throw new Error(`not_found: tokenId ${id} is not a known device key`);
-  }
-  const oldToken = tokens[matchIdx]!;
-  // AGT-04: a managed token rotates into a managed token (prefix kept); a
-  // legacy token stays a legacy 64-hex token.
-  const managed = isManagedToken(oldToken);
-  const newToken = managed ? mintManagedToken() : randomBytes(32).toString("hex");
-  const newTokenId = tokenId(newToken);
+  // A managed key held in KV rotates in KV.
+  const kvEntry = await kvManagedEntry(id);
+  if (kvEntry) return rotateKvManagedDevice(id, kvEntry);
 
-  // SEC-06: carry the old entry's label + scope over to the NEW tokenId
-  // BEFORE touching the env or the old entry, so a crash mid-rotation can
-  // never leave a token without its scope.
+  const tokens = parseTokens(getConfig("MCP_AUTH_TOKEN"));
+  const oldToken = tokens.find((t) => tokenId(t) === id);
+  if (!oldToken) throw new Error(`not_found: tokenId ${id} is not a known device key`);
+  const main = tokens.find((t) => !isManagedToken(t));
+  if (main !== undefined && tokenId(main) === id) {
+    throw new Error(
+      "main_key_env: the main key is set in MCP_AUTH_TOKEN on your host. Replace it there and redeploy to rotate it."
+    );
+  }
+
   const kv = getContextKVStore();
-  const oldKey = `${DEVICE_KEY_PREFIX}${id}`;
-  const newKey = `${DEVICE_KEY_PREFIX}${newTokenId}`;
-  const oldState = parseDeviceEntry(await kv.get(oldKey));
-  const newEntry: DeviceKVEntry = { label: "unnamed", createdAt: new Date().toISOString() };
-  if (oldState.kind === "ok") {
-    const prev = oldState.entry;
-    if (typeof prev.label === "string" && prev.label.length > 0) newEntry.label = prev.label;
-    // Preserve the connector scope across rotation — a rotated team token
-    // must keep its allowlist, else rotation would silently re-grant full
-    // access (privilege escalation).
-    if (prev.connectors !== undefined) newEntry.connectors = prev.connectors;
-    if (prev.skillTags !== undefined) newEntry.skillTags = prev.skillTags;
-    if (typeof prev.profile === "string") newEntry.profile = prev.profile;
-    // Audit 2026-11: a lowered access level survives rotation too.
-    if (prev.access !== undefined) newEntry.access = accessLevelOf(prev);
-    // AGT-04: so do the tool list, zones, suspension, expiry, budgets…
-    copyAgentFields(prev, newEntry);
-    // The stable id survives rotation: audit and budgets keep counting on
-    // the same device. An entry that had none is pinned to its old token id.
-    newEntry.deviceId = prev.deviceId ?? id;
-  } else if (oldState.kind === "corrupt" || managed) {
+  const state = parseDeviceEntry(await kv.get(`${DEVICE_KEY_PREFIX}${id}`));
+  let prev: Partial<DeviceKVEntry>;
+  if (state.kind === "ok") {
+    if (isRevoked(state.entry)) throw new Error(`not_found: tokenId ${id} was revoked`);
+    prev = state.entry;
+  } else if (state.kind === "corrupt" || isManagedToken(oldToken)) {
     // Fail closed, mirrors token-scope resolution (a managed token without
     // a readable entry is refused: it restarts from nothing).
-    newEntry.connectors = [];
-    newEntry.skillTags = [];
-    newEntry.access = "read";
+    prev = { connectors: [], skillTags: [], access: "read" };
+  } else {
+    // A legacy token without an entry had full access: so has its successor.
+    prev = {};
   }
-  if (managed) newEntry.managed = true;
-  await kv.set(newKey, JSON.stringify(newEntry));
-
-  // Splice env list.
-  const updated = [...tokens];
-  updated[matchIdx] = newToken;
-  await getEnvStore().write({ MCP_AUTH_TOKEN: updated.join(",") });
-
-  // Tombstone the old tokenId: on Vercel the env edit only applies after a
-  // redeploy, and until then the old token still authenticates.
-  await writeRevocationTombstone(kv, oldKey);
-
-  // Clear old rate-limit buckets — the NEW token has a different idHash,
-  // so its fresh buckets will accumulate independently.
+  const rotated = await rotateKvManagedDevice(id, prev);
+  // Clear old rate-limit buckets — the new key starts with a clean slate.
   await clearDeviceRateLimit(oldToken);
-
-  return { newToken, newTokenId };
+  return rotated;
 }
 
 /**

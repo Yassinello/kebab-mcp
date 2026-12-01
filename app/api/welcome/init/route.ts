@@ -5,9 +5,10 @@ import {
   isClaimer,
   isFirstRunMode,
   isBootstrapActive,
+  markInstanceInitialized,
+  clearSetupCode,
 } from "@/core/first-run";
 import { SigningSecretUnavailableError } from "@/core/signing-secret";
-import { getEnvStore, isVercelAutoMagicAvailable, triggerVercelRedeploy } from "@/core/env-store";
 import {
   composeRequestPipeline,
   rehydrateStep,
@@ -24,11 +25,9 @@ import { toMsg } from "@/core/error-utils";
  * the permanent MCP_AUTH_TOKEN and writes it into process.env via the
  * in-memory bridge. Returns the token to display once.
  *
- * Auto-magic mode: if VERCEL_TOKEN + VERCEL_PROJECT_ID are present, after
- * minting the token we ALSO write it to Vercel env vars and trigger a
- * production redeploy. Both steps are best-effort — failures are logged
- * but never bubble up: the user always has a working in-memory token they
- * can fall back to copy/paste.
+ * No env write (D-02): the former "auto-magic" mode wrote the token to the
+ * Vercel env vars and redeployed when VERCEL_TOKEN was set; it is gone —
+ * the main key lives in the bootstrap / KV only.
  *
  * v0.11 Phase 41: pipeline provides rehydrate + CSRF. The route-specific
  * gates (MYMCP_RECOVERY_RESET, !isFirstRunMode && !isBootstrapActive,
@@ -133,56 +132,23 @@ async function welcomeInitHandler(ctx: PipelineContext): Promise<Response> {
     // winner's token in the response body.
     return NextResponse.json({ error: "already_minted" }, { status: 409 });
   }
+  // A-02 / A-03: the instance now has its key — remember it was set up (a
+  // later recovery reset then never hands admin to a claimer) and retire the
+  // setup code.
+  await markInstanceInitialized();
+  await clearSetupCode();
 
   const proto = request.headers.get("x-forwarded-proto") || "https";
   const host = request.headers.get("host") || "your-instance.vercel.app";
   const instanceUrl = `${proto}://${host}`;
 
-  if (!isVercelAutoMagicAvailable()) {
-    return NextResponse.json({ ok: true, token, instanceUrl, autoMagic: false });
-  }
-
-  // ── Auto-magic path ───────────────────────────────────────────────
-  let envWritten = false;
-  let redeployTriggered = false;
-  let redeployError: string | undefined;
-
-  console.info("[Doggybrain first-run] auto-magic mode: writing MCP_AUTH_TOKEN to Vercel...");
-  try {
-    await getEnvStore().write({ MCP_AUTH_TOKEN: token });
-    envWritten = true;
-  } catch (e) {
-    const msg = toMsg(e);
-    console.warn(`[Doggybrain first-run] auto-magic env write failed: ${msg}`);
-  }
-
-  console.info("[Doggybrain first-run] auto-magic mode: triggering redeploy...");
-  try {
-    const result = await triggerVercelRedeploy();
-    if (result.ok) {
-      redeployTriggered = true;
-      console.info(
-        `[Doggybrain first-run] auto-magic mode: redeploy triggered (deployment=${result.deploymentId ?? "?"})`
-      );
-    } else {
-      redeployError = result.error;
-      console.warn(`[Doggybrain first-run] auto-magic redeploy failed: ${result.error}`);
-    }
-  } catch (e) {
-    const msg = toMsg(e);
-    redeployError = msg;
-    console.warn(`[Doggybrain first-run] auto-magic redeploy threw: ${msg}`);
-  }
-
-  return NextResponse.json({
-    ok: true,
-    token,
-    instanceUrl,
-    autoMagic: true,
-    envWritten,
-    redeployTriggered,
-    redeployError,
-  });
+  // D-02 (audit v0.1.32): the minted main key stays in the bootstrap / KV
+  // (flushed above). It is NEVER written to the MCP_AUTH_TOKEN env var, even
+  // when VERCEL_TOKEN is set: the old "auto-magic" path appended it there and
+  // redeployed, after which the env list and the KV disagreed and the
+  // instance answered 503. `autoMagic: false` keeps the response shape the
+  // welcome flow and the dry-run banner expect.
+  return NextResponse.json({ ok: true, token, instanceUrl, autoMagic: false });
 }
 
 export const POST = composeRequestPipeline([rehydrateStep, csrfStep], welcomeInitHandler);

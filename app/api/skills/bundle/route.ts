@@ -7,8 +7,20 @@ import {
 } from "@/core/pipeline";
 import { primeSkillsCache } from "@/connectors/skills/store";
 import { exportLibraryZip, zipResponse } from "@/connectors/skills/lib/exporter";
-import { resolveTokenAccess, resolveTokenSkillScope, isConnectorAllowed } from "@/core/token-scope";
+import {
+  resolveTokenAccess,
+  resolveTokenSkillScope,
+  isConnectorAllowed,
+  resolveCallerMeta,
+  CallerMetaUnavailableError,
+  callerMetaUnavailableResponse,
+  type CallerMeta,
+} from "@/core/token-scope";
 import { deviceRefusalMessage } from "@/core/access-levels";
+import { channelRefusal } from "@/core/channel-access";
+import { toolGateContext } from "@/core/tool-gate-context";
+import { getDisabledTools } from "@/core/tool-toggles";
+import { skillsConnector } from "@/connectors/skills/manifest";
 
 /**
  * Skills v2 §7 / channel C — the whole skills library (scoped to the
@@ -43,7 +55,28 @@ async function handler(ctx: PipelineContext): Promise<Response> {
   if (!isConnectorAllowed(connectorScope, "skills")) {
     return new Response("Forbidden", { status: 403 });
   }
+  let meta: CallerMeta;
+  try {
+    meta = await resolveCallerMeta(ctx.tokenId, { managed: ctx.tokenManaged === true });
+  } catch (err) {
+    // Fail closed (503), like the transport and the auth step.
+    if (err instanceof CallerMetaUnavailableError) return callerMetaUnavailableResponse();
+    throw err;
+  }
   await primeSkillsCache();
+  // A-04: the bundle is the skills library in one file — only for a client
+  // whose profile lets it list and load skills and read their files.
+  const closed = channelRefusal(
+    skillsConnector,
+    "bundle",
+    toolGateContext(meta),
+    await getDisabledTools()
+  );
+  if (closed) {
+    return new Response(`Forbidden: ${closed}. The owner can change it in Doggybrain → Profiles.`, {
+      status: 403,
+    });
+  }
   const scope = await resolveTokenSkillScope(ctx.tokenId);
   const { zip, count } = await exportLibraryZip(scope);
   return zipResponse(zip, "kebab-skills.zip", { "X-Kebab-Skill-Count": String(count) });

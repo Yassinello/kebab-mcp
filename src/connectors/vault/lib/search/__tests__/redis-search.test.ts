@@ -357,15 +357,15 @@ describe("built-in index: the engine on it", () => {
 });
 
 describe("built-in index: relevance threshold", () => {
-  it("defaults: the built-in provider is the default and its threshold is provisional 0.7", () => {
+  it("defaults: the built-in provider is the default and its threshold is 0.715 (first real-vault measure)", () => {
     expect(readSemanticSettingsRaw(null)).toMatchObject({ enabled: false, provider: "redis" });
     // Settings saved before it, without a provider, meant Upstash Vector.
     expect(readSemanticSettingsRaw('{"enabled":true}')).toMatchObject({ provider: "upstash" });
     expect(readSemanticSettingsRaw('{"enabled":true,"provider":"redis"}').provider).toBe("redis");
-    expect(DEFAULT_MIN_SIMILARITY.redis).toBe(0.7);
+    expect(DEFAULT_MIN_SIMILARITY.redis).toBe(0.715);
     expect(
       minSimilarityFor({ enabled: true, provider: "redis", acceptedAt: null, minSimilarity: null })
-    ).toBe(0.7);
+    ).toBe(0.715);
   });
 
   it("a close passage passes the threshold; an unrelated question gets 'nothing relevant'", async () => {

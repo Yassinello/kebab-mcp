@@ -6,7 +6,7 @@ Reading this if you want to: add a connector, add a tool, change auth/registry, 
 
 ## Project Overview
 
-Open-source personal MCP server framework. Ships 100+ pre-built tools across 17 connectors (Google Workspace, Memory Vault, Browser Automation, Slack, Notion, Composio, Skills, API Connections, Custom Tools, Paywall, Apify, Unipile (LinkedIn + WhatsApp), GitHub, Linear, Airtable, Webhook, Admin) — plus dynamic, user-defined tools via the Skills, API Connections, and Custom Tools connectors. Deployed on Vercel or Docker as a Next.js app. Config-driven: connectors auto-activate based on env vars.
+Open-source personal MCP server framework. Ships 100+ pre-built tools across 20 connectors (Google Workspace, Memory Vault, Facts, Profile, Browser Automation, Slack, Notion, Composio, Skills, API Connections, Custom Tools, Paywall, Apify, Unipile (LinkedIn + WhatsApp), GitHub, Linear, Airtable, Webhook, Admin, and the dashboard views of `house/`) — plus dynamic, user-defined tools via the Skills, API Connections, and Custom Tools connectors. Deployed on Vercel or Docker as a Next.js app. Config-driven: connectors auto-activate based on env vars.
 
 ## Architecture
 
@@ -23,15 +23,15 @@ src/core/                        — Framework: types, registry, config, auth, l
 src/connectors/google/manifest.ts        — Google Workspace connector (21 tools)
 src/connectors/vault/manifest.ts          — Memory Vault connector (13 tools; `VaultBackend` = KV or GitHub, see lib/select.ts)
 src/connectors/browser/manifest.ts        — Browser Automation connector (7 tools)
-src/connectors/slack/manifest.ts          — Slack connector (6 tools)
+src/connectors/slack/manifest.ts          — Slack connector (7 tools)
 src/connectors/notion/manifest.ts         — Notion connector (6 tools)
 src/connectors/apify/manifest.ts          — Apify / LinkedIn scraping connector (10 tools)
-src/connectors/unipile/manifest.ts        — Unipile LinkedIn + WhatsApp connector (10 tools)
+src/connectors/unipile/manifest.ts        — Unipile LinkedIn + WhatsApp connector (23 tools)
 src/connectors/github/manifest.ts         — GitHub Issues connector (6 tools)
 src/connectors/linear/manifest.ts         — Linear Issues connector (6 tools)
 src/connectors/airtable/manifest.ts       — Airtable connector (7 tools)
 src/connectors/composio/manifest.ts       — Composio bridge (2 tools)
-src/connectors/paywall/manifest.ts        — Paywall readers (1 tool, +1 conditional on Browser)
+src/connectors/paywall/manifest.ts        — Paywall readers (2 tools; one needs Browser)
 src/connectors/webhook/manifest.ts        — Webhook receiver (3 tools)
 src/connectors/skills/manifest.ts         — Skills — dynamic user-defined tools
 src/connectors/api/manifest.ts            — API Connections — user-defined HTTP tools (v0.15+)
@@ -58,7 +58,11 @@ app/config/                      — Unified dashboard (connectors, tools, skill
 
 ## Per-token connector scoping
 
-Each token in `MCP_AUTH_TOKEN` is a "device". A token can optionally carry a
+Each AI client (a token in `MCP_AUTH_TOKEN`, a dedicated key or a sign-in) has a
+"device" entry in KV: the internal name of what the dashboard calls an AI
+client. Since Profiles v3 the client's **profile** decides which apps it reaches
+(see [SECURITY.md §3e](SECURITY.md#3e-profiles-profiles-v3)); the entry keeps a
+mirrored copy for older versions. A token can optionally carry a
 **connector allowlist** — the set of connectors it may reach — stored on its
 device KV entry (`devices:<tokenId>.connectors`, tenant-scoped). This lets an
 operator hand a token to an autonomous agent or a teammate that only exposes
@@ -98,8 +102,9 @@ the caller's `tokenId` resolved by the auth step:
    `tools/call` re-resolves the scope — a client calling an unlisted tool, or
    one that fell out of scope after the operator tightened it, is still blocked).
 
-Manage a token's scope from **/config → Settings → Devices** (the Scope
-column) or via `POST /api/admin/devices` `{ action: "set-connectors",
+In the dashboard, the apps a client reaches are set on its profile
+(**Profiles → (a profile) → Tools**, where each app can be switched off); the
+entry's allowlist is mirrored from it. The legacy API is `POST /api/admin/devices` `{ action: "set-connectors",
 tokenId, connectors: string[] | null }` (`null` clears the scope). The scope
 is preserved across `rotateDeviceToken` so rotation never silently re-grants
 full access.
@@ -237,7 +242,7 @@ PERF-05 (Phase 43) adds a CI gate that fails on first-load JS regressions.
 
 **Instance-level** (env vars, unique per deployment):
 - Secrets (API keys, tokens)
-- Settings (MYMCP_TIMEZONE, MYMCP_LOCALE, MYMCP_DISPLAY_NAME)
+- Settings (KEBAB_TIMEZONE, KEBAB_LOCALE, KEBAB_DISPLAY_NAME)
 - Connector activation (presence of credentials)
 
 ## Conventions
@@ -269,10 +274,10 @@ PERF-05 (Phase 43) adds a CI gate that fails on first-load JS regressions.
 | `OPENROUTER_API_KEY` | Browser connector | OpenRouter API key for Stagehand |
 | `SLACK_BOT_TOKEN` | Slack connector | Slack Bot User OAuth Token |
 | `NOTION_API_KEY` | Notion connector | Notion Internal Integration Token |
-| `MYMCP_TIMEZONE` | No | Default: `UTC` |
-| `MYMCP_LOCALE` | No | Default: `en-US` |
-| `MYMCP_DISPLAY_NAME` | No | Default: `User` |
-| `MYMCP_CONTEXT_PATH` | No | Default: `System/context.md` |
+| `KEBAB_TIMEZONE` | No | Default: `UTC` |
+| `KEBAB_LOCALE` | No | Default: `en-US` |
+| `KEBAB_DISPLAY_NAME` | No | Default: `User` |
+| `KEBAB_CONTEXT_PATH` | No | Default: `System/context.md` |
 | `APIFY_TOKEN` | Apify connector | Apify API token |
 | `GITHUB_TOKEN` | GitHub connector | GitHub PAT for Issues connector |
 | `GITHUB_DEFAULT_REPO` | No | Default repo for GitHub Issues (owner/repo) |
@@ -288,19 +293,19 @@ PERF-05 (Phase 43) adds a CI gate that fails on first-load JS regressions.
 | `KEBAB_UNIPILE_LINKEDIN_DAILY_DM_CAP` | No | Max LinkedIn DMs per day (default: 50) |
 | `KEBAB_UNIPILE_LINKEDIN_DAILY_INMAIL_CAP` | No | Max LinkedIn InMails per day (default: 15) |
 | `KEBAB_UNIPILE_RATELIMIT_FAIL_MODE` | No | `closed` (default — refuse on quota-store error) or `open` (allow) |
-| `MYMCP_WEBHOOKS` | Webhook connector | Comma-separated webhook names |
+| `KEBAB_WEBHOOKS` | Webhook connector | Comma-separated webhook names |
 | `INSTANCE_MODE` | No | Set to `showcase` to render the marketing landing on `/`. Otherwise `/` redirects to `/welcome` (no token) or `/config` (token present). |
 | `KEBAB_TOOL_TIMEOUT` | No | Tool timeout in ms (default: 80000; keep it below the platform's function max duration). Legacy `MYMCP_TOOL_TIMEOUT` still read |
-| `MYMCP_ERROR_WEBHOOK_URL` | No | Webhook URL for error alerts |
-| `MYMCP_DURABLE_LOGS` | No | Persist logs to KV store (default: false) |
-| `MYMCP_RATE_LIMIT_ENABLED` | No | Enable per-token rate limiting (default: false) |
-| `MYMCP_RATE_LIMIT_RPM` | No | Max requests per token per minute (default: 60) |
+| `KEBAB_ERROR_WEBHOOK_URL` | No | Webhook URL for error alerts |
+| `KEBAB_DURABLE_LOGS` | No | Persist logs to KV store (default: false) |
+| `KEBAB_RATE_LIMIT_ENABLED` | No | Enable per-token rate limiting (default: false) |
+| `KEBAB_RATE_LIMIT_RPM` | No | Max requests per token per minute (default: 60) |
 | `KEBAB_API_CONN_ALLOW_LOCAL` | No | Dev-only: allow custom API connections to point at loopback / private networks. Refused at runtime in production (NODE_ENV=production or VERCEL=1) — would defeat SSRF protection on cloud-metadata IPs. |
 | `OTEL_SERVICE_NAME` | No | Enables OTel tracing when set |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | No | OTLP HTTP endpoint (default: localhost:4318) |
 | `UPSTASH_REDIS_REST_URL` | No | Upstash Redis URL for production KV |
 | `UPSTASH_REDIS_REST_TOKEN` | No | Upstash Redis token |
-| `CRON_SECRET` | No | Auth for /api/cron/health |
+| `CRON_SECRET` | No | Auth for the Vercel crons (/api/cron/*); optional — without it, Vercel Cron's daily call is accepted once per slot (D-07) |
 
 ## Security Notes
 

@@ -14,6 +14,19 @@ import { getConfig, getConfigInt } from "@/core/config-facade";
 const MAX_PAYLOAD_BYTES = 1_048_576;
 
 /**
+ * Low (2026-11 audit) — replay protection of signed deliveries:
+ *   - with `X-Webhook-Timestamp` (Unix seconds), the signature covers
+ *     `<timestamp>.<raw body>` and the timestamp must be within
+ *     REPLAY_WINDOW_SECONDS of now;
+ *   - every signed delivery is accepted once: the same signature seen again
+ *     (within the window, or 24 h for a delivery without timestamp) is
+ *     acknowledged without being stored again.
+ * `KEBAB_WEBHOOK_REQUIRE_TIMESTAMP=1` refuses deliveries without timestamp.
+ */
+const REPLAY_WINDOW_SECONDS = 300;
+const UNTIMED_REPLAY_TTL_SECONDS = 24 * 60 * 60;
+
+/**
  * Webhook receiver endpoint.
  *
  * POST /api/webhook/:name
@@ -51,6 +64,11 @@ function getAllowedWebhooks(): Set<string> {
 function getWebhookSecret(name: string): string | undefined {
   const suffix = name.toUpperCase().replace(/-/g, "_");
   return getConfig(`KEBAB_WEBHOOK_SECRET_${suffix}`) || getConfig(`MYMCP_WEBHOOK_SECRET_${suffix}`);
+}
+
+function requireTimestamp(): boolean {
+  const v = getConfig("KEBAB_WEBHOOK_REQUIRE_TIMESTAMP");
+  return v === "1" || v === "true";
 }
 
 function allowUnsigned(): boolean {
@@ -114,11 +132,38 @@ async function webhookHandler(ctx: PipelineContext): Promise<Response> {
     }
   } else {
     const signature = request.headers.get("x-webhook-signature");
-    if (!signature || !verifySignature(rawBody, normalizedName, signature)) {
-      return new Response(JSON.stringify({ error: "Invalid signature" }), {
+    const tsHeader = request.headers.get("x-webhook-timestamp");
+    const unauthorized = (error: string) =>
+      new Response(JSON.stringify({ error }), {
         status: 401,
         headers: { "Content-Type": "application/json" },
       });
+    let signed = rawBody;
+    if (tsHeader !== null) {
+      const ts = /^\d{1,12}$/.test(tsHeader.trim()) ? Number(tsHeader.trim()) : NaN;
+      if (!Number.isFinite(ts) || Math.abs(Date.now() / 1000 - ts) > REPLAY_WINDOW_SECONDS) {
+        return unauthorized("Stale or invalid timestamp");
+      }
+      signed = `${ts}.${rawBody}`;
+    } else if (requireTimestamp()) {
+      return unauthorized("Timestamp required");
+    }
+    if (!signature || !verifySignature(signed, normalizedName, signature)) {
+      return unauthorized("Invalid signature");
+    }
+    // Replay: a signature is accepted once.
+    const kvSeen = getContextKVStore();
+    if (typeof kvSeen.setIfNotExists === "function") {
+      const seenKey = `webhook:seen:${normalizedName}:${createHash("sha256").update(signature).digest("hex").slice(0, 32)}`;
+      const first = await kvSeen.setIfNotExists(seenKey, "1", {
+        ttlSeconds: tsHeader !== null ? REPLAY_WINDOW_SECONDS * 2 : UNTIMED_REPLAY_TTL_SECONDS,
+      });
+      if (!first.ok) {
+        return new Response(JSON.stringify({ ok: true, duplicate: true }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
     }
   }
 

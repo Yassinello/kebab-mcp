@@ -35,6 +35,7 @@
  * tests/core/first-run-edge-local.test.ts pins the parity.
  */
 
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -83,7 +84,13 @@ function tokenFromPayload(raw: string | null | undefined, maxAgeMs?: number): st
  */
 async function readLocalBootstrapToken(): Promise<string | null> {
   if (process.env.VERCEL !== "1") {
-    const kvPath = process.env.MYMCP_KV_PATH?.trim() || resolve(process.cwd(), "data", "kv.json");
+    // D-01 (audit v0.1.32): `turbopackIgnore` keeps the build tracer from
+    // treating `process.cwd()` as "the whole project is read at runtime" —
+    // without it the proxy's trace pulled every file of the repo (including
+    // `.env` and `data/kv.json`) into `.next/standalone`.
+    const kvPath =
+      process.env.MYMCP_KV_PATH?.trim() ||
+      resolve(/* turbopackIgnore: true */ process.cwd(), "data", "kv.json");
     // silent-swallow-ok: no KV file yet (fresh install) or unreadable — fall through to /tmp, then to the first-run redirect
     try {
       const map = JSON.parse(await readFile(kvPath, "utf-8")) as Record<string, unknown>;
@@ -159,5 +166,59 @@ export async function ensureBootstrapRehydratedFromUpstash(): Promise<void> {
     edgeBootstrapAuthTokenCache = parsed.token;
   } catch {
     // silent-swallow-ok: Edge-runtime rehydrate is best-effort — network hiccup, malformed payload, or 1s timeout falls back to existing first-time-setup logic without breaking middleware; logging here would require an Edge-compatible logger that depends on process.env reads already confirmed to work above
+  }
+}
+
+/**
+ * A-01 (2026-11 audit): read one root-namespace KV value the way the
+ * bootstrap is read above (Upstash REST, else the local filesystem KV off
+ * Vercel). Null when absent or unreadable.
+ */
+async function readRootKvValue(key: string): Promise<string | null> {
+  const creds = getUpstashCreds();
+  if (!creds) {
+    if (process.env.VERCEL === "1") return null;
+    // `turbopackIgnore`: as above, keeps the tracer from pulling the repository.
+    const kvPath =
+      process.env.MYMCP_KV_PATH?.trim() ||
+      resolve(/* turbopackIgnore: true */ process.cwd(), "data", "kv.json");
+    const map = JSON.parse(await readFile(kvPath, "utf-8")) as Record<string, unknown>;
+    const value = map?.[key];
+    if (typeof value === "string") return value;
+    // FilesystemKV stores TTL'd values as { v, exp }.
+    if (value && typeof value === "object" && typeof (value as { v?: unknown }).v === "string") {
+      return (value as { v: string }).v;
+    }
+    return null;
+  }
+  const res = await fetch(creds.url.replace(/\/$/, ""), {
+    method: "POST",
+    headers: { Authorization: `Bearer ${creds.token}`, "Content-Type": "application/json" },
+    body: JSON.stringify(["GET", key]),
+    signal: AbortSignal.timeout(1000),
+  });
+  if (!res.ok) return null;
+  const json = (await res.json()) as { result?: string | null };
+  return typeof json.result === "string" ? json.result : null;
+}
+
+/**
+ * A-01: true when the device entry of `token` (root namespace,
+ * `devices:<sha256(token)[0:8]>`) carries a revocation tombstone. The proxy
+ * asks this before letting the main key open the dashboard, so a rotated or
+ * revoked key stops at once even while the env list or a warm lambda's
+ * cache still holds it. Best effort: a read failure answers false (the
+ * Node-side checkAdminAuth makes the same check for every admin API).
+ */
+export async function isTokenRevokedEdge(token: string): Promise<boolean> {
+  const id = createHash("sha256").update(token).digest("hex").slice(0, 8);
+  try {
+    const raw = await readRootKvValue(`devices:${id}`);
+    if (!raw) return false;
+    const entry = JSON.parse(raw) as { revokedAt?: unknown } | null;
+    return typeof entry?.revokedAt === "string" && entry.revokedAt.length > 0;
+  } catch {
+    // silent-swallow-ok: proxy must never break page serving; the Node admin check re-reads the tombstone
+    return false;
   }
 }

@@ -54,6 +54,7 @@ const CREDENTIAL_VARS = [
   "SOURCE_MEDIUM_COOKIE",
   "SOURCE_SUBSTACK_COOKIE",
   "MYMCP_WEBHOOKS",
+  "KEBAB_WEBHOOKS",
   "GITHUB_PAT",
   "GITHUB_REPO",
   // Phase 76: the slack/notion gate reads the multi-account index from the
@@ -77,6 +78,7 @@ const TOGGLE_VARS = [
   "MYMCP_DISABLE_AIRTABLE",
   "MYMCP_DISABLE_PAYWALL",
   "MYMCP_DISABLE_WEBHOOK",
+  "KEBAB_DISABLE_GOOGLE",
   "KEBAB_ENABLED_PACKS",
 ];
 
@@ -163,6 +165,19 @@ describe("registry lazy loaders (PERF-01)", () => {
     expect(google).toBeDefined();
     expect(google?.enabled).toBe(false);
     expect(google?.reason).toBe("disabled via MYMCP_DISABLE_GOOGLE");
+  });
+
+  it("KEBAB_DISABLE_<PACK>=true skips the loader too (MYMCP_ is the legacy spelling)", async () => {
+    process.env.GOOGLE_CLIENT_ID = "id";
+    process.env.GOOGLE_CLIENT_SECRET = "secret";
+    process.env.GOOGLE_REFRESH_TOKEN = "refresh";
+    process.env.KEBAB_DISABLE_GOOGLE = "true";
+
+    const state = await resolveRegistryAsync();
+    expect(loaderCalls).not.toContain("google");
+    const google = state.find((p) => p.manifest.id === "google");
+    expect(google?.enabled).toBe(false);
+    expect(google?.reason).toBe("disabled via KEBAB_DISABLE_GOOGLE");
   });
 
   // Test 4

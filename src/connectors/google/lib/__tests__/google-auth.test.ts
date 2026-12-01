@@ -139,3 +139,49 @@ describe("PERF-A-02 + v0.19: getGoogleAccessToken per-account cache", () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 });
+
+describe("F-2 — the access-token cache is keyed by tenant and credentials", () => {
+  let fetchSpy: ReturnType<typeof vi.spyOn>;
+  let minted = 0;
+
+  beforeEach(() => {
+    STORE.clear();
+    __resetGoogleTokenCacheForTests();
+    minted = 0;
+    fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(
+      async () =>
+        new Response(JSON.stringify({ access_token: `tok-${++minted}`, expires_in: 3600 }), {
+          status: 200,
+        })
+    );
+  });
+
+  afterEach(() => {
+    fetchSpy.mockRestore();
+  });
+
+  it("F-2 — two tenants with a 'default' account never share a token", async () => {
+    const { runWithTenant } = await import("@/core/request-context");
+    const a = await runWithTenant("tenant-a", () =>
+      getGoogleAccessToken(ctxFor("default", "rt-tenant-a"))
+    );
+    // The L2 cache lives in each tenant's KV namespace (a shared map here).
+    STORE.clear();
+    const b = await runWithTenant("tenant-b", () =>
+      getGoogleAccessToken(ctxFor("default", "rt-tenant-b"))
+    );
+    expect(a).toBe("tok-1");
+    expect(b).toBe("tok-2");
+    // Each tenant keeps its own warm token.
+    STORE.clear();
+    expect(
+      await runWithTenant("tenant-a", () => getGoogleAccessToken(ctxFor("default", "rt-tenant-a")))
+    ).toBe("tok-1");
+  });
+
+  it("F-2 — a changed refresh token for the same account mints a new token", async () => {
+    await getGoogleAccessToken(ctxFor("default", "rt-old"));
+    STORE.clear();
+    expect(await getGoogleAccessToken(ctxFor("default", "rt-new"))).toBe("tok-2");
+  });
+});

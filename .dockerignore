@@ -1,21 +1,54 @@
+# D-01 / D-03 (audit v0.1.32): the build context must never carry an
+# instance's secrets or data. A self-hoster often builds the image inside
+# the folder of their running instance, where `.env` holds the keys and
+# `./data` is the compose volume (filesystem KV). The Dockerfile also runs
+# scripts/check-standalone-secrets.mjs on the build output.
+
+# Secrets — every .env variant, the committed template excepted.
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+
+# Instance data (filesystem KV, logs, uploads) and backups.
+data
+**/data/kv.json
+*.dbrain
+backups
+
+# Build outputs and caches.
 node_modules
 .next
 coverage
-.planning
 test-results
+playwright-report
+.vercel
+*.tsbuildinfo
+next-env.d.ts
+
+# Tooling and VCS.
+.planning
 .git
 .github
-.env
-.env.local
-.env.*.local
-*.log
+.husky
 .claude
 .DS_Store
+*.log
 
 # Docs are ignored from the build context except for the README —
 # nothing else is needed at runtime.
 *.md
 !README.md
+
+# Tests and fixtures never ship (colocated ones too: the build type-checks
+# every file it sees, and they import tests/helpers).
+tests
+**/__tests__
+**/*.test.ts
+**/*.test.tsx
+**/*.spec.ts
 
 # The Runner prototype has its own image (runner/Dockerfile).
 runner

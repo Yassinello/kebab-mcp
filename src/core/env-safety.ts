@@ -2,7 +2,7 @@
  * Destructive env-var registry (SAFE-01) + startup validation (SAFE-04).
  *
  * Motivation: the 2026-04-20 durability debugging session revealed
- * `MYMCP_RECOVERY_RESET=1` as a silent foot-gun — an operator who left it
+ * `KEBAB_RECOVERY_RESET=1` (then `MYMCP_RECOVERY_RESET`) as a silent foot-gun — an operator who left it
  * set in production had their first-run bootstrap wiped on every cold
  * lambda. The fix is not to remove the recovery switch but to make it
  * visible: register every env var that can destroy state, surface a
@@ -22,7 +22,10 @@ import { getConfig } from "./config-facade";
 export type DestructiveSeverity = "warn" | "reject";
 
 export interface DestructiveEnvVar {
+  /** The name shown to operators (`KEBAB_*`). */
   name: string;
+  /** The older spelling, still read through the config alias (docs/LEGACY-NAMES.md). */
+  legacyName: string;
   effect: string;
   allowedEnvs: Array<"development" | "production" | "test">;
   severity: DestructiveSeverity;
@@ -44,35 +47,40 @@ export interface ActiveDestructiveVar {
  */
 export const DESTRUCTIVE_ENV_VARS: DestructiveEnvVar[] = [
   {
-    name: "MYMCP_RECOVERY_RESET",
+    name: "KEBAB_RECOVERY_RESET",
+    legacyName: "MYMCP_RECOVERY_RESET",
     effect:
       "Wipes first-run bootstrap state on every cold lambda start: rotates HMAC signing secret, clears MCP_AUTH_TOKEN, deletes the welcome cookie. All previously-minted welcome cookies stop verifying. Intended as an emergency unlock for a stuck welcome flow — leave it set in production and the instance wipes itself.",
     allowedEnvs: ["development"],
     severity: "warn",
   },
   {
-    name: "MYMCP_ALLOW_EPHEMERAL_SECRET",
+    name: "KEBAB_ALLOW_EPHEMERAL_SECRET",
+    legacyName: "MYMCP_ALLOW_EPHEMERAL_SECRET",
     effect:
       "Permits a /tmp-based HMAC seed when no durable KV is configured. Claim cookies do not survive lambda cold starts under this mode. Only safe for local dev — production deploys must set UPSTASH_REDIS_REST_URL (or KV_REST_API_URL) instead.",
     allowedEnvs: ["development"],
     severity: "warn",
   },
   {
-    name: "MYMCP_DEBUG_LOG_SECRETS",
+    name: "KEBAB_DEBUG_LOG_SECRETS",
+    legacyName: "MYMCP_DEBUG_LOG_SECRETS",
     effect:
       "Logs full credential values at DEBUG level. Never safe in production. (Forward-compat entry — not currently consumed, reserved for connector authors who need a debug path.)",
     allowedEnvs: ["development"],
     severity: "reject",
   },
   {
-    name: "MYMCP_RATE_LIMIT_INMEMORY",
+    name: "KEBAB_RATE_LIMIT_INMEMORY",
+    legacyName: "MYMCP_RATE_LIMIT_INMEMORY",
     effect:
       "Forces in-memory rate-limit storage. Under N-replica scaling each replica keeps its own counters and the effective limit is N× the configured RPM. Use Upstash KV for any deployment with more than one replica.",
     allowedEnvs: ["development"],
     severity: "warn",
   },
   {
-    name: "MYMCP_SKIP_TOOL_TOGGLE_CHECK",
+    name: "KEBAB_SKIP_TOOL_TOGGLE_CHECK",
+    legacyName: "MYMCP_SKIP_TOOL_TOGGLE_CHECK",
     effect:
       "Bypasses the disabled-tools allowlist enforced at invocation time. Any previously-disabled tool becomes callable. (Forward-compat entry — not currently consumed.)",
     allowedEnvs: ["development"],
@@ -103,8 +111,8 @@ export const WATCHED_ENV_KEYS: readonly string[] = [
   "NODE_ENV",
   "OTEL_SERVICE_NAME",
   "OTEL_EXPORTER_OTLP_ENDPOINT",
-  "MYMCP_DURABLE_LOGS",
-  "MYMCP_RATE_LIMIT_ENABLED",
+  "KEBAB_DURABLE_LOGS",
+  "KEBAB_RATE_LIMIT_ENABLED",
 ];
 
 /**
@@ -177,7 +185,7 @@ export function validateDestructiveVarsAtStartup(): {
   const nodeEnv = currentNodeEnv();
   for (const entry of active) {
     if (entry.allowed) continue;
-    const msg = `[ENV-SAFETY] ${entry.var.name} is set in NODE_ENV=${nodeEnv} (allowed: ${entry.var.allowedEnvs.join(",") || "none"}); effect: ${entry.var.effect}`;
+    const msg = `[ENV-SAFETY] ${entry.var.name} (or ${entry.var.legacyName}) is set in NODE_ENV=${nodeEnv} (allowed: ${entry.var.allowedEnvs.join(",") || "none"}); effect: ${entry.var.effect}`;
     if (entry.var.severity === "reject") rejections.push(msg);
     else warnings.push(msg);
   }

@@ -113,6 +113,7 @@ export const WORK_FOLDER_GLOSSARY = {
 export const HEALTH_REASON_GLOSSARY: Record<HealthReason, string> = {
   token_rejected: "token rejected",
   not_configured: "not configured",
+  reconnect_needed: "reconnect needed",
   unreachable: "unreachable",
   timeout: "timed out",
   rate_limited: "rate limited",
@@ -136,7 +137,9 @@ export function connectorStatusText(h: { state: string; reason?: HealthReason | 
         label: `Not working · ${HEALTH_REASON_GLOSSARY[h.reason ?? "check_failed"]}`,
       };
     case "setup":
-      return { tone: "warn", label: "Needs setup" };
+      return h.reason === "reconnect_needed"
+        ? { tone: "warn", label: "Reconnect needed" }
+        : { tone: "warn", label: "Needs setup" };
     default:
       return { tone: "off", label: "Off" };
   }

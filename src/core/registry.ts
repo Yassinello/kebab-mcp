@@ -1,7 +1,12 @@
 import type { ConnectorManifest, ConnectorState, ToolDefinition } from "./types";
 import { getEnabledPacksOverride } from "./config";
 import { on } from "./events";
-import { hydrateCredentialsFromKV, getHydratedCredentialSnapshot } from "./credential-store";
+import {
+  hydrateCredentialsFromKV,
+  getHydratedCredentialSnapshot,
+  isSavedCredentialLocked,
+  readSavedCredential,
+} from "./credential-store";
 // Credential guides for the disabled-stub path. These are plain markdown
 // strings (no tool handlers / SDK pulled in), so importing them statically
 // here costs nothing and lets the stub manifest carry the guide before any
@@ -43,6 +48,14 @@ interface ConnectorLoaderEntry {
   description: string;
   requiredEnvVars: string[];
   /**
+   * Every other credential or setting name the connector reads (its
+   * optional keys, multi-account fallbacks, storage and search settings).
+   * With `requiredEnvVars`, the connector's declared credential names: the
+   * only names a `.dbrain` import may write (2026-12 review, see
+   * `declaredCredentialNames()`).
+   */
+  credentialEnvVars?: readonly string[];
+  /**
    * Tool count — static mirror of `manifest.tools.length`. Kept in sync
    * via a contract test (`tests/contract/registry-metadata-consistency.test.ts`)
    * that loads every manifest and asserts equality.
@@ -81,6 +94,7 @@ export const ALL_CONNECTOR_LOADERS: ConnectorLoaderEntry[] = [
     // manifest (the registry-metadata contract test asserts requiredEnvVars
     // equality).
     requiredEnvVars: [],
+    credentialEnvVars: ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_REFRESH_TOKEN"],
     toolCount: 21,
     hasCustomActive: true,
     loader: () => import("@/connectors/google/manifest").then((m) => m.googleConnector),
@@ -94,6 +108,16 @@ export const ALL_CONNECTOR_LOADERS: ConnectorLoaderEntry[] = [
     // credentials the vault lives in the KV store. Keep in lockstep with the
     // manifest (registry-metadata contract test).
     requiredEnvVars: [],
+    credentialEnvVars: [
+      "GITHUB_PAT",
+      "GITHUB_REPO",
+      "GITHUB_BRANCH",
+      "KEBAB_VAULT_GITHUB_TOKEN",
+      "UPSTASH_VECTOR_REST_URL",
+      "UPSTASH_VECTOR_REST_TOKEN",
+      "WORKERS_AI_ACCOUNT_ID",
+      "WORKERS_AI_API_TOKEN",
+    ],
     toolCount: 13,
     loader: () => import("@/connectors/vault/manifest").then((m) => m.vaultConnector),
   },
@@ -102,6 +126,7 @@ export const ALL_CONNECTOR_LOADERS: ConnectorLoaderEntry[] = [
     label: "Browser Automation",
     description: "Headless browser navigation + extraction via Browserbase + Stagehand.",
     requiredEnvVars: ["BROWSERBASE_API_KEY", "BROWSERBASE_PROJECT_ID", "OPENROUTER_API_KEY"],
+    credentialEnvVars: ["BROWSERBASE_CONTEXT_LINKEDIN"],
     toolCount: 7,
     loader: () => import("@/connectors/browser/manifest").then((m) => m.browserConnector),
   },
@@ -114,6 +139,7 @@ export const ALL_CONNECTOR_LOADERS: ConnectorLoaderEntry[] = [
     // legacy SLACK_BOT_TOKEN. Keep in lockstep with the manifest (the
     // registry-metadata contract test asserts requiredEnvVars equality).
     requiredEnvVars: [],
+    credentialEnvVars: ["SLACK_BOT_TOKEN", "SLACK_USER_TOKEN"],
     toolCount: 7,
     hasCustomActive: true,
     guide: slackGuide,
@@ -125,6 +151,7 @@ export const ALL_CONNECTOR_LOADERS: ConnectorLoaderEntry[] = [
     description: "Search pages, read content, and create/update Notion databases.",
     // Phase 76: see slack entry — gate defers to manifest.isActive().
     requiredEnvVars: [],
+    credentialEnvVars: ["NOTION_API_KEY"],
     toolCount: 6,
     hasCustomActive: true,
     guide: notionGuide,
@@ -204,6 +231,7 @@ export const ALL_CONNECTOR_LOADERS: ConnectorLoaderEntry[] = [
     // on the Browser connector being configured. Static count reflects the
     // always-present surface; the runtime manifest adds the hard tool if
     // the browser configuration is present.
+    credentialEnvVars: ["MEDIUM_SID", "SUBSTACK_SID"],
     toolCount: 1,
     hasCustomActive: true,
     loader: () => import("@/connectors/paywall/manifest").then((m) => m.paywallConnector),
@@ -214,6 +242,7 @@ export const ALL_CONNECTOR_LOADERS: ConnectorLoaderEntry[] = [
     description:
       "Run Apify actors for LinkedIn scraping, Twitter, and other structured-data extraction.",
     requiredEnvVars: ["APIFY_TOKEN"],
+    credentialEnvVars: ["APIFY_ACTORS"],
     toolCount: 10,
     loader: () => import("@/connectors/apify/manifest").then((m) => m.apifyConnector),
   },
@@ -242,6 +271,7 @@ export const ALL_CONNECTOR_LOADERS: ConnectorLoaderEntry[] = [
     label: "GitHub Issues",
     description: "List, create, comment on, and close GitHub issues across repos.",
     requiredEnvVars: ["GITHUB_TOKEN"],
+    credentialEnvVars: ["GITHUB_DEFAULT_REPO"],
     toolCount: 6,
     loader: () => import("@/connectors/github/manifest").then((m) => m.githubConnector),
   },
@@ -289,6 +319,20 @@ export const ALL_CONNECTOR_LOADERS: ConnectorLoaderEntry[] = [
 // allowlist) and the set of `core: true` connectors (admin, skills) that
 // must ALWAYS be exposed regardless of a token's scope — otherwise a
 // scoped token would lose access to the framework itself.
+
+/**
+ * 2026-12 review: every credential name a connector declares
+ * (`requiredEnvVars` + `credentialEnvVars`), enabled or not. Static: no
+ * manifest is loaded.
+ */
+export function declaredCredentialNames(): ReadonlySet<string> {
+  const out = new Set<string>();
+  for (const e of ALL_CONNECTOR_LOADERS) {
+    for (const n of e.requiredEnvVars) out.add(n);
+    for (const n of e.credentialEnvVars ?? []) out.add(n);
+  }
+  return out;
+}
 
 /**
  * Every known connector id (the full static surface — enabled or not).
@@ -406,9 +450,12 @@ function gateConnector(
     return { kind: "reject", reason: "not listed in KEBAB_ENABLED_PACKS" };
   }
   // Check force-disable
-  const disableKey = `MYMCP_DISABLE_${entry.id.toUpperCase()}`;
-  if (env[disableKey] === "true") {
-    return { kind: "reject", reason: `disabled via ${disableKey}` };
+  // KEBAB_DISABLE_<ID>, or the legacy MYMCP_DISABLE_<ID> (docs/LEGACY-NAMES.md).
+  const suffix = `DISABLE_${entry.id.toUpperCase()}`;
+  for (const disableKey of [`KEBAB_${suffix}`, `MYMCP_${suffix}`]) {
+    if (env[disableKey] === "true") {
+      return { kind: "reject", reason: `disabled via ${disableKey}` };
+    }
   }
   // Connectors with custom isActive: defer to manifest load.
   if (entry.hasCustomActive) {
@@ -439,8 +486,35 @@ function gateConnector(
  */
 function buildGateEnv(): Record<string, string | undefined> {
   const snap = getHydratedCredentialSnapshot();
-  // Spread the snapshot first so process.env wins on conflict.
-  return { ...snap, ...process.env };
+  const env: Record<string, string | undefined> = {};
+  // S1: saved values are sealed in the snapshot — each one is decrypted only
+  // when the gate (or a manifest's isActive) reads it.
+  for (const key of Object.keys(snap)) {
+    Object.defineProperty(env, key, {
+      enumerable: true,
+      configurable: true,
+      get: () => readSavedCredential(key),
+    });
+  }
+  // process.env wins on conflict.
+  for (const [k, v] of Object.entries(process.env)) {
+    Object.defineProperty(env, k, { value: v, enumerable: true, configurable: true });
+  }
+  return env;
+}
+
+/**
+ * S1: a connector "missing" a key whose saved value cannot be decrypted
+ * (master key missing or changed) needs reconnecting, not a first setup.
+ * The `missing env:` prefix is kept (the dashboard reads it).
+ */
+function withReconnectHint(reason: string): string {
+  const m = /^missing env: (.+)$/.exec(reason);
+  if (!m) return reason;
+  const locked = m[1]!.split(/,\s*/).filter((k) => isSavedCredentialLocked(k.trim()));
+  return locked.length
+    ? `${reason} (reconnect needed: the saved value cannot be decrypted with this instance's master key)`
+    : reason;
 }
 
 // ── Stub manifest for disabled connectors ────────────────────────────
@@ -562,6 +636,9 @@ export async function resolveRegistryAsync(): Promise<ConnectorState[]> {
   }
 
   await Promise.all(loadPromises);
+  for (const r of results) {
+    if (r && !r.enabled) r.reason = withReconnectHint(r.reason);
+  }
   cachedRegistry = results;
   return results;
 }

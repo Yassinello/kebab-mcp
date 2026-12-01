@@ -4,6 +4,7 @@ import { isInstanceUrl, toolUrlSafety } from "@/core/instance-origins";
 import { noteEgressUrl } from "@/core/egress";
 import { Stagehand } from "@browserbasehq/stagehand";
 import Browserbase from "@browserbasehq/sdk";
+import { TenantKeyedCache, credentialFingerprint } from "@/core/tenant-cache";
 import { getConfig } from "@/core/config-facade";
 import { getContextKVStore } from "@/core/request-context";
 import { getRequiredEnv } from "@/core/env-utils";
@@ -93,35 +94,37 @@ export function assertLandedOutsideInstance(url: string): void {
   }
 }
 
-// Lazy-init to avoid crashing at build time when env vars aren't set
-let bb: Browserbase | null = null;
+// Lazy-init to avoid crashing at build time when env vars aren't set.
+// F-2 (2026-11 audit): one client per tenant and API key, and context ids
+// per tenant and project — a context holds a logged-in browser session
+// (LinkedIn cookies), so it must never be served to another tenant.
+const clients = new TenantKeyedCache<Browserbase>(32);
 function getBrowserbase(): Browserbase {
-  if (!bb) {
-    bb = new Browserbase({ apiKey: getRequiredEnv("BROWSERBASE_API_KEY", "browser") });
-  }
-  return bb;
+  const apiKey = getRequiredEnv("BROWSERBASE_API_KEY", "browser");
+  return clients.getOrCreate([credentialFingerprint(apiKey)], () => new Browserbase({ apiKey }));
 }
 
 // In-memory cache for context IDs (survives within a single instance)
-const contextCache: Record<string, string> = {};
+const contextCache = new TenantKeyedCache<string>(64);
 
 async function getOrCreateContext(name: string): Promise<string> {
+  const projectId = getRequiredEnv("BROWSERBASE_PROJECT_ID", "browser");
+  const parts = [credentialFingerprint(projectId), name];
   // Check in-memory cache
-  if (contextCache[name]) return contextCache[name];
+  const cached = contextCache.get(parts);
+  if (cached) return cached;
 
   // Check env var for persistent context IDs (survives cold starts)
   const envKey = `BROWSERBASE_CONTEXT_${name.toUpperCase()}`;
   const envId = getConfig(envKey);
   if (envId) {
-    contextCache[name] = envId;
+    contextCache.set(parts, envId);
     return envId;
   }
 
   // Create a new context via Browserbase SDK
-  const context = await getBrowserbase().contexts.create({
-    projectId: getRequiredEnv("BROWSERBASE_PROJECT_ID", "browser"),
-  });
-  contextCache[name] = context.id;
+  const context = await getBrowserbase().contexts.create({ projectId });
+  contextCache.set(parts, context.id);
   return context.id;
 }
 

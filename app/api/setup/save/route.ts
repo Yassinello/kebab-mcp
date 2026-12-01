@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getEnvStore } from "@/core/env-store";
+import { saveOwnerCredentials } from "@/core/credential-save";
 import { checkAdminAuth } from "@/core/auth";
 import { isLoopbackRequest } from "@/core/request-utils";
 import { composeRequestPipeline, rehydrateStep, type PipelineContext } from "@/core/pipeline";
@@ -8,7 +8,8 @@ import { toMsg } from "@/core/error-utils";
 
 /**
  * POST /api/setup/save
- * Writes env vars during first-time setup (filesystem only).
+ * Saves settings during first-time setup (local / Docker only), into the
+ * KV credential store (D-02).
  *
  * Auth model:
  * - On Vercel: blocked — use /api/config/env with VERCEL_TOKEN, or set env in dashboard.
@@ -66,31 +67,20 @@ async function postHandler(ctx: PipelineContext) {
     }
   }
 
-  // Validate MCP_AUTH_TOKEN: each comma-separated segment must be >= 16 chars
-  const rawMcpToken = body.envVars["MCP_AUTH_TOKEN"];
-  if (rawMcpToken !== undefined && rawMcpToken !== "") {
-    const segments = rawMcpToken
-      .split(",")
-      .map((t: string) => t.trim())
-      .filter((t: string) => t.length > 0);
-    const short = segments.filter((t: string) => t.length < 16);
-    if (short.length > 0) {
-      return NextResponse.json(
-        {
-          error: `MCP_AUTH_TOKEN: each token must be at least 16 characters (${short.length} segment(s) too short)`,
-        },
-        { status: 400 }
-      );
-    }
-  }
-
+  // D-02: the one owner-settings write path — the KV, never `.env` nor
+  // `process.env`. The instance's own keys (MCP_AUTH_TOKEN,
+  // ADMIN_AUTH_TOKEN) and the KV location are refused: they are read at
+  // boot (set them in the environment) and the main key is minted by
+  // /welcome into the bootstrap / KV.
   try {
-    const store = getEnvStore();
-    const result = await store.write(body.envVars);
+    const saved = await saveOwnerCredentials(body.envVars);
+    if (!saved.ok) {
+      return NextResponse.json({ error: saved.message }, { status: saved.status });
+    }
     return NextResponse.json({
       ok: true,
-      message: result.note || ".env saved.",
-      written: result.written,
+      message: saved.note,
+      written: saved.written,
     });
   } catch (err) {
     return NextResponse.json({ error: toMsg(err) }, { status: 500 });

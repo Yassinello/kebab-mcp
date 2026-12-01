@@ -112,14 +112,14 @@ export const houseConnector: ConnectorManifest = {
       openWorld: false,
     }),
     // Only reads, or stores a pending proposal: the owner applies it in the
-    // browser, so it is listed for every access level.
+    // browser, so it is listed for every mode.
     defineTool({
       name: "kebab_config",
       title: "Doggybrain settings",
       description:
         "Read or change the user's Doggybrain settings from the conversation. " +
-        'action "get": instance name, time zone and locale, AI clients (access level, profile, last seen), turned-off tools, connectors and their status with a setup link for those that need one. ' +
-        'action "propose": ONE change — instance {displayName, timezone, locale}, device {id, access, profile, label} or tool {name, enabled}. Nothing changes: it returns a confirmation link; give it to the user, who confirms in their browser, where the change is applied. Never say it is done before. ' +
+        'action "get": instance name, time zone and locale, AI clients (mode, profile, last seen), turned-off tools, connectors and their status with a setup link for those that need one. ' +
+        'action "propose": ONE change — instance {displayName, timezone, locale}, device {id, access, label} (an AI client: access is its mode, read = Read only, memory = Notes only, full = Acts directly, only for a client not on a profile; the profile of a client is never proposable) or tool {name, enabled}. Nothing changes: it returns a confirmation link; give it to the user, who confirms in their browser, where the change is applied. Never say it is done before. ' +
         'action "status" {preview_id}: pending, applied, failed, rejected or expired. ' +
         "Not offered (send the user to the dashboard): the approval mode, the admin key, tokens and connector credentials, adding or deleting clients, the approval history.",
       schema: kebabConfigSchema,

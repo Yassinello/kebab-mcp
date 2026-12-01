@@ -1,12 +1,8 @@
 import { NextResponse } from "next/server";
 import { getEnvStore, maskValue } from "@/core/env-store";
 import { saveInstanceConfig, SETTINGS_ENV_KEYS } from "@/core/config";
-import {
-  isVercelApiConfigured,
-  saveCredentialsToKV,
-  resetCredentialHydration,
-  readAllCredentialsFromKV,
-} from "@/core/credential-store";
+import { getSecretStoreStatus, readAllCredentialsFromKV } from "@/core/credential-store";
+import { saveOwnerCredentials, type OwnerCredentialBackend } from "@/core/credential-save";
 import { detectStorageMode, clearStorageModeCache } from "@/core/storage-mode";
 import { withAdminAuth } from "@/core/with-admin-auth";
 import { errorResponse } from "@/core/error-response";
@@ -63,12 +59,12 @@ async function persistKvSettings(
 
 /**
  * GET /api/config/env
- * Returns current env vars. Sensitive values are masked unless `?reveal=1`.
+ * Returns current env vars. S1 (secrets write-only): sensitive values are
+ * always replaced by a placeholder ("connected") — there is no way to read
+ * a saved secret back (the old `?reveal=1` is gone). `locked` lists the
+ * saved values this instance can no longer decrypt ("reconnect needed").
  */
-async function getHandler(ctx: PipelineContext) {
-  const url = new URL(ctx.request.url);
-  const reveal = url.searchParams.get("reveal") === "1";
-
+async function getHandler(_ctx: PipelineContext) {
   try {
     const store = getEnvStore();
     const vars = await store.read();
@@ -79,12 +75,15 @@ async function getHandler(ctx: PipelineContext) {
     // Connectors tab rendered placeholders instead of masked dots even
     // though the connector was Active server-side. Mirror the precedence
     // used by env-export: KV creds win over env when both are set.
-    const kvCreds = await readAllCredentialsFromKV().catch(() => ({}));
+    const kvCreds = await readAllCredentialsFromKV({ includeAccounts: false }).catch(() => ({}));
     const merged: Record<string, string> = { ...vars, ...kvCreds };
     const out: Record<string, string> = {};
     for (const [k, v] of Object.entries(merged)) {
-      out[k] = reveal ? v : maskValue(k, v);
+      out[k] = maskValue(k, v);
     }
+    const locked = await getSecretStoreStatus()
+      .then((s) => s.unreadable.filter((k) => !k.startsWith("acct:")))
+      .catch(() => [] as string[]);
     // Overlay KV-backed settings so the dashboard always sees the
     // authoritative value regardless of whether env was the last writer.
     const { getInstanceConfigAsync } = await import("@/core/config");
@@ -93,7 +92,7 @@ async function getHandler(ctx: PipelineContext) {
     out.MYMCP_TIMEZONE = cfg.timezone;
     out.MYMCP_LOCALE = cfg.locale;
     out.MYMCP_CONTEXT_PATH = cfg.contextPath;
-    return NextResponse.json({ ok: true, kind: store.kind, vars: out });
+    return NextResponse.json({ ok: true, kind: store.kind, vars: out, locked });
   } catch (err) {
     // P1 fold-in: never leak err.message to the client — server log
     // has the full sanitized detail + errorId for correlation.
@@ -159,42 +158,24 @@ async function putHandler(ctx: PipelineContext) {
     // Surface a single backend identifier in the response so the connectors
     // tab can show the right "Saved to X" toast. Mirrors the old
     // detectStorageBackend() return values for backward compat.
-    let backend: "upstash" | "vercel-api" | "filesystem" | "none" = "none";
+    let backend: OwnerCredentialBackend | "none" = "none";
+
+    let shadowedByEnv: string[] = [];
 
     if (Object.keys(envVars).length > 0) {
-      if (storageReport.mode === "kv") {
-        // KV available — instant save, no redeploy.
-        await saveCredentialsToKV(envVars);
-        resetCredentialHydration();
-        backend = "upstash";
-        result = { written: Object.keys(envVars).length, note: "Saved to Upstash KV." };
-      } else if (storageReport.mode === "static") {
-        // No FS, no KV. Last-resort fallback: if VERCEL_TOKEN +
-        // VERCEL_PROJECT_ID are configured, use the Vercel API to write env
-        // vars (still triggers a redeploy, but at least it works). Otherwise
-        // surface a clean static-mode error so the frontend can show the
-        // per-connector .env stub helper.
-        if (isVercelApiConfigured()) {
-          const store = getEnvStore();
-          result = await store.write(envVars);
-          backend = "vercel-api";
-        } else {
-          return NextResponse.json(
-            {
-              ok: false,
-              mode: "static",
-              error:
-                "This instance is in env-vars-only mode. Set credentials in your deploy environment and redeploy, or set up Upstash Redis for live saves.",
-            },
-            { status: 422 }
-          );
-        }
-      } else {
-        // mode === "file" — local FS (Docker, dev) or Vercel /tmp ephemeral.
-        const store = getEnvStore();
-        result = await store.write(envVars);
-        backend = store.kind === "vercel" ? "vercel-api" : "filesystem";
+      // D-02: one write path (src/core/credential-save.ts) — the KV
+      // (Upstash, or the filesystem KV of a local / Docker instance), or the
+      // Vercel API on Vercel without a KV. Never `.env` nor `process.env`.
+      const saved = await saveOwnerCredentials(envVars, storageReport);
+      if (!saved.ok) {
+        return NextResponse.json(
+          { ok: false, mode: saved.mode, error: saved.message },
+          { status: saved.status }
+        );
       }
+      backend = saved.backend;
+      shadowedByEnv = saved.shadowedByEnv;
+      result = { written: saved.written, note: saved.note };
     }
 
     // Invalidate the registry cache so the next resolveRegistry() call
@@ -232,6 +213,7 @@ async function putHandler(ctx: PipelineContext) {
       ...result,
       written: result.written + kvWritten,
       kvWritten,
+      shadowedByEnv,
     });
   } catch (err) {
     const msg = toMsg(err);

@@ -167,7 +167,7 @@ describe("v0.6 settings storage (A1)", () => {
     expect(await kv.get(SETTINGS_KV_KEYS.contextPath)).toBe("Notes/me.md");
   });
 
-  it("PUT /api/config/env still calls EnvStore for non-KV-backed keys", async () => {
+  it("PUT /api/config/env saves non-settings keys to the KV, never to .env (D-02)", async () => {
     const envStore = await import("../../src/core/env-store");
     const writeSpy = vi.fn(async () => ({ written: 1 }));
     vi.spyOn(envStore, "getEnvStore").mockReturnValue({
@@ -183,17 +183,33 @@ describe("v0.6 settings storage (A1)", () => {
       headers: { "Content-Type": "application/json", origin: "http://127.0.0.1" },
       body: JSON.stringify({
         vars: {
-          MYMCP_DISPLAY_NAME: "Yassine", // KV
-          SLACK_BOT_TOKEN: "xoxb-test", // env
+          MYMCP_DISPLAY_NAME: "Yassine", // settings KV
+          SLACK_BOT_TOKEN: "xoxb-test", // credential KV
         },
       }),
     });
 
     const res = await PUT(req);
-    const json = (await res.json()) as { ok: boolean };
+    const json = (await res.json()) as { ok: boolean; storageBackend?: string };
     expect(json.ok).toBe(true);
-    expect(writeSpy).toHaveBeenCalledTimes(1);
-    // Only the non-KV key reached EnvStore.
-    expect(writeSpy).toHaveBeenCalledWith({ SLACK_BOT_TOKEN: "xoxb-test" });
+    expect(json.storageBackend).toBe("filesystem");
+    // No env write at all: the credential lands in the filesystem KV.
+    expect(writeSpy).not.toHaveBeenCalled();
+    expect(await getKVStore().get("cred:SLACK_BOT_TOKEN")).toBe("xoxb-test");
+    expect(process.env.SLACK_BOT_TOKEN).toBeUndefined();
+    await expect(fs.access(path.join(tmpDir, ".env"))).rejects.toThrow();
+  });
+
+  it("PUT /api/config/env refuses the instance's own keys (D-02)", async () => {
+    const { PUT } = await import("../../app/api/config/env/route");
+    delete process.env.MCP_AUTH_TOKEN;
+    const req = new Request("http://127.0.0.1/api/config/env", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", origin: "http://127.0.0.1" },
+      body: JSON.stringify({ vars: { MCP_AUTH_TOKEN: "x".repeat(32) } }),
+    });
+    const res = await PUT(req);
+    expect(res.status).toBe(400);
+    expect(await getKVStore().get("cred:MCP_AUTH_TOKEN")).toBeNull();
   });
 });

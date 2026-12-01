@@ -130,3 +130,61 @@ describe("POST /api/storage/migrate — file→kv dryRun", () => {
     expect(Array.isArray(body.diff.unchanged)).toBe(true);
   });
 });
+
+describe("POST /api/storage/migrate — D-02: never .env nor process.env", () => {
+  /** A tiny Upstash REST fake: PING, SCAN, MGET, GET, SET on a Map. */
+  function fakeUpstash(store: Map<string, string>) {
+    vi.spyOn(global, "fetch").mockImplementation(async (_url, init) => {
+      const body = init?.body ? JSON.parse(init.body as string) : [];
+      const cmds: unknown[][] = Array.isArray(body[0]) ? body : [body];
+      const run = (c: unknown[]): unknown => {
+        const [op, ...args] = c as [string, ...string[]];
+        switch (op) {
+          case "PING":
+            return "PONG";
+          case "SCAN": {
+            const i = args.indexOf("MATCH");
+            const pat = i >= 0 ? (args[i + 1] ?? "*") : "*";
+            const prefix = pat.endsWith("*") ? pat.slice(0, -1) : pat;
+            return ["0", [...store.keys()].filter((k) => k.startsWith(prefix))];
+          }
+          case "MGET":
+            return args.map((k) => store.get(k) ?? null);
+          case "GET":
+            return store.get(args[0] ?? "") ?? null;
+          case "SET":
+            store.set(args[0] ?? "", args[1] ?? "");
+            return "OK";
+          default:
+            return null;
+        }
+      };
+      const results = cmds.map((c) => ({ result: run(c) }));
+      return new Response(JSON.stringify(Array.isArray(body[0]) ? results : results[0]), {
+        status: 200,
+      });
+    });
+  }
+
+  it("file→kv also moves the credentials saved in the filesystem KV, without touching process.env", async () => {
+    // Saved without Upstash: lands in the filesystem KV (MYMCP_KV_PATH).
+    await fs.writeFile(
+      path.join(tmpDir, "kv.json"),
+      JSON.stringify({ "cred:D02_MIGRATE_KEY": "from-file-kv" }),
+      "utf-8"
+    );
+    const upstash = new Map<string, string>();
+    process.env.UPSTASH_REDIS_REST_URL = "https://test.upstash.io";
+    process.env.UPSTASH_REDIS_REST_TOKEN = "x";
+    resetKVStoreCache();
+    clearStorageModeCache();
+    fakeUpstash(upstash);
+
+    const res = await POST(makeRequest({ direction: "file-to-kv" }));
+    const body = (await res.json()) as { ok: boolean; diff: { add: string[] } };
+    expect(res.status, JSON.stringify(body)).toBe(200);
+    expect(body.diff.add).toContain("D02_MIGRATE_KEY");
+    expect(upstash.get("cred:D02_MIGRATE_KEY")).toBe("from-file-kv");
+    expect(process.env.D02_MIGRATE_KEY).toBeUndefined();
+  });
+});

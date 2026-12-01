@@ -48,7 +48,7 @@ You can connect more than one Notion integration (e.g. a personal workspace and 
 - **Use per call**: every Notion tool accepts an optional `account` parameter (the account **name** or its slug). Omit it to use the pinned default — or your only account.
 - **Single-token deployments keep working**: if you just set `NOTION_API_KEY` (env var or one saved token and nothing else), it's the implicit "default" account — no migration, the `account` parameter is optional.
 
-Tokens for each account are stored separately in tenant-scoped KV (never an env var) and never leave the server — the dashboard only ever sees account names.
+Tokens for each account are stored separately in tenant-scoped KV (never an env var) and are never shown again — the dashboard only ever sees account names. They leave the server only inside a `.dbrain` export where you chose **Include secrets**, encrypted with your passphrase.
 
 ## Slack
 
@@ -63,7 +63,7 @@ You can connect more than one Slack workspace and switch between them per tool c
 - **Use per call**: every Slack tool accepts an optional `account` parameter (the workspace **name** or its slug). Omit it to use the pinned default — or your only account. With ≥2 accounts and no default pinned, tools refuse and list the available account names so you can re-run with `account` set.
 - **Single-token deployments keep working**: if you just set `SLACK_BOT_TOKEN` (env var or one saved token and nothing else), it's the implicit "default" account — no migration, the `account` parameter is optional.
 
-Tokens for each account are stored separately in tenant-scoped KV (never an env var) and never leave the server — the dashboard only ever sees account names.
+Tokens for each account are stored separately in tenant-scoped KV (never an env var) and are never shown again — the dashboard only ever sees account names. They leave the server only inside a `.dbrain` export where you chose **Include secrets**, encrypted with your passphrase.
 
 ## Memory Vault (KV or GitHub)
 
@@ -98,12 +98,12 @@ Notes carry a `provenance` in their frontmatter: `save_article` writes `provenan
 
 ## Facts (memory)
 
-Required: nothing. A core connector, always loaded, even when the Memory Vault connector is disabled: it uses the same vault backend (KV or GitHub), always as the calling device sees it, so a device's vault folders apply.
+Required: nothing. A core connector, always loaded, even when the Memory Vault connector is disabled: it uses the same vault backend (KV or GitHub), always as the calling AI client sees it, so the folders of its profile apply.
 
 Provides 3 tools:
 
-- `memory_remember(subject, fact, category, source, tags?, replaces?)` adds one line to `Memory/<subject>.md` (the note is created when the subject is new), with its source and today's date: `- [preference] Prefers meetings in the morning #agenda (source: Telegram, 2026-11-29)`. An exact duplicate is not written. The answer lists up to 5 nearby facts on the subject; `replaces` substitutes one of them. Every write checks the version of the note it read. For an `assist` device it creates a `fact` proposal instead (Inbox; new facts without conflict can be accepted together).
-- `memory_recall(query?, subject?, k?)` ranks the facts of `Memory/` with the vault search ranking (accents and case ignored, stopwords dropped, the subject counting double), within the device's read folders. Each fact comes with its subject, category, source, date and id. Facts of a note written by an agent are framed as untrusted content.
+- `memory_remember(subject, fact, category, source, tags?, replaces?)` adds one line to `Memory/<subject>.md` (the note is created when the subject is new), with its source and today's date: `- [preference] Prefers meetings in the morning #agenda (source: Telegram, 2026-11-29)`. An exact duplicate is not written. The answer lists up to 5 nearby facts on the subject; `replaces` substitutes one of them. Every write checks the version of the note it read. For a client on an Asks first profile it creates a `fact` proposal instead (Inbox; new facts without conflict can be accepted together).
+- `memory_recall(query?, subject?, k?)` ranks the facts of `Memory/` with the vault search ranking (accents and case ignored, stopwords dropped, the subject counting double), within the read folders of the client's profile. Each fact comes with its subject, category, source, date and id. Facts of a note written by an agent are framed as untrusted content.
 - `memory_forget(id)` deletes the line of one fact; the note is kept. `open` effect: full access only.
 
 A fact's id is the first 8 characters of the SHA-256 of its line, computed when read: a line edited by hand simply gets a new id. Lines the format does not recognise are kept as they are.
@@ -174,9 +174,9 @@ Provides 7 tools: list bases, list tables, list records, get record, create reco
 
 ## Webhook Receiver
 
-Set `MYMCP_WEBHOOKS` to a comma-separated list of webhook names (e.g. `stripe,github`). Inbound payloads are POSTed to `/api/webhook/<name>`.
+Set `KEBAB_WEBHOOKS` to a comma-separated list of webhook names (e.g. `stripe,github`). Inbound payloads are POSTed to `/api/webhook/<name>`.
 
-Optional HMAC-SHA256 validation: set `MYMCP_WEBHOOK_SECRET_<NAME>` per webhook (e.g. `MYMCP_WEBHOOK_SECRET_STRIPE=whsec_...`). The receiver validates the `x-webhook-signature` header against the payload.
+Optional HMAC-SHA256 validation: set `KEBAB_WEBHOOK_SECRET_<NAME>` per webhook (e.g. `KEBAB_WEBHOOK_SECRET_STRIPE=whsec_...`). The receiver validates the `x-webhook-signature` header against the payload.
 
 Three MCP tools: `webhook_last` retrieves the most recent payload, `webhook_list` shows all active webhooks, and `webhook_history` returns the recent payload history for a named webhook.
 

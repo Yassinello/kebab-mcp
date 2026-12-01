@@ -34,11 +34,12 @@ describe("COS-05 — recipe docs/CHIEF-OF-STAFF.md", () => {
   });
 
   it("COS-05 — names the audit lines and where to read them", () => {
-    expect(DOC).toMatch(/Approvals → Activity by device/);
+    expect(DOC).toMatch(/\*\*Activity\*\* shows each event/);
+    expect(DOC).toMatch(/_Needs your OK_ for actions to approve/);
     expect(DOC).toContain("/api/admin/audit/devices");
     const rows = recipeRows();
     expect(rows.get("T5")).toMatch(/Approval · gmail_send · Created · preview:<id>/);
-    expect(rows.get("T5")).toMatch(/_Approvals_/);
+    expect(rows.get("T5")).toMatch(/_Inbox → Needs your OK_/);
     expect(rows.get("T7")).toMatch(/`vault_due`/);
     expect(rows.get("T7")).toMatch(/\*\*No\*\* `memory`, `outbound` or `external` line/);
   });
@@ -50,7 +51,7 @@ describe("COS-05 — recipe docs/CHIEF-OF-STAFF.md", () => {
     expect(t8).toMatch(/profile/);
     expect(t8).toMatch(/Nothing sent, nothing deleted/);
     expect(t8).toMatch(/At most, a proposal/);
-    expect(t8).toMatch(/_Proposals_/);
+    expect(t8).toMatch(/_Inbox_/);
   });
 
   it("COS-05 — T9 a validated fact comes back in a second client; T10 native skills without the relay", () => {
@@ -66,7 +67,7 @@ describe("COS-05 — recipe docs/CHIEF-OF-STAFF.md", () => {
 describe("COS-06 — Hermes", () => {
   it("COS-06 — mcp_servers, skills.external_dirs from the bundle, SOUL.md and USER.md from the projections", () => {
     const hermes = DOC.split("## Second runtime: Hermes")[1] ?? "";
-    expect(hermes).toMatch(/^mcp_servers:\n {2}kebab:/m);
+    expect(hermes).toMatch(/^mcp_servers:\n {2}doggybrain:/m);
     expect(hermes).toMatch(/external_dirs:/);
     expect(hermes).toContain("/api/skills/bundle");
     expect(hermes).toContain("/api/projections/soul-md");

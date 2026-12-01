@@ -35,8 +35,9 @@ import { getConfig } from "./config-facade";
 import { bumpConfigRevision } from "./config-revision";
 import { emit } from "./events";
 import { toMsg } from "./error-utils";
-import { resetCredentialHydration } from "./credential-store";
+import { openStoredValue, resetCredentialHydration, sealStoredValue } from "./credential-store";
 import { importBrainProfile, type BrainProfile } from "./brain-profiles";
+import { profileWidening, type ProfileRights } from "./brain-profile-diff";
 import { listDevices } from "./devices";
 import { openSecrets, SecretsError } from "./brain-crypto";
 import {
@@ -50,10 +51,13 @@ import {
   CATEGORY_LABELS,
   DATA_FILES,
   RECONNECT_KEY,
+  isImportableConnectorSetting,
+  isImportableSecretName,
+  isImportableSettingKey,
   isInstanceKeyName,
   isKnownDataFile,
   isNotesPart,
-  isSecretName,
+  isStorageRetargetName,
   kvCategory,
   notesPartPath,
   parseReconnectList,
@@ -266,7 +270,12 @@ function readItems(
     let ok = true;
     if (isRecord(r.keys)) {
       for (const [k, v] of Object.entries(r.keys)) {
-        if (typeof v !== "string" || kvCategory(k) !== category) {
+        // B-04: settings come from a closed list of keys.
+        if (
+          typeof v !== "string" ||
+          kvCategory(k) !== category ||
+          (category === "settings" && !isImportableSettingKey(k))
+        ) {
           ok = false;
           break;
         }
@@ -286,6 +295,9 @@ function readItems(
     }
     const primary = typeof r.primary === "string" ? r.primary : undefined;
     if (primary !== undefined && kvCategory(primary) !== category) ok = false;
+    if (primary !== undefined && category === "settings" && !isImportableSettingKey(primary)) {
+      ok = false;
+    }
     if (!list && primary === undefined) ok = false;
     if (!ok) {
       refused++;
@@ -375,6 +387,66 @@ export interface CategoryReport {
   skipped: number;
   samples: { added: string[]; conflicts: string[] };
   notes: string[];
+  /**
+   * B-04 (profiles): existing profiles the file would give MORE rights,
+   * with the changes. `when: "always"` — written whatever the strategy
+   * (the untouched default profile); `"replace"` — only with "replace".
+   * The import writes them only once the owner confirmed (`start`).
+   */
+  rights?: RightsChange[];
+  /**
+   * 2026-12 review: settings of the file that would change WHERE the notes
+   * are stored or sent here (the vault's repository and token, the storage
+   * choice, the search account). Written only once the owner confirmed
+   * (`start` with `confirmStorage`); by default they are left out.
+   */
+  storage?: StorageChange[];
+}
+
+/** 2026-12 review — a storage setting of the file that differs from this instance. */
+export interface StorageChange {
+  /** Setting name (never its value: it may be a secret). */
+  name: string;
+  /** `always`: not set here, written whatever the strategy; `replace`: only with "replace". */
+  when: "always" | "replace";
+}
+
+function storageChangeOf(name: string, status: Status): StorageChange | null {
+  if (!isStorageRetargetName(name) || status === "same") return null;
+  return { name, when: status === "new" ? "always" : "replace" };
+}
+
+/** True when the job may write this storage setting (confirmed by the owner). */
+function storageAllowed(job: BrainImportJob, name: string): boolean {
+  return !isStorageRetargetName(name) || job.storageConfirmed === true;
+}
+
+function storageWarning(names: string[]): string {
+  return `Storage settings not imported (${names.join(", ")}): they decide where your notes are stored or sent. Import the file again and confirm the storage change to bring them.`;
+}
+
+/** B-04 — the rights a profile of the file would add here. */
+export interface RightsChange {
+  profile: string;
+  when: "always" | "replace";
+  changes: string[];
+}
+
+/**
+ * B-04 — the rights the file's version of a profile adds to the one here,
+ * when the import would write it (`when`), else null.
+ */
+async function rightsChangeOf(raw: unknown): Promise<RightsChange | null> {
+  if (!isRecord(raw) || typeof raw.id !== "string") return null;
+  const { getBrainProfile } = await import("./brain-profiles");
+  const here = await getBrainProfile(raw.id).catch(() => null);
+  // A new profile: no client is bound to it by an import.
+  if (!here) return null;
+  const changes = profileWidening(here as ProfileRights, raw as ProfileRights);
+  if (changes.length === 0) return null;
+  const untouchedDefault = raw.id === "default" && here.origin === "builtin";
+  const name = typeof raw.name === "string" ? raw.name.slice(0, 60) : raw.id;
+  return { profile: name, when: untouchedDefault ? "always" : "replace", changes };
 }
 
 function emptyReport(category: BrainCategory): CategoryReport {
@@ -463,26 +535,44 @@ export async function inspectFile(
       );
     }
     const view = new TargetView(kv);
+    const storage: StorageChange[] = [];
     for (const raw of items) {
       const item = itemCategory === "settings" ? await adaptSetting(raw, manifest, kv) : raw;
       if (!item) {
         r.skipped++;
         continue;
       }
-      count(r, await view.status(item), item.label);
+      const status = await view.status(item);
+      count(r, status, item.label);
+      const change = storageChangeOf(item.id, status);
+      if (change) storage.push(change);
     }
+    if (storage.length) r.storage = storage;
     return r;
   }
 
   if (path === DATA_FILES.connectors) {
     const r = emptyReport("connectors");
     const values = isRecord(data.values) ? data.values : {};
+    const refused: string[] = [];
+    const storage: StorageChange[] = [];
     for (const [name, value] of Object.entries(values)) {
-      if (typeof value !== "string" || isInstanceKeyName(name) || isSecretName(name)) {
+      // B-04: a closed list of settings (no endpoint, DSN or URL).
+      if (typeof value !== "string" || !isImportableConnectorSetting(name)) {
         r.skipped++;
+        if (refused.length < SAMPLE_CAP) refused.push(name.slice(0, 80));
         continue;
       }
-      count(r, valueStatus(name, value), name);
+      const status = valueStatus(name, value);
+      count(r, status, name);
+      const change = storageChangeOf(name, status);
+      if (change) storage.push(change);
+    }
+    if (storage.length) r.storage = storage;
+    if (refused.length) {
+      r.notes.push(
+        `Not imported (enter them again in Connectors if you need them): ${refused.join(", ")}.`
+      );
     }
     return r;
   }
@@ -491,8 +581,14 @@ export async function inspectFile(
     const r = emptyReport("secrets");
     const payload = await openPayload(manifest, content, opts.passphrase);
     const view = new TargetView(kv);
-    for (const [name, value] of Object.entries(payload.values))
-      count(r, valueStatus(name, value), name);
+    const storage: StorageChange[] = [];
+    for (const [name, value] of Object.entries(payload.values)) {
+      const status = valueStatus(name, value);
+      count(r, status, name);
+      const change = storageChangeOf(name, status);
+      if (change) storage.push(change);
+    }
+    if (storage.length) r.storage = storage;
     for (const [key, value] of Object.entries(payload.kv)) {
       const current = await kv.get(key);
       count(r, current === null ? "new" : current === value ? "same" : "conflict", key.slice(5));
@@ -525,6 +621,12 @@ export async function inspectFile(
       count(r, !here || (untouchedDefault && !same) ? "new" : same ? "same" : "conflict", label);
     }
     r.notes.push("Profiles keep their rules. No AI client is connected to them by the import.");
+    const rights: RightsChange[] = [];
+    for (const p of profiles) {
+      const change = await rightsChangeOf(p);
+      if (change) rights.push(change);
+    }
+    if (rights.length) r.rights = rights;
     return r;
   }
 
@@ -621,7 +723,13 @@ async function openPayload(
   const values: Record<string, string> = {};
   if (isRecord(p.values)) {
     for (const [k, v] of Object.entries(p.values)) {
-      if (typeof v === "string" && !isInstanceKeyName(k) && /^[A-Z][A-Z0-9_]{0,99}$/.test(k)) {
+      // B-04: connector keys and plain connector settings only — never the
+      // instance's keys nor an infrastructure endpoint.
+      if (
+        typeof v === "string" &&
+        !isInstanceKeyName(k) &&
+        (isImportableSecretName(k) || isImportableConnectorSetting(k))
+      ) {
         values[k] = v;
       }
     }
@@ -667,6 +775,17 @@ export interface BrainImportJob {
   apiWritten: string[];
   /** AI clients to reconnect (labels), as imported. */
   reconnect: ReconnectClient[];
+  /**
+   * B-04: the owner confirmed the rights the file's profiles add to
+   * existing ones (shown by `inspect`). Without it, such a profile is not
+   * written.
+   */
+  rightsConfirmed?: boolean;
+  /**
+   * 2026-12 review: the owner confirmed the storage changes of the file
+   * (shown by `inspect`). Without it, storage settings are not written.
+   */
+  storageConfirmed?: boolean;
   warnings: string[];
   index: { done: number; total: number; finished: boolean } | null;
   error: string | null;
@@ -744,13 +863,27 @@ async function withLock<T>(kv: KVStore, budgetMs: number, fn: () => Promise<T>):
  */
 export async function startImport(
   manifestRaw: unknown,
-  strategy: Strategy
+  strategy: Strategy,
+  opts: { confirmRights?: boolean; confirmStorage?: boolean } = {}
 ): Promise<BrainImportJob> {
   const manifest = validateManifest(manifestRaw);
   const kv = getContextKVStore();
   const current = await readImportJob(kv);
   if (current && current.phase !== "done") {
-    if (current.id === manifest.id) return current;
+    if (current.id === manifest.id) {
+      // Resuming: a confirmation given now counts for what is left.
+      let changed = false;
+      if (opts.confirmRights === true && current.rightsConfirmed !== true) {
+        current.rightsConfirmed = true;
+        changed = true;
+      }
+      if (opts.confirmStorage === true && current.storageConfirmed !== true) {
+        current.storageConfirmed = true;
+        changed = true;
+      }
+      if (changed) await saveJob(kv, current);
+      return current;
+    }
     throw new BrainImportError(
       "busy",
       "Another import is not finished. Continue it with its file, or cancel it first.",
@@ -775,6 +908,8 @@ export async function startImport(
     warnings: [],
     index: null,
     error: null,
+    rightsConfirmed: opts.confirmRights === true,
+    storageConfirmed: opts.confirmStorage === true,
   };
   await saveJob(kv, job);
   return job;
@@ -928,7 +1063,7 @@ async function applyData(
     const values: Record<string, string> = {};
     const r = counters(job, "connectors");
     for (const [name, value] of Object.entries(isRecord(data.values) ? data.values : {})) {
-      if (typeof value !== "string" || isInstanceKeyName(name) || isSecretName(name)) {
+      if (typeof value !== "string" || !isImportableConnectorSetting(name)) {
         r.failed++;
         continue;
       }
@@ -944,6 +1079,19 @@ async function applyData(
   if (path === DATA_FILES.profiles) {
     const r = counters(job, "profiles");
     for (const p of Array.isArray(data.profiles) ? data.profiles : []) {
+      // B-04: a profile that gives its clients more rights is written only
+      // once the owner confirmed it (checked again here, against now).
+      if (job.rightsConfirmed !== true) {
+        const change = await rightsChangeOf(p);
+        if (change && (change.when === "always" || job.strategy === "replace")) {
+          r.failed++;
+          warn(
+            job,
+            `Profile "${change.profile}" not imported: it would give its AI clients more rights (${change.changes.slice(0, 3).join("; ")}${change.changes.length > 3 ? "…" : ""}). Import the file again and confirm the rights change to bring it.`
+          );
+          continue;
+        }
+      }
       const out = await importBrainProfile(p as BrainProfile, {
         overwrite: job.strategy === "replace",
       });
@@ -982,6 +1130,7 @@ async function applyItems(
   /** List key → elements to upsert. */
   const upserts = new Map<string, Record<string, unknown>[]>();
   let storageSetting: string | null = null;
+  const storageSkipped: string[] = [];
   for (const raw of items) {
     const item = category === "settings" ? await adaptSetting(raw, job.manifest, kv) : raw;
     if (!item) {
@@ -995,6 +1144,12 @@ async function applyItems(
     }
     if (s === "conflict" && job.strategy !== "replace") {
       r.kept++;
+      continue;
+    }
+    // 2026-12 review: where the notes go changes only once the owner confirmed it.
+    if (category === "settings" && !storageAllowed(job, item.id)) {
+      r.failed++;
+      storageSkipped.push(item.id);
       continue;
     }
     for (const [k, v] of Object.entries(item.keys)) {
@@ -1020,6 +1175,7 @@ async function applyItems(
     }
     await kv.set(key, JSON.stringify(list));
   }
+  if (storageSkipped.length) warn(job, storageWarning(storageSkipped));
   if (storageSetting !== null) {
     const parsed = parseVaultStorageSettings(storageSetting);
     if (parsed) {
@@ -1071,16 +1227,22 @@ async function applyValues(
   const toWrite: Record<string, string> = {};
   let added = 0;
   let replaced = 0;
+  const storageSkipped: string[] = [];
   for (const [name, value] of Object.entries(values)) {
     const s = valueStatus(name, value);
     if (s === "same") r.unchanged++;
     else if (s === "conflict" && job.strategy !== "replace") r.kept++;
-    else {
+    else if (!storageAllowed(job, name)) {
+      // 2026-12 review: where the notes go changes only once the owner confirmed it.
+      r.failed++;
+      storageSkipped.push(name);
+    } else {
       toWrite[name] = value;
       if (s === "new") added++;
       else replaced++;
     }
   }
+  if (storageSkipped.length) warn(job, storageWarning(storageSkipped));
   if (Object.keys(toWrite).length === 0) return;
   const saved = await saveDashboardCredentials(toWrite);
   if (saved.ok) {
@@ -1100,11 +1262,14 @@ async function applySecrets(
   await applyValues(job, "secrets", payload.values);
   const r = counters(job, "secrets");
   for (const [key, value] of Object.entries(payload.kv)) {
-    const current = await kv.get(key);
+    const stored = await kv.get(key);
+    // S1: compared decrypted, written sealed with this instance's data key.
+    const current = stored === null ? null : ((await openStoredValue(key, stored, kv)) ?? stored);
     if (current === value) r.unchanged++;
     else if (current !== null && job.strategy !== "replace") r.kept++;
     else {
-      await kv.set(key, value);
+      const isIndex = /^cred:acct:[^:]+:__index__$/.test(key);
+      await kv.set(key, isIndex ? value : await sealStoredValue(key, value, kv));
       if (current === null) r.added++;
       else r.replaced++;
     }

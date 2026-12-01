@@ -4,6 +4,7 @@
 > Amende `docs/adr/0004-kebab-house-showcase.md` (13/11/2026). À acter par un ADR 0006 une fois validée.
 > Le cahier des charges qui en découle : [`personal-brain-cdc.md`](./personal-brain-cdc.md).
 > Le changement de nom est hors périmètre : le projet reste « Kebab House ».
+> **Amendée par l'[ADR 0007](../adr/0007-runner-native-connectors-cloud.md) (30/11/2026)** : le public (§3) et « pas d'hébergement pour des tiers » (§5). Le projet s'appelle désormais Doggybrain.
 
 ## 1. Ce qui change par rapport à l'ADR 0004
 
@@ -19,7 +20,7 @@ La nouvelle orientation ajoute un type de client que le projet n'a jamais eu : *
 | Clients | Ceux que tu ouvres | Ceux que tu ouvres + un runtime sans surveillance |
 | Écritures dans le brain | Directes, sur ta demande | Directes pour toi, **proposées** pour un agent |
 | Rôle de Kebab | Passif | Passif (inchangé) : il ne planifie rien et ne décide rien |
-| Produit hébergé | Non planifié | Inchangé. Le « futur SaaS » du brainstorm reste hors périmètre tant que tu ne rouvres pas cette décision |
+| Produit hébergé | Non planifié | Inchangé. Le « futur SaaS » du brainstorm reste hors périmètre tant que tu ne rouvres pas cette décision (rouverte par l'ADR 0007 : voir §5) |
 
 ## 2. Le communiqué, écrit à l'envers
 
@@ -44,6 +45,12 @@ Ce choix a un coût à assumer : le chief of staff demande un conteneur, un bot 
 1. Le brain seul (bouton Vercel, dix minutes, aucun code). C'est l'existant, il ne régresse pas.
 2. Le brain + un chief of staff (modèle de runtime, une à deux heures).
 
+**Amendement ADR 0007 (30/11/2026) : le public s'élargit.** On vise aussi des bricoleurs qui ont un abonnement Claude (et souvent ChatGPT), mais ni GitHub, ni Vercel, ni terminal. Pour eux :
+
+- la marche 1 suffit pour avoir un assistant personnel : le profil Captain vit dans Claude et ChatGPT dès le palier gratuit ;
+- la marche 2 devient le **Doggybrain Runner** : une image publiée, pilotée depuis le cockpit (connexion de Claude, appairage Telegram, rituels, modèle, état, journaux), qui remplace le kit à copier. Le contrat ne change pas : le Runner est un client de plus, avec sa clé sur un profil Asks first ;
+- les connecteurs natifs de claude.ai (Gmail, Agenda) sont le défaut du Runner, ce qui évite de créer un client OAuth Google. Les connecteurs Doggybrain (validation dans l'Inbox, audit, comptes par profil) restent l'option avancée.
+
 ## 4. Les principes
 
 1. **Le brain est possédé et lisible.** Markdown dans ton dépôt ou ton KV. Tout index est dérivé et reconstructible. Aucun moteur de mémoire ne détient la source.
@@ -61,7 +68,8 @@ Ce choix a un coût à assumer : le chief of staff demande un conteneur, un bot 
 - **Pas de suivi de contamination** (*taint tracking*) entre lectures et écritures. Trop coûteux, pas fiable. Voir le principe 5.
 - **Pas d'export Agent Plugins ni plugin Claude en v1.** Aucun parcours du chief of staff ne l'exige, et l'import de skills de ChatGPT a été retiré en novembre 2026.
 - **Pas de parité avec l'éditeur de Notion.** L'éditeur du dashboard existe déjà et suffit.
-- **Pas de multi-utilisateurs, pas d'hébergement pour des tiers.**
+- **Pas de multi-utilisateurs.** Une instance sert une personne.
+- ~~Pas d'hébergement pour des tiers.~~ **Amendé par l'ADR 0007 (30/11/2026)** : une offre hébergée (Doggybrain Cloud) est envisagée un jour, à une condition : le cerveau reste chez l'utilisateur. Le contenu (notes, faits, About you, skills) vit dans son stockage, Google Drive d'abord, GitHub sinon ; le cloud ne garde que les réglages, les secrets chiffrés, des journaux à durée courte et un index effaçable. L'abonnement Claude d'un tiers n'est jamais utilisé : un Runner hébergé prendrait la clé API de l'utilisateur. L'auto-hébergement (AGPL) reste complet et documenté.
 
 ## 6. Les trois preuves que la vision est atteinte
 

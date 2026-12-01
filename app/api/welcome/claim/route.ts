@@ -6,7 +6,7 @@ import {
   FIRST_RUN_COOKIE_NAME,
   CLAIM_TTL_MS,
 } from "@/core/first-run";
-import { SigningSecretUnavailableError } from "@/core/signing-secret";
+import { SigningSecretUnavailableError, getSigningSecret } from "@/core/signing-secret";
 import {
   composeRequestPipeline,
   rehydrateStep,
@@ -14,32 +14,37 @@ import {
   type PipelineContext,
 } from "@/core/pipeline";
 import { getConfig } from "@/core/config-facade";
-import { safeCompare } from "@/core/auth";
 import { readClaimCookie } from "@/core/first-run/claim";
+import { checkSetupProof, SETUP_FAILURE_WINDOW_SECONDS } from "@/core/first-run/setup-proof";
 
 /**
- * SEC-07 (2026-11 audit): optional deploy-time setup secret. When
- * KEBAB_SETUP_TOKEN is set, a NEW claim can only be minted by a visitor who
- * presents it (header `x-kebab-setup-token`, or `?setup=` on the welcome
- * URL, which the welcome UI forwards). This closes the "first visitor of a
- * public deploy URL wins" window. Requests that already carry a valid claim
- * cookie are unaffected.
+ * A-03 (2026-11 audit): a NEW claim needs a setup proof — the host's
+ * KEBAB_SETUP_TOKEN (12 characters or more), or else the setup code this
+ * instance printed to its runtime log (src/core/first-run/setup-proof.ts).
+ * The proof comes in the `x-kebab-setup-token` header only (the welcome
+ * page asks for it). Wrong proofs are counted instance-wide: past the
+ * budget, every proof is refused (429) until the window ends.
+ * Requests that already carry a valid claim cookie are unaffected.
  */
-function setupTokenRejection(request: Request): Response | null {
-  const expected = getConfig("KEBAB_SETUP_TOKEN");
-  if (!expected) return null;
-  const provided =
-    request.headers.get("x-kebab-setup-token") ??
-    new URL(request.url).searchParams.get("setup") ??
-    "";
-  if (provided && safeCompare(provided, expected)) return null;
+async function setupProofRejection(request: Request): Promise<Response | null> {
+  const proof = await checkSetupProof(request);
+  if (proof.ok) return null;
+  const error = proof.locked
+    ? "Too many wrong setup attempts on this instance. Wait 15 minutes, then try again."
+    : proof.source === "env"
+      ? "Enter the setup password set in KEBAB_SETUP_TOKEN to claim this instance."
+      : "Enter the setup code printed in this instance's logs to claim it.";
   return NextResponse.json(
     {
       status: "setup-token-required",
-      error:
-        "This instance requires its setup token. Open /welcome?setup=<KEBAB_SETUP_TOKEN> to claim it.",
+      source: proof.source,
+      ...(proof.locked ? { locked: true } : {}),
+      ...(proof.setupTokenTooShort ? { setupTokenTooShort: true } : {}),
+      error,
     },
-    { status: 401 }
+    proof.locked
+      ? { status: 429, headers: { "Retry-After": String(SETUP_FAILURE_WINDOW_SECONDS) } }
+      : { status: 401 }
   );
 }
 
@@ -51,11 +56,12 @@ function setupTokenRejection(request: Request): Response | null {
  *   { status: "claimer", isNew: false }
  *   { status: "new", isNew: true } (sets cookie)
  *   { status: "claimed-by-other" }
+ *   { status: "setup-token-required", source: "env" | "log" } (401; 429 + locked)
  *
  * v0.11 Phase 41: pipeline provides rehydrate + IP-keyed rate-limit.
- * PIPE-04 rate-limit scope: 10/min/IP (opt-in via MYMCP_RATE_LIMIT_ENABLED).
- * Anonymous caller surface — IP is the right key. Closes the claim-spam
- * surface explicitly called out in POST-V0.10-AUDIT §B.2.
+ * PIPE-04 rate-limit scope: 10/min/IP, always on (anonymous endpoint that
+ * writes to storage — whatever MYMCP_RATE_LIMIT_ENABLED says). Closes the
+ * claim-spam surface explicitly called out in POST-V0.10-AUDIT §B.2.
  */
 async function welcomeClaimHandler(ctx: PipelineContext): Promise<Response> {
   const request = ctx.request;
@@ -66,8 +72,11 @@ async function welcomeClaimHandler(ctx: PipelineContext): Promise<Response> {
 
   let result;
   try {
+    // SEC-05 first: a deploy without a durable secret cannot hold a claim,
+    // whatever proof the visitor has.
+    await getSigningSecret();
     if ((await readClaimCookie(request)) === null) {
-      const rejection = setupTokenRejection(request);
+      const rejection = await setupProofRejection(request);
       if (rejection) return rejection;
     }
     result = await getOrCreateClaim(request);
@@ -107,6 +116,6 @@ async function welcomeClaimHandler(ctx: PipelineContext): Promise<Response> {
 }
 
 export const POST = composeRequestPipeline(
-  [rehydrateStep, rateLimitStep({ scope: "claim", keyFrom: "ip", limit: 10 })],
+  [rehydrateStep, rateLimitStep({ scope: "claim", keyFrom: "ip", limit: 10, alwaysOn: true })],
   welcomeClaimHandler
 );

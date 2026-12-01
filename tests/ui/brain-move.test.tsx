@@ -148,7 +148,7 @@ function report(category: string, label: string, added: number, unchanged = 0, c
   };
 }
 
-function importApi(opts: { wrongPass?: boolean } = {}) {
+function importApi(opts: { wrongPass?: boolean; rights?: boolean; storage?: boolean } = {}) {
   const calls: Call[] = [];
   const order = ["brain/about.json", "secrets.json", "notes/part-0001.json"];
   const done: string[] = [];
@@ -207,7 +207,26 @@ function importApi(opts: { wrongPass?: boolean } = {}) {
           }
           if (body.path === "brain/about.json") {
             return Promise.resolve(
-              json({ ok: true, report: report("about", "About you and instructions", 1, 0, 1) })
+              json({
+                ok: true,
+                report: {
+                  ...report("about", "About you and instructions", 1, 0, 1),
+                  ...(opts.storage
+                    ? { storage: [{ name: "settings:vaultStorage", when: "always" }] }
+                    : {}),
+                  ...(opts.rights
+                    ? {
+                        rights: [
+                          {
+                            profile: "Work",
+                            when: "replace",
+                            changes: ["Mode: Read only → Acts directly"],
+                          },
+                        ],
+                      }
+                    : {}),
+                },
+              })
             );
           }
           if (body.path === "notes/index.json") {
@@ -275,6 +294,55 @@ describe("Bring your brain", () => {
       "href",
       "/config?tab=devices&connect=1"
     );
+  });
+
+  it("B-04 — replace asks the owner to confirm the rights a profile gains", async () => {
+    const calls = importApi({ rights: true });
+    render(<BringYourBrain />);
+    fireEvent.change(screen.getByLabelText("Your brain file (.dbrain)"), {
+      target: { files: [brainFile(false)] },
+    });
+    await screen.findByTestId("brain-preview");
+    const go = screen.getByRole("button", { name: "Bring my brain" });
+    // Keep: the profile here stays, nothing to confirm.
+    expect(screen.queryByTestId("brain-rights")).toBeNull();
+    expect(go).toBeEnabled();
+    fireEvent.click(screen.getByLabelText("Replace it with the version in the file"));
+    expect(screen.getByTestId("brain-rights")).toHaveTextContent("Mode: Read only → Acts directly");
+    expect(go).toBeDisabled();
+    fireEvent.click(screen.getByLabelText("I confirm these profiles get these rights"));
+    expect(go).toBeEnabled();
+    fireEvent.click(go);
+    expect(await screen.findByText("Your brain is here.")).toBeInTheDocument();
+    expect(calls.find((c) => c.body?.action === "start")?.body?.confirmRights).toBe(true);
+  });
+
+  it("2026-12 — storage changes of the file are shown and left out unless confirmed", async () => {
+    let calls = importApi({ storage: true });
+    const { unmount } = render(<BringYourBrain />);
+    fireEvent.change(screen.getByLabelText("Your brain file (.dbrain)"), {
+      target: { files: [brainFile(false)] },
+    });
+    await screen.findByTestId("brain-preview");
+    expect(screen.getByTestId("brain-storage")).toHaveTextContent("settings:vaultStorage");
+    const go = screen.getByRole("button", { name: "Bring my brain" });
+    // Not blocking: by default the import runs without them.
+    expect(go).toBeEnabled();
+    fireEvent.click(go);
+    expect(await screen.findByText("Your brain is here.")).toBeInTheDocument();
+    expect(calls.find((c) => c.body?.action === "start")?.body?.confirmStorage).toBe(false);
+    unmount();
+
+    calls = importApi({ storage: true });
+    render(<BringYourBrain />);
+    fireEvent.change(screen.getByLabelText("Your brain file (.dbrain)"), {
+      target: { files: [brainFile(false)] },
+    });
+    await screen.findByTestId("brain-preview");
+    fireEvent.click(screen.getByLabelText("Also apply these storage settings"));
+    fireEvent.click(screen.getByRole("button", { name: "Bring my brain" }));
+    expect(await screen.findByText("Your brain is here.")).toBeInTheDocument();
+    expect(calls.find((c) => c.body?.action === "start")?.body?.confirmStorage).toBe(true);
   });
 
   it("says when the passphrase is wrong, and can leave the secrets out", async () => {

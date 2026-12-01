@@ -69,6 +69,7 @@ interface GitHubSearchResponse {
     path: string;
     sha: string;
     text_matches?: Array<{ fragment: string }>;
+    repository?: { full_name?: string };
   }>;
 }
 
@@ -87,6 +88,17 @@ export { validateVaultPath, validateVaultWritePath };
  * free-text queries so a query cannot widen the search beyond the vault
  * repository (GitHub ORs multiple `repo:` qualifiers).
  */
+/**
+ * B-02 (2026-11 audit): a folder that can be put in a code-search `path:`
+ * qualifier as is — no whitespace, quote, colon, backslash or parenthesis
+ * (any of them could close the qualifier and add another one, such as
+ * `repo:`). Other folders are searched by the tree scan, which filters
+ * paths locally.
+ */
+export function isQualifierSafeFolder(folder: string): boolean {
+  return !/[\s"':\\()]/.test(folder);
+}
+
 export function sanitizeSearchQuery(query: string): string {
   return query
     .replace(
@@ -326,10 +338,13 @@ export async function vaultSearch(
 ): Promise<{ results: SearchResult[]; totalCount: number; method: "github_search" | "tree_grep" }> {
   if (folder) validateVaultPath(folder);
 
-  // Try GitHub Code Search first
-  const codeSearchResult = await tryCodeSearch(query, folder, limit, page);
-  if (codeSearchResult.totalCount > 0) {
-    return { ...codeSearchResult, method: "github_search" };
+  // Try GitHub Code Search first — B-02: only with a folder that cannot
+  // smuggle another qualifier into the query.
+  if (!folder || isQualifierSafeFolder(folder)) {
+    const codeSearchResult = await tryCodeSearch(query, folder, limit, page);
+    if (codeSearchResult.totalCount > 0) {
+      return { ...codeSearchResult, method: "github_search" };
+    }
   }
 
   // Fallback: Git Trees + content grep (for small/unindexed repos)
@@ -366,7 +381,14 @@ async function tryCodeSearch(
 
   const data = (await res.json()) as GitHubSearchResponse;
   const results: SearchResult[] = [];
+  let foreign = 0;
   for (const item of data.items || []) {
+    // B-02: only results of the configured repository, whatever the query
+    // ended up asking (a result without its repository is not trusted).
+    if (item.repository?.full_name?.toLowerCase() !== repo.toLowerCase()) {
+      foreign++;
+      continue;
+    }
     const path = fromRepoPath(t, item.path);
     if (path === null) continue;
     results.push({
@@ -375,7 +397,10 @@ async function tryCodeSearch(
       textMatches: (item.text_matches || []).map((m) => m.fragment),
     });
   }
-  return { totalCount: t.root ? results.length : data.total_count, results };
+  return {
+    totalCount: t.root || foreign > 0 ? results.length : data.total_count,
+    results,
+  };
 }
 
 async function treeGrep(

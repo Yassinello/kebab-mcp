@@ -6,6 +6,11 @@ import {
   approvePairing,
   checkBotToken,
   denyPairing,
+  denyPairingBySender,
+  getBacklog,
+  lookupTelegramUser,
+  removeAllowed,
+  sendTelegramMessage,
   fileMode,
   hasBotToken,
   listPending,
@@ -88,7 +93,11 @@ describe("access.json", () => {
 
   it("approves a code exactly like /telegram:access pair", () => {
     seed();
-    expect(approvePairing(dir, "A4F91C", NOW)).toEqual({ ok: true, senderId: "412587349" });
+    expect(approvePairing(dir, "A4F91C", NOW)).toEqual({
+      ok: true,
+      senderId: "412587349",
+      locked: false,
+    });
     const a = access();
     expect(a.allowFrom).toEqual(["412587349"]);
     expect(a.pending).not.toHaveProperty("a4f91c");
@@ -149,5 +158,70 @@ describe("access.json", () => {
     expect(setPolicy(dir, "allowlist").ok).toBe(true);
     expect(access().dmPolicy).toBe("allowlist");
     expect(setPolicy(dir, "open").ok).toBe(false);
+  });
+});
+
+describe("pairing management (C-02)", () => {
+  it("approves and locks to the allowlist in one write", () => {
+    seed();
+    expect(approvePairing(dir, "a4f91c", NOW, { lock: true })).toMatchObject({
+      ok: true,
+      locked: true,
+    });
+    expect(access()).toMatchObject({ dmPolicy: "allowlist", allowFrom: ["412587349"] });
+  });
+  it("denies the requests of one user without knowing the code", () => {
+    seed();
+    expect(denyPairingBySender(dir, "412587349").ok).toBe(true);
+    expect(access().pending).not.toHaveProperty("a4f91c");
+    expect(access().pending).toHaveProperty("0b1d2e");
+    expect(denyPairingBySender(dir, "412587349").ok).toBe(false);
+    expect(denyPairingBySender(dir, "../x").ok).toBe(false);
+  });
+  it("removes a paired user and their approval marker", () => {
+    seed();
+    approvePairing(dir, "a4f91c", NOW);
+    expect(removeAllowed(dir, "412587349")).toEqual({ ok: true, senderId: "412587349" });
+    expect(access().allowFrom).toEqual([]);
+    expect(fs.existsSync(path.join(dir, "approved", "412587349"))).toBe(false);
+    expect(access().ackReaction).toBe("👀"); // other keys kept
+    expect(removeAllowed(dir, "412587349").ok).toBe(false);
+    expect(removeAllowed(dir, "1/../../x").ok).toBe(false);
+  });
+});
+
+describe("bot API calls of the supervisor", () => {
+  const api = (result, status = 200) => {
+    const calls = [];
+    const fetchImpl = async (url, init) => {
+      calls.push({ url: String(url), body: init?.body ? JSON.parse(init.body) : null });
+      return new Response(JSON.stringify(status === 200 ? { ok: true, result } : { ok: false }), {
+        status,
+      });
+    };
+    return { calls, fetchImpl };
+  };
+  it("looks up a user's @username with getChat", async () => {
+    const { calls, fetchImpl } = api({ id: 412587349, username: "owner_tg", first_name: "Ada" });
+    expect(await lookupTelegramUser(TOKEN, "412587349", { fetchImpl })).toEqual({
+      ok: true,
+      username: "owner_tg",
+      name: "Ada",
+    });
+    expect(calls[0].url).toBe(`https://api.telegram.org/bot${TOKEN}/getChat`);
+    expect(calls[0].body).toEqual({ chat_id: "412587349" });
+    expect((await lookupTelegramUser(TOKEN, "x/../y", { fetchImpl })).ok).toBe(false);
+    expect(calls).toHaveLength(1);
+  });
+  it("reads the backlog with getWebhookInfo and sends alerts, never leaking the token", async () => {
+    const { fetchImpl } = api({ url: "", pending_update_count: 4 });
+    expect(await getBacklog(TOKEN, { fetchImpl })).toEqual({ ok: true, pending: 4 });
+    const down = async () => {
+      throw new Error(`connect failed https://api.telegram.org/bot${TOKEN}/sendMessage`);
+    };
+    const r = await sendTelegramMessage(TOKEN, "412587349", "hi", { fetchImpl: down });
+    expect(r.ok).toBe(false);
+    expect(JSON.stringify(r)).not.toContain(TOKEN);
+    expect((await getBacklog(TOKEN, api(null, 401))).ok).toBe(false);
   });
 });

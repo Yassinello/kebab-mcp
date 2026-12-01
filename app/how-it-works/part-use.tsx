@@ -480,8 +480,8 @@ export function PartUse() {
         <ul className={h.checks}>
           <li>
             <b>General</b>: your name, time zone and language; <b>Connect a client by hand</b> (the
-            address and ready-made snippets); <b>Backup, updates and diagnostics</b> (a full backup
-            with secrets as a <code>.env</code> file, the update token, caches).
+            address and ready-made snippets); <b>Backup, updates and diagnostics</b> (your settings
+            as a <code>.env</code> file, without secret values, the update token, caches).
           </li>
           <li>
             <b>Storage</b>: where your instance keeps its data (Upstash Redis or a file), with a
@@ -583,9 +583,10 @@ export function PartUse() {
           Below, <b>A readable copy</b> exports your profiles, skills and notes as Markdown files in
           a zip (they open in Obsidian) to keep anywhere; it does not carry profiles’ rules,
           connector settings or secrets, so use the <code>.dbrain</code> file to move. Moving to a
-          host you run yourself?{" "}
-          <b>Settings → General → Backup, updates and diagnostics → Export full backup (.env)</b>{" "}
-          holds every credential: keep that file like a password.
+          host you run yourself? the <code>.dbrain</code> file with <b>Include secrets</b> carries
+          your connector keys, encrypted with your passphrase;{" "}
+          <b>Settings → General → Backup, updates and diagnostics → Export settings (.env)</b> holds
+          your settings without secret values (saved secrets are write-only).
         </p>
       </Section>
     </>

@@ -69,6 +69,10 @@ jobs:
       - name: Dead code check (knip)
         run: npm run lint:unused
       - run: npm run build
+      # D-01 / D-03 (audit v0.1.32): the standalone output must never carry
+      # `.env*` or instance data (`data/`, kv.json).
+      - name: Standalone output carries no secrets
+        run: node scripts/check-standalone-secrets.mjs .next/standalone
       # PERF-05 (v0.11 Phase 43): bundle-size gate. Reads
       # `.next/diagnostics/route-bundle-stats.json` + `config/size-limit.json`
       # and fails if any watched route exceeds its committed budget.
@@ -85,6 +89,9 @@ jobs:
       - run: npm run test:ui
       - run: npm run test:registry
       - run: npm run test:contract
+      # D-04 (audit v0.1.32): README / in-app doc counts vs the registry —
+      # part of `npm test`, previously only run by the pre-commit hook.
+      - run: npm run test:doc-counts
       # Integration test — starts a real Next.js server and hits health + MCP endpoints.
       # Requires the build step above to have completed (needs .next/ output).
       - name: Integration test
@@ -135,3 +142,54 @@ jobs:
         run: shellcheck -x docs/examples/chief-of-staff/start.sh docs/examples/chief-of-staff/scripts/*.sh
       - name: Build the chief-of-staff image
         run: docker build --pull -t kebab-chief-of-staff:ci docs/examples/chief-of-staff
+
+  # D-04 (audit v0.1.32): the Runner prototype's own suite (runner/test).
+  # It has no dependencies of its own: vitest resolves from the root install.
+  runner-tests:
+    # CI-10: run only in upstream (see the `build` job).
+    if: github.repository == 'Yassinello/doggybrain' || github.repository == 'Yassinello/kebab-mcp'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --include=optional
+      - name: Runner tests
+        run: npm test
+        working-directory: runner
+
+  # D-01 / D-03 / D-04 (audit v0.1.32): build both images, no push. The app
+  # image is checked for secrets twice: inside the Dockerfile (on the
+  # standalone output) and here on the final image's /app, with a planted
+  # `.env` and `data/kv.json` in the build context to prove `.dockerignore`
+  # keeps them out.
+  docker-images:
+    # CI-10: run only in upstream (see the `build` job).
+    if: github.repository == 'Yassinello/doggybrain' || github.repository == 'Yassinello/kebab-mcp'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - name: Plant decoy secrets in the build context
+        run: |
+          printf 'MCP_AUTH_TOKEN=decoy-should-never-ship\n' > .env
+          printf 'X=1\n' > .env.local
+          mkdir -p data && printf '{"cred:DECOY":"never-ship"}\n' > data/kv.json
+      - name: Build the app image
+        run: docker build --pull -t doggybrain-app:ci .
+      - name: The app image carries no .env file and no instance data
+        run: |
+          cid=$(docker create doggybrain-app:ci)
+          mkdir -p image-app
+          docker cp "$cid:/app" image-app/
+          docker rm "$cid"
+          node scripts/check-standalone-secrets.mjs image-app/app
+          if grep -rIl --exclude-dir=node_modules "decoy-should-never-ship\|never-ship" image-app/app; then
+            echo "A decoy secret reached the image" >&2
+            exit 1
+          fi
+      - name: Build the Runner image
+        run: docker build --pull -t doggybrain-runner:ci runner

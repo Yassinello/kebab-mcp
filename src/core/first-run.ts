@@ -41,3 +41,4 @@
 export * from "./first-run/claim";
 export * from "./first-run/bootstrap";
 export * from "./first-run/obs";
+export * from "./first-run/setup-proof";

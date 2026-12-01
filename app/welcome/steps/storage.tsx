@@ -800,9 +800,10 @@ function StorageBackendsExplainer() {
       </p>
       <p>
         <strong className="text-text-dim">Local file:</strong> writes{" "}
-        <code className="font-mono">./data/kv.json</code> + <code className="font-mono">.env</code>.
-        Auto-selected when the host has a durable filesystem (Docker with a mounted volume, local
-        dev). Not for multi-instance deploys — each has its own file.
+        <code className="font-mono">./data/kv.json</code> (settings and saved keys included;{" "}
+        <code className="font-mono">.env</code> is only read at startup). Auto-selected when the
+        host has a durable filesystem (Docker with a mounted volume, local dev). Not for
+        multi-instance deploys — each has its own file.
       </p>
       <p>
         <strong className="text-text-dim">Env vars only:</strong> no runtime persistence.

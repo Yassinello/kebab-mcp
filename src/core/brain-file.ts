@@ -36,11 +36,14 @@ import { Zip, ZipDeflate, ZipPassThrough, strToU8 } from "fflate";
 import { kvScanAll, type KVStore } from "./kv-store";
 import { getContextKVStore } from "./request-context";
 import { getConfig } from "./config-facade";
+import { openStoredValue } from "./credential-store";
 import { isEphemeralKey } from "./backup";
 import { listBrainProfiles, type BrainProfile } from "./brain-profiles";
 import { listDevices } from "./devices";
 import { VERSION } from "./version";
 import { toMsg } from "./error-utils";
+import { isProtectedConfigName } from "./credential-names";
+import { declaredCredentialNames } from "./registry";
 import { sealSecrets, type SealedSecrets } from "./brain-crypto";
 import { readVaultStorageSettings, type VaultStorageSettings } from "./vault-storage";
 import { redactConnections } from "./full-export";
@@ -270,6 +273,109 @@ export function isSecretName(name: string): boolean {
 }
 
 /**
+ * B-04 (2026-11 audit) — infrastructure endpoints: where this instance
+ * sends its keys and data (a DSN, a REST URL, a host). A `.dbrain` file may
+ * come from someone else, so an import never writes one: a file could
+ * otherwise send the owner's Unipile token or notes to another server.
+ * They stay exportable (the owner's own backup), and are entered again by
+ * hand after an import.
+ */
+const INFRA_ENDPOINT_NAMES = new Set(["UNIPILE_DSN", "UPSTASH_VECTOR_REST_URL"]);
+const INFRA_ENDPOINT_RE =
+  /(_URL|_URI|_DSN|_ENDPOINT|_HOST|_HOSTNAME|_ORIGIN|_BASE|_DOMAIN|_PROXY|_SERVER)$/;
+
+export function isInfrastructureEndpointName(name: string): boolean {
+  return INFRA_ENDPOINT_NAMES.has(name) || INFRA_ENDPOINT_RE.test(name);
+}
+
+/**
+ * B-04 — the connector settings (`brain/connectors.json`, no passphrase) an
+ * import may write: a closed list. Anything else in the file is skipped.
+ */
+const IMPORTABLE_CONNECTOR_SETTINGS = new Set([
+  "GITHUB_REPO",
+  "GITHUB_BRANCH",
+  "GITHUB_DEFAULT_REPO",
+  "BROWSERBASE_PROJECT_ID",
+  "APIFY_ACTORS",
+  "WORKERS_AI_ACCOUNT_ID",
+]);
+
+export function isImportableConnectorSetting(name: string): boolean {
+  if (isInstanceKeyName(name) || isInfrastructureEndpointName(name)) return false;
+  if (isProtectedConfigName(name)) return false;
+  return (
+    IMPORTABLE_CONNECTOR_SETTINGS.has(name) ||
+    /^(KEBAB|MYMCP)_DISABLE_[A-Z0-9_]+$/.test(name) ||
+    /^BROWSERBASE_CONTEXT_[A-Z0-9_]+$/.test(name)
+  );
+}
+
+/**
+ * B-04 / 2026-12 review — the secrets (`secrets.json`, opened with the
+ * passphrase) an import may write: an allow-list, the credential names the
+ * connectors declare (registry `requiredEnvVars` + `credentialEnvVars`),
+ * minus the instance's own keys, the security settings
+ * (credential-names.ts) and the infrastructure endpoints. Any other name in
+ * the file is skipped.
+ */
+export function isImportableSecretName(name: string): boolean {
+  return (
+    declaredCredentialNames().has(name) &&
+    isSecretName(name) &&
+    !isInstanceKeyName(name) &&
+    !isProtectedConfigName(name) &&
+    !isInfrastructureEndpointName(name)
+  );
+}
+
+/**
+ * 2026-12 review — names and settings that decide WHERE the notes are
+ * stored or sent (the vault's GitHub repository and token, the storage
+ * choice, the search-by-meaning account). A file may come from someone
+ * else: the import shows them in the preview and writes them only when the
+ * owner confirms (`confirmStorage`), like the profile-rights diff.
+ */
+export const STORAGE_SETTING_KEY = "settings:vaultStorage";
+
+const STORAGE_RETARGET_NAMES = new Set([
+  "GITHUB_PAT",
+  "GITHUB_REPO",
+  "GITHUB_BRANCH",
+  "UPSTASH_VECTOR_REST_TOKEN",
+  "WORKERS_AI_ACCOUNT_ID",
+  "WORKERS_AI_API_TOKEN",
+]);
+
+export function isStorageRetargetName(name: string): boolean {
+  return (
+    name === STORAGE_SETTING_KEY ||
+    STORAGE_RETARGET_NAMES.has(name) ||
+    /^(KEBAB|MYMCP)_VAULT_[A-Z0-9_]+$/.test(name)
+  );
+}
+
+/**
+ * B-04 — the instance settings (`brain/settings.json`) an import may write:
+ * a closed list of `settings:*` keys, and the tools turned off. The switch
+ * of search by meaning is not one of them: it sends note text to another
+ * service, so only the owner turns it on, after its notice.
+ */
+const IMPORTABLE_SETTING_KEYS = new Set([
+  "settings:displayName",
+  "settings:name",
+  "settings:locale",
+  "settings:timezone",
+  "settings:contextPath",
+  "settings:vaultStorage",
+]);
+
+export function isImportableSettingKey(rawKey: string): boolean {
+  const k = relativeKey(rawKey);
+  return IMPORTABLE_SETTING_KEYS.has(k) || /^tool:disabled:[A-Za-z0-9_.-]{1,100}$/.test(k);
+}
+
+/**
  * Connector, storage and search settings that may come from the host's
  * environment instead of the credential store (an instance configured in
  * the Vercel dashboard): they travel too, so nothing is lost on the way.
@@ -375,6 +481,15 @@ export async function snapshotInstance(
 ): Promise<InstanceSnapshot> {
   const keys = (await kvScanAll(kv, "*")).filter((k) => kvCategory(k) !== null);
   const values = await readAll(kv, keys);
+  // S1: the credential store is sealed at rest — decrypt it here (the
+  // secrets are re-encrypted with the passphrase of the file, or left out).
+  // A value this instance cannot open is left out (to reconnect).
+  for (const [k, v] of Object.entries(values)) {
+    if (kvCategory(k) !== "cred") continue;
+    const plain = await openStoredValue(k, v, kv);
+    if (plain === undefined) delete values[k];
+    else values[k] = plain;
+  }
   const items: Record<ItemCategory, BrainItem[]> = {
     about: [],
     skills: [],

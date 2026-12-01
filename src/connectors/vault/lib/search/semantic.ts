@@ -8,7 +8,8 @@
  *     Memory → Search, after the notice that says which service receives the
  *     text (`/api/admin/vault/semantic`, browser session).
  *   - Credentials (env, or saved from the dashboard into the credential
- *     store — `cred:*`, never exported, never shown again):
+ *     store — `cred:*`, never shown again; exported only in a `.dbrain`
+ *     file with "Include secrets", encrypted; the URL is never imported):
  *       UPSTASH_VECTOR_REST_URL, UPSTASH_VECTOR_REST_TOKEN   both providers
  *       WORKERS_AI_ACCOUNT_ID, WORKERS_AI_API_TOKEN         Workers AI only
  *
@@ -76,7 +77,13 @@ export const VECTOR_ENV = {
  * `KEBAB_VECTOR_MIN_SCORE` overrides it everywhere. Change this constant
  * only from measures on several real vaults.
  */
-export const REDIS_MIN_SIMILARITY = 0.7;
+/*
+ * First real-vault measure (01/12/2026, ~470 notes, 30 questions, FR/EN):
+ * the 5 questions without an answer peaked at 0.642–0.711; 23 of the 25
+ * answerable ones scored 0.716–0.855 (two cross-language ones 0.661 and
+ * 0.69, then shown as weak leads). 0.715 sits in that gap.
+ */
+export const REDIS_MIN_SIMILARITY = 0.715;
 
 /**
  * MSR-04: the similarity (0–1, Upstash's dense score) above which the best

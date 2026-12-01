@@ -19,6 +19,8 @@ import {
 export type HealthReason =
   | "token_rejected"
   | "not_configured"
+  /** S1: a saved secret cannot be decrypted (master key missing or changed). */
+  | "reconnect_needed"
   | "unreachable"
   | "timeout"
   | "rate_limited"
@@ -75,8 +77,12 @@ export function connectorHealth(input: {
   checks?: readonly (HealthCheck | null | undefined)[] | undefined;
 }): ConnectorHealth {
   if (!input.enabled) {
-    if ((input.reason ?? "").startsWith("missing env")) {
-      return { state: "setup", reason: "not_configured" };
+    const reason = input.reason ?? "";
+    if (reason.startsWith("missing env")) {
+      return {
+        state: "setup",
+        reason: reason.includes("reconnect needed") ? "reconnect_needed" : "not_configured",
+      };
     }
     return { state: "off" };
   }

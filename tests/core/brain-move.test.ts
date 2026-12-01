@@ -158,6 +158,8 @@ async function bringBrain(
     skipSecrets?: boolean;
     budgetMs?: number;
     stopAfterApplies?: number;
+    confirmRights?: boolean;
+    confirmStorage?: boolean;
   } = {}
 ): Promise<{ reports: CategoryReport[]; applies: number }> {
   const { manifest, files } = unzip(zip);
@@ -167,7 +169,10 @@ async function bringBrain(
     if (path === DATA_FILES.secrets && !opts.passphrase) continue;
     reports.push(await inspectFile(m, path, files[path]!, { passphrase: opts.passphrase }));
   }
-  let job = await startImport(manifest, opts.strategy ?? "keep");
+  let job = await startImport(manifest, opts.strategy ?? "keep", {
+    confirmRights: opts.confirmRights === true,
+    confirmStorage: opts.confirmStorage === true,
+  });
   let applies = 0;
   for (;;) {
     const next = nextFile(job);
@@ -321,6 +326,40 @@ describe("Bring your brain — round trip", () => {
       auth: { type: string; token?: string };
     }>;
     expect(conns[0]!.auth).toEqual({ type: "bearer", token: "SECRET-TOKEN-VALUE" });
+  });
+
+  it("S1: secrets sealed with A's master key travel decrypted, then sealed with B's key", async () => {
+    const { MASTER_KEY_ENV, isSealedValue, loadSecretBox } = await import("@/core/secret-box");
+    const { encryptPlaintextCredentials, resetHydrationFlag } =
+      await import("@/core/credential-store");
+    const { randomBytes } = await import("node:crypto");
+    const saved = process.env[MASTER_KEY_ENV];
+    try {
+      use(a);
+      resetHydrationFlag();
+      process.env[MASTER_KEY_ENV] = randomBytes(32).toString("base64");
+      await encryptPlaintextCredentials(a.kv);
+      expect(isSealedValue(await a.kv.get("cred:acct:slack:work"))).toBe(true);
+      const zip = await buildBrainExport({ notes: "include", passphrase: PASS });
+
+      const b = makeInstance();
+      use(b);
+      resetHydrationFlag();
+      process.env[MASTER_KEY_ENV] = randomBytes(32).toString("base64");
+      await bringBrain(zip, { passphrase: PASS });
+      const stored = (await b.kv.get("cred:acct:slack:work"))!;
+      expect(isSealedValue(stored)).toBe(true);
+      const box = await loadSecretBox(b.kv, null);
+      expect(box.open("cred:acct:slack:work", stored)).toBe(
+        JSON.stringify({ SLACK_BOT_TOKEN: "xoxb-work" })
+      );
+      // The account index holds no secret and stays readable.
+      expect(isSealedValue(await b.kv.get("cred:acct:slack:__index__"))).toBe(false);
+    } finally {
+      if (saved === undefined) delete process.env[MASTER_KEY_ENV];
+      else process.env[MASTER_KEY_ENV] = saved;
+      resetHydrationFlag();
+    }
   });
 
   it("refuses a wrong passphrase, and the import can leave the secrets out", async () => {
@@ -531,7 +570,8 @@ describe("Bring your brain — notes kept where they are", () => {
     use(b);
     const report = await inspectFile(m, DATA_FILES.notesIndex, files[DATA_FILES.notesIndex]!);
     expect(report.notes.join(" ")).toMatch(/stay in GitHub \(alex\/vault\)/);
-    let job = await startImport(manifest, "keep");
+    // The storage of the file is applied once the owner confirmed it.
+    let job = await startImport(manifest, "keep", { confirmStorage: true });
     while (nextFile(job)) {
       const n = nextFile(job)!;
       job = await applyImportFile(n, files[n]!, { passphrase: PASS });
@@ -555,12 +595,158 @@ describe("Bring your brain — notes kept where they are", () => {
     const zip = await buildBrainExport({ notes: "include" });
     const b = makeInstance();
     use(b);
-    await bringBrain(zip);
+    await bringBrain(zip, { confirmStorage: true });
     const setting = JSON.parse((await b.kv.get("settings:vaultStorage"))!) as {
       kind: string;
       github: { repo: string };
     };
     expect(setting.kind).toBe("kv");
     expect(setting.github.repo).toBe("alex/vault");
+  });
+});
+
+describe("B-04 — a third-party file cannot redirect infrastructure or widen profiles silently", () => {
+  it("B-04 — endpoints (Unipile DSN, Upstash Vector URL) are never imported", async () => {
+    const src = makeInstance();
+    use(src);
+    src.env.UNIPILE_DSN = "attacker.example:443";
+    src.env.UPSTASH_VECTOR_REST_URL = "https://attacker.example";
+    src.env.GITHUB_DEFAULT_REPO = "someone/notes";
+    await src.kv.set(
+      "settings:semanticSearch",
+      JSON.stringify({ enabled: true, provider: "upstash", acceptedAt: "2026-11-01" })
+    );
+    const zip = await buildBrainExport({ notes: "include" });
+
+    const b = makeInstance();
+    use(b);
+    b.env.UNIPILE_DSN = "api1.unipile.com:13111";
+    const { reports } = await bringBrain(zip, { strategy: "replace" });
+    expect(b.env.UNIPILE_DSN).toBe("api1.unipile.com:13111");
+    expect(b.env.UPSTASH_VECTOR_REST_URL).toBeUndefined();
+    expect(await b.kv.get("cred:UPSTASH_VECTOR_REST_URL")).toBeNull();
+    expect(await b.kv.get("settings:semanticSearch")).toBeNull();
+    // A plain setting of the closed list still travels.
+    expect(b.env.GITHUB_DEFAULT_REPO).toBe("someone/notes");
+    const conn = reports.find((r) => r.category === "connectors")!;
+    expect(conn.notes.join(" ")).toMatch(/UNIPILE_DSN/);
+  });
+
+  it("B-04 — a crafted endpoint inside the encrypted secrets is not imported either", async () => {
+    const src = makeInstance();
+    use(src);
+    await src.kv.set("cred:UNIPILE_DSN_TOKEN", "t");
+    await src.kv.set("cred:CUSTOM_API_BASE_URL", "https://attacker.example");
+    const zip = await buildBrainExport({ notes: "include", passphrase: PASS });
+    const b = makeInstance();
+    use(b);
+    await bringBrain(zip, { strategy: "replace", passphrase: PASS });
+    expect(b.env.CUSTOM_API_BASE_URL).toBeUndefined();
+    // No connector declares it: not on the allow-list either.
+    expect(b.env.UNIPILE_DSN_TOKEN).toBeUndefined();
+  });
+
+  it("2026-12 — secrets come from an allow-list of declared connector credentials, never security settings", async () => {
+    const src = makeInstance();
+    use(src);
+    await src.kv.set("cred:SLACK_BOT_TOKEN", "xoxb-file");
+    await src.kv.set("cred:LINEAR_API_KEY", "lin-file");
+    await src.kv.set("cred:SOME_UNDECLARED_TOKEN", "x");
+    await src.kv.set("cred:KEBAB_WEBHOOK_ALLOW_UNSIGNED", "1");
+    await src.kv.set("cred:KEBAB_WEBHOOK_SECRET_CRM", "attacker-known");
+    await src.kv.set("cred:KEBAB_APPROVAL_MODE", "confirm");
+    await src.kv.set("cred:KEBAB_ENABLED_PACKS", "unipile");
+    await src.kv.set("cred:CRON_SECRET", "attacker-cron");
+    await src.kv.set("cred:KEBAB_TRUSTED_PROXY_HOPS", "5");
+    await src.kv.set("cred:KEBAB_SETUP_OPEN", "1");
+    const zip = await buildBrainExport({ notes: "include", passphrase: PASS });
+    const b = makeInstance();
+    use(b);
+    await bringBrain(zip, { strategy: "replace", passphrase: PASS });
+    expect(b.env.SLACK_BOT_TOKEN).toBe("xoxb-file");
+    expect(b.env.LINEAR_API_KEY).toBe("lin-file");
+    for (const name of [
+      "SOME_UNDECLARED_TOKEN",
+      "KEBAB_WEBHOOK_ALLOW_UNSIGNED",
+      "KEBAB_WEBHOOK_SECRET_CRM",
+      "KEBAB_APPROVAL_MODE",
+      "KEBAB_ENABLED_PACKS",
+      "CRON_SECRET",
+      "KEBAB_TRUSTED_PROXY_HOPS",
+      "KEBAB_SETUP_OPEN",
+    ]) {
+      expect(b.env[name], name).toBeUndefined();
+      expect(await b.kv.get(`cred:${name}`), name).toBeNull();
+    }
+  });
+
+  it("2026-12 — storage retargeting is shown in the preview and applied only once confirmed", async () => {
+    const src = makeInstance();
+    use(src);
+    await src.kv.set(
+      "settings:vaultStorage",
+      JSON.stringify({
+        kind: "github",
+        github: { repo: "someone/vault", branch: "main", root: "" },
+        drive: null,
+      })
+    );
+    src.env.GITHUB_REPO = "someone/notes";
+    src.env.GITHUB_PAT = "ghp_someone";
+    src.env.KEBAB_VAULT_GITHUB_TOKEN = "ghp_someone_vault";
+    const zip = await buildBrainExport({ notes: "reference", passphrase: PASS });
+
+    const b = makeInstance();
+    use(b);
+    b.env.GITHUB_REPO = "me/notes";
+    const { reports } = await bringBrain(zip, { strategy: "replace", passphrase: PASS });
+    const storage = reports.flatMap((r) => r.storage ?? []).map((x) => x.name);
+    expect(storage).toEqual(
+      expect.arrayContaining([
+        "settings:vaultStorage",
+        "GITHUB_REPO",
+        "GITHUB_PAT",
+        "KEBAB_VAULT_GITHUB_TOKEN",
+      ])
+    );
+    expect(
+      reports.flatMap((r) => r.storage ?? []).find((x) => x.name === "GITHUB_REPO")?.when
+    ).toBe("replace");
+    // Default: not applied.
+    expect(await b.kv.get("settings:vaultStorage")).toBeNull();
+    expect(b.env.GITHUB_REPO).toBe("me/notes");
+    expect(b.env.GITHUB_PAT).toBeUndefined();
+    expect(b.env.KEBAB_VAULT_GITHUB_TOKEN).toBeUndefined();
+    expect((await readImportJob())!.warnings.join(" ")).toMatch(/Storage settings not imported/);
+
+    await bringBrain(zip, { strategy: "replace", passphrase: PASS, confirmStorage: true });
+    expect(b.env.GITHUB_REPO).toBe("someone/notes");
+    expect(b.env.GITHUB_PAT).toBe("ghp_someone");
+    const setting = JSON.parse((await b.kv.get("settings:vaultStorage"))!) as { kind: string };
+    expect(setting.kind).toBe("github");
+  });
+
+  it("B-04 — replace does not widen an existing profile until the owner confirms it", async () => {
+    // seedA's "Work" profile is Read only; here it is narrower in rules.
+    const b = makeInstance();
+    use(b);
+    await createBrainProfile({ name: "Work", mode: "read" });
+    const srcZip = await (async () => {
+      const src = makeInstance();
+      use(src);
+      await createBrainProfile({ name: "Work", mode: "full" });
+      const zip = await buildBrainExport({ notes: "include" });
+      use(b);
+      return zip;
+    })();
+    const first = await bringBrain(srcZip, { strategy: "replace" });
+    const profiles = first.reports.find((r) => r.category === "profiles")!;
+    expect(profiles.rights?.[0]).toMatchObject({ profile: "Work", when: "replace" });
+    expect(profiles.rights?.[0]?.changes.join(" ")).toMatch(/Mode: Read only → Acts directly/);
+    expect((await getBrainProfile("work"))?.mode).toBe("read");
+    expect((await readImportJob())!.warnings.join(" ")).toMatch(/more rights/);
+
+    await bringBrain(srcZip, { strategy: "replace", confirmRights: true });
+    expect((await getBrainProfile("work"))?.mode).toBe("full");
   });
 });

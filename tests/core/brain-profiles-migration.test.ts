@@ -408,13 +408,14 @@ describe("PRF-08 — AGT-05 and concurrent writers (security review)", () => {
     expect((await resolveCallerMeta(MAIN_ID)).access).toBe("full");
   });
 
-  it("AGT-05 — a dashboard key is never bound to an Asks first profile by fingerprint", async () => {
+  it("AGT-05 / A-01 — only the main key opens the dashboard: a second MCP key may be Asks first", async () => {
     mcpKeysOpenDashboard();
     const second = tokenId("1".repeat(64)); // the second MCP_AUTH_TOKEN key
     put(second, { access: "assist", tools: ["vault_read"] });
     const report = await runBrainProfilesMigration();
-    expect(JSON.parse(mem.map.get(`devices:${second}`)!)).not.toHaveProperty("profileId");
-    expect(report.skipped).toContainEqual({ id: second, reason: "not_representable" });
+    // A device key never opens the dashboard (A-01), so it is no dashboard key.
+    expect(report.skipped).not.toContainEqual({ id: second, reason: "not_representable" });
+    expect(JSON.parse(mem.map.get(`devices:${second}`)!)).toHaveProperty("profileId");
   });
 
   it("AGT-05 — with a separate dashboard token, the main key is bound to default as before", async () => {

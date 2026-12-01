@@ -22,6 +22,7 @@
  * per-request snapshot, and an operator switching the env var expects the
  * next call to follow.
  */
+import { TenantKeyedCache } from "@/core/tenant-cache";
 import { getConfig } from "@/core/config-facade";
 import {
   currentVaultStorageSettings,
@@ -141,22 +142,19 @@ export function githubStorageTarget(
 
 class StorageNotConfiguredError extends Error {}
 
-const githubBackends = new Map<string, DatedVaultBackend>();
-const driveBackends = new Map<string, DatedVaultBackend>();
+// F-2 (2026-11 audit): one backend object per tenant AND configuration. A
+// backend keeps state (Drive folder ids, the setting its token is read
+// with), so two tenants with the same repository or folder never share it.
 const MAX_CACHED = 16;
+const githubBackends = new TenantKeyedCache<DatedVaultBackend>(MAX_CACHED);
+const driveBackends = new TenantKeyedCache<DatedVaultBackend>(MAX_CACHED);
 
 function remember(
-  map: Map<string, DatedVaultBackend>,
+  cache: TenantKeyedCache<DatedVaultBackend>,
   key: string,
   make: () => DatedVaultBackend
 ): DatedVaultBackend {
-  let b = map.get(key);
-  if (!b) {
-    if (map.size >= MAX_CACHED) map.clear();
-    b = make();
-    map.set(key, b);
-  }
-  return b;
+  return cache.getOrCreate([key], make);
 }
 
 /**

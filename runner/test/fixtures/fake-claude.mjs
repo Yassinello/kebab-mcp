@@ -61,7 +61,21 @@ if (args === "--version") {
 } else if (args === "plugin list") {
   console.log("Installed plugins:\n  telegram@claude-plugins-official (enabled)");
 } else if (args.startsWith("--channels ")) {
+  // The banner, then what a conversation looks like on the session's
+  // screen: the supervisor must never log the latter.
+  console.log("Claude Code v2.1.332");
   console.log("fake channel session running");
+  setTimeout(() => {
+    process.stdout.write('<channel source="telegram" user="owner">my secret plan is pineapple');
+    process.stdout.write(" and my pin is 4242</channel>\n");
+  }, 50);
+  // What the plugin would see: where its state is, and no secret.
+  if (process.env.TELEGRAM_STATE_DIR) {
+    fs.writeFileSync(
+      path.join(process.env.TELEGRAM_STATE_DIR, "fake-session.json"),
+      JSON.stringify({ args, cwd: process.cwd(), envKeys: Object.keys(process.env).sort() })
+    );
+  }
   setInterval(() => {}, 1000);
 } else {
   process.stderr.write(`fake-claude: unsupported arguments: ${args}\n`);

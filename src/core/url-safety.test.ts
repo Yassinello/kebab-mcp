@@ -345,3 +345,61 @@ describe("isPublicUrlSync — SEC-08 IPv6 embeddings and trailing dots", () => {
     });
   }
 });
+
+describe("Low (2026-11 audit) — SSRF ranges", () => {
+  let isPublicUrlSync: typeof import("./url-safety").isPublicUrlSync;
+
+  beforeEach(async () => {
+    vi.resetModules();
+    ({ isPublicUrlSync } = await import("./url-safety"));
+  });
+
+  const code = (url: string, opts = {}) => {
+    const r = isPublicUrlSync(url, opts);
+    return r.ok ? "ok" : r.error.code;
+  };
+
+  it("keeps refusing CGNAT, 0/8, ULA, link-local and IPv4-mapped IPv6", () => {
+    expect(code("http://100.64.0.1/")).toBe("cgnat");
+    expect(code("http://0.0.0.0/")).toBe("loopback");
+    expect(code("http://[fd12:3456::1]/")).toBe("private_ip");
+    expect(code("http://[fe80::1]/")).toBe("link_local");
+    expect(code("http://[::ffff:10.0.0.1]/")).toBe("private_ip");
+    expect(code("http://[::ffff:a9fe:a9fe]/")).toBe("cloud_metadata");
+  });
+
+  it("refuses other clouds' metadata, even with allowPrivateNetwork", () => {
+    const opts = { allowPrivateNetwork: true };
+    expect(code("http://100.100.100.200/latest/meta-data", opts)).toBe("cloud_metadata");
+    expect(code("http://192.0.0.192/opc/v2/instance", opts)).toBe("cloud_metadata");
+    expect(code("http://[fd00:ec2::254]/latest/meta-data", opts)).toBe("cloud_metadata");
+    expect(code("http://metadata.goog/", opts)).toBe("cloud_metadata");
+    expect(code("http://instance-data./latest", opts)).toBe("cloud_metadata");
+  });
+
+  it("refuses special-purpose IPv4 and IPv6 ranges", () => {
+    for (const host of [
+      "192.0.0.8",
+      "192.0.2.1",
+      "198.51.100.7",
+      "203.0.113.9",
+      "198.18.0.1",
+      "224.0.0.1",
+      "239.255.255.250",
+      "240.0.0.1",
+      "255.255.255.255",
+    ]) {
+      expect(code(`http://${host}/`), host).toBe("private_ip");
+    }
+    expect(code("http://[2001:db8::1]/")).toBe("private_ip");
+    expect(code("http://[fec0::1]/")).toBe("private_ip");
+    // Teredo carrying 10.0.0.1 (bit-inverted in the last 32 bits).
+    expect(code("http://[2001:0:4136:e378:8000:63bf:f5ff:fffe]/")).toBe("private_ip");
+  });
+
+  it("still accepts public addresses", () => {
+    expect(code("https://93.184.216.34/")).toBe("ok");
+    expect(code("https://[2606:4700:4700::1111]/")).toBe("ok");
+    expect(code("https://example.com/")).toBe("ok");
+  });
+});

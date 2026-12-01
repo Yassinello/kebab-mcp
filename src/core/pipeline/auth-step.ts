@@ -4,7 +4,8 @@
  * Factory returning a step that runs one of three auth strategies:
  *   - 'mcp'    — `checkMcpAuth(request)` (token + `x-mymcp-tenant` header)
  *   - 'admin'  — `checkAdminAuth(request)` (ADMIN_AUTH_TOKEN + CSRF)
- *   - 'cron'   — CRON_SECRET Bearer match with loopback fallback
+ *   - 'cron'   — CRON_SECRET Bearer match, loopback fallback, and (no
+ *                secret, on Vercel) Vercel Cron's own call — D-07
  *
  * On success:
  *   - writes `ctx.tokenId` (sha256 first-8 of the matched token)
@@ -32,6 +33,15 @@ import { requestContext } from "../request-context";
 import { getConfig } from "../config-facade";
 import { resolveTokenStanding } from "../token-scope";
 import { toMsg } from "../error-utils";
+import {
+  claimUnsignedCronSlot,
+  cronJobForPath,
+  looksLikeVercelCron,
+  recordCronRun,
+} from "../cron-status";
+
+/** Outcomes of a cron job that are not failures (see recordCronRun). */
+const NORMAL_CRON_REASONS = new Set(["no-token", "not-a-fork", "locked"]);
 
 export type AuthKind = "mcp" | "admin" | "cron";
 
@@ -111,6 +121,16 @@ async function managedKvKey(
   }
 }
 
+/** Never fails the request: the env list keeps authenticating the key meanwhile. */
+async function migrateEnvManagedKeysOnce(): Promise<void> {
+  try {
+    const { migrateEnvManagedKeys } = await import("../devices");
+    await migrateEnvManagedKeys();
+  } catch (err) {
+    console.warn(`[Doggybrain] env managed-key migration skipped: ${toMsg(err)}`);
+  }
+}
+
 export function authStep(kind: AuthKind): Step {
   if (kind === "mcp") {
     /** Serve the request unless the token's standing refuses it. */
@@ -155,6 +175,9 @@ export function authStep(kind: AuthKind): Step {
       ctx.tenantId = tenantId;
       ctx.tokenManaged = managed === true;
       ctx.authKind = "mcp";
+      // A-01: a managed key still listed in MCP_AUTH_TOKEN gets its KV entry
+      // (key hash) on first use — once per env value per process.
+      if (managed === true) await migrateEnvManagedKeysOnce();
       return serve(ctx, next);
     };
   }
@@ -175,24 +198,66 @@ export function authStep(kind: AuthKind): Step {
   }
 
   // kind === 'cron'
+  // D-07 (audit v0.1.32): see src/core/cron-status.ts for the unsigned
+  // Vercel Cron path and the run records shown in Settings → Health.
   return async (ctx, next) => {
     const authHeader = ctx.request.headers.get("authorization");
     const cronSecret = getConfig("CRON_SECRET");
+    const job = cronJobForPath(new URL(ctx.request.url).pathname);
+    const fromVercelCron = looksLikeVercelCron(ctx.request);
 
+    const refuse = async (status: number, reason: string, body: string): Promise<Response> => {
+      if (job && fromVercelCron) {
+        await recordCronRun(job, { ok: false, status, reason, auth: "refused" });
+      }
+      return new Response(body, { status });
+    };
+
+    let auth: "secret" | "loopback" | "vercel-unsigned";
     if (cronSecret) {
       // SEC-15: constant-time comparison (was `!==`).
       if (!authHeader || !safeCompare(authHeader, `Bearer ${cronSecret}`)) {
-        return new Response("Unauthorized", { status: 401 });
+        return refuse(401, "unauthorized", "Unauthorized");
       }
-    } else {
-      if (!isLoopbackRequest(ctx.request)) {
-        return new Response("CRON_SECRET not configured — cron endpoint is locked to loopback", {
-          status: 503,
+      auth = "secret";
+    } else if (isLoopbackRequest(ctx.request)) {
+      auth = "loopback";
+    } else if (job && fromVercelCron && getConfig("VERCEL") === "1") {
+      // No CRON_SECRET (the Deploy button does not ask for one): accept
+      // Vercel Cron's call, at most once per slot, with an empty response.
+      if (!(await claimUnsignedCronSlot(job))) {
+        return new Response("Already ran — set CRON_SECRET to run scheduled jobs on demand", {
+          status: 429,
         });
       }
+      auth = "vercel-unsigned";
+      ctx.cronUnsigned = true;
+    } else {
+      return refuse(
+        503,
+        "no-secret",
+        "CRON_SECRET not configured — cron endpoint is locked to loopback"
+      );
     }
     ctx.tokenId = cronSecret ? cronTokenIdFromSecret() : null;
     ctx.authKind = "cron";
-    return runWithResolvedContext(ctx, next);
+
+    const res = await runWithResolvedContext(ctx, next);
+    if (job) {
+      // The handlers answer `{ ok, reason? }`; read it from a clone.
+      let reason = res.ok ? "ok" : `http-${res.status}`;
+      let ok = res.ok;
+      try {
+        const body = (await res.clone().json()) as { ok?: unknown; reason?: unknown };
+        if (typeof body.reason === "string") reason = body.reason;
+        // "no-token" / "not-a-fork" / "locked" are normal outcomes of the
+        // update check, not failures.
+        if (body.ok === false && !NORMAL_CRON_REASONS.has(reason)) ok = false;
+      } catch {
+        // silent-swallow-ok: a non-JSON body keeps the status-based outcome
+      }
+      await recordCronRun(job, { ok, status: res.status, reason, auth });
+    }
+    return res;
   };
 }

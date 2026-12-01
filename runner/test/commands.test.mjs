@@ -37,7 +37,7 @@ describe("whitelisted commands", () => {
     expect(call[1]).toEqual(["auth", "login", "--claudeai"]);
     expect(call[2].shell).toBe(false);
     expect(describeCommand("channel", cfg).args[1]).toBe(
-      "exec claude --channels plugin:telegram@claude-plugins-official --permission-mode dontAsk --model sonnet"
+      "exec claude --channels plugin:telegram@claude-plugins-official --permission-mode dontAsk --settings '/data/claude/runner-settings.json' --model sonnet"
     );
   });
   it("passes no credential to children, and puts config on the volume", () => {
@@ -52,6 +52,7 @@ describe("whitelisted commands", () => {
       PATH: "/usr/bin",
       HOME: "/data/home",
       CLAUDE_CONFIG_DIR: "/data/claude",
+      TELEGRAM_STATE_DIR: "/data/claude/channels/telegram",
       BROWSER: "true",
       DISABLE_AUTOUPDATER: "1",
     });
@@ -82,5 +83,13 @@ describe("config", () => {
       secureCookie: true,
       port: 3000,
     });
+  });
+
+  it("runs the channel session in its dedicated session folder, other commands in workDir", () => {
+    expect(describeCommand("channel", cfg).cwd).toBe("/data/session");
+    expect(describeCommand("login", cfg).cwd).toBe("/data/work");
+    let call;
+    spawnWhitelisted("channel", cfg, { spawnImpl: (...a) => (call = a) });
+    expect(call[2].cwd).toBe("/data/session");
   });
 });

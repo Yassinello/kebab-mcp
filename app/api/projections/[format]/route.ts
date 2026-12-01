@@ -16,6 +16,10 @@ import {
   type CallerMeta,
 } from "@/core/token-scope";
 import { deviceRefusalMessage } from "@/core/access-levels";
+import { channelRefusal } from "@/core/channel-access";
+import { toolGateContext } from "@/core/tool-gate-context";
+import { getDisabledTools } from "@/core/tool-toggles";
+import { contextConnector } from "@/connectors/context/manifest";
 import {
   PROJECTION_FORMATS,
   buildProjection,
@@ -68,6 +72,19 @@ async function handler(ctx: PipelineContext): Promise<Response> {
     // Fail closed (503), like the transport and the auth step.
     if (err instanceof CallerMetaUnavailableError) return callerMetaUnavailableResponse();
     throw err;
+  }
+  // A-04: a projection carries what my_context returns — only for a client
+  // whose profile lets it call my_context.
+  const closed = channelRefusal(
+    contextConnector,
+    "projections",
+    toolGateContext(meta),
+    await getDisabledTools()
+  );
+  if (closed) {
+    return new Response(`Forbidden: ${closed}. The owner can change it in Doggybrain → Profiles.`, {
+      status: 403,
+    });
   }
   // AGT-06b: an `assist` device is rate limited per request, like on the transport.
   if (meta.access === "assist") {

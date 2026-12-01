@@ -1,4 +1,5 @@
 import type { Skill } from "../store";
+import { REMOTE_SKILL_PENDING_TEXT, isRemotePendingReview } from "./remote-fetcher";
 
 /**
  * Mustache-lite argument injection.
@@ -8,6 +9,8 @@ import type { Skill } from "../store";
  * at call time, append it at the end as `**name**: value`.
  */
 export function renderSkill(skill: Skill, args: Record<string, unknown>): string {
+  // 2026-12 review: a remote skill whose content was never reviewed serves nothing.
+  if (!skill.content && isRemotePendingReview(skill)) return REMOTE_SKILL_PENDING_TEXT;
   // For remote skills, use cached content if source content is empty.
   let content = skill.content;
   if ((!content || content.length === 0) && skill.source.type === "remote") {

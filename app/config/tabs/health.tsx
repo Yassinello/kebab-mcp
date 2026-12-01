@@ -16,23 +16,38 @@
  *   - Rehydrate counter (total + last 24h)
  *   - KV latency samples (ring buffer, last ≤20)
  *   - Environment presence checklist
+ *   - Scheduled jobs (D-07): last run of each Vercel cron, failing / overdue
  */
 
 import { useCallback, useEffect, useState } from "react";
 import { BADGE_TONES } from "../../components/list-rows";
 import { MetricsSection } from "./health/MetricsSection";
 import { ServerSection } from "./health/server-section";
+import { SecretsSection } from "./health/secrets-section";
 
 interface HealthBody {
   ok: boolean;
   version: string;
-  bootstrap: { state: string };
-  kv: { reachable: boolean; lastRehydrateAt: string | null };
+  /** Absent when the request was not signed in (A-02: public probes get `{ ok, version }`). */
+  bootstrap?: { state: string };
+  kv?: { reachable: boolean; lastRehydrateAt: string | null };
   warnings?: Array<{ code: string; var: string; message: string }>;
+}
+
+interface CronStatus {
+  name: string;
+  path: string;
+  schedule: string;
+  state: "ok" | "failing" | "overdue" | "never";
+  lastRun: { at: string; ok: boolean; status: number; reason: string; auth: string } | null;
+  /** Last refused call that looked like Vercel Cron's (never the last run). */
+  lastRefusal?: { at: string; status: number; reason: string } | null;
 }
 
 interface AdminStatusBody {
   version?: string;
+  crons?: CronStatus[];
+  cronSecretSet?: boolean;
   commitSha?: string | null;
   totalTools?: number;
   packs?: Array<{ id: string; enabled: boolean }>;
@@ -87,6 +102,39 @@ function Grid({ children }: { children: React.ReactNode }) {
   );
 }
 
+const CRON_TONE: Record<CronStatus["state"], Tone> = {
+  ok: "ok",
+  failing: "bad",
+  overdue: "warn",
+  never: "dim",
+};
+
+function CronRow({ cron }: { cron: CronStatus }) {
+  const last = cron.lastRun;
+  const refusal = cron.lastRefusal;
+  const showRefusal = refusal && (!last || Date.parse(refusal.at) > Date.parse(last.at));
+  return (
+    <>
+      <dt className="font-mono text-text-dim">{cron.name}</dt>
+      <dd className="flex flex-wrap items-center gap-2">
+        <Badge tone={CRON_TONE[cron.state]}>
+          {cron.state === "never" ? "no run yet" : cron.state}
+        </Badge>
+        <span className="text-text-muted">
+          {last
+            ? `${new Date(last.at).toLocaleString()} · ${last.reason} (${last.status})`
+            : `schedule ${cron.schedule} (UTC)`}
+        </span>
+        {showRefusal && refusal && (
+          <span className="text-text-muted">
+            {`refused call ${new Date(refusal.at).toLocaleString()} · ${refusal.reason} (${refusal.status})`}
+          </span>
+        )}
+      </dd>
+    </>
+  );
+}
+
 export interface HealthTabProps {
   /** Phase 53: true when the operator has no tenant cookie (root scope). */
   rootScope?: boolean;
@@ -134,7 +182,7 @@ export function HealthTab({ rootScope = true, tenantIds = [] }: HealthTabProps =
     return () => clearInterval(t);
   }, [refresh]);
 
-  const bootstrapState = health?.bootstrap.state;
+  const bootstrapState = health?.bootstrap?.state;
   const bootstrapTone: Tone =
     bootstrapState === "active" ? "ok" : bootstrapState === "pending" ? "warn" : "bad";
   const packs = status?.packs ?? [];
@@ -159,6 +207,8 @@ export function HealthTab({ rootScope = true, tenantIds = [] }: HealthTabProps =
         <h2 id="instance-title" className="text-[19px] font-bold tracking-[-0.02em] text-text">
           Instance
         </h2>
+
+        <SecretsSection />
 
         <Block title="Bootstrap and storage">
           <Grid>
@@ -201,6 +251,30 @@ export function HealthTab({ rootScope = true, tenantIds = [] }: HealthTabProps =
             </ul>
           </Block>
         )}
+
+        {/* D-07: scheduled jobs (vercel.json crons) */}
+        <Block title="Scheduled jobs">
+          {adminError ? (
+            <Muted>admin auth required</Muted>
+          ) : status?.crons ? (
+            <>
+              <Grid>
+                {status.crons.map((c) => (
+                  <CronRow key={c.name} cron={c} />
+                ))}
+              </Grid>
+              {status.crons.some((c) => c.state === "failing" || c.state === "overdue") && (
+                <p className="mt-2 text-sm text-text-muted">
+                  {status.cronSecretSet
+                    ? "A job failed or has not run lately. Check that CRON_SECRET in your host matches the one Vercel sends, then look at the job's logs."
+                    : "A job failed or has not run lately. On Vercel, Cron calls each job once a day; check the Cron Jobs page of your project."}
+                </p>
+              )}
+            </>
+          ) : (
+            <Muted>loading…</Muted>
+          )}
+        </Block>
 
         {/* First-run diagnostics (admin-gated) */}
         <Block title="Rehydrate counters (24h sliding window)">
