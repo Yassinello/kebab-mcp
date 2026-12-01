@@ -2,6 +2,13 @@
 
 All notable changes to Kebab House (formerly Kebab MCP).
 
+## [0.1.34](https://github.com/Yassinello/doggybrain/compare/v0.1.33...v0.1.34) (2026-12-01)
+
+
+### Features
+
+* **search:** meaning decides relevance, score fusion, entity boost, resumable Measure and server-side indexing ([#124](https://github.com/Yassinello/doggybrain/issues/124)) ([d78d93f](https://github.com/Yassinello/doggybrain/commit/d78d93fcc80def598f858305b304c3416d427b4f))
+
 ## [0.1.33](https://github.com/Yassinello/doggybrain/compare/v0.1.32...v0.1.33) (2026-12-01)
 
 
