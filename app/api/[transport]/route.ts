@@ -34,6 +34,7 @@ import { isGatedCall, proposalIdOf, runGatedToolCall } from "@/core/assist-trans
 import { recordToolCallAudit } from "@/core/call-audit";
 import { identifyRequestClient, noteClientRequest, toolCallCount } from "@/core/client-seen";
 import { TRANSPORT_APPROVAL_HINT, transportPreviewIdField } from "@/core/approval-gate";
+import { runInClientCall } from "@/core/in-client-approval";
 import { deviceRefusalMessage } from "@/core/access-levels";
 import { addsNote, isFailedResult, recordToolCall, skillForUsage } from "@/core/usage";
 import { noteAdminTokenMcpUse } from "@/core/admin-token-use";
@@ -449,8 +450,13 @@ async function buildHandler(
               annotations,
               ...(tool.meta ? { _meta: tool.meta } : {}),
             },
-            // The SDK passes (args, ctx); loggedHandler only needs args.
-            (args) => loggedHandler(args as Record<string, unknown>) as Promise<CallToolResult>
+            // The SDK passes (args, ctx). In-client approval (profiles-cdc
+            // §2.4): the ctx tells whether the client can be asked through
+            // elicitation (2026-07-28 MRTR) and carries its answer on retry.
+            (args, ctx) =>
+              runInClientCall(ctx, () =>
+                loggedHandler(args as Record<string, unknown>)
+              ) as Promise<CallToolResult>
           );
         }
 

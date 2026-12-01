@@ -62,6 +62,23 @@ function splitInvisible(s: string, out: TextSegment[]): void {
   if (last < s.length) out.push({ text: s.slice(last) });
 }
 
+/**
+ * A value as one line of JSON (U+2028 / U+2029 escaped: some renderers
+ * break lines there). Strings are quoted, so a newline or a control
+ * character inside a value is shown escaped (`\n`) and can never fake
+ * another line.
+ */
+export function oneLineJson(v: unknown): string {
+  return (JSON.stringify(v) ?? "undefined")
+    .replace(/\u2028/g, "\\u2028")
+    .replace(/\u2029/g, "\\u2029");
+}
+
+/** A field or argument name as one line: as it is when plain, else JSON-encoded. */
+export function oneLineName(name: string): string {
+  return /^[A-Za-z0-9_.-]+$/.test(name) ? name : oneLineJson(name);
+}
+
 /** Split a text into plain and marked segments (see module doc). */
 export function revealSegments(s: string): TextSegment[] {
   const out: TextSegment[] = [];

@@ -31,6 +31,8 @@ import {
   isRecord,
   offerApproval as coreOfferApproval,
   readEnvelope,
+  resolveInClientRetry,
+  takeApprovedExecution,
   type GateArgs,
   type GateHandler,
 } from "@/core/approval-gate";
@@ -138,12 +140,23 @@ export async function gateGuardedWrite(
 ): Promise<ToolResult> {
   const { preview_id: previewId, ...rest } = args;
   if (getApprovalMode() === "confirm") return handler(rest);
+  // Already approved by the transport's gate for these exact arguments.
+  if (previewId === undefined && rest.confirm !== true && takeApprovedExecution(tool, rest)) {
+    return handler({ ...rest, confirm: true });
+  }
   if (previewId !== undefined) {
     return executeApproved(tool, previewId, rest, (stored) =>
       handler({ ...stored, confirm: true })
     );
   }
   if (rest.confirm === true) return confirmOnlyRefusal(tool);
+  const answered = await resolveInClientRetry(
+    tool,
+    rest,
+    (stored) => handler({ ...stored, confirm: true }),
+    NOT_SENT
+  );
+  if (answered) return answered;
 
   const res = await handler({ ...rest, confirm: false });
   const env = readEnvelope(res);
@@ -183,8 +196,14 @@ export async function gateLegacyWrite(
   const { preview_id: previewId, ...rest } = args;
   if (getApprovalMode() === "confirm") return handler(rest);
   if (spec.passthrough?.(rest)) return handler(rest);
+  // Already approved by the transport's gate for these exact arguments.
+  if (previewId === undefined && rest.confirm !== true && takeApprovedExecution(spec.tool, rest)) {
+    return handler(rest);
+  }
   if (previewId !== undefined) return executeApproved(spec.tool, previewId, rest, handler);
   if (rest.confirm === true) return confirmOnlyRefusal(spec.tool);
+  const answered = await resolveInClientRetry(spec.tool, rest, handler, NOT_SENT);
+  if (answered) return answered;
 
   // Same order as the handlers: kill switch, then account resolution.
   if (isWritesDisabled()) {

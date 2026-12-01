@@ -18,7 +18,7 @@ My own chief of staff made the case for me. In one year it ran on OpenClaw, then
 
 > **The runtime is a guest. The brain is home.**
 
-So Doggybrain is deliberately boring in the right places. Your account, free plans, ten minutes to set up. One link per AI, one leash each: some act, some ask first, some only read. Anything sent in your name waits for your OK. It's open source under the AGPL, because you should be able to read the code that holds your memory, and nobody, me included, should be able to quietly close it later.
+So Doggybrain is deliberately boring in the right places. Your account, free plans, ten minutes to set up. One link per AI, one leash each: some act, some ask first, some only read. Anything sent in your name waits for your OK. It's open source under the AGPL, because you should be able to read the code that holds your memory. Every version published stays open, forever.
 
 Owning your data shouldn't be a political statement or a weekend project. We already keep our papers in our own drawer, choose our bank, leave with our things. Our second brain deserves the same habit. And it's simply efficient: what I tell Claude on Tuesday, ChatGPT knows on Thursday.
 
@@ -26,5 +26,5 @@ Why a dog? It fetches, it remembers where things are buried, and it never crosse
 
 Adopt him. Teach him once. Take him everywhere.
 
-*Yassine Hamou Tahra*
+_Yassine Hamou Tahra_
 Founder of Doggybrain

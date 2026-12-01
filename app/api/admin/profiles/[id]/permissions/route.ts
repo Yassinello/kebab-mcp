@@ -1,8 +1,8 @@
 /**
  * PRF-09 (profiles spec §6.3) — GET /api/admin/profiles/[id]/permissions:
- * the permission grid → { approvalMode, groups: PermissionConnector[] }.
- * The first group, "brain", holds the tools that change the owner's brain;
- * then every connector, with its read-only and write tools
+ * the permission grid → { approvalMode, groups: PermissionConnector[] }:
+ * every connector with its read-only and write tools, tagged with where the
+ * dashboard shows it — Your brain, Connectors or Doggybrain
  * (src/core/brain-profiles-admin.ts).
  */
 import { NextResponse } from "next/server";

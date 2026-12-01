@@ -24,7 +24,12 @@ export interface MemoryKV {
       opts?: { ttlSeconds?: number | undefined }
     ): Promise<{ ok: true } | { ok: false; existing: string }>;
     mget(keys: string[]): Promise<(string | null)[]>;
-    compareAndSet(k: string, expected: string, v: string): Promise<boolean>;
+    compareAndSet(
+      k: string,
+      expected: string,
+      v: string,
+      ttlSeconds?: number | undefined
+    ): Promise<boolean>;
   };
   reset(): void;
 }
@@ -82,11 +87,11 @@ export function makeMemoryKV(): MemoryKV {
       check("get");
       return keys.map((k) => map.get(k) ?? null);
     },
-    async compareAndSet(k, expected, v) {
+    async compareAndSet(k, expected, v, ttlSeconds) {
       check("set");
       if (map.get(k) !== expected) return false;
       map.set(k, v);
-      ttls.set(k, undefined);
+      ttls.set(k, ttlSeconds);
       return true;
     },
   };

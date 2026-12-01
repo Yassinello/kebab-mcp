@@ -10,6 +10,7 @@
  */
 import { DEFAULT_BRAIN_PROFILE_ID, listBrainProfiles } from "@/core/brain-profiles";
 import { getDeviceProfileId } from "@/core/devices";
+import { DEFAULT_PROFILE_NAME } from "@/core/default-profile-name";
 import { ACCESS_LEVEL_SUBTITLES, type AccessLevel } from "@/core/access-levels";
 import { customChangeCount, localProfileSummary } from "../../config/tabs/profile-editor/api";
 
@@ -25,7 +26,7 @@ export interface ConsentProfile {
 
 export const DEFAULT_CONSENT_PROFILE: ConsentProfile = {
   id: DEFAULT_BRAIN_PROFILE_ID,
-  name: "Assistant",
+  name: DEFAULT_PROFILE_NAME,
   mode: "full",
   custom: false,
   summary: ACCESS_LEVEL_SUBTITLES.full,

@@ -14,8 +14,10 @@
  *   brainprofile:tombstones    ids deleted once, never created again
  *
  * `default` is synthesized while it is not stored (mode `full`, every
- * setting null, name "Assistant"): a client of `default` is never refused
- * for lack of it. It can be edited, never deleted.
+ * setting null, name "Chief of Staff"): a client of `default` is never
+ * refused for lack of it. It can be edited, never deleted. A stored
+ * `default` still named "Assistant" (its built-in name before v0.1.36) is
+ * read as "Chief of Staff" (src/core/default-profile-name.ts).
  *
  * The setting fields have exactly the shape and meaning of the device
  * fields they replace, so the resolution reuses the tested code (§1.2).
@@ -41,6 +43,7 @@ import {
 import { getKnownConnectorIds, loadConnectorManifest } from "./registry";
 import { decideToolAccess, toolGroupKey, type AccessGatedTool } from "./tool-access";
 import { TOOL_RULES, isToolRule, ruleViolation, type ToolRule } from "./tool-rules";
+import { DEFAULT_PROFILE_NAME, defaultProfileName } from "./default-profile-name";
 
 export interface BrainProfile {
   id: string;
@@ -65,9 +68,25 @@ export interface BrainProfile {
   vaultWrite: string[] | null;
   budgets: DeviceBudgets | null;
   approvalTtlSeconds: number | null;
+  /**
+   * In-client approval (spec §2.4): where the owner approves this profile's
+   * held calls — "client" (in the AI client, through MCP elicitation, when
+   * it supports it; the Inbox otherwise) or "inbox" (the Inbox only).
+   * Absent = "client". An Asks first profile is always "inbox": the field
+   * is never stored as "client" for it.
+   */
+  approvalChannel?: "client" | "inbox";
   origin: "builtin" | "owner" | "migration";
   createdAt: string;
   updatedAt: string;
+}
+
+/** Where the owner approves a profile's held calls (Asks first: always the Inbox). */
+export function effectiveApprovalChannel(
+  p: Pick<BrainProfile, "mode" | "approvalChannel">
+): "client" | "inbox" {
+  if (p.mode === "assist") return "inbox";
+  return p.approvalChannel === "inbox" ? "inbox" : "client";
 }
 
 export const DEFAULT_BRAIN_PROFILE_ID = "default";
@@ -126,7 +145,7 @@ function keyOf(id: string): string {
 export function synthesizedDefaultProfile(): BrainProfile {
   return {
     id: DEFAULT_BRAIN_PROFILE_ID,
-    name: "Assistant",
+    name: DEFAULT_PROFILE_NAME,
     mode: "full",
     rules: {},
     tools: null,
@@ -213,13 +232,18 @@ export function parseBrainProfile(raw: string | null, id: string): BrainProfile 
     nullOr(isVaultFolderList)(p.vaultWrite) &&
     nullOr(isBudgets)(p.budgets) &&
     nullOr(isApprovalTtl)(p.approvalTtlSeconds) &&
+    (p.approvalChannel === undefined ||
+      p.approvalChannel === "client" ||
+      p.approvalChannel === "inbox") &&
     (p.origin === "builtin" || p.origin === "owner" || p.origin === "migration") &&
     typeof p.createdAt === "string" &&
     typeof p.updatedAt === "string";
   if (!ok) return null;
   const out: BrainProfile = {
     id,
-    name: p.name as string,
+    // `default` still carrying its pre-v0.1.36 built-in name reads as the new one.
+    name:
+      id === DEFAULT_BRAIN_PROFILE_ID ? defaultProfileName(p.name as string) : (p.name as string),
     mode: p.mode as AccessLevel,
     rules: { ...(p.rules as Record<string, ToolRule>) },
     tools: p.tools as string[] | null,
@@ -236,6 +260,10 @@ export function parseBrainProfile(raw: string | null, id: string): BrainProfile 
     updatedAt: p.updatedAt as string,
   };
   if (typeof p.role === "string") out.role = p.role;
+  // An Asks first profile is approved in the Inbox whatever is stored.
+  if (p.approvalChannel === "inbox" || (p.approvalChannel === "client" && out.mode !== "assist")) {
+    out.approvalChannel = p.approvalChannel;
+  }
   if (p.groupRules !== undefined && Object.keys(p.groupRules as object).length > 0) {
     out.groupRules = { ...(p.groupRules as Record<string, ToolRule>) };
   }
@@ -378,8 +406,16 @@ async function approvalModeNow(): Promise<"link" | "confirm"> {
 
 /** The fields a write may set (spec §6.3: partial, minus id, origin and dates). */
 export type BrainProfilePatch = Partial<
-  Omit<BrainProfile, "id" | "origin" | "createdAt" | "updatedAt" | "role" | "groupRules">
-> & { role?: string | null; groupRules?: Record<string, ToolRule> | null };
+  Omit<
+    BrainProfile,
+    "id" | "origin" | "createdAt" | "updatedAt" | "role" | "groupRules" | "approvalChannel"
+  >
+> & {
+  role?: string | null;
+  groupRules?: Record<string, ToolRule> | null;
+  /** `null` = back to the default ("client"). */
+  approvalChannel?: "client" | "inbox" | null;
+};
 
 const PATCH_FIELDS = new Set([
   "name",
@@ -396,6 +432,7 @@ const PATCH_FIELDS = new Set([
   "vaultWrite",
   "budgets",
   "approvalTtlSeconds",
+  "approvalChannel",
 ]);
 const IGNORED_FIELDS = new Set(["id", "origin", "createdAt", "updatedAt"]);
 
@@ -658,6 +695,22 @@ async function applyPatch(base: BrainProfile, patch: BrainProfilePatch): Promise
     }
     next.approvalTtlSeconds = patch.approvalTtlSeconds;
   }
+  if (patch.approvalChannel !== undefined) {
+    const c = patch.approvalChannel;
+    if (c !== null && c !== "client" && c !== "inbox") {
+      throw invalid('approvalChannel must be "client" or "inbox".', "approvalChannel");
+    }
+    if (c === "client" && next.mode === "assist") {
+      throw invalid(
+        "An Asks first profile is approved in the Inbox only: it is meant for clients nobody watches, which could answer an in-client approval by themselves.",
+        "approvalChannel"
+      );
+    }
+    if (c === null) delete next.approvalChannel;
+    else next.approvalChannel = c;
+  }
+  // Switching to Asks first drops an in-client choice (Inbox only).
+  if (next.mode === "assist" && next.approvalChannel === "client") delete next.approvalChannel;
   if (next.mode === "assist") {
     try {
       // AGT-08: never a write zone holding Memory/ or the profile note.

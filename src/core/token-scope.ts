@@ -427,6 +427,12 @@ export interface CallerMeta {
   /** PRF-03: the profile's name and role (the role line of §3). */
   profileName?: string | null;
   profileRole?: string | null;
+  /**
+   * In-client approval (profiles-cdc §2.4): where the profile's held calls
+   * are approved. Absent = "client" (src/core/in-client-approval.ts
+   * `approvalChannelOf`; an Asks first caller is always "inbox").
+   */
+  approvalChannel?: "client" | "inbox";
 }
 
 function mergeBudgets(a: DeviceBudgets | null, b: DeviceBudgets): DeviceBudgets {
@@ -587,6 +593,7 @@ function metaFromStates(callerTokenId: string | null, states: TokenState[]): Cal
           accounts: bound.accounts,
           profileName: bound.name,
           profileRole: bound.role ?? null,
+          ...(bound.approvalChannel ? { approvalChannel: bound.approvalChannel } : {}),
         }),
   };
 }

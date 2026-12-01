@@ -103,13 +103,13 @@
 
 An honest matrix. **Full** means the client connects to your endpoint and can use everything: skills, profile, notes and write actions. Claude, ChatGPT, Cursor and Claude Code **sign in** (OAuth): you paste the URL, approve on your instance and choose the client's profile. Other clients use a **dedicated key** (_AI clients → Connect an AI client_).
 
-| Client                       | Support    | How it connects                                                                                   | How it gets your skills                                      |
-| ---------------------------- | ---------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| **Claude** (web and desktop) | Full       | _Settings → Connectors → Add custom connector_, URL only, then sign in                            | On demand over MCP, plus an optional _relay skill_ upload    |
-| **Claude Code**              | Full       | `claude mcp add --transport http …`, sign in on first use                                         | On demand over MCP, or a native copy into `~/.claude/skills` |
-| **Cursor**                   | Full       | `~/.cursor/mcp.json` with the URL, sign in                                                        | On demand over MCP                                           |
-| **Codex**                    | Full       | `~/.codex/config.toml` with a dedicated key                                                       | On demand over MCP, or a native copy into `~/.codex/skills`  |
-| **ChatGPT**                  | Partial    | Custom MCP connector, ChatGPT on the web only, sign in                                            | On demand over MCP, plus an optional _relay skill_ upload    |
+| Client                       | Support    | How it connects                                                                                    | How it gets your skills                                      |
+| ---------------------------- | ---------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| **Claude** (web and desktop) | Full       | _Settings → Connectors → Add custom connector_, URL only, then sign in                             | On demand over MCP, plus an optional _relay skill_ upload    |
+| **Claude Code**              | Full       | `claude mcp add --transport http …`, sign in on first use                                          | On demand over MCP, or a native copy into `~/.claude/skills` |
+| **Cursor**                   | Full       | `~/.cursor/mcp.json` with the URL, sign in                                                         | On demand over MCP                                           |
+| **Codex**                    | Full       | `~/.codex/config.toml` with a dedicated key                                                        | On demand over MCP, or a native copy into `~/.codex/skills`  |
+| **ChatGPT**                  | Partial    | Custom MCP connector, ChatGPT on the web only, sign in                                             | On demand over MCP, plus an optional _relay skill_ upload    |
 | Windsurf, VS Code, n8n, …    | Compatible | Any client that speaks MCP Streamable HTTP: sign-in or dedicated key (not tested on every release) | On demand over MCP                                           |
 
 **Why ChatGPT is partial.** Custom MCP connectors only work in ChatGPT on the web, not in the desktop or mobile apps, and write actions through a custom connector are limited to Business and Enterprise plans. On other plans, expect read-only use (list and load skills, read your profile and vault).
@@ -137,7 +137,7 @@ Details: [content/docs/skills.md](content/docs/skills.md).
 `my_context` gives every client the same **About you**: who you are, your projects, your preferences. It works on every instance, with or without a vault:
 
 - **Stored in the dashboard** (_About you_), or as a Markdown note in your vault if you prefer.
-- **One profile per hat**: a **profile** is what an AI client gets from your brain: its instructions on top of About you, the apps and accounts it may use, the skills and folders it sees, and one rule per tool. Create `perso`, `work`… in _Profiles_ and move each client to one in _AI clients_. Your work laptop gets your work profile.
+- **One profile per hat**: a **profile** is what an AI client gets from your brain: its instructions on top of About you (included by default), the apps and accounts it may use, the skills and folders it sees, and one rule per tool. Clients start on the default profile, _Chief of Staff_. Create `perso`, `work`… in _Profiles_ and move each client to one in _AI clients_. Your work laptop gets your work profile.
 - **Four modes, four leash lengths**: every profile starts from **Acts directly** (Lead dog), **Asks first** (Short leash), **Notes only** (Retriever) or **Read only** (Watchdog). Then each tool gets its own rule: **Always allow**, **Needs approval** (the request waits in your **Inbox**) or **Blocked** (the client does not even see the tool).
 - **Updated on request**: `my_context_update` lets a client add to your profile when you ask it to remember something about you.
 - **Proposed, never imposed**: a client may propose a new or changed skill with `skill_propose`, and the profile updates of a client whose profile is Asks first become proposals too. You accept, edit or reject each one in the dashboard's **Inbox**, shown as a diff with hidden characters made visible; `brain_proposals` lets the client follow its proposals.
@@ -268,7 +268,7 @@ You can also ask Claude in a Claude Code conversation: _"Run `npx @yassinello/cr
 
 **Claude first.** The last welcome step (and the dashboard Overview, until a client connects) has a **Connect Claude** button: add the connector, approve it, then say “Set up my Doggybrain”. Walkthrough: [docs/CONNECT-CLAUDE.md](docs/CONNECT-CLAUDE.md).
 
-**Sign-in first.** Claude, ChatGPT, Cursor and Claude Code connect with OAuth: give them the URL only (`https://your-app.vercel.app/api/mcp`). They open your instance's consent page, where you sign in with your admin key and pick its profile (your main profile is preselected). The client then appears in _AI clients_, where you can move it to another profile or revoke it.
+**Sign-in first.** Claude, ChatGPT, Cursor and Claude Code connect with OAuth: give them the URL only (`https://your-app.vercel.app/api/mcp`). They open your instance's consent page, where you sign in with your admin key and pick its profile (your default profile, _Chief of Staff_, is preselected). The client then appears in _AI clients_, where you can move it to another profile or revoke it.
 
 **A dedicated key for the others.** Codex, Windsurf, n8n and any client without sign-in get their own key: _AI clients → Connect an AI client_. Never paste your admin key into an AI client: it opens your dashboard. Details: [docs/CLIENTS.md](docs/CLIENTS.md).
 
@@ -461,6 +461,8 @@ Shipped releases: [docs/CHANGELOG.md](docs/CHANGELOG.md).
 
 See [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) for how to add tools, connectors, and custom extensions. **Quick version:** create a file in `src/connectors/<connector>/tools/`, add it to the connector's `manifest.ts`. Done.
 
+Contributions require signing the [Contributor License Agreement](CLA.md) once: the CLA bot asks on your first pull request, and you reply with one sentence. You keep your copyright; the owner can license the code under other terms, including commercial ones.
+
 ## Documentation
 
 Ordered by reader journey — discover, deploy, use, author, contribute.
@@ -476,6 +478,7 @@ Ordered by reader journey — discover, deploy, use, author, contribute.
 - [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) — symptom → fix index for every shipped bug + security finding
 - [docs/SECURITY-ADVISORIES.md](docs/SECURITY-ADVISORIES.md) — published advisory index
 - [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) — contribution guide + coverage philosophy
+- [CLA.md](CLA.md) — Contributor License Agreement, signed once on your first pull request
 - [docs/CHANGELOG.md](docs/CHANGELOG.md) — version history
 - [docs/SECURITY.md](docs/SECURITY.md) — vulnerability reporting
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — developer / fork-maintainer guide (durable bootstrap pattern, conventions, env-var reference)

@@ -283,7 +283,7 @@ describe("Setup wizard — Name your assistant", () => {
   it("leaves the name and role for the dashboard to save on the default profile", () => {
     render(<NameAssistantPanel />);
     const panel = screen.getByRole("region", { name: "Name your assistant" });
-    expect(within(panel).getByLabelText("Name")).toHaveValue("Assistant");
+    expect(within(panel).getByLabelText("Name")).toHaveValue("Chief of Staff");
     fireEvent.change(within(panel).getByLabelText("Name"), { target: { value: "Captain" } });
     fireEvent.change(within(panel).getByLabelText(/Role/), { target: { value: "chief of staff" } });
     fireEvent.click(within(panel).getByRole("button", { name: "Save the name" }));

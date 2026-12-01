@@ -488,10 +488,11 @@ function MobileTopBar({
  * outer padding or centring: a narrower reading column is a left-aligned
  * `max-w-*` inside the container, so the left edge never moves.
  */
-// UX 2026-12: the page starts close to the sidebar (left-aligned, not
-// centred in the free space), with a little more room on very wide screens.
-export const PAGE_MAIN = "min-w-0 px-4 pb-12 pt-[22px] md:pl-8 md:pr-10 md:pb-16 md:pt-10";
-export const PAGE_CONTAINER = "w-full max-w-6xl min-[1800px]:max-w-7xl";
+// UX 2026-12: the page fills the width next to the sidebar — 24px from it,
+// 32px from the right edge, never centred in the free space — with a
+// generous maximum width only on very wide screens (≥ 2200px).
+export const PAGE_MAIN = "min-w-0 px-4 pb-12 pt-[22px] md:pl-6 md:pr-8 md:pb-16 md:pt-10";
+export const PAGE_CONTAINER = "w-full min-[2200px]:max-w-[1880px]";
 
 /** The title block of a dashboard page: title, one-line subtitle, its primary action. */
 export function PageTitle({

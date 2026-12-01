@@ -59,6 +59,15 @@ export function PartUse() {
           the same kind of approval, on a signed page linked from the conversation, whatever the
           profile.
         </p>
+        <p>
+          <b>Or right in the conversation.</b> When the AI client can ask you itself (MCP
+          elicitation, in clients that speak the 2026 protocol), the request appears in the chat
+          with the same details: approve it there and it runs at once, exactly as shown, once;
+          decline it and nothing happens. Clients that cannot ask you fall back to the Inbox. Each
+          profile chooses under <b>Where do I approve?</b>: in the AI client (recommended) or in the
+          Inbox. An Asks first profile, meant for clients nobody watches, always uses the Inbox. A
+          decision made in the client shows in Activity as “in the AI client”.
+        </p>
         <Sub id="proposals">Proposals</Sub>
         <p>
           A client that must ask first does not change your brain directly: a new line for About
@@ -309,8 +318,9 @@ export function PartUse() {
           Connecting an AI client means choosing its <b>profile</b>: the brief an AI gets from your
           brain. A profile carries its name and role, its instructions, the apps and accounts it may
           use, the skills it sees, the folders of notes it can read and write, and one rule per
-          tool. One profile serves as many clients as you like; your default profile is the one you
-          named at set-up.
+          tool. One profile serves as many clients as you like; your default profile, Chief of Staff
+          unless you renamed it at set-up, is the one they start on. Every profile reads About you
+          unless you turn it off; its own instructions add on top.
         </p>
         <Figure
           shot={SHOTS.profiles}
@@ -352,8 +362,8 @@ export function PartUse() {
           <div>
             <dt>Needs approval</dt>
             <dd>
-              Nothing runs yet: the request waits in your Inbox, and only what you approved runs,
-              once.
+              Nothing runs yet: you are asked in the AI client when it can ask you, otherwise the
+              request waits in your Inbox; only what you approved runs, once.
             </dd>
           </div>
           <div>

@@ -15,7 +15,13 @@ import {
 } from "./brain-profiles";
 import { readSeenClients } from "./client-seen";
 import { getMainKey } from "./devices";
-import { getKnownConnectorIds, loadConnectorManifest, resolveRegistryAsync } from "./registry";
+import {
+  connectorCategory,
+  getKnownConnectorIds,
+  loadConnectorManifest,
+  resolveRegistryAsync,
+  type ConnectorCategory,
+} from "./registry";
 import { callerMetaForProfile, getScopeExemptConnectorIds } from "./token-scope";
 import type { ToolGateContext } from "./tool-access";
 import { toolGateContext } from "./tool-gate-context";
@@ -163,25 +169,12 @@ export function approvalModeOrConfirm(): "link" | "confirm" {
 
 // ── permission grid ───────────────────────────────────────────────────
 
-/** Tools that change the owner's brain: the grid's first group, "Your brain" (§6.2). */
-const BRAIN_TOOLS = [
-  "my_context_update",
-  "memory_remember",
-  "memory_forget",
-  "skill_propose",
-  "skill_template_install",
-  "vault_write",
-  "vault_append",
-  "vault_move",
-  "save_article",
-];
-
 /**
  * Connector labels the grid shows instead of the manifest's (PRF-12): the
  * context connector holds About you, not a "Profile" (a profile is what the
- * grid belongs to).
+ * grid belongs to); the vault holds your notes, next to Facts under Memory.
  */
-const GRID_LABELS: Readonly<Record<string, string>> = { context: "About you" };
+const GRID_LABELS: Readonly<Record<string, string>> = { context: "About you", vault: "Notes" };
 
 /** Connectors whose accounts a profile can limit (§3). */
 const ACCOUNT_CONNECTORS = new Set(["google", "slack", "notion", "unipile"]);
@@ -239,10 +232,19 @@ export interface PermissionConnector {
   read: ToolRow[];
   write: ToolRow[];
   /**
+   * Where the grid shows it, as the sidebar groups the dashboard (registry
+   * `category`): "brain" (Your brain: About you, Memory, Skills),
+   * "connector" (an external app), "doggybrain" (the hub's own tools).
+   */
+  category: ConnectorCategory;
+  /** The sub-section of Your brain ("Memory" for Notes and Facts); absent = its own. */
+  section?: string;
+  /** Every client of the profile reaches it (a scope-exempt core connector): no on/off switch. */
+  alwaysOn: boolean;
+  /**
    * The group rule stored for "<id>:read" / "<id>:write" (`groupRules`), or
    * null. It applies to every tool of the group without a rule of its own,
-   * tools the connector gains later included. Always null for "Your brain"
-   * (its tools follow the group of their own connector).
+   * tools the connector gains later included.
    */
   readRule: ToolRule | null;
   writeRule: ToolRule | null;
@@ -297,7 +299,11 @@ function connectorEnabled(p: BrainProfile, id: string): boolean {
   );
 }
 
-/** PRF-09 — the permission grid of a profile: "Your brain", then every connector. */
+/**
+ * PRF-09 — the permission grid of a profile: every connector with its tools,
+ * tagged with where the dashboard shows it (Your brain, Connectors,
+ * Doggybrain — registry `category`), in registry order.
+ */
 export async function permissionGrid(p: BrainProfile): Promise<PermissionConnector[]> {
   const ctx = profileGateContext(p);
   const tools = await registryTools();
@@ -306,32 +312,18 @@ export async function permissionGrid(p: BrainProfile): Promise<PermissionConnect
       .filter((s) => s.enabled)
       .map((s) => s.manifest.id)
   );
-  const byName = new Map(tools.map((t) => [t.tool.name, t]));
-  const brain: PermissionConnector = {
-    id: "brain",
-    label: "Your brain",
-    enabled: true,
-    configured: true,
-    accountsSupported: false,
-    accounts: [],
-    read: [],
-    write: BRAIN_TOOLS.flatMap((n) => {
-      const t = byName.get(n);
-      return t ? [rowOf(t, ctx)] : [];
-    }),
-    readRule: null,
-    writeRule: null,
-  };
-  const inBrain = new Set(brain.write.map((r) => r.name));
-  const groups: PermissionConnector[] = [brain];
+  const exempt = new Set(getScopeExemptConnectorIds());
+  const groups: PermissionConnector[] = [];
   for (const id of getKnownConnectorIds()) {
     const manifest = await loadConnectorManifest(id).catch(() => null);
     if (!manifest) continue;
-    const own = tools.filter((t) => t.connectorId === id && !inBrain.has(t.tool.name));
+    const own = tools.filter((t) => t.connectorId === id);
     if (own.length === 0) continue;
     groups.push({
       id,
       label: GRID_LABELS[id] ?? manifest.label,
+      ...connectorCategory(id),
+      alwaysOn: exempt.has(id),
       enabled: connectorEnabled(p, id),
       configured: configured.has(id),
       accountsSupported: ACCOUNT_CONNECTORS.has(id),

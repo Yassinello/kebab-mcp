@@ -33,6 +33,8 @@ What your assistants are doing, and what every AI client knows about you: what w
 
 What waits for you. **Actions to approve**: a client called a tool its profile marks _Needs approval_; you see the profile, the client, the tool and its exact arguments, then **Approve** (the client's next call runs exactly these arguments, once) or **Refuse**. **Proposals**: changes to About you, facts or skills proposed by a client that must ask first, shown as a diff; **Accept**, **Edit, then accept** or **Refuse**. Open the Inbox from your own bookmark rather than from a link an assistant relays.
 
+**Approve in the AI client.** When the client can ask you itself (MCP elicitation, for clients that speak the 2026-07-28 protocol), an action to approve is shown right in the conversation, with the same details as the Inbox card: approve it there and it runs at once, exactly as shown, once; decline it and nothing is done. Clients that cannot ask you, or that do not answer, fall back to the Inbox. Each profile chooses under **Permissions → Where do I approve?**: _In the AI client (recommended)_ or _In the Inbox_. A profile in _Asks first_ mode always uses the Inbox (it is meant for clients nobody watches). Settings changes proposed by an assistant and proposals (About you, facts, skills) always stay in the Inbox. Activity marks the decisions made "in the AI client".
+
 ### Activity
 
 What each AI client did, in plain words, newest first, with what came of it (Done, Waiting for you, Proposed, Refused, Failed). Filter by client, or show errors only.
@@ -61,7 +63,7 @@ Turn tools on by pasting their credentials. Each connector has a setup guide and
 
 ### Profiles
 
-The brief each AI client gets: name and role, **Instructions** (include About you or not, add your own, preview what the profile sends), **Permissions** (the mode, then one rule per tool, by app, with group settings for read-only and write tools), **Accounts & data** (accounts per app, note folders, skill tags, and for _Asks first_ the daily budgets) and **Clients**. Before you save, Doggybrain lists what each client gains and loses. Locked rules show their reason.
+The brief each AI client gets. Your clients start on the default profile, **Chief of Staff** (rename it as you like). Each profile shows whether it includes **About you** (every profile does unless you turn it off); its own instructions add on top. A profile has its name and role, **Instructions** (include About you or not, add your own, preview what the profile sends), **Permissions** (the mode, then one rule per tool, grouped like the sidebar: **Your brain** — About you, Memory, Skills —, **Connectors**, one row per app with its switch, and **Doggybrain**, the dashboard's own tools; each row sums up its rules, e.g. "7 always allowed · 2 ask you · 1 blocked", with group settings for read-only and write tools), **Accounts & data** (accounts per app, note folders, skill tags, and for _Asks first_ the daily budgets) and **Clients**. Before you save, Doggybrain lists what each client gains and loses. Locked rules show their reason.
 
 ### AI clients
 

@@ -22,6 +22,7 @@
  * on top of the primitives below.
  */
 
+import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { ToolResult } from "./types";
@@ -30,6 +31,7 @@ import {
   buildApprovalUrl,
   consume,
   createPreview,
+  decide,
   getApprovalMode,
   getPreview,
   isApprovalId,
@@ -39,6 +41,22 @@ import {
 import { getCallerMeta, type CallerMeta } from "./token-scope";
 import { toMsg } from "./error-utils";
 import { budgetLimitFor, budgetRefusalText, consumeBudget } from "./budgets";
+import { getCurrentTenantId } from "./request-context";
+import {
+  IN_CLIENT_CHANNEL,
+  IN_CLIENT_INPUT_KEY,
+  IN_CLIENT_WINDOW_SECONDS,
+  NEVER_IN_CLIENT_TOOLS,
+  approvalChannelOf,
+  askInClient,
+  canAskInClient,
+  inClientMessage,
+  inClientRetry,
+  signInClientState,
+  verifyInClientState,
+} from "./in-client-approval";
+import { inputResponse } from "@modelcontextprotocol/server";
+import { oneLineJson, oneLineName } from "./proposal-text";
 
 /**
  * AGT-02: the stable id a preview is bound to — the device id, else the
@@ -108,6 +126,32 @@ export function digestAttachments(list: unknown): AttachmentDigest[] {
       sha256: createHash("sha256").update(buf).digest("hex"),
     };
   });
+}
+
+/** A value as JSON with object keys sorted (stable across key order). */
+function canonicalJson(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map(canonicalJson).join(",")}]`;
+  if (v && typeof v === "object") {
+    return `{${Object.keys(v as Record<string, unknown>)
+      .sort()
+      .filter((k) => (v as Record<string, unknown>)[k] !== undefined)
+      .map((k) => `${JSON.stringify(k)}:${canonicalJson((v as Record<string, unknown>)[k])}`)
+      .join(",")}}`;
+  }
+  return JSON.stringify(v) ?? "null";
+}
+
+/**
+ * In-client approval: SHA-256 of the arguments of a call as the human sees
+ * them (control fields dropped, attachments by digest). The retry that
+ * carries the answer must hash the same, or nothing runs.
+ */
+export function argumentsHash(args: GateArgs): string {
+  return createHash("sha256")
+    .update(
+      canonicalJson({ args: actionArgs(args), attachments: digestAttachments(args.attachments) })
+    )
+    .digest("hex");
 }
 
 function sameDigests(a: AttachmentDigest[], b: AttachmentDigest[]): boolean {
@@ -259,6 +303,25 @@ export async function offerApproval(opts: {
     );
   }
   const expires = lifetimeText(ttl);
+  // In-client approval (profiles-cdc §2.4): a client that can show an
+  // elicitation is asked right away; this envelope stays what the inner
+  // layers (audit, logging) see, the transport answers the elicitation.
+  if (linkToAgent && canAskInClient(opts.tool, meta)) {
+    try {
+      const state = await signInClientState(
+        { previewId: rec.id, argsHash: argumentsHash(opts.args), issuedAt: Date.now() },
+        deviceId,
+        getCurrentTenantId()
+      );
+      const who = {
+        client: meta?.client?.name ?? meta?.client?.uaName ?? meta?.label ?? null,
+        profile: meta?.profileName ?? null,
+      };
+      askInClient(inClientMessage(opts.tool, summary, who), state);
+    } catch {
+      // silent-swallow-ok: no signing secret → the Inbox flow below, unchanged.
+    }
+  }
   if (!linkToAgent) {
     return gateJsonResult({
       ...opts.base,
@@ -285,6 +348,34 @@ export async function offerApproval(opts: {
         `Once the user says they approved it, call ${opts.tool} again with preview_id: "${rec.id}" — the approved payload stored on the server is executed as is (other arguments are ignored). ` +
         `The link works once and expires in ${expires}.`,
   });
+}
+
+// ── one approval covers the gates nested in an approved execution ───
+
+interface ApprovedExecution {
+  tool: string;
+  argsHash: string;
+  used: boolean;
+}
+
+const approvedExecution = new AsyncLocalStorage<ApprovedExecution>();
+
+/**
+ * A tool can be held twice: by the transport's gate (a profile rule) and by
+ * its own send gate (e.g. `gmail_send`). When the outer approval executes,
+ * the inner gate must not ask again — nor refuse an in-client answer the
+ * outer gate already consumed. Inside an approved execution, the FIRST
+ * inner gate of the same tool, called with the same arguments (same hash
+ * as the approved payload), is told the call is approved: one approval
+ * covers both. Single use; any other tool or arguments go through their
+ * own gate as usual.
+ */
+export function takeApprovedExecution(tool: string, args: GateArgs): boolean {
+  const cur = approvedExecution.getStore();
+  if (!cur || cur.used || cur.tool !== tool) return false;
+  if (argumentsHash(args) !== cur.argsHash) return false;
+  cur.used = true;
+  return true;
 }
 
 /** Keys whose value on the executing call differs from the approved payload. */
@@ -408,7 +499,10 @@ export async function executeApproved(
     ...stored,
     ...(pinned.length ? { attachments: given.attachments } : {}),
   };
-  const res = await run(finalArgs);
+  const res = await approvedExecution.run(
+    { tool, argsHash: argumentsHash(finalArgs), used: false },
+    () => run(finalArgs)
+  );
 
   const env = readEnvelope(res);
   const approval = {
@@ -430,11 +524,157 @@ export async function executeApproved(
   };
 }
 
+// ── In-client approval (profiles-cdc §2.4): the answer ──────────────
+
+/**
+ * The "waiting for your approval" answer for a preview the human did not
+ * decide in the client (no answer, timeout, channel changed): the same
+ * envelope as a first call, so the owner decides in the Inbox.
+ */
+async function inClientFallback(
+  tool: string,
+  rec: ApprovalRecord,
+  why: string,
+  notSent: NotSentEnvelope
+): Promise<ToolResult> {
+  const minutes = Math.max(1, Math.round((rec.expiresAt - Date.now()) / 60_000));
+  // AGT-02: an Asks first caller never gets the link (it is the one that
+  // would relay it); the owner decides from the Inbox, as in `offerApproval`.
+  if (getCallerMeta()?.access === "assist") {
+    return gateJsonResult({
+      ...notSent,
+      approval_required: true,
+      preview_id: rec.id,
+      expires_at: new Date(rec.expiresAt).toISOString(),
+      next_step:
+        `Nothing was done: ${why} ${APPROVALS_TAB_HINT} ` +
+        `Once the owner says they approved it, call ${tool} again with preview_id: "${rec.id}" — the approved arguments stored on the server are executed as is (other arguments are ignored). ` +
+        `The approval works once and expires in about ${minutes} minutes.`,
+    });
+  }
+  const url = await buildApprovalUrl(rec.id);
+  return gateJsonResult({
+    ...notSent,
+    approval_required: true,
+    preview_id: rec.id,
+    approval_url: url,
+    expires_at: new Date(rec.expiresAt).toISOString(),
+    next_step:
+      `Nothing was done: ${why} ` +
+      `Ask the owner to approve it in Doggybrain → Inbox (or at this link: ${url} ), then call ${tool} again with preview_id: "${rec.id}" — the approved arguments stored on the server are executed as is (other arguments are ignored). ` +
+      `The approval works once and expires in about ${minutes} minutes.`,
+  });
+}
+
+/**
+ * The retry of a call whose approval was asked in the AI client (MRTR:
+ * the client re-sends the same `tools/call` with the human's answer and the
+ * signed `requestState`). `null` when this call is not such a retry: the
+ * gate continues as usual.
+ *
+ *   - accepted (`approve: true`) → the preview is approved ("in client"),
+ *     then executed through `executeApproved`: the STORED arguments, once,
+ *     for this client only, within its lifetime;
+ *   - declined / cancelled / accepted without `approve: true` → rejected
+ *     ("in client"), and the model is told nothing was done;
+ *   - no usable answer, past IN_CLIENT_WINDOW_SECONDS, or the profile now
+ *     approves in the Inbox → the "waiting for approval" envelope (Inbox);
+ *   - a state that is not ours, another client, other arguments → refused.
+ */
+export async function resolveInClientRetry(
+  tool: string,
+  given: GateArgs,
+  run: GateHandler,
+  notSent: NotSentEnvelope = DEFAULT_NOT_SENT
+): Promise<ToolResult | null> {
+  const retry = inClientRetry();
+  if (!retry) return null;
+  const meta = getCallerMeta();
+  const deviceId = requesterDeviceIdOf(meta);
+  const restart = `Call ${tool} again (without preview_id) to ask for a new approval.`;
+  const state = await verifyInClientState(retry.state, deviceId, getCurrentTenantId());
+  if (!state) {
+    return gateRefusal(
+      "error_approval_state_invalid",
+      `This approval answer could not be verified (it was not issued for this client, or it was changed). Nothing was done. ${restart}`,
+      {},
+      notSent
+    );
+  }
+  const rec = await getPreview(state.previewId);
+  if (!rec) {
+    return gateRefusal(
+      "error_approval_not_found",
+      `This approval request expired or was rejected. Nothing was done. ${restart}`,
+      {},
+      notSent
+    );
+  }
+  if (rec.tool !== tool) {
+    return gateRefusal(
+      "error_approval_tool_mismatch",
+      `This approval was asked for ${rec.tool}, not ${tool}. Nothing was done.`,
+      {},
+      notSent
+    );
+  }
+  if ((rec.requesterDeviceId ?? null) !== deviceId) {
+    return gateRefusal(
+      "error_approval_other_device",
+      `This approval was requested by another client. Nothing was done. ${restart}`,
+      {},
+      notSent
+    );
+  }
+  if (argumentsHash(given) !== state.argsHash) {
+    return gateRefusal(
+      "error_approval_arguments_changed",
+      `The arguments of this call differ from the ones the owner was shown. Nothing was done. ${restart}`,
+      {},
+      notSent
+    );
+  }
+  // Decided elsewhere meanwhile (Inbox), or already executed: the usual rules.
+  if (rec.status !== "pending") return executeApproved(tool, rec.id, given, run, notSent);
+  if (approvalChannelOf(meta) !== "client" || NEVER_IN_CLIENT_TOOLS.has(tool)) {
+    return inClientFallback(tool, rec, "this client's profile is approved in the Inbox.", notSent);
+  }
+  if (Date.now() - state.issuedAt > IN_CLIENT_WINDOW_SECONDS * 1000) {
+    return inClientFallback(tool, rec, "the owner did not answer in time in the client.", notSent);
+  }
+  const answer = inputResponse(retry.responses, IN_CLIENT_INPUT_KEY);
+  if (answer.kind !== "elicit") {
+    return inClientFallback(tool, rec, "the owner was not asked in the client.", notSent);
+  }
+  if (answer.action === "accept" && answer.content?.approve === true) {
+    const decided = await decide(rec.id, "approve", { channel: IN_CLIENT_CHANNEL });
+    if (!decided.ok && decided.reason !== "already_consumed") {
+      // Rejected in the Inbox (or expired) while the client was asking.
+      return gateRefusal(
+        "error_approval_not_found",
+        `This approval request was rejected or expired before the answer arrived. Nothing was done. ${restart}`,
+        {},
+        notSent
+      );
+    }
+    return executeApproved(tool, rec.id, given, run, notSent);
+  }
+  await decide(rec.id, "reject", { channel: IN_CLIENT_CHANNEL });
+  return gateRefusal(
+    "error_approval_declined",
+    answer.action === "cancel"
+      ? "The owner dismissed this request in the AI client. Nothing was done. Do not try again unless the owner asks you to."
+      : "The owner declined this action in the AI client. Nothing was done. Do not try again unless the owner asks you to.",
+    { preview_id: rec.id, decided_in: "client" },
+    notSent
+  );
+}
+
 // ── AGT-02 / Profiles v3 §2: the transport's gate ───────────────────
 
 /** Sentence appended to the description of a transport-gated tool (for that caller only). */
 export const TRANSPORT_APPROVAL_HINT =
-  "APPROVAL: for this client nothing is done on the first call — it returns a preview_id and the owner approves the action in Doggybrain → Inbox; then call again with preview_id (the approved arguments are executed exactly once).";
+  "APPROVAL: for this client nothing is done on the first call — it returns a preview_id and the owner approves the action in Doggybrain → Inbox; then call again with preview_id (the approved arguments are executed exactly once). When the AI client can ask the owner itself, the owner may be asked in the conversation instead and the call returns the result directly.";
 
 /** `preview_id` of a transport-gated tool, added to its schema for that caller only. */
 export const transportPreviewIdField = z
@@ -445,18 +685,6 @@ export const transportPreviewIdField = z
     "Approval id returned by the first call. Call again with it once the owner approved the action in Doggybrain → Inbox: the approved arguments stored on the server are executed, other arguments are ignored."
   );
 
-/** A value as one line of JSON (U+2028 / U+2029 escaped: some renderers break lines there). */
-function oneLineJson(v: unknown): string {
-  return (JSON.stringify(v) ?? "undefined")
-    .replace(/\u2028/g, "\\u2028")
-    .replace(/\u2029/g, "\\u2029");
-}
-
-/** An argument name as one line: as it is when plain, else JSON-encoded. */
-function readableName(name: string): string {
-  return /^[A-Za-z0-9_.-]+$/.test(name) ? name : oneLineJson(name);
-}
-
 /**
  * The arguments of a call as the owner reads them in the Inbox: exactly one
  * line per argument, `name: <JSON value>`. Strings are JSON-encoded too
@@ -465,7 +693,7 @@ function readableName(name: string): string {
  * Never truncated: the owner approves exactly what runs.
  */
 export function readableArguments(args: GateArgs): string {
-  const lines = Object.entries(args).map(([k, v]) => `${readableName(k)}: ${oneLineJson(v)}`);
+  const lines = Object.entries(args).map(([k, v]) => `${oneLineName(k)}: ${oneLineJson(v)}`);
   return lines.length ? lines.join("\n") : "(no arguments)";
 }
 
@@ -507,6 +735,8 @@ export async function gateTransportCall(
   if (previewId !== undefined) {
     return executeApproved(spec.tool, previewId, rest, run, DEFAULT_NOT_SENT, { linkToAgent });
   }
+  const answered = await resolveInClientRetry(spec.tool, rest, run);
+  if (answered) return answered;
   const shown = actionArgs(rest);
   return offerApproval({
     tool: spec.tool,
@@ -564,8 +794,13 @@ export async function gateOutgoingSend(
 ): Promise<ToolResult> {
   const { preview_id: previewId, confirm, ...rest } = args;
   if (getApprovalMode() === "confirm") return handler(rest);
+  if (previewId === undefined && confirm !== true && takeApprovedExecution(spec.tool, rest)) {
+    return handler(rest);
+  }
   if (previewId !== undefined) return executeApproved(spec.tool, previewId, rest, handler);
   if (confirm === true) return confirmOnlyRefusal(spec.tool);
+  const answered = await resolveInClientRetry(spec.tool, rest, handler);
+  if (answered) return answered;
 
   let described: OutgoingPreview | ToolResult;
   try {

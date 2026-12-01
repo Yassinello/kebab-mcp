@@ -14,7 +14,7 @@ The **Connect Claude** card is on the last welcome screen, and at the top of the
 
 1. **Add the connector.** Click **Connect Claude**. Claude opens with your Doggybrain URL already filled in: click **Add**, then **Connect**. By hand: in Claude, **Settings → Connectors → Add custom connector**, and paste your Doggybrain URL (your address followed by `/api/mcp`).
 2. **Authorise.** Claude sends you to your Doggybrain page. If it asks you to sign in, use your admin key.
-3. **Choose its profile.** Pick the profile Claude connects with (your main profile is preselected), then **Allow**. You can move it to another profile later in [AI clients](/config?tab=devices).
+3. **Choose its profile.** Pick the profile Claude connects with (your default profile, Chief of Staff, is preselected), then **Allow**. You can move it to another profile later in [AI clients](/config?tab=devices).
 
 ## 2. Say the phrase
 
