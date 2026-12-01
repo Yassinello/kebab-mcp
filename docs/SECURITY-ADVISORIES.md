@@ -9,6 +9,25 @@ Format: most recent first. Advisory IDs follow the GHSA pattern
 
 ---
 
+## DOGGY-2026-12-01 — v0.1.35: hardening after an internal audit
+
+**Published 2026-12-01.** **Patched version:** `0.1.35`. **Affected:** `<= 0.1.34`. Update your instance (Settings → Health → Update, or sync your copy with upstream).
+
+An internal audit of v0.1.32, followed by two independent reviews of the fixes, found weaknesses at the edges of the trust model. No exploitation is known. The most important ones:
+
+- **Dashboard access with the admin-token fallback (high, conditional).** With `KEBAB_ADMIN_TOKEN_FALLBACK=1` and no `ADMIN_AUTH_TOKEN`, client keys listed in `MCP_AUTH_TOKEN` could open the dashboard. Now only the main key does; client keys move to KV and rotation never writes the environment. Instances with `ADMIN_AUTH_TOKEN` set were not affected.
+- **First-run claim (high).** A fresh instance, or one put in recovery mode, could be claimed by its first visitor. Claiming now needs a setup proof (`KEBAB_SETUP_TOKEN`, or a setup code printed to the runtime log), is rate limited, and never grants admin on an instance that holds data. `/api/health` without auth returns only `{ok, version}`.
+- **Secrets in self-built Docker images (high).** A build run inside an instance folder could ship `.env` or `data/kv.json` in the image. The build context and output now exclude them, and CI checks the image.
+- **Channels around tool rules (medium).** A "Blocked" tool rule now also applies to the matching resources, prompts, skills bundle and projections.
+- **Brain files and remote skills (medium).** `.dbrain` imports use a closed list of settings and secrets; storage changes and wider profile rights need explicit confirmation. Remote skill updates become Inbox proposals.
+- **Other (medium/low).** Writes to `Memory/` and the profile note follow the memory tools' rules; GitHub search is limited to the configured repository; caches are keyed per tenant; client IPs off Vercel are trusted only behind a declared proxy (`KEBAB_TRUSTED_PROXY_HOPS`); OAuth codes are single use; webhook deliveries can't be replayed; the MCP key is accepted from the `Authorization` header only (no `?token=`).
+
+**New, optional:** saved secrets can be encrypted at rest with `DOGGYBRAIN_MASTER_KEY` (Settings → Health → Protect your secrets).
+
+**Action for owners:** update; set `KEBAB_SETUP_TOKEN` on fresh deploys; self-hosters behind a reverse proxy set `KEBAB_TRUSTED_PROXY_HOPS`; clients that put the key in the URL must send it as `Authorization: Bearer`; consider setting `DOGGYBRAIN_MASTER_KEY`.
+
+---
+
 ## [GHSA-pv2m-p7q3-v45c](https://github.com/Yassinello/doggybrain/security/advisories/GHSA-pv2m-p7q3-v45c) (SEC-04) — v0.1.10 / internal v0.10.0
 
 **Draft filed 2026-04-21. Publish from the GitHub Security tab once the operator confirms the CVSS vector and ecosystem version range.**
@@ -48,6 +67,7 @@ attacker controls the MCP endpoint and has downstream access to
 whichever connector credentials the operator later configures.
 
 **Reproduction (high-level).**
+
 1. Observe `VERCEL_GIT_COMMIT_SHA` from the target's Vercel preview
    URL footer or the GitHub commit page.
 2. HMAC-SHA256 a random 64-hex claim ID with key
@@ -67,6 +87,7 @@ actionable error instead of minting. Implemented in
 `src/core/first-run.ts`.
 
 **Mitigation for operators of pre-v0.10 deploys.**
+
 1. Upgrade to v0.10.0 immediately.
 2. Rotate any `MCP_AUTH_TOKEN` minted on the affected deploy.
 3. Rotate any connector credentials (Slack bot token, GitHub PAT,
@@ -74,6 +95,7 @@ actionable error instead of minting. Implemented in
    a successful takeover would have exposed them.
 
 **Disclosure timeline.**
+
 - 2026-04-20 — Internal audit identifies the issue.
 - 2026-04-20 — Phase 37b opened; work begins on `src/core/signing-secret.ts`.
 - 2026-04-20 — Patch lands on `main` as commit `3bd4bd9` + follow-ups.
