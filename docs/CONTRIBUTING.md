@@ -79,13 +79,13 @@ Have an idea not on this list? Open a [New Connector](https://github.com/Yassine
 src/
   core/           ← Framework-level code (types, registry, config, auth, logging)
   connectors/
-    google/       ← Google Workspace connector (18 tools)
+    google/       ← Google Workspace connector (21 tools)
     vault/        ← Memory Vault connector (13 tools; KV or GitHub backend)
-    browser/      ← Browser Automation connector (4 tools)
-    slack/        ← Slack connector (6 tools)
-    notion/       ← Notion connector (5 tools)
-    apify/        ← Apify — LinkedIn + actors (8 tools)
-    admin/        ← Admin & Observability connector (1 tool)
+    browser/      ← Browser Automation connector (7 tools)
+    slack/        ← Slack connector (7 tools)
+    notion/       ← Notion connector (6 tools)
+    apify/        ← Apify — LinkedIn + actors (10 tools)
+    admin/        ← Admin & Observability connector (5 tools)
 ```
 
 ### Framework vs Instance

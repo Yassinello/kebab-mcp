@@ -38,7 +38,7 @@ authoritative.
 
 ## Tool timeouts (as of v0.10.0)
 
-`MYMCP_TOOL_TIMEOUT` (default 30000 ms) is enforced at the transport
+`KEBAB_TOOL_TIMEOUT` (default 30000 ms) is enforced at the transport
 layer via `withLogging()`. Tool handlers do NOT need to implement
 their own timeouts — a slow handler is automatically aborted at the
 configured boundary and the client sees an MCP tool error with
@@ -253,7 +253,7 @@ All exported from `@/core/pipeline`:
 | `rehydrateStep`         | Awaits `rehydrateBootstrapAsync()` + fires one-shot v0.10 tenant-prefix migration (replaces `withBootstrapRehydrate`). |
 | `firstRunGateStep`      | Returns 503 JSON when `isFirstRunMode()`; otherwise calls `next()`.                                  |
 | `authStep(kind)`        | `'mcp'` / `'admin'` / `'cron'`. On MCP success, writes `ctx.tenantId` + `ctx.tokenId` AND re-enters `requestContext.run({ tenantId })` so downstream steps see it via `getCurrentTenantId()`. |
-| `rateLimitStep(opts)`   | `opts: { scope, keyFrom: 'token' \| 'ip' \| 'cronSecretTokenId', limit?, enabledEnv? }`. Opt-in via `MYMCP_RATE_LIMIT_ENABLED=true`. Must run AFTER `authStep` on paths that resolve tenantId so buckets key correctly. |
+| `rateLimitStep(opts)`   | `opts: { scope, keyFrom: 'token' \| 'ip' \| 'cronSecretTokenId', limit?, enabledEnv? }`. Opt-in via `KEBAB_RATE_LIMIT_ENABLED=true`. Must run AFTER `authStep` on paths that resolve tenantId so buckets key correctly. |
 | `hydrateCredentialsStep`| Hydrates `cred:*` KV entries into the in-process snapshot; runs the continuation under `runWithCredentials` so tool handlers see `getCredential()` values. |
 | `bodyParseStep(opts)`   | `opts: { maxBytes? }`. Buffers body with Content-Length + streaming size limits; best-effort JSON parse with raw-string fallback; populates `ctx.parsedBody`. |
 | `csrfStep`              | Delegates to `checkCsrf(request)`; returns 403 on mismatched Origin for mutations.                   |

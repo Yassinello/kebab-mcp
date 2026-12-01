@@ -350,7 +350,7 @@ Use the `kebab.<tool>.*` convention via `brandSpanAttrs({ "tool.name": "hello_sa
 
 ## See also
 
-- [CONNECTORS.md](CONNECTORS.md) — the 14 shipped connectors + 86 tools.
+- [CONNECTORS.md](CONNECTORS.md) — the shipped connectors and their tools.
 - [API.md](API.md) — route-by-route API reference.
 - [CONTRIBUTING.md](CONTRIBUTING.md) — full contribution workflow + coverage philosophy.
 - [ARCHITECTURE.md](ARCHITECTURE.md) — full project conventions, env-var reference, and durable-bootstrap pattern.

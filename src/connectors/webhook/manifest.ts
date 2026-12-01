@@ -20,18 +20,18 @@ Unlike the other connectors, there's no third-party account to set up — you pu
 2. Set \`MYMCP_WEBHOOKS\` to the comma-separated list (e.g. \`stripe,github,crm-orders\`). Names not in this allowlist are rejected with **404**.
 3. Each webhook is now reachable at \`POST https://<your-host>/api/webhook/<name>\`. Configure that URL in the source service.
 4. **Optional but recommended** — set a per-webhook HMAC secret to verify payload authenticity:
-   - Env var: \`MYMCP_WEBHOOK_SECRET_<NAME>\` (uppercase, hyphens become underscores). Example: \`MYMCP_WEBHOOK_SECRET_CRM_ORDERS\` for a webhook named \`crm-orders\`.
+   - Env var: \`KEBAB_WEBHOOK_SECRET_<NAME>\` (uppercase, hyphens become underscores). Example: \`KEBAB_WEBHOOK_SECRET_CRM_ORDERS\` for a webhook named \`crm-orders\`.
    - The sender must include an \`X-Webhook-Signature\` header with the **HMAC-SHA256 hex digest** of the raw request body using that secret.
 5. Fetch payloads through MCP via \`webhook_last\`, \`webhook_list\`, or \`webhook_history\`.
 
 ### Limits & defaults
 - Max payload size: **1 MB** (returns **413** above that).
-- Optional rate limit: **30 requests / minute / IP** when \`MYMCP_RATE_LIMIT_ENABLED=true\`.
-- History size: configurable via \`MYMCP_WEBHOOK_HISTORY_SIZE\` (default 10 most recent payloads per webhook).
+- Optional rate limit: **30 requests / minute / IP** when \`KEBAB_RATE_LIMIT_ENABLED=true\`.
+- History size: configurable via \`KEBAB_WEBHOOK_HISTORY_SIZE\` (default 10 most recent payloads per webhook).
 
 ### Troubleshooting
 - _404 Webhook not found_: the name in the URL isn't listed in \`MYMCP_WEBHOOKS\`. Names are case-insensitive but must match the comma-separated list exactly otherwise.
-- _401 Invalid signature_: signature verification is opt-in but **becomes required** the moment \`MYMCP_WEBHOOK_SECRET_<NAME>\` is set. Either remove the secret or compute \`X-Webhook-Signature\` correctly on the sender.
+- _401 Invalid signature_: signature verification is opt-in but **becomes required** the moment \`KEBAB_WEBHOOK_SECRET_<NAME>\` is set. Either remove the secret or compute \`X-Webhook-Signature\` correctly on the sender.
 - _Payloads disappear after a few minutes_: you're on Vercel without Upstash — \`/tmp\` storage is recycled. Configure Upstash in **Storage** to persist.
 - _Connector stays "Inactive" after saving_: \`MYMCP_WEBHOOKS\` must be **non-empty**. An empty list disables the connector entirely.`,
   requiredEnvVars: [],

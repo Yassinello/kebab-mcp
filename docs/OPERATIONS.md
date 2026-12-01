@@ -8,13 +8,14 @@ Doggybrain instance. It complements:
 - [API.md](API.md) — route-by-route HTTP reference
 
 Phase 53 (v0.13) ships an **Observability UI expansion** to the
-`/config → Health` tab. This doc explains each panel, the data it
+Health page (now **Settings → Health**). This doc explains each panel, the data it
 reads, and the env vars that tune it.
 
 ## Monitoring the dashboard
 
-Open `/config?tab=health` in a browser authenticated with an admin
-token. The tab lays out two stacked regions:
+Open `/config?tab=settings&section=health` (the old `/config?tab=health`
+still redirects there) in a browser authenticated with an admin
+token. The page lays out two stacked regions:
 
 1. **Top — OBS-01..05 (Phase 38):** bootstrap state, KV reachability,
    rehydrate counters, KV latency samples, environment-variable
@@ -148,7 +149,7 @@ Each aggregation route chooses between two sources:
 2. **Durable log-store** (fallback). Used only when the buffer returns
    zero entries (typical right after a cold lambda spin). Reads via
    `getLogStore().since(Date.now() - 24*3600*1000)`.
-   - Cap: `MYMCP_LOG_MAX_ENTRIES` (default 500).
+   - Cap: `KEBAB_LOG_MAX_ENTRIES` (default 500).
    - Filesystem (`data/logs.<tenantId>.jsonl`) or Upstash list (`tenant:<id>:mymcp:logs`) depending on storage mode.
    - Never mixed with buffer data — the buffer is authoritative when
      non-empty.
@@ -165,9 +166,9 @@ badge cold-start recoveries.
 
 Also relevant (pre-existing):
 
-- `MYMCP_LOG_MAX_ENTRIES` — durable log-store cap (default 500).
-- `MYMCP_LOG_MAX_AGE_SECONDS` — optional TTL on Upstash log list.
-- `MYMCP_RATE_LIMIT_RPM` — per-token rpm (default 60) reflected as the
+- `KEBAB_LOG_MAX_ENTRIES` — durable log-store cap (default 500).
+- `KEBAB_LOG_MAX_AGE_SECONDS` — optional TTL on Upstash log list.
+- `KEBAB_RATE_LIMIT_RPM` — per-token rpm (default 60) reflected as the
   "Max" column in the rate-limit panel.
 
 ## Troubleshooting

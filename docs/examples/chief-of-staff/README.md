@@ -1,6 +1,6 @@
 # Chief of staff kit
 
-A personal assistant that runs around the clock, that you talk to on Telegram, and whose brain is your Doggybrain: Claude Code with the Telegram channel, in a small container, connected to your instance with its own device key and a profile in **Asks first** (`assist`). It reads your mail, calendar and notes, prepares messages you approve in the dashboard, proposes what it learns, and sends you a brief every morning.
+A personal assistant that runs around the clock, that you talk to on Telegram, and whose brain is your Doggybrain: Claude Code with the Telegram channel, in a small container, connected to your instance with its own key and a profile in **Asks first** (`assist`). It reads your mail, calendar and notes, prepares messages you approve in the dashboard, proposes what it learns, and sends you a brief every morning.
 
 Allow one to two hours, in one sitting. Your Doggybrain must already be deployed and set up (the brain alone: about 10 minutes, see the [README](../../../README.md#quick-start)). The test recipe and the Hermes variant are in [docs/CHIEF-OF-STAFF.md](../../CHIEF-OF-STAFF.md).
 
@@ -35,7 +35,7 @@ Set them in your host's secret store. None has a value in this folder, and none 
 | Variable                   | Required    | Content                                                                                      |
 | -------------------------- | ----------- | -------------------------------------------------------------------------------------------- |
 | `KEBAB_MCP_URL`            | yes         | `https://<your-instance>/api/mcp`                                                            |
-| `KEBAB_TOKEN`              | yes         | The device token of the chief of staff (step 1)                                              |
+| `KEBAB_TOKEN`              | yes         | The key of the chief of staff (step 1)                                                       |
 | `TELEGRAM_BOT_TOKEN`       | yes         | The token BotFather gave you (step 2)                                                        |
 | `TELEGRAM_ALLOWED_USER_ID` | yes         | Your numeric Telegram id: the brief is sent there                                            |
 | `CLAUDE_CODE_OAUTH_TOKEN`  | one of two  | `claude setup-token` (subscription), see step 3                                              |
@@ -55,9 +55,9 @@ Set them in your host's secret store. None has a value in this folder, and none 
 - Your Telegram id (send a message to `@userinfobot`).
 - A host account (Railway: the CLI, `railway login`) and a GitHub repository to deploy from: copy this folder to the root of a new private repository.
 
-## Step 1. The device in Doggybrain (5 min)
+## Step 1. Its key in Doggybrain (5 min)
 
-_AI clients → Connect a client → An assistant that works without you_. The preset creates a **managed** device at the `assist` level: reads of Google, Slack, Notion, the vault and Unipile; sends that wait for your approval; a write zone `Agents/<name>/`; profiles `default` and `cos-rules` (created empty if missing); previews valid 4 hours; daily budgets. Review the tool list, create it, and copy the token once: it is `KEBAB_TOKEN`. If your assistant already writes its notes in another folder (say `Captain/`), put it in the _Work folder_ field of that step; otherwise its writes there are refused.
+_AI clients → Connect an AI client → An assistant that works without you (chief of staff)_. Name it and choose its profile: an existing Asks first profile, or a new one named after it. The profile carries its rules: reads of your apps and notes, sends that wait for your approval in the Inbox, a work folder `Agents/<name>/`, how long its requests wait (4 hours for this set-up) and daily budgets; review them in _Profiles_. Copy the key once: it is `KEBAB_TOKEN` (the kit's variable name). If your assistant already writes its notes in another folder (say `Captain/`), put it in the _Work folder_ field of that step; otherwise its writes there are refused.
 
 Then, in _Skills → Templates_, install **Chief of staff brief** and **Chief of staff review**: the cron runs them.
 
@@ -80,7 +80,7 @@ Two options; the kit works with either.
 
 **Channels and API keys.** Channels (the live Telegram chat) is a research preview. In our test of Claude Code 2.1.332 started with an API key, the channel waited for an organization policy instead of starting; the Channels documentation is the reference on which logins it accepts. With an API key only, the scheduled brief and review (`claude -p`, sent by `brief.sh` through the Bot API) work whatever happens to the channel; for the live chat, use a subscription login. On a Team or Enterprise organization, an owner may have to allow Channels first.
 
-If both are set, check with `/status` inside the session which one is used. **Plan B** if authentication fails: attach to the session (step 5) and run `/login`; the credentials are then stored on the volume.
+If both are set, check with `/status` inside the session which one is used. **Plan B** if authentication fails: attach to the session (step 5) and run `/login`; the credentials are then stored on the volume. With `/login` the session also inherits the connectors of your claude.ai account: if Doggybrain is one of them, deny its tools in `settings.json`, so the assistant reaches your brain only with its own Asks first key ([ADR 0007](../../adr/0007-runner-native-connectors-cloud.md), rule 5; [Security §3e](../../SECURITY.md#3e-profiles-profiles-v3)).
 
 ## Step 4. Deploy (15 min)
 
@@ -108,13 +108,13 @@ Run the recipe T1 to T10 of [docs/CHIEF-OF-STAFF.md](../../CHIEF-OF-STAFF.md#the
 
 ## Step 7. Clean up
 
-Stop any earlier assistant that used the same bot or the same Doggybrain device (an older container, a laptop test). Revoke the devices you no longer use in _Devices_.
+Stop any earlier assistant that used the same bot or the same Doggybrain key (an older container, a laptop test). Revoke the keys you no longer use in _AI clients_.
 
 ## What the permissions allow
 
 `.claude/settings.json` runs in `dontAsk` mode: every tool call that would ask for permission is refused instead.
 
-- **Allowed:** every Doggybrain tool (`mcp__kebab__*`): Doggybrain itself decides what the `assist` device may do, and outgoing actions wait for your approval there; the Telegram channel's tools; reading `/data/cos`; writing files under `/data/cos/work/`.
+- **Allowed:** every Doggybrain tool (`mcp__kebab__*`): Doggybrain itself decides, from its Asks first profile, what it may do, and outgoing actions wait for your approval there; the Telegram channel's tools; reading `/data/cos`; writing files under `/data/cos/work/`.
 - **Refused:** `Bash` entirely, `WebFetch` and `WebSearch` (a trapped page could make it send data out), reading `/data/home` (login and bot token), `/run` (the environment file), `/proc`, `/etc`, `.env` and credential files, editing its own settings, `.mcp.json` or `CLAUDE.md`, and every tool of a second MCP server until you list it by name.
 
 Claude Code is a research preview for Channels and its commands can change: if a tool you expect is refused, look at `/permissions` in the tmux session and adjust `settings.json` in your repository (never by hand in the container: `start.sh` restores it at each start).
@@ -125,6 +125,6 @@ Claude Code is a research preview for Channels and its commands can change: if a
 | ---------------------------- | ------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
 | The bot does not answer      | Claude Code not started with `--channels`, or tmux died | `railway logs`; `runuser -u cos -- tmux ls`                                                    |
 | `401` in the logs            | Claude authentication                                   | Use Claude Code 2.1.225 or later (the image is newer); else plan B (`/login` in the container) |
-| `kebab` missing from `/mcp`  | Wrong `KEBAB_MCP_URL` or token, or device suspended     | The `curl` of step 1 from the container; _Devices_ in Doggybrain                              |
+| `kebab` missing from `/mcp`  | Wrong `KEBAB_MCP_URL` or key, or client suspended       | The `curl` of step 1 from the container; _AI clients_ in Doggybrain                           |
 | The brief never arrives      | Templates not installed, or cron time zone              | `/data/cos/logs/cron.log`; run `brief.sh` by hand; check `TZ`                                  |
 | Quota used up during the day | Too much Opus, or too many rituals                      | `CLAUDE_MODEL=sonnet` (or haiku for the brief), fewer cron lines, or an API key                |

@@ -20,7 +20,7 @@ When the build is done, open your new address. The welcome page asks you to crea
 
 The last welcome screen is **Connect Claude**. The same card stays at the top of your dashboard (Overview) until an AI client has connected.
 
-Your Doggybrain URL is your address followed by `/api/mcp`, for example `https://my-doggybrain.ai/api/mcp`.
+Your Doggybrain URL is your address followed by `/api/mcp`, for example `https://my-doggybrain.vercel.app/api/mcp`.
 
 ## 2. Connect Claude
 
@@ -29,7 +29,7 @@ This works for Claude on the web, the desktop app and the mobile app (add it onc
 1. **Add the connector.** Click **Connect Claude** on the welcome page or the dashboard. Claude opens with your URL already filled in: click **Add**, then **Connect**.
    By hand: in Claude, open **Settings → Connectors → Add custom connector**, give it a name (for example _Doggybrain_), paste your Doggybrain URL, then **Add** and **Connect**.
 2. **Authorise.** Claude sends you to your Doggybrain page. If it asks you to sign in, use your admin key.
-3. **Choose its profile.** Pick the profile Claude connects with (your main profile is preselected), then **Allow**. You can move it to another profile later in your dashboard, under **AI clients**.
+3. **Choose its profile.** Pick the profile Claude connects with (your main profile is preselected), then **Allow**. The profile's mode sets what Claude may do: **Acts directly**, **Asks first**, **Notes only** or **Read only**; its tool rules (**Always allow**, **Needs approval**, **Blocked**) refine it tool by tool. You can move Claude to another profile later in your dashboard, under **AI clients**.
 
 You are back in Claude and Doggybrain shows as connected.
 
@@ -67,18 +67,18 @@ Claude uses your skills when you ask for them. Add the **Doggybrain skill** and 
 In your dashboard, open **Skills → Add the Doggybrain skill to Claude** and download the `.zip`. Then:
 
 - **claude.ai and Claude Desktop:** Settings → Capabilities → Skills → Upload skill, and pick the `.zip`.
-- **Claude Code:** unzip it into `~/.claude/skills/` (you get `~/.claude/skills/kebab-house/`).
+- **Claude Code:** unzip it into `~/.claude/skills/` (you get `~/.claude/skills/kebab-house/`: the skill keeps its [legacy name](LEGACY-NAMES.md)).
 - **ChatGPT:** Skills → Create → Upload from your computer.
 
 Download it again when you add, rename or remove many skills. Edits to a skill are live right away.
 
 ## 7. Confirming changes to your settings
 
-Claude can propose changes to your settings: an access level, turning a tool on or off, a setting of your Doggybrain. It does this with the `kebab_config` tool.
+Claude can propose changes to your settings: the name of an AI client, turning a tool on or off, your time zone, language or instance name. It does this with its **Doggybrain settings** tool (id `kebab_config`, a [legacy name](LEGACY-NAMES.md)). It never changes the profile of a client: you do that in **AI clients** and **Profiles**.
 
 Nothing changes when Claude proposes. Claude gives you a link: open it, read what will change, and confirm. Only then is the change applied. If you do nothing, nothing changes. The link works for 15 minutes.
 
-Outgoing messages (an email, a Slack or LinkedIn message) work the same way: Claude prepares them, you approve each one.
+Outgoing messages (an email, a Slack or LinkedIn message) work the same way: Claude prepares them, you approve each one. So do tools its profile marks **Needs approval**: the request waits in your **Inbox**, and **Activity** shows what each AI client did.
 
 ## 8. Other AI clients
 
@@ -87,7 +87,7 @@ Every client you connect shares the same profile, skills and notes. The welcome 
 - **Cursor:** click **Add to Cursor**, then sign in from Cursor.
 - **Claude Code:** run `claude mcp add --transport http doggybrain <your Doggybrain URL>`, then sign in when Claude Code asks.
 - **ChatGPT:** on the web, Settings → Apps & Connectors → turn on Developer mode, then create a connector with your Doggybrain URL. You sign in the same way as for Claude.
-- **Clients that cannot sign in:** give each one its own token in your dashboard, under **Devices → Add device**. Never use your admin key in an AI client.
+- **Clients that cannot sign in:** give each one its own key in your dashboard, under **AI clients → Connect an AI client → A tool that needs a key**. Never use your admin key in an AI client.
 
 More details per client: [CLIENTS.md](CLIENTS.md).
 

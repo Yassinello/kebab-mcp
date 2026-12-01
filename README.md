@@ -4,7 +4,7 @@
   <p align="center"><strong>Take your brain to go.</strong></p>
 </p>
 
-> **Kebab House is now Doggybrain.** Same project, same code and same data: only the name changed. Environment variables (`KEBAB_*`), storage keys and MCP tool ids (`kebab_*`) keep their names, so existing deployments and clients keep working.
+> **Kebab House is now Doggybrain.** Same project, same code and same data: only the name changed. Environment variables (`KEBAB_*`), storage keys and MCP tool ids (`kebab_*`) keep their names, so existing deployments and clients keep working: the full list is in [Legacy names](docs/LEGACY-NAMES.md).
 
 <p align="center">
   <a href="https://doggybrain.ai/deploy"><strong>🚀 Deploy Doggybrain</strong></a>
@@ -59,7 +59,7 @@
    │                The AI clients you already use                      │
    │      Claude  ·  Claude Code  ·  Cursor  ·  Codex  ·  ChatGPT       │
    └─────────────────────────────┬──────────────────────────────────────┘
-                                 │  one MCP endpoint: sign-in or a device token
+                                 │  one MCP endpoint: sign-in or a dedicated key
                                  ▼
    ┌────────────────────────────────────────────────────────────────────┐
    │               Doggybrain  (your Vercel deploy)                    │
@@ -97,20 +97,20 @@
 <p align="center">
   <img src="public/screenshots/dashboard.png" alt="Doggybrain dashboard" width="720" />
 </p>
-<p align="center"><em>The dashboard — overview, profile, skills, memory, connectors, devices, logs.</em></p>
+<p align="center"><em>The dashboard — Overview, Inbox, Activity, About you, Skills, Memory, Connectors, Profiles, AI clients.</em></p>
 
 ## Which AI clients?
 
-An honest matrix. **Full** means the client connects to your endpoint and can use everything: skills, profile, notes and write actions. Claude, ChatGPT, Cursor and Claude Code **sign in** (OAuth): you paste the URL, approve on your instance and choose the client's access level. Other clients use a **device token** (_AI clients → Connect an AI client_).
+An honest matrix. **Full** means the client connects to your endpoint and can use everything: skills, profile, notes and write actions. Claude, ChatGPT, Cursor and Claude Code **sign in** (OAuth): you paste the URL, approve on your instance and choose the client's profile. Other clients use a **dedicated key** (_AI clients → Connect an AI client_).
 
 | Client                       | Support    | How it connects                                                                                   | How it gets your skills                                      |
 | ---------------------------- | ---------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
 | **Claude** (web and desktop) | Full       | _Settings → Connectors → Add custom connector_, URL only, then sign in                            | On demand over MCP, plus an optional _relay skill_ upload    |
 | **Claude Code**              | Full       | `claude mcp add --transport http …`, sign in on first use                                         | On demand over MCP, or a native copy into `~/.claude/skills` |
 | **Cursor**                   | Full       | `~/.cursor/mcp.json` with the URL, sign in                                                        | On demand over MCP                                           |
-| **Codex**                    | Full       | `~/.codex/config.toml` with a device token                                                        | On demand over MCP, or a native copy into `~/.codex/skills`  |
+| **Codex**                    | Full       | `~/.codex/config.toml` with a dedicated key                                                       | On demand over MCP, or a native copy into `~/.codex/skills`  |
 | **ChatGPT**                  | Partial    | Custom MCP connector, ChatGPT on the web only, sign in                                            | On demand over MCP, plus an optional _relay skill_ upload    |
-| Windsurf, VS Code, n8n, …    | Compatible | Any client that speaks MCP Streamable HTTP: sign-in or device token (not tested on every release) | On demand over MCP                                           |
+| Windsurf, VS Code, n8n, …    | Compatible | Any client that speaks MCP Streamable HTTP: sign-in or dedicated key (not tested on every release) | On demand over MCP                                           |
 
 **Why ChatGPT is partial.** Custom MCP connectors only work in ChatGPT on the web, not in the desktop or mobile apps, and write actions through a custom connector are limited to Business and Enterprise plans. On other plans, expect read-only use (list and load skills, read your profile and vault).
 
@@ -127,20 +127,20 @@ Skills come first. The profile, the vault and the tools are what make them usefu
 - **On demand over MCP**: `skills_list`, `skill_load` and `skill_read_file`, in every client. Skills also show up as MCP prompts (slash commands in Claude Desktop and Claude Code).
 - **Relay skill** for claude.ai and ChatGPT: upload a small zip once; it triggers natively and fetches the live skill, so you never re-upload after an edit.
 - **Native copy** for Claude Code and Codex: a one-liner from the dashboard pulls the whole library into `~/.claude/skills` or `~/.codex/skills`.
-- **Scoped per token (one "hat" per client)**: tag skills (`perso`, `work`, …) and choose which tags each client token sees. Your work laptop gets your work skills; your personal Claude gets the rest.
+- **Scoped per profile (one "hat" per client)**: tag skills (`perso`, `work`, …) and choose which tags each profile sees. Your work laptop gets your work skills; your personal Claude gets the rest.
 - Import and export zips (from Claude, ChatGPT or a Git repo), versioning with one-click rollback, and a composer that turns any tool into a skill.
 
 Details: [content/docs/skills.md](content/docs/skills.md).
 
-### 🧑 Personal profile
+### 🧑 About you and profiles
 
-`my_context` gives every client the same "about me": who you are, your projects, your preferences. It works on every instance, with or without a vault:
+`my_context` gives every client the same **About you**: who you are, your projects, your preferences. It works on every instance, with or without a vault:
 
-- **Stored in the dashboard** (Settings → Profile), or as a Markdown file in your vault if you prefer.
-- **One profile per hat**: create `perso`, `work`… and bind each client token to one in Devices. Your work laptop gets your work profile.
+- **Stored in the dashboard** (_About you_), or as a Markdown note in your vault if you prefer.
+- **One profile per hat**: a **profile** is what an AI client gets from your brain: its instructions on top of About you, the apps and accounts it may use, the skills and folders it sees, and one rule per tool. Create `perso`, `work`… in _Profiles_ and move each client to one in _AI clients_. Your work laptop gets your work profile.
+- **Four modes, four leash lengths**: every profile starts from **Acts directly** (Lead dog), **Asks first** (Short leash), **Notes only** (Retriever) or **Read only** (Watchdog). Then each tool gets its own rule: **Always allow**, **Needs approval** (the request waits in your **Inbox**) or **Blocked** (the client does not even see the tool).
 - **Updated on request**: `my_context_update` lets a client add to your profile when you ask it to remember something about you.
-- **Proposed, never imposed**: a client may propose a new or changed skill with `skill_propose`, and the profile updates of a client whose profile is Asks first become proposals too. You accept, edit or reject each one in the dashboard's **Proposals** page, shown as plain text with hidden characters made visible; `brain_proposals` lets the client follow its proposals.
-- **Several hats at once**: a device can be served up to five profiles, in the order you choose in Devices.
+- **Proposed, never imposed**: a client may propose a new or changed skill with `skill_propose`, and the profile updates of a client whose profile is Asks first become proposals too. You accept, edit or reject each one in the dashboard's **Inbox**, shown as a diff with hidden characters made visible; `brain_proposals` lets the client follow its proposals.
 
 ### 🗄️ Memory vault
 
@@ -148,7 +148,7 @@ Long-term memory that every client can read and write: search, read, write, appe
 
 ### 📌 Facts
 
-`memory_remember` keeps one dated, sourced fact at a time (who someone is, what they prefer, what was decided), one Markdown note per subject under `Memory/` that Obsidian and Basic Memory read as is. Every client finds them again with `memory_recall`; an exact duplicate is never written twice, and a fact that changed replaces the old line. A client whose profile is Asks first only proposes facts: you accept them in **Proposals**, several new ones at once if you like. `memory_forget` deletes one fact (full access only). `npm run eval:recall` measures how well facts are found.
+`memory_remember` keeps one dated, sourced fact at a time (who someone is, what they prefer, what was decided), one Markdown note per subject under `Memory/` that Obsidian and Basic Memory read as is. Every client finds them again with `memory_recall`; an exact duplicate is never written twice, and a fact that changed replaces the old line. A client whose profile is Asks first only proposes facts: you accept them in the **Inbox**, several new ones at once if you like. `memory_forget` deletes one fact (Acts directly only). `npm run eval:recall` measures how well facts are found.
 
 ### 🧰 Long-tail tools
 
@@ -158,11 +158,11 @@ The things native connectors don't cover, or cover in only one client: **LinkedI
 
 ### 📊 Dashboard
 
-`/config` is the hub's home: **Overview, Profile, Skills, Memory, Proposals, Connectors, Devices, Logs**. Under _Advanced_: Tools (per-tool toggles), Playground, Health, Storage, Documentation and Settings (including export / import and one-click updates). The welcome wizard mints your admin key on first run.
+`/config` is the hub's home, in three groups: **Overview, Inbox, Activity** for what is happening (what waits for your OK, what each AI client did); **Your brain**: About you, Skills, Memory, Connectors; **Access**: Profiles, AI clients. **Settings** holds General (backup and one-click updates), Storage, Your data (take your brain to go), Health (with the technical logs) and Documentation; developer mode adds Tools and a Playground. The [How it works](https://doggybrain.ai/how-it-works) guide walks through every page. The welcome wizard mints your admin key on first run.
 
 ### 🔒 Security and ownership
 
-**Guardrails.** Content from outside (web pages, e-mails, messages, scraped data) reaches the model labelled as data, not instructions. Messages sent through Doggybrain (e-mail via Gmail, Slack, Google Chat, LinkedIn, WhatsApp) wait for your approval on a signed page outside the chat. A client that signs in gets the profile you pick: Acts directly, Asks first, Notes only or Read only, refined tool by tool. Every tool call is counted per client each week, and recent calls are kept with duration and status. Details: [docs/SECURITY.md](docs/SECURITY.md).
+**Guardrails.** Content from outside (web pages, e-mails, messages, scraped data) reaches the model labelled as data, not instructions. Messages sent through Doggybrain (e-mail via Gmail, Slack, Google Chat, LinkedIn, WhatsApp) wait for your approval on a signed page outside the chat. Every AI client uses the profile you pick: Acts directly, Asks first, Notes only or Read only, refined tool by tool (Always allow, Needs approval, Blocked). What it did is in Activity; what waits for you is in the Inbox. Details: [docs/SECURITY.md](docs/SECURITY.md).
 
 Self-hosted by design: your credentials live in your own Upstash KV, with no telemetry and no server of ours in the loop. Timing-safe token comparison, multi-tenant auth, per-token rate limits, SSRF protection on browser tools, HMAC validation on webhooks, env-only configuration (no config files, `git pull` never conflicts), HttpOnly OAuth cookies with PKCE.
 
@@ -222,9 +222,9 @@ Updates: the dashboard tells you when a new release is out, with no setup. To in
 
 **"Which Upstash env vars should I set?"** — Either `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN` (manual setup) or `KV_REST_API_URL` + `KV_REST_API_TOKEN` (Vercel Marketplace integration, auto-injected). If both, `UPSTASH_REDIS_REST_*` wins.
 
-**"What does `MYMCP_RECOVERY_RESET=1` do?"** — Wipes persisted bootstrap state and forces a fresh welcome. **Do NOT set it permanently** — every cold lambda wipes state, so any token minted while the var is set vanishes. See [BUG-05](docs/TROUBLESHOOTING.md#bug-05--mymcp_recovery_reset1-silently-wiped-tokens-on-every-cold-lambda).
+**"What does `KEBAB_RECOVERY_RESET=1` do?"** — Wipes persisted bootstrap state and forces a fresh welcome. **Do NOT set it permanently** — every cold lambda wipes state, so any token minted while the var is set vanishes. See [BUG-05](docs/TROUBLESHOOTING.md#bug-05--kebab_recovery_reset1-silently-wiped-tokens-on-every-cold-lambda).
 
-**"Welcome flow loops me back to `/welcome`"** — Usually KV not configured + `MYMCP_ALLOW_EPHEMERAL_SECRET=1` unset, cold-lambda rehydrate failing silently, or `INSTANCE_MODE=showcase` accidentally set. Full index: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
+**"Welcome flow loops me back to `/welcome`"** — Usually KV not configured + `KEBAB_ALLOW_EPHEMERAL_SECRET=1` unset, cold-lambda rehydrate failing silently, or `INSTANCE_MODE=showcase` accidentally set. Full index: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
 
 </details>
 
@@ -256,7 +256,7 @@ See [`.env.example`](.env.example) for every env var. Connectors auto-activate w
 npx @yassinello/create-kebab-mcp@latest
 ```
 
-Five-step CLI: project setup → clone → pick connectors → paste credentials → install & deploy. Leaves you with a working `.env`, installed deps, and an `upstream` remote for future `npm run update`.
+The installer keeps its [legacy package name](docs/LEGACY-NAMES.md). Five-step CLI: project setup → clone → pick connectors → paste credentials → install & deploy. Leaves you with a working `.env`, installed deps, and an `upstream` remote for future `npm run update`.
 
 You can also ask Claude in a Claude Code conversation: _"Run `npx @yassinello/create-kebab-mcp@latest` and help me set up Doggybrain."_ Claude can then wire the resulting endpoint into your client config.
 
@@ -268,9 +268,9 @@ You can also ask Claude in a Claude Code conversation: _"Run `npx @yassinello/cr
 
 **Sign-in first.** Claude, ChatGPT, Cursor and Claude Code connect with OAuth: give them the URL only (`https://your-app.vercel.app/api/mcp`). They open your instance's consent page, where you sign in with your admin key and pick its profile (your main profile is preselected). The client then appears in _AI clients_, where you can move it to another profile or revoke it.
 
-**Device token for the others.** Codex, Windsurf, n8n and any client without sign-in get their own token: _AI clients → Connect an AI client_. Never paste your admin key into an AI client: it opens your dashboard. Details: [docs/CLIENTS.md](docs/CLIENTS.md).
+**A dedicated key for the others.** Codex, Windsurf, n8n and any client without sign-in get their own key: _AI clients → Connect an AI client_. Never paste your admin key into an AI client: it opens your dashboard. Details: [docs/CLIENTS.md](docs/CLIENTS.md).
 
-The dashboard (the last welcome step and _Devices_) generates these snippets with your URL filled in.
+The dashboard (the last welcome step and _AI clients_) generates these snippets with your URL filled in.
 
 <details>
 <summary><strong>Claude, Claude Code, Cursor, Codex, ChatGPT, Windsurf — config snippets</strong></summary>
@@ -291,7 +291,7 @@ The dashboard (the last welcome step and _Devices_) generates these snippets wit
 
 **ChatGPT (web)** — add a custom MCP connector (developer mode) with `https://your-app.vercel.app/api/mcp` and OAuth authentication. See [Which AI clients?](#which-ai-clients) for the plan limits.
 
-**Codex** — create a device token (_AI clients → Connect an AI client_), put it in an environment variable, then in `~/.codex/config.toml`:
+**Codex** — create a dedicated key (_AI clients → Connect an AI client_), put it in an environment variable, then in `~/.codex/config.toml`:
 
 ```toml
 [mcp_servers.doggybrain]
@@ -299,14 +299,14 @@ url = "https://your-app.vercel.app/api/mcp"
 bearer_token_env_var = "DOGGYBRAIN_TOKEN"
 ```
 
-**Fallback: a device token instead of sign-in** — for a client that cannot sign in (or a Claude Desktop config file), use a device token from _AI clients → Connect an AI client_:
+**Fallback: a dedicated key instead of sign-in** — for a client that cannot sign in (or a Claude Desktop config file), use a dedicated key from _AI clients → Connect an AI client_:
 
 ```json
 {
   "mcpServers": {
     "doggybrain": {
       "url": "https://your-app.vercel.app/api/mcp",
-      "headers": { "Authorization": "Bearer YOUR_DEVICE_TOKEN" }
+      "headers": { "Authorization": "Bearer YOUR_CLIENT_KEY" }
     }
   }
 }
@@ -314,7 +314,7 @@ bearer_token_env_var = "DOGGYBRAIN_TOKEN"
 
 **Windsurf** — `~/.codeium/windsurf/mcp_config.json`: same shape as the fallback above, but the URL field is named `serverUrl`.
 
-**Other MCP clients** — POST to `https://your-app.vercel.app/api/mcp` with `Authorization: Bearer YOUR_DEVICE_TOKEN`, or use `?token=YOUR_DEVICE_TOKEN` in the URL when the client can't set headers.
+**Other MCP clients** — POST to `https://your-app.vercel.app/api/mcp` with `Authorization: Bearer YOUR_CLIENT_KEY`, or use `?token=YOUR_CLIENT_KEY` in the URL when the client can't set headers.
 
 </details>
 
@@ -333,17 +333,17 @@ All configuration is via environment variables. Full reference: [`.env.example`]
 
 ### Instance settings
 
-v0.12 renamed the env-var prefix from `MYMCP_*` to `KEBAB_*`. Both are accepted during the 2-release transition; the operator sees one boot-time deprecation warning per legacy variable. See [CHANGELOG § v0.12 migration guide](docs/CHANGELOG.md). The rename from Kebab House to Doggybrain changed no variable, KV key, cookie or MCP tool id.
+Instance settings use the `KEBAB_*` prefix, a [legacy name](docs/LEGACY-NAMES.md) kept so existing deployments keep working (the older `MYMCP_*` spelling is still read, with one deprecation warning).
 
-| Variable                  | Legacy                    | Default             | Description                       |
-| ------------------------- | ------------------------- | ------------------- | --------------------------------- |
-| `KEBAB_TIMEZONE`          | `MYMCP_TIMEZONE`          | `UTC`               | Timezone for date formatting      |
-| `KEBAB_LOCALE`            | `MYMCP_LOCALE`            | `en-US`             | Locale for date/number formatting |
-| `KEBAB_DISPLAY_NAME`      | `MYMCP_DISPLAY_NAME`      | `User`              | Display name in dashboard         |
-| `KEBAB_CONTEXT_PATH`      | `MYMCP_CONTEXT_PATH`      | `System/context.md` | Path to context file in vault     |
-| `KEBAB_VAULT_BACKEND`     | `MYMCP_VAULT_BACKEND`     | auto                | Vault storage: `kv` or `github`   |
-| `KEBAB_TOOL_TIMEOUT`      | `MYMCP_TOOL_TIMEOUT`      | `30000`             | Tool timeout in ms                |
-| `KEBAB_ERROR_WEBHOOK_URL` | `MYMCP_ERROR_WEBHOOK_URL` | —                   | Webhook for error alerts          |
+| Variable                  | Default             | Description                       |
+| ------------------------- | ------------------- | --------------------------------- |
+| `KEBAB_TIMEZONE`          | `UTC`               | Timezone for date formatting      |
+| `KEBAB_LOCALE`            | `en-US`             | Locale for date/number formatting |
+| `KEBAB_DISPLAY_NAME`      | `User`              | Display name in dashboard         |
+| `KEBAB_CONTEXT_PATH`      | `System/context.md` | Path to context file in vault     |
+| `KEBAB_VAULT_BACKEND`     | auto                | Vault storage: `kv` or `github`   |
+| `KEBAB_TOOL_TIMEOUT`      | `30000`             | Tool timeout in ms                |
+| `KEBAB_ERROR_WEBHOOK_URL` | —                   | Webhook for error alerts          |
 
 ### Connector control
 
@@ -464,7 +464,7 @@ Ordered by reader journey — discover, deploy, use, author, contribute.
 - [docs/CONNECT-CLAUDE.md](docs/CONNECT-CLAUDE.md) — set it up from Claude: connect Claude, say one sentence, confirm changes in your browser
 - [docs/CHIEF-OF-STAFF.md](docs/CHIEF-OF-STAFF.md) — step two: an always-on assistant on Telegram with Doggybrain as its brain (kit, recipe T1 to T10, Hermes)
 - [content/docs/skills.md](content/docs/skills.md) — the skills library: channels per client, tags, import and export
-- [docs/API.md](docs/API.md) — route-by-route API reference (all 42 endpoints)
+- [docs/API.md](docs/API.md) — route-by-route API reference (every route, with a generated index)
 - [docs/CONNECTORS.md](docs/CONNECTORS.md) — per-connector setup and env var reference
 - [docs/CONNECTOR-AUTHORING.md](docs/CONNECTOR-AUTHORING.md) — zero-to-live authoring walkthrough
 - [docs/HOSTING.md](docs/HOSTING.md) — host compatibility matrix (Vercel, Docker, Fly, Render, Cloud Run, bare-metal) + degraded-mode contract

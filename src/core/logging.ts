@@ -37,7 +37,7 @@ export class ToolTimeoutError extends Error {
     public readonly toolName: string,
     public readonly timeoutMs: number
   ) {
-    super(`Tool ${toolName} exceeded MYMCP_TOOL_TIMEOUT (${timeoutMs}ms)`);
+    super(`Tool ${toolName} exceeded KEBAB_TOOL_TIMEOUT (${timeoutMs}ms)`);
     this.name = "ToolTimeoutError";
   }
 }
@@ -475,7 +475,7 @@ export function withLogging<TParams>(
           content: [
             {
               type: "text" as const,
-              text: `Tool "${toolName}" timed out after ${error.timeoutMs}ms (MYMCP_TOOL_TIMEOUT).`,
+              text: `Tool "${toolName}" timed out after ${error.timeoutMs}ms (KEBAB_TOOL_TIMEOUT).`,
             },
           ],
           isError: true,

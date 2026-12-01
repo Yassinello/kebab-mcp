@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import LandingPage from "./landing/landing-page";
 import { showcaseOnly } from "./landing/showcase-gate";
+import { PRODUCT } from "@/core/constants/brand";
 
 export const dynamic = "force-dynamic";
 
@@ -9,7 +10,7 @@ const LANDING_DESCRIPTION =
   "Doggybrain is your personal AI cockpit. One identity. One memory. One skills library. One set of connectors. Plugged into Claude, ChatGPT, Hermes, OpenClaw and the rest.";
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://doggybrain.ai"),
+  metadataBase: new URL(PRODUCT.siteUrl),
   title: LANDING_TITLE,
   description: LANDING_DESCRIPTION,
   openGraph: {
