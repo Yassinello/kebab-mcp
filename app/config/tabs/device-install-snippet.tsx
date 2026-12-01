@@ -40,7 +40,15 @@ export function DeviceInstallSnippet({
       mcpServers: {
         [slugify(label)]: {
           command: "npx",
-          args: ["-y", "mcp-remote", `${baseUrl}/api/mcp?token=${token}`],
+          // A-08: the key travels in a header, never in the URL.
+          args: [
+            "-y",
+            "mcp-remote",
+            `${baseUrl}/api/mcp`,
+            "--header",
+            "Authorization:${DOGGYBRAIN_AUTH}",
+          ],
+          env: { DOGGYBRAIN_AUTH: `Bearer ${token}` },
         },
       },
     },

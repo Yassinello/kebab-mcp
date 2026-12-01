@@ -142,6 +142,9 @@ export const contextConnector: ConnectorManifest = {
   // The skills connector adds its own block (the skill catalogue), so the
   // skills line here stays one sentence.
   instructions: () => CONTEXT_INSTRUCTIONS,
+  // A-04: the "setup" prompt follows kebab_setup; the projections
+  // (/api/projections/*, profiles and contract) follow my_context.
+  channelGates: { prompts: ["kebab_setup"], projections: ["my_context"] },
   // ONB-02: the same guided setup as an MCP prompt (slash command in Claude Desktop / Claude Code).
   registerPrompts: (serverUnknown) => {
     const server = serverUnknown as {

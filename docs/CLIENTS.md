@@ -22,7 +22,7 @@ The **admin key** (minted by the welcome page, or `ADMIN_AUTH_TOKEN`) opens your
   - **Read only** — reads.
 
   The client then appears in _AI clients_, where you can move it to another profile or revoke it.
-- **Device token — every other client** (Codex, Windsurf, n8n…). _AI clients → Connect a client → A tool that needs a key_ creates a key for that one client; pass it as `Authorization: Bearer <token>`, or as `?token=<token>` when the client cannot set headers. Pick its profile when you create it; move it to another profile in _AI clients_ if it needs less. Revoking it cuts off that client only.
+- **Device token — every other client** (Codex, Windsurf, n8n…). _AI clients → Connect a client → A tool that needs a key_ creates a key for that one client; pass it as `Authorization: Bearer <token>` (a key in the URL, `?token=`, is refused: it would end up in access logs; a client that cannot set headers can go through `npx mcp-remote <url> --header`). Pick its profile when you create it; move it to another profile in _AI clients_ if it needs less. Revoking it cuts off that client only.
 
 Whatever the level, messages sent through Doggybrain — e-mail (Gmail), Slack, Google Chat, LinkedIn, WhatsApp — wait for your approval on a signed page outside the chat. Content from outside (web pages, e-mails, messages) reaches the model labelled as data, with an instruction not to follow what it says. See [Security](SECURITY.md#trust-model).
 

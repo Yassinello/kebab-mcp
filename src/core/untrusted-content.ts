@@ -130,7 +130,9 @@ function shouldFrame(toolName: string, result: ToolResult, optIn: boolean): bool
       (c) =>
         c.type === "text" &&
         (/(^|\n)\s*(provenance:\s*external\b|"provenance":\s*"external")/.test(c.text) ||
-          /(^|\n)\s*(agent:\s*\S|"agent":\s*("|true))/.test(c.text) ||
+          /(^|\n)\s*(agent:\s*\S|"agent":\s*("|true|\d|\[|\{))/.test(c.text) ||
+          // B-03: a note whose frontmatter cannot be read proves nothing.
+          /(^|\n)\s*"frontmatterUnreadable":\s*true/.test(c.text) ||
           (toolName === "vault_search" && /(^|\n)\s*"path":\s*"Agents\//.test(c.text)))
     );
   }

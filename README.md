@@ -314,7 +314,7 @@ bearer_token_env_var = "DOGGYBRAIN_TOKEN"
 
 **Windsurf** — `~/.codeium/windsurf/mcp_config.json`: same shape as the fallback above, but the URL field is named `serverUrl`.
 
-**Other MCP clients** — POST to `https://your-app.vercel.app/api/mcp` with `Authorization: Bearer YOUR_DEVICE_TOKEN`, or use `?token=YOUR_DEVICE_TOKEN` in the URL when the client can't set headers.
+**Other MCP clients** — POST to `https://your-app.vercel.app/api/mcp` with `Authorization: Bearer YOUR_DEVICE_TOKEN`. A key in the URL (`?token=`) is refused; a client that cannot set headers can go through `npx mcp-remote <url> --header "Authorization: Bearer …"`, or sign in with OAuth.
 
 </details>
 

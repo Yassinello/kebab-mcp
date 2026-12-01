@@ -7,7 +7,7 @@ import { withLogging } from "@/core/logging";
 import { getEnabledPacksLazy, logRegistryState } from "@/core/registry";
 import { on } from "@/core/events";
 import { VERSION } from "@/core/version";
-import { PRODUCT } from "@/core/constants/brand";
+import { BRAND, LEGACY_BRAND, PRODUCT } from "@/core/constants/brand";
 import { getDisabledTools } from "@/core/tool-toggles";
 import { getConfigRevision } from "@/core/config-revision";
 import {
@@ -25,6 +25,8 @@ import {
   type CallerMeta,
 } from "@/core/token-scope";
 import { accessRefusalText, decideToolAccess } from "@/core/tool-access";
+import { isChannelAllowed } from "@/core/channel-access";
+import type { ConnectorChannel, ConnectorManifest } from "@/core/types";
 import { toolGateContext } from "@/core/tool-gate-context";
 import { refuseHiddenTools, type HiddenToolRefusal } from "@/core/hidden-tool-refusal";
 import { assistCallRefusal } from "@/core/assist-guards";
@@ -199,6 +201,12 @@ async function buildHandler(
   const gate = toolGateContext(getCallerMeta(), { transport: true });
   // PRF-13: the role line of the caller's profile (none without a role).
   const roleLine = await profileRoleLine(getCallerMeta());
+  // A-04: one right per channel, derived from the same gate — a connector's
+  // resources, prompts, extensions and instructions reach this caller only
+  // when it may call the tools that gate them (src/core/channel-access.ts).
+  const disabledTools = await getDisabledTools();
+  const channelOpen = (manifest: ConnectorManifest, channel: ConnectorChannel): boolean =>
+    isChannelAllowed(manifest, channel, gate, disabledTools);
 
   return createMcpHandler(
     (server) => {
@@ -448,7 +456,7 @@ async function buildHandler(
 
         // Non-tool primitives (MCP prompts, resources) — optional per
         // connector. Each connector handles its own registration logic.
-        if (pack.manifest.registerPrompts) {
+        if (pack.manifest.registerPrompts && channelOpen(pack.manifest, "prompts")) {
           try {
             const maybePromise = pack.manifest.registerPrompts(server);
             // Fire and forget if async — the transport is synchronous at
@@ -481,7 +489,9 @@ async function buildHandler(
         // v0.20: skip resources of out-of-scope connectors (mirror of the
         // tools/prompts listing filter above).
         if (!isConnectorAllowed(connectorScope, pack.manifest.id)) continue;
-        if (pack.manifest.resources) resourceProviders.push(pack.manifest.resources);
+        if (pack.manifest.resources && channelOpen(pack.manifest, "resources")) {
+          resourceProviders.push(pack.manifest.resources);
+        }
       }
       if (resourceProviders.length > 0) {
         try {
@@ -497,6 +507,7 @@ async function buildHandler(
       if (getProtocolGeneration() === "2026") {
         for (const pack of enabledPacks) {
           if (!isConnectorAllowed(connectorScope, pack.manifest.id)) continue;
+          if (!channelOpen(pack.manifest, "extensions")) continue;
           try {
             pack.manifest.registerExtensions?.(server);
           } catch (err) {
@@ -532,6 +543,7 @@ async function buildHandler(
         for (const pack of enabledPacks) {
           if (!pack.manifest.instructions) continue;
           if (!isConnectorAllowed(connectorScope, pack.manifest.id)) continue;
+          if (!channelOpen(pack.manifest, "instructions")) continue;
           try {
             const text = pack.manifest.instructions();
             if (text) parts.push(text);
@@ -609,6 +621,37 @@ async function logRpcCall(request: Request, requestId: string): Promise<unknown>
   }
 }
 
+/**
+ * A-08 — refuse a key that does not come in the Authorization header: a
+ * `token` query parameter (any value), or the dashboard cookie without an
+ * Authorization header. Every supported client sends a header (OAuth
+ * clients, `mcp-remote --header`, Cursor and Claude Desktop `headers`).
+ */
+function hasDashboardCookie(cookieHeader: string | null): boolean {
+  if (!cookieHeader) return false;
+  return cookieHeader
+    .split(";")
+    .map((c) => c.trim().split("=")[0])
+    .some((name) => name === BRAND.cookieName || name === LEGACY_BRAND.cookieName);
+}
+
+function keyTransportRefusal(request: Request): Response | null {
+  const headers = { "Content-Type": "text/plain; charset=utf-8", "WWW-Authenticate": "Bearer" };
+  if (new URL(request.url).searchParams.has("token")) {
+    return new Response(
+      "The key must be sent as an Authorization: Bearer <key> header. A key in the URL (?token=) is not accepted: remove it from the URL.",
+      { status: 401, headers }
+    );
+  }
+  if (!request.headers.get("authorization") && hasDashboardCookie(request.headers.get("cookie"))) {
+    return new Response(
+      "The MCP endpoint takes an AI client key in an Authorization: Bearer <key> header, not the dashboard session.",
+      { status: 401, headers }
+    );
+  }
+  return null;
+}
+
 async function transportHandler(ctx: PipelineContext): Promise<Response> {
   const body = await logRpcCall(ctx.request, ctx.requestId);
   // SKX-01: classify the request once (2025 or 2026-07-28 generation) from
@@ -632,6 +675,15 @@ async function serveTransport(ctx: PipelineContext, body: unknown): Promise<Resp
     const res = new Response("Not found", { status: 404 });
     res.headers.set("x-request-id", ctx.requestId);
     return res;
+  }
+  // A-08 (2026-11 audit): the MCP endpoint takes its key from the
+  // Authorization header only. A key in the URL (`?token=`) ends up in
+  // access logs, proxies and Referer headers; the dashboard cookie is the
+  // admin key and belongs to the browser, not to an AI client.
+  const keyRefusal = keyTransportRefusal(ctx.request);
+  if (keyRefusal) {
+    keyRefusal.headers.set("x-request-id", ctx.requestId);
+    return keyRefusal;
   }
   // SEC-04 / SEC-06: resolve the caller token's access once per request.
   // A rotated/revoked token is refused outright — on Vercel it can still

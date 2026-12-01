@@ -37,6 +37,7 @@ import { emit } from "./events";
 import { toMsg } from "./error-utils";
 import { resetCredentialHydration } from "./credential-store";
 import { importBrainProfile, type BrainProfile } from "./brain-profiles";
+import { profileWidening, type ProfileRights } from "./brain-profile-diff";
 import { listDevices } from "./devices";
 import { openSecrets, SecretsError } from "./brain-crypto";
 import {
@@ -50,10 +51,12 @@ import {
   CATEGORY_LABELS,
   DATA_FILES,
   RECONNECT_KEY,
+  isImportableConnectorSetting,
+  isImportableSecretName,
+  isImportableSettingKey,
   isInstanceKeyName,
   isKnownDataFile,
   isNotesPart,
-  isSecretName,
   kvCategory,
   notesPartPath,
   parseReconnectList,
@@ -266,7 +269,12 @@ function readItems(
     let ok = true;
     if (isRecord(r.keys)) {
       for (const [k, v] of Object.entries(r.keys)) {
-        if (typeof v !== "string" || kvCategory(k) !== category) {
+        // B-04: settings come from a closed list of keys.
+        if (
+          typeof v !== "string" ||
+          kvCategory(k) !== category ||
+          (category === "settings" && !isImportableSettingKey(k))
+        ) {
           ok = false;
           break;
         }
@@ -286,6 +294,9 @@ function readItems(
     }
     const primary = typeof r.primary === "string" ? r.primary : undefined;
     if (primary !== undefined && kvCategory(primary) !== category) ok = false;
+    if (primary !== undefined && category === "settings" && !isImportableSettingKey(primary)) {
+      ok = false;
+    }
     if (!list && primary === undefined) ok = false;
     if (!ok) {
       refused++;
@@ -375,6 +386,37 @@ export interface CategoryReport {
   skipped: number;
   samples: { added: string[]; conflicts: string[] };
   notes: string[];
+  /**
+   * B-04 (profiles): existing profiles the file would give MORE rights,
+   * with the changes. `when: "always"` — written whatever the strategy
+   * (the untouched default profile); `"replace"` — only with "replace".
+   * The import writes them only once the owner confirmed (`start`).
+   */
+  rights?: RightsChange[];
+}
+
+/** B-04 — the rights a profile of the file would add here. */
+export interface RightsChange {
+  profile: string;
+  when: "always" | "replace";
+  changes: string[];
+}
+
+/**
+ * B-04 — the rights the file's version of a profile adds to the one here,
+ * when the import would write it (`when`), else null.
+ */
+async function rightsChangeOf(raw: unknown): Promise<RightsChange | null> {
+  if (!isRecord(raw) || typeof raw.id !== "string") return null;
+  const { getBrainProfile } = await import("./brain-profiles");
+  const here = await getBrainProfile(raw.id).catch(() => null);
+  // A new profile: no client is bound to it by an import.
+  if (!here) return null;
+  const changes = profileWidening(here as ProfileRights, raw as ProfileRights);
+  if (changes.length === 0) return null;
+  const untouchedDefault = raw.id === "default" && here.origin === "builtin";
+  const name = typeof raw.name === "string" ? raw.name.slice(0, 60) : raw.id;
+  return { profile: name, when: untouchedDefault ? "always" : "replace", changes };
 }
 
 function emptyReport(category: BrainCategory): CategoryReport {
@@ -477,12 +519,20 @@ export async function inspectFile(
   if (path === DATA_FILES.connectors) {
     const r = emptyReport("connectors");
     const values = isRecord(data.values) ? data.values : {};
+    const refused: string[] = [];
     for (const [name, value] of Object.entries(values)) {
-      if (typeof value !== "string" || isInstanceKeyName(name) || isSecretName(name)) {
+      // B-04: a closed list of settings (no endpoint, DSN or URL).
+      if (typeof value !== "string" || !isImportableConnectorSetting(name)) {
         r.skipped++;
+        if (refused.length < SAMPLE_CAP) refused.push(name.slice(0, 80));
         continue;
       }
       count(r, valueStatus(name, value), name);
+    }
+    if (refused.length) {
+      r.notes.push(
+        `Not imported (enter them again in Connectors if you need them): ${refused.join(", ")}.`
+      );
     }
     return r;
   }
@@ -525,6 +575,12 @@ export async function inspectFile(
       count(r, !here || (untouchedDefault && !same) ? "new" : same ? "same" : "conflict", label);
     }
     r.notes.push("Profiles keep their rules. No AI client is connected to them by the import.");
+    const rights: RightsChange[] = [];
+    for (const p of profiles) {
+      const change = await rightsChangeOf(p);
+      if (change) rights.push(change);
+    }
+    if (rights.length) r.rights = rights;
     return r;
   }
 
@@ -621,7 +677,13 @@ async function openPayload(
   const values: Record<string, string> = {};
   if (isRecord(p.values)) {
     for (const [k, v] of Object.entries(p.values)) {
-      if (typeof v === "string" && !isInstanceKeyName(k) && /^[A-Z][A-Z0-9_]{0,99}$/.test(k)) {
+      // B-04: connector keys and plain connector settings only — never the
+      // instance's keys nor an infrastructure endpoint.
+      if (
+        typeof v === "string" &&
+        !isInstanceKeyName(k) &&
+        (isImportableSecretName(k) || isImportableConnectorSetting(k))
+      ) {
         values[k] = v;
       }
     }
@@ -667,6 +729,12 @@ export interface BrainImportJob {
   apiWritten: string[];
   /** AI clients to reconnect (labels), as imported. */
   reconnect: ReconnectClient[];
+  /**
+   * B-04: the owner confirmed the rights the file's profiles add to
+   * existing ones (shown by `inspect`). Without it, such a profile is not
+   * written.
+   */
+  rightsConfirmed?: boolean;
   warnings: string[];
   index: { done: number; total: number; finished: boolean } | null;
   error: string | null;
@@ -744,13 +812,21 @@ async function withLock<T>(kv: KVStore, budgetMs: number, fn: () => Promise<T>):
  */
 export async function startImport(
   manifestRaw: unknown,
-  strategy: Strategy
+  strategy: Strategy,
+  opts: { confirmRights?: boolean } = {}
 ): Promise<BrainImportJob> {
   const manifest = validateManifest(manifestRaw);
   const kv = getContextKVStore();
   const current = await readImportJob(kv);
   if (current && current.phase !== "done") {
-    if (current.id === manifest.id) return current;
+    if (current.id === manifest.id) {
+      // Resuming: a confirmation given now counts for what is left.
+      if (opts.confirmRights === true && current.rightsConfirmed !== true) {
+        current.rightsConfirmed = true;
+        await saveJob(kv, current);
+      }
+      return current;
+    }
     throw new BrainImportError(
       "busy",
       "Another import is not finished. Continue it with its file, or cancel it first.",
@@ -775,6 +851,7 @@ export async function startImport(
     warnings: [],
     index: null,
     error: null,
+    rightsConfirmed: opts.confirmRights === true,
   };
   await saveJob(kv, job);
   return job;
@@ -928,7 +1005,7 @@ async function applyData(
     const values: Record<string, string> = {};
     const r = counters(job, "connectors");
     for (const [name, value] of Object.entries(isRecord(data.values) ? data.values : {})) {
-      if (typeof value !== "string" || isInstanceKeyName(name) || isSecretName(name)) {
+      if (typeof value !== "string" || !isImportableConnectorSetting(name)) {
         r.failed++;
         continue;
       }
@@ -944,6 +1021,19 @@ async function applyData(
   if (path === DATA_FILES.profiles) {
     const r = counters(job, "profiles");
     for (const p of Array.isArray(data.profiles) ? data.profiles : []) {
+      // B-04: a profile that gives its clients more rights is written only
+      // once the owner confirmed it (checked again here, against now).
+      if (job.rightsConfirmed !== true) {
+        const change = await rightsChangeOf(p);
+        if (change && (change.when === "always" || job.strategy === "replace")) {
+          r.failed++;
+          warn(
+            job,
+            `Profile "${change.profile}" not imported: it would give its AI clients more rights (${change.changes.slice(0, 3).join("; ")}${change.changes.length > 3 ? "…" : ""}). Import the file again and confirm the rights change to bring it.`
+          );
+          continue;
+        }
+      }
       const out = await importBrainProfile(p as BrainProfile, {
         overwrite: job.strategy === "replace",
       });

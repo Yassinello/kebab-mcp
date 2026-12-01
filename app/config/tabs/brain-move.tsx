@@ -412,6 +412,14 @@ interface CategoryReport {
   skipped: number;
   samples: { added: string[]; conflicts: string[] };
   notes: string[];
+  /** B-04: existing profiles the file would give more rights. */
+  rights?: RightsChange[];
+}
+
+interface RightsChange {
+  profile: string;
+  when: "always" | "replace";
+  changes: string[];
 }
 
 interface Counters {
@@ -640,6 +648,7 @@ export function BringYourBrain({ highlight = false }: { highlight?: boolean }) {
   const [passChecked, setPassChecked] = useState<CategoryReport | null>(null);
   const [passError, setPassError] = useState<string | null>(null);
   const [checkingPass, setCheckingPass] = useState(false);
+  const [rightsOk, setRightsOk] = useState(false);
   const sectionRef = useRef<HTMLElement>(null);
 
   const loadState = async () => {
@@ -668,6 +677,7 @@ export function BringYourBrain({ highlight = false }: { highlight?: boolean }) {
     setPass("");
     setPassChecked(null);
     setPassError(null);
+    setRightsOk(false);
     if (fileRef.current) fileRef.current.value = "";
   };
 
@@ -675,6 +685,7 @@ export function BringYourBrain({ highlight = false }: { highlight?: boolean }) {
     setError(null);
     setPassChecked(null);
     setPassError(null);
+    setRightsOk(false);
     if (!file) return;
     setStage({ kind: "reading" });
     try {
@@ -743,7 +754,12 @@ export function BringYourBrain({ highlight = false }: { highlight?: boolean }) {
     const total = fileTotal(c);
     try {
       let job = (
-        await postImport<{ job: ImportJob }>({ action: "start", manifest: c.manifest, strategy })
+        await postImport<{ job: ImportJob }>({
+          action: "start",
+          manifest: c.manifest,
+          strategy,
+          confirmRights: rightsOk,
+        })
       ).job;
       setStage({ kind: "importing", done: job.done.length, total, text: stepText(job.next) });
       let guard = 0;
@@ -800,7 +816,17 @@ export function BringYourBrain({ highlight = false }: { highlight?: boolean }) {
   const c = contents.current;
   const m = c ? manifestOf(c) : null;
   const needsPass = Boolean(m?.secrets?.included) && secretsChoice === "import";
-  const canRun = stage.kind === "preview" && (!needsPass || passChecked !== null);
+  // B-04: profiles of the file that give existing clients more rights.
+  const rights =
+    stage.kind === "preview"
+      ? stage.reports
+          .flatMap((r) => r.rights ?? [])
+          .filter((x) => x.when === "always" || strategy === "replace")
+      : [];
+  const canRun =
+    stage.kind === "preview" &&
+    (!needsPass || passChecked !== null) &&
+    (rights.length === 0 || rightsOk);
 
   return (
     <section
@@ -904,6 +930,37 @@ export function BringYourBrain({ highlight = false }: { highlight?: boolean }) {
               connect again.
             </p>
           </fieldset>
+
+          {rights.length > 0 && (
+            <div
+              className="border border-orange/40 bg-orange-bg rounded-lg p-4 space-y-2"
+              data-testid="brain-rights"
+            >
+              <p className="text-sm font-medium text-text">
+                This file gives AI clients more rights here
+              </p>
+              <p className="text-xs text-text-dim">
+                These profiles exist here; the version in the file lets the clients bound to them do
+                more. Check it is what you want, especially for a file you did not export yourself.
+              </p>
+              <ul className="text-xs text-text-dim list-disc pl-5 space-y-1 break-words">
+                {rights.map((x) => (
+                  <li key={x.profile}>
+                    <strong className="text-text">{x.profile}</strong>: {x.changes.join("; ")}
+                  </li>
+                ))}
+              </ul>
+              <label className="flex items-start gap-2 text-sm text-text-dim">
+                <input
+                  type="checkbox"
+                  className="mt-1"
+                  checked={rightsOk}
+                  onChange={(e) => setRightsOk(e.target.checked)}
+                />
+                <span>I confirm these profiles get these rights</span>
+              </label>
+            </div>
+          )}
 
           {m.secrets?.included && (
             <fieldset className="space-y-2">

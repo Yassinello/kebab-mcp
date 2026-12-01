@@ -171,6 +171,17 @@ export const skillsConnector: ConnectorManifest = {
   // skills extension's shape for a 2026-07-28 request (lib/native.ts).
   resources: skillResources,
   registerExtensions: registerSkillsExtension,
+  // A-04: every other way to read skills follows the library tools: the
+  // catalogue (instructions) follows skills_list; prompts follow skill_load;
+  // skill:// resources and the skills extension list AND read; the zip
+  // bundle (/api/skills/bundle) also carries the bundled files.
+  channelGates: {
+    instructions: ["skills_list"],
+    prompts: ["skill_load"],
+    resources: ["skills_list", "skill_load"],
+    extensions: ["skills_list", "skill_load"],
+    bundle: ["skills_list", "skill_load", "skill_read_file"],
+  },
   instructions: () => buildSkillsInstructions(getCurrentSkillScope()),
   // Prime the KV-backed sync cache so `tools` returns fresh data on the
   // first cold-lambda request (critical for Upstash where the sync file

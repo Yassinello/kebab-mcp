@@ -50,11 +50,16 @@ import {
   isFolderAboveZone,
   isFolderInZone,
   isInZone,
+  isMemoryPath,
+  isProfileNotePath,
   isReservedForAssist,
   normalizeZoneFolder,
   normalizeZonePath,
   VaultZonePathError,
 } from "@/core/vault-zones";
+import { decideToolAccess, type AccessGatedTool } from "@/core/tool-access";
+import { toolGateContext } from "@/core/tool-gate-context";
+import { shouldPropose } from "@/core/tool-rules";
 import { computeStats, type VaultBackend } from "./backend";
 import { noteProvenance, parseNoteFrontmatter, setFrontmatterFields } from "./provenance";
 import { getVaultBackend } from "./select";
@@ -80,6 +85,46 @@ export interface VaultCallerScope {
   deviceId: string;
   /** `assist` only: today's `vaultWrites` ceiling. */
   vaultWritesLimit: number | null;
+  /**
+   * B-01 (2026-11 audit): paths the generic write tools may not touch
+   * because the brain tool that owns them is not "Always allow" for this
+   * caller — `memory`: `Memory/` (memory_remember), `profile`: the profile
+   * note (my_context_update). The value says why ("approval": the owner
+   * approves each change, "blocked": the profile refuses it). Absent for
+   * `assist`, which never writes either (rule 7).
+   */
+  reserved?: { memory?: ReservedReason; profile?: ReservedReason };
+}
+
+/** Why a brain path is reserved for a caller (B-01). */
+export type ReservedReason = "approval" | "blocked";
+
+/** The brain tools that own a vault path, as the gate sees them (B-01). */
+const BRAIN_PATH_OWNERS: Record<
+  "memory" | "profile",
+  { tool: AccessGatedTool & { name: string }; connectorId: string }
+> = {
+  memory: {
+    tool: { name: "memory_remember", destructive: true, memoryWrite: true, effect: "memory" },
+    connectorId: "memory",
+  },
+  profile: {
+    tool: { name: "my_context_update", destructive: true, memoryWrite: true, effect: "memory" },
+    connectorId: "context",
+  },
+};
+
+/**
+ * B-01 — whether the caller may write what this brain tool owns directly
+ * (null), or why not: the tool proposes or needs approval ("approval"), or
+ * the gate refuses it ("blocked").
+ */
+function brainPathReason(meta: CallerMeta, owner: "memory" | "profile"): ReservedReason | null {
+  const { tool, connectorId } = BRAIN_PATH_OWNERS[owner];
+  if (shouldPropose(tool.name, meta)) return "approval";
+  const decision = decideToolAccess(tool, toolGateContext(meta), connectorId);
+  if (!decision.allowed) return "blocked";
+  return decision.approval ? "approval" : null;
 }
 
 /** Hooks, for tests. */
@@ -111,7 +156,7 @@ function normalizeFolders(list: readonly string[] | null | undefined): string[] 
 export function vaultScopeOf(meta: CallerMeta | null | undefined): VaultCallerScope | null {
   if (!meta || !meta.tokenId) return null;
   const deviceId = meta.deviceId ?? meta.tokenId;
-  return {
+  const scope: VaultCallerScope = {
     access: meta.access,
     write: normalizeFolders(meta.vaultWrite),
     read: normalizeFolders(meta.vaultRead),
@@ -120,6 +165,16 @@ export function vaultScopeOf(meta: CallerMeta | null | undefined): VaultCallerSc
     vaultWritesLimit:
       meta.access === "assist" ? assistBudgetLimit(meta.budgets, "vaultWrites") : null,
   };
+  // B-01: `assist` never writes Memory/ or the profile note (rule 7); every
+  // other caller only when the brain tool that owns them is "Always allow".
+  if (meta.access !== "assist") {
+    const memory = brainPathReason(meta, "memory");
+    const profile = brainPathReason(meta, "profile");
+    if (memory || profile) {
+      scope.reserved = { ...(memory ? { memory } : {}), ...(profile ? { profile } : {}) };
+    }
+  }
+  return scope;
 }
 
 async function defaultContextPath(): Promise<string> {
@@ -263,7 +318,31 @@ export function scopedVaultBackend(
     return p;
   }
 
+  /** B-01: a path whose brain tool is not "Always allow" for this caller. */
+  async function refuseReserved(path: string): Promise<void> {
+    const r = s.reserved;
+    if (!r || (!r.memory && !r.profile)) return;
+    let p: string;
+    try {
+      p = normalizeZonePath(path);
+    } catch {
+      // silent-swallow-ok: compared as given (the storage refuses a bad path).
+      p = path.replace(/^(\.\/|\/)+/, "");
+    }
+    const why = (reason: ReservedReason, tool: string, what: string) =>
+      reason === "approval"
+        ? `"${p}" is ${what}: for this client, ${tool} needs the owner's approval, so this path is written only through ${tool} (the change becomes a proposal or an approval request), never with a generic vault write.`
+        : `"${p}" is ${what}, and ${tool} is blocked by this client's profile: it cannot write there. The owner can change it in Doggybrain → Profiles.`;
+    if (r.memory && isMemoryPath(p)) {
+      throw new VaultZoneError(why(r.memory, "memory_remember", "in Memory/ (remembered facts)"));
+    }
+    if (r.profile && isProfileNotePath(p, await contextPath())) {
+      throw new VaultZoneError(why(r.profile, "my_context_update", "the profile note (About you)"));
+    }
+  }
+
   async function writePath(path: string): Promise<string> {
+    await refuseReserved(path);
     if (!zonedWrites) return path;
     const p = norm(path);
     if (!s.write || s.write.length === 0) {
@@ -299,10 +378,18 @@ export function scopedVaultBackend(
     const declared = parseNoteFrontmatter(content)?.provenance;
     const declaredExternal =
       typeof declared === "string" && declared.trim().toLowerCase() === "external";
-    return setFrontmatterFields(content, {
+    const marked = setFrontmatterFields(content, {
       provenance: existingExternal || declaredExternal ? "external" : "assistant",
       agent: s.agentLabel,
     });
+    // B-03: what is stored must read back with this client's label, or the
+    // note would lose its untrusted framing.
+    if (parseNoteFrontmatter(marked)?.agent !== s.agentLabel) {
+      throw new VaultZoneError(
+        "The note's frontmatter cannot carry this client's label (agent:). Write it without YAML anchors or aliases."
+      );
+    }
+    return marked;
   }
 
   const wrapped: VaultBackend = {
@@ -429,6 +516,13 @@ export function scopedVaultBackend(
  * the `vault://` resources use. Server code that acts for the owner
  * (`my_context`, the dashboard, exports) keeps `getVaultBackend()`.
  */
-export function getCallerVaultBackend(): VaultBackend {
-  return scopedVaultBackend(getVaultBackend(), vaultScopeOf(getCallerMeta()));
+export function getCallerVaultBackend(opts: { owner?: "memory" } = {}): VaultBackend {
+  const scope = vaultScopeOf(getCallerMeta());
+  // B-01: the memory tools write Memory/ themselves (their own gate and
+  // proposals already applied): the reservation is for the other tools.
+  if (opts.owner === "memory" && scope?.reserved?.memory) {
+    const { memory: _m, ...rest } = scope.reserved;
+    scope.reserved = rest;
+  }
+  return scopedVaultBackend(getVaultBackend(), scope);
 }

@@ -8,7 +8,8 @@
  *     Memory → Search, after the notice that says which service receives the
  *     text (`/api/admin/vault/semantic`, browser session).
  *   - Credentials (env, or saved from the dashboard into the credential
- *     store — `cred:*`, never exported, never shown again):
+ *     store — `cred:*`, never shown again; exported only in a `.dbrain`
+ *     file with "Include secrets", encrypted; the URL is never imported):
  *       UPSTASH_VECTOR_REST_URL, UPSTASH_VECTOR_REST_TOKEN   both providers
  *       WORKERS_AI_ACCOUNT_ID, WORKERS_AI_API_TOKEN         Workers AI only
  *

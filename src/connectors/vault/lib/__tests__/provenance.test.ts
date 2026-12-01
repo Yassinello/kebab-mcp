@@ -184,8 +184,18 @@ describe("vault tools write provenance", () => {
         return json({
           total_count: 2,
           items: [
-            { name: "a.md", path: "a.md", text_matches: [{ fragment: "x" }] },
-            { name: "b.md", path: "b.md", text_matches: [] },
+            {
+              name: "a.md",
+              path: "a.md",
+              text_matches: [{ fragment: "x" }],
+              repository: { full_name: "owner/repo" },
+            },
+            {
+              name: "b.md",
+              path: "b.md",
+              text_matches: [],
+              repository: { full_name: "owner/repo" },
+            },
           ],
         });
       }

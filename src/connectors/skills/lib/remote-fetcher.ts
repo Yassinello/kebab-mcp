@@ -5,6 +5,7 @@ import { fetchWithByteCap } from "@/core/fetch-utils";
 import { isPublicUrl } from "@/core/url-safety";
 import { toMsg } from "@/core/error-utils";
 import { getConfig } from "@/core/config-facade";
+import { getCurrentTenantId } from "@/core/request-context";
 
 // Phase 44 SCM-05b: this file retains an inline `new AbortController() +
 // setTimeout` in fetchRemote because it composes with fetchWithByteCap
@@ -204,6 +205,11 @@ export function isStale(skill: Skill, ttlMs = DEFAULT_TTL_MS): boolean {
  * For remote skills: if TTL expired, kick off a background refresh and
  * return the skill as-is (stale wins during refetch). For inline skills:
  * returns the skill unchanged.
+ *
+ * B-06 (2026-11 audit): the background refresh never replaces content the
+ * owner already has: a changed version becomes a proposal in the Inbox
+ * (`review: true`). Only the first fetch (no content yet: the owner just
+ * added the URL) is taken as is.
  */
 export async function maybeRefreshRemote(skill: Skill): Promise<Skill> {
   if (skill.source.type !== "remote") return skill;
@@ -213,16 +219,94 @@ export async function maybeRefreshRemote(skill: Skill): Promise<Skill> {
   }
   if (isStale(skill)) {
     // Fire-and-forget; swallow errors.
-    refreshNow(skill).catch(() => {});
+    refreshNow(skill, { review: true }).catch(() => {});
   }
   return skill;
 }
 
-/** Force a fetch, persist cache, return updated skill. */
-export async function refreshNow(skill: Skill): Promise<Skill> {
+/**
+ * B-06 — a fetched version that differs from the reviewed one: a `skill`
+ * proposal targeting the remote skill (src/core/brain-proposal-targets.ts),
+ * unless the same version already waits for the owner.
+ */
+async function proposeRemoteUpdate(skill: Skill, url: string, content: string): Promise<void> {
+  const { createProposal, listProposalEntries } = await import("@/core/brain-proposals");
+  const { remoteSkillDigest } = await import("@/core/brain-proposal-targets");
+  const pending = (await listProposalEntries()).filter(
+    (e) =>
+      e.decision === null &&
+      e.proposal.type === "skill" &&
+      e.proposal.target.kind === "skill" &&
+      e.proposal.target.skillId === skill.id &&
+      e.proposal.target.remoteUrl === url
+  );
+  if (pending.some((e) => (e.proposal.payload as { body?: string }).body === content)) return;
+  await createProposal(
+    {
+      type: "skill",
+      author: { deviceId: "remote-skill", label: "Remote skill update" },
+      source: `A new version of this skill was fetched from ${url}.`,
+      target: {
+        kind: "skill",
+        name: skill.name,
+        skillId: skill.id,
+        tenant: getCurrentTenantId() ?? null,
+        remoteUrl: url,
+      },
+      payload: {
+        name: skill.name,
+        description: skill.description,
+        tags: skill.tags ?? [],
+        arguments: skill.arguments.map((a) => ({
+          name: a.name,
+          description: a.description ?? "",
+          required: a.required === true,
+        })),
+        body: content,
+        skillMd: content,
+        files: null,
+      },
+      base: remoteSkillDigest(
+        url,
+        skill.source.type === "remote" ? skill.source.cachedContent : ""
+      ),
+    },
+    { limit: null, failClosed: false }
+  );
+}
+
+/**
+ * Force a fetch, persist cache, return updated skill. The owner's own
+ * refresh (dashboard) applies the new version; `review: true` (background)
+ * turns a changed version into a proposal instead (B-06).
+ */
+export async function refreshNow(skill: Skill, opts: { review?: boolean } = {}): Promise<Skill> {
   if (skill.source.type !== "remote") return skill;
   const result = await fetchRemote(skill.source.url);
   const now = new Date().toISOString();
+  const reviewed = skill.source.cachedContent;
+  if (opts.review === true && result.ok && reviewed && (result.content ?? "") !== reviewed) {
+    let lastError: string | undefined;
+    try {
+      await proposeRemoteUpdate(skill, skill.source.url, result.content ?? "");
+    } catch (err) {
+      lastError = `A new version could not be proposed: ${toMsg(err)}`;
+    }
+    // Checked now: the next check waits for the TTL. The content stays the
+    // reviewed one until the owner accepts the proposal.
+    const next: Skill = {
+      ...skill,
+      source: {
+        type: "remote",
+        url: skill.source.url,
+        cachedContent: reviewed,
+        cachedAt: now,
+        lastError,
+      },
+    };
+    await replaceSkill(next);
+    return next;
+  }
   const next: Skill = {
     ...skill,
     updatedAt: now,

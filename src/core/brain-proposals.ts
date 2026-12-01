@@ -83,6 +83,12 @@ export interface SkillTarget {
   /** Existing skill id, `null` when the proposal creates the skill. */
   skillId: string | null;
   tenant: string | null;
+  /**
+   * B-06 (2026-11 audit): a new version of a REMOTE skill, fetched from
+   * this URL. Accepting it replaces the skill's reviewed content; until
+   * then the skill keeps serving the version the owner accepted.
+   */
+  remoteUrl?: string;
 }
 
 /** MEM-02 (lot C): one fact of a `Memory/<slug>.md` note. */

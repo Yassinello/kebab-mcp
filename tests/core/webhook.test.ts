@@ -20,6 +20,11 @@ const mockKVInstance = {
     const keys = Object.keys(mockKV);
     return prefix ? keys.filter((k) => k.startsWith(prefix)) : keys;
   }),
+  setIfNotExists: vi.fn(async (key: string, value: string) => {
+    if (key in mockKV) return { ok: false as const, existing: mockKV[key]! };
+    mockKV[key] = value;
+    return { ok: true as const };
+  }),
 };
 
 vi.mock("@/core/kv-store", () => ({
@@ -299,6 +304,57 @@ describe("webhook API route", () => {
     // Remove content-length to force streaming path
     const res = await POST(req, { params: Promise.resolve({ name: "stripe" }) });
     expect(res.status).toBe(413);
+  });
+
+  it("Low — a replayed signed delivery is acknowledged but not stored twice", async () => {
+    process.env.MYMCP_WEBHOOKS = "stripe";
+    process.env.MYMCP_WEBHOOK_SECRET_STRIPE = "mysecret123";
+    const { POST } = await importRoute();
+    const payload = '{"event":"refund"}';
+    const signature = createHmac("sha256", "mysecret123").update(payload).digest("hex");
+    const send = () =>
+      POST(
+        new Request("http://localhost/api/webhook/stripe", {
+          method: "POST",
+          body: payload,
+          headers: { "Content-Type": "application/json", "x-webhook-signature": signature },
+        }),
+        { params: Promise.resolve({ name: "stripe" }) }
+      );
+    expect((await send()).status).toBe(200);
+    const replay = await send();
+    expect(replay.status).toBe(200);
+    expect((await replay.json()).duplicate).toBe(true);
+    const history = Object.keys(mockKV).filter((k) => k.startsWith("webhook:history:stripe:"));
+    expect(history.length).toBe(1);
+  });
+
+  it("Low — a timestamped delivery is signed over <timestamp>.<body> and must be recent", async () => {
+    process.env.MYMCP_WEBHOOKS = "stripe";
+    process.env.MYMCP_WEBHOOK_SECRET_STRIPE = "mysecret123";
+    const { POST } = await importRoute();
+    const payload = '{"event":"paid"}';
+    const send = (ts: number, sig: string) =>
+      POST(
+        new Request("http://localhost/api/webhook/stripe", {
+          method: "POST",
+          body: payload,
+          headers: {
+            "Content-Type": "application/json",
+            "x-webhook-signature": sig,
+            "x-webhook-timestamp": String(ts),
+          },
+        }),
+        { params: Promise.resolve({ name: "stripe" }) }
+      );
+    const sign = (ts: number) =>
+      createHmac("sha256", "mysecret123").update(`${ts}.${payload}`).digest("hex");
+    const now = Math.floor(Date.now() / 1000);
+    expect((await send(now - 3600, sign(now - 3600))).status).toBe(401);
+    // The body alone signed is not enough once a timestamp is sent.
+    const bodyOnly = createHmac("sha256", "mysecret123").update(payload).digest("hex");
+    expect((await send(now, bodyOnly)).status).toBe(401);
+    expect((await send(now, sign(now))).status).toBe(200);
   });
 
   it("rejects when signature missing but secret is configured", async () => {

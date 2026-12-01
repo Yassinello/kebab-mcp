@@ -355,7 +355,30 @@ export interface ConnectorManifest {
    * `registerPrompts`.
    */
   registerExtensions?: ((server: unknown) => void) | undefined;
+  /**
+   * A-04 (2026-11 audit) — the tools that gate each non-tool channel of the
+   * connector. A caller reaches the channel only when the access gate lets
+   * it call EVERY tool listed, directly (not under approval, not turned
+   * off): a profile that blocks `vault_read` also hides `vault://`, one
+   * that blocks `skill_load` also hides the skill prompts and resources.
+   * See src/core/channel-access.ts. A channel absent here is not gated.
+   */
+  channelGates?: Partial<Record<ConnectorChannel, readonly string[]>> | undefined;
 }
+
+/**
+ * A-04 — the ways a connector reaches a caller besides its tools: MCP
+ * resources, prompts, protocol extensions, its part of the server
+ * instructions, and the HTTP endpoints that serve the same content
+ * (`/api/skills/bundle`, `/api/projections/*`).
+ */
+export type ConnectorChannel =
+  | "resources"
+  | "prompts"
+  | "extensions"
+  | "instructions"
+  | "bundle"
+  | "projections";
 
 /** Resolved state of a pack at runtime */
 export interface ConnectorState {
