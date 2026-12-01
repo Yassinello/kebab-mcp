@@ -59,6 +59,39 @@ function deriveKey(
   });
 }
 
+/**
+ * The AES-256-GCM primitive shared by the `.dbrain` secrets block (above,
+ * key from a passphrase) and the instance's secret store (secret-box.ts,
+ * key from the master key): random 12-byte IV, 16-byte tag, `aad` bound.
+ */
+export function aesGcmSeal(
+  key: Buffer,
+  plaintext: Buffer,
+  aad: string
+): { iv: Buffer; tag: Buffer; data: Buffer } {
+  const iv = randomBytes(12);
+  const cipher = createCipheriv(SECRETS_CIPHER, key, iv);
+  cipher.setAAD(Buffer.from(aad, "utf8"));
+  const data = Buffer.concat([cipher.update(plaintext), cipher.final()]);
+  return { iv, tag: cipher.getAuthTag(), data };
+}
+
+/** Inverse of `aesGcmSeal`. Throws on a wrong key, a wrong `aad` or a modified ciphertext. */
+export function aesGcmOpen(
+  key: Buffer,
+  iv: Buffer,
+  tag: Buffer,
+  data: Buffer,
+  aad: string
+): Buffer {
+  // A short tag would weaken the authentication: accept exactly 16 bytes.
+  if (iv.length !== 12 || tag.length !== 16) throw new Error("Malformed ciphertext");
+  const decipher = createDecipheriv(SECRETS_CIPHER, key, iv, { authTagLength: 16 });
+  decipher.setAAD(Buffer.from(aad, "utf8"));
+  decipher.setAuthTag(tag);
+  return Buffer.concat([decipher.update(data), decipher.final()]);
+}
+
 export function checkPassphrase(passphrase: unknown): string {
   if (typeof passphrase !== "string" || passphrase.length < MIN_PASSPHRASE_LENGTH) {
     throw new SecretsError(
@@ -80,17 +113,14 @@ export async function sealSecrets(
 ): Promise<SealedSecrets> {
   checkPassphrase(passphrase);
   const salt = randomBytes(16);
-  const iv = randomBytes(12);
   const key = await deriveKey(passphrase, salt, DEFAULT_PARAMS);
-  const cipher = createCipheriv(SECRETS_CIPHER, key, iv);
-  cipher.setAAD(Buffer.from(aad, "utf8"));
-  const data = Buffer.concat([cipher.update(JSON.stringify(payload), "utf8"), cipher.final()]);
+  const { iv, tag, data } = aesGcmSeal(key, Buffer.from(JSON.stringify(payload), "utf8"), aad);
   return {
     v: 1,
     kdf: { name: SECRETS_KDF, ...DEFAULT_PARAMS, salt: salt.toString("base64") },
     cipher: SECRETS_CIPHER,
     iv: iv.toString("base64"),
-    tag: cipher.getAuthTag().toString("base64"),
+    tag: tag.toString("base64"),
     data: data.toString("base64"),
   };
 }
@@ -138,13 +168,13 @@ export async function openSecrets(
   }
   const key = await deriveKey(passphrase, Buffer.from(sealed.kdf.salt, "base64"), sealed.kdf);
   try {
-    const decipher = createDecipheriv(SECRETS_CIPHER, key, Buffer.from(sealed.iv, "base64"));
-    decipher.setAAD(Buffer.from(aad, "utf8"));
-    decipher.setAuthTag(Buffer.from(sealed.tag, "base64"));
-    const plain = Buffer.concat([
-      decipher.update(Buffer.from(sealed.data, "base64")),
-      decipher.final(),
-    ]);
+    const plain = aesGcmOpen(
+      key,
+      Buffer.from(sealed.iv, "base64"),
+      Buffer.from(sealed.tag, "base64"),
+      Buffer.from(sealed.data, "base64"),
+      aad
+    );
     return JSON.parse(plain.toString("utf8")) as unknown;
   } catch {
     throw new SecretsError(

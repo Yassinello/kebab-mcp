@@ -1,7 +1,12 @@
 import type { ConnectorManifest, ConnectorState, ToolDefinition } from "./types";
 import { getEnabledPacksOverride } from "./config";
 import { on } from "./events";
-import { hydrateCredentialsFromKV, getHydratedCredentialSnapshot } from "./credential-store";
+import {
+  hydrateCredentialsFromKV,
+  getHydratedCredentialSnapshot,
+  isSavedCredentialLocked,
+  readSavedCredential,
+} from "./credential-store";
 // Credential guides for the disabled-stub path. These are plain markdown
 // strings (no tool handlers / SDK pulled in), so importing them statically
 // here costs nothing and lets the stub manifest carry the guide before any
@@ -442,8 +447,35 @@ function gateConnector(
  */
 function buildGateEnv(): Record<string, string | undefined> {
   const snap = getHydratedCredentialSnapshot();
-  // Spread the snapshot first so process.env wins on conflict.
-  return { ...snap, ...process.env };
+  const env: Record<string, string | undefined> = {};
+  // S1: saved values are sealed in the snapshot — each one is decrypted only
+  // when the gate (or a manifest's isActive) reads it.
+  for (const key of Object.keys(snap)) {
+    Object.defineProperty(env, key, {
+      enumerable: true,
+      configurable: true,
+      get: () => readSavedCredential(key),
+    });
+  }
+  // process.env wins on conflict.
+  for (const [k, v] of Object.entries(process.env)) {
+    Object.defineProperty(env, k, { value: v, enumerable: true, configurable: true });
+  }
+  return env;
+}
+
+/**
+ * S1: a connector "missing" a key whose saved value cannot be decrypted
+ * (master key missing or changed) needs reconnecting, not a first setup.
+ * The `missing env:` prefix is kept (the dashboard reads it).
+ */
+function withReconnectHint(reason: string): string {
+  const m = /^missing env: (.+)$/.exec(reason);
+  if (!m) return reason;
+  const locked = m[1]!.split(/,\s*/).filter((k) => isSavedCredentialLocked(k.trim()));
+  return locked.length
+    ? `${reason} (reconnect needed: the saved value cannot be decrypted with this instance's master key)`
+    : reason;
 }
 
 // ── Stub manifest for disabled connectors ────────────────────────────
@@ -565,6 +597,9 @@ export async function resolveRegistryAsync(): Promise<ConnectorState[]> {
   }
 
   await Promise.all(loadPromises);
+  for (const r of results) {
+    if (r && !r.enabled) r.reason = withReconnectHint(r.reason);
+  }
   cachedRegistry = results;
   return results;
 }

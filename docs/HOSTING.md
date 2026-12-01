@@ -47,6 +47,28 @@ It was left out because it needs a registered Vercel integration, which the
 account owner has to create by hand (phase 2 spec, DEP-05). Until then, users click *Continue to Dashboard* →
 *Visit* (the `/deploy` page says so).
 
+## Master key (`DOGGYBRAIN_MASTER_KEY`)
+
+Connector keys saved from the dashboard are encrypted at rest with a key held
+by the host, outside the storage (docs/SECURITY.md §3g). The Deploy Button
+does not ask for it — a random value cannot be generated there, and asking a
+first-time owner to produce one would block the deploy — so the instance asks
+instead: **Settings → Health → Protect your secrets** generates a key in the
+browser, shows it once, and gives the steps:
+
+- **Vercel**: Project → Settings → Environment Variables → add
+  `DOGGYBRAIN_MASTER_KEY` (all environments) → Deployments → ⋯ → Redeploy.
+  With `VERCEL_TOKEN` + `VERCEL_PROJECT_ID` set, "Set it up on Vercel for me"
+  writes the variable and redeploys.
+- **Docker**: add `DOGGYBRAIN_MASTER_KEY=<key>` to `.env` next to
+  `docker-compose.yml`, then `docker compose up -d` (`restart` does not
+  reload `.env`). Or generate one yourself: `openssl rand -base64 32`.
+
+Without the key the instance runs as before (secrets in clear, a warning in
+Health). Once set, existing secrets are encrypted in place at the next
+requests. Keep a copy in your password manager: losing it means reconnecting
+the connectors (docs/BACKUP.md). Moving hosts: carry the key with the storage.
+
 ---
 
 ## Persistence modes
@@ -183,7 +205,9 @@ a horizontally scaled one:
 
 ## Migration checklist from Vercel to self-hosted
 
-1. **Export env** from Vercel (`vercel env pull .env`).
+1. **Export env** from Vercel (`vercel env pull .env`) — it must include
+   `DOGGYBRAIN_MASTER_KEY` if you copy the storage, or the saved connector
+   keys will need reconnecting.
 2. **Decide filesystem vs Upstash.** Single-replica → filesystem is
    fine. N-replica or zero-downtime deploys → keep Upstash.
 3. **Adjust `KEBAB_DURABLE_LOGS`** per the matrix (default `false` for

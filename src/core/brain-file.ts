@@ -36,6 +36,7 @@ import { Zip, ZipDeflate, ZipPassThrough, strToU8 } from "fflate";
 import { kvScanAll, type KVStore } from "./kv-store";
 import { getContextKVStore } from "./request-context";
 import { getConfig } from "./config-facade";
+import { openStoredValue } from "./credential-store";
 import { isEphemeralKey } from "./backup";
 import { listBrainProfiles, type BrainProfile } from "./brain-profiles";
 import { listDevices } from "./devices";
@@ -447,6 +448,15 @@ export async function snapshotInstance(
 ): Promise<InstanceSnapshot> {
   const keys = (await kvScanAll(kv, "*")).filter((k) => kvCategory(k) !== null);
   const values = await readAll(kv, keys);
+  // S1: the credential store is sealed at rest — decrypt it here (the
+  // secrets are re-encrypted with the passphrase of the file, or left out).
+  // A value this instance cannot open is left out (to reconnect).
+  for (const [k, v] of Object.entries(values)) {
+    if (kvCategory(k) !== "cred") continue;
+    const plain = await openStoredValue(k, v, kv);
+    if (plain === undefined) delete values[k];
+    else values[k] = plain;
+  }
   const items: Record<ItemCategory, BrainItem[]> = {
     about: [],
     skills: [],

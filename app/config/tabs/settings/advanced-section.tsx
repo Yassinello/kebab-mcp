@@ -196,7 +196,8 @@ export function AdvancedSection() {
         setPhase({
           kind: "done",
           action: "export",
-          message: "Backup downloaded. Store it securely — it contains all your credentials.",
+          message:
+            "Settings downloaded. Secret values are not in it (they are write-only): to move them, use Your data → Take your brain to go with “Include secrets”.",
         });
       } catch (err) {
         setPhase({
@@ -302,15 +303,17 @@ export function AdvancedSection() {
       <div className="border border-border rounded-lg p-5 space-y-3">
         <h3 className="text-sm font-semibold">Backup & migration</h3>
         <p className="text-xs text-text-dim leading-relaxed">
-          Export every credential and setting as a single <code>.env</code> file for backup,
-          migration between deployments, or moving between Docker and Vercel. Re-auth required.
+          Export your settings as a single <code>.env</code> file for migration between deployments,
+          or moving between Docker and Vercel. Saved secrets are write-only: the file lists their
+          names, not their values (a full backup with secrets is the encrypted <code>.dbrain</code>{" "}
+          file of Your data → Take your brain to go, with “Include secrets”). Re-auth required.
         </p>
         <div className="flex items-center gap-2 flex-wrap">
           <button
             onClick={handleExportClick}
             className="text-sm font-medium px-4 py-1.5 rounded-md bg-bg-muted hover:bg-border-light text-text-dim hover:text-text border border-border"
           >
-            Export full backup (.env)
+            Export settings (.env)
           </button>
           <label className="text-sm font-medium px-4 py-1.5 rounded-md bg-bg-muted hover:bg-border-light text-text-dim hover:text-text border border-border cursor-pointer">
             Restore from .env…
@@ -326,16 +329,15 @@ export function AdvancedSection() {
 
       {phase.kind === "confirming" && (
         <Modal
-          title={phase.action === "export" ? "Export full backup?" : "Restore from backup?"}
+          title={phase.action === "export" ? "Export settings?" : "Restore from backup?"}
           onClose={() => setPhase({ kind: "idle" })}
         >
           <p className="text-xs text-text-dim leading-relaxed">
             {phase.action === "export" ? (
               <>
-                The downloaded file contains <strong>all</strong> connector credentials in
-                plaintext: API keys, OAuth refresh tokens, etc. Store it in a password manager or
-                encrypted vault. Don&apos;t commit it, don&apos;t email it, don&apos;t paste it into
-                chat.
+                The downloaded file contains your settings in plaintext. Secret values (API keys,
+                OAuth refresh tokens…) are not exported: each one is listed by name, to enter again
+                on the other instance.
               </>
             ) : (
               <>

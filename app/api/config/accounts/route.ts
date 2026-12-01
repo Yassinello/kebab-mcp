@@ -5,6 +5,7 @@ import type { PipelineContext } from "@/core/pipeline";
 import { detectStorageMode } from "@/core/storage-mode";
 import { loadConnectorManifest } from "@/core/registry";
 import { resetCredentialHydration } from "@/core/credential-store";
+import { SecretBoxLockedError } from "@/core/secret-box";
 import { emit } from "@/core/events";
 import {
   listAccounts,
@@ -205,6 +206,10 @@ async function postHandler(ctx: PipelineContext) {
       account: { slug: account.slug, name: account.name },
     });
   } catch (err) {
+    // S1: the secret store is locked — say why instead of a generic 500.
+    if (err instanceof SecretBoxLockedError) {
+      return NextResponse.json({ ok: false, error: err.message }, { status: 409 });
+    }
     return errorResponse(err, { status: 500, route: "config/accounts" });
   }
 }

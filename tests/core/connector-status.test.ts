@@ -41,6 +41,16 @@ describe("connectorHealth", () => {
     });
   });
 
+  it("S1: a saved secret that cannot be decrypted reads as reconnect needed", () => {
+    expect(
+      connectorHealth({
+        enabled: false,
+        reason:
+          "missing env: LINEAR_API_KEY (reconnect needed: the saved value cannot be decrypted with this instance's master key)",
+      })
+    ).toEqual({ state: "setup", reason: "reconnect_needed" });
+  });
+
   it("an enabled connector without a check is ok", () => {
     expect(connectorHealth({ enabled: true })).toEqual({ state: "ok" });
   });

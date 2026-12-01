@@ -120,6 +120,7 @@ export const SETUP_CODE_KV_KEY = "mymcp:firstrun:setup-code";
 const DATA_PREFIXES = [
   "devices:",
   "cred:",
+  "secretbox:",
   "settings:",
   "vault:",
   "brainprofile:",

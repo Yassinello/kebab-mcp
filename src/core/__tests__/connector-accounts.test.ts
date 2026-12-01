@@ -67,6 +67,7 @@ const hoist = vi.hoisted(() => {
 vi.mock("@/core/request-context", () => ({
   getContextKVStore: () => hoist.kv,
   getCredential: hoist.getCredentialMock,
+  getCurrentTenantId: () => null,
 }));
 
 import {
