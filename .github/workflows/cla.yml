@@ -1,0 +1,65 @@
+name: CLA
+
+# Contributor License Agreement check (CLA.md), via CLA Assistant Lite.
+# A contributor signs by commenting the sentence the bot asks for on their
+# pull request; signatures are committed to signatures/cla.json on the
+# `cla-signatures` branch (create it once, unprotected, before enabling).
+#
+# Security: `pull_request_target` runs with a write token in the context of
+# the base repository. This workflow must NEVER check out or run code from
+# the pull request. The action only calls the GitHub API (list committers,
+# comment, set a commit status, update the signatures file); it does not
+# check out anything. Do not add `actions/checkout` or any build step here.
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, closed]
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+
+# One signatures update at a time: concurrent runs would race on the file's SHA.
+concurrency:
+  group: cla-signatures
+  cancel-in-progress: false
+
+jobs:
+  cla:
+    # Run only upstream (instances are copies of this repo), and for
+    # issue_comment only on pull requests with the sign or recheck sentence.
+    if: >-
+      (github.repository == 'Yassinello/doggybrain' || github.repository == 'Yassinello/kebab-mcp') &&
+      (github.event_name == 'pull_request_target' ||
+      (github.event.issue.pull_request &&
+      (github.event.comment.body == 'recheck' ||
+      github.event.comment.body == 'I have read the CLA Document and I hereby sign the CLA')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Scopes listed in the action's README for in-repo signature storage:
+    # contents (commit signatures), pull-requests (comment, lock after
+    # merge), statuses (pass/fail check), actions (re-run the PR check
+    # after a signature).
+    permissions:
+      actions: write
+      contents: write
+      pull-requests: write
+      statuses: write
+    steps:
+      - name: CLA Assistant
+        uses: contributor-assistant/github-action@ca4a40a7d1004f18d9960b404b97e5f30a505a08 # v2.6.1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          path-to-document: "https://github.com/Yassinello/doggybrain/blob/main/CLA.md"
+          path-to-signatures: "signatures/cla.json"
+          branch: "cla-signatures"
+          allowlist: "Yassinello,dependabot[bot],github-actions[bot],release-please[bot],vercel[bot],*[bot]"
+          lock-pullrequest-aftermerge: true
+          custom-notsigned-prcomment: >-
+            Thank you for your contribution. Before it can be merged, please read the
+            [Doggybrain Contributor License Agreement](https://github.com/Yassinello/doggybrain/blob/main/CLA.md)
+            (you keep your copyright; the project owner may license the code under other terms,
+            including commercial ones). To sign, reply on this pull request with the sentence below.
+          custom-allsigned-prcomment: "All contributors have signed the CLA. Thank you."
