@@ -110,7 +110,7 @@ function escHtml(s: string): string {
  * UX audit 2026-11 (U26): the sidebar's logo mark (app/components/doggybrain-logo.tsx),
  * as static SVG for the Edge-rendered sign-in page.
  */
-const SIGN_IN_LOGO_SVG = markSvg({ width: 34, height: 38 });
+const SIGN_IN_LOGO_SVG = markSvg({ width: 40, height: 40 });
 
 /**
  * Render a self-contained sign-in page when an unauthenticated browser
@@ -170,9 +170,9 @@ function renderSignInPage(returnPath: string, nonce: string): string {
     border-radius: 14px;
     padding: 32px;
   }
-  .brand { display: flex; align-items: center; gap: 10px; margin-bottom: 24px; }
+  .brand { display: flex; align-items: center; gap: 4px; margin-bottom: 24px; }
   .mark {
-    width: 36px; height: 40px;
+    width: 40px; height: 40px;
     display: flex; align-items: center; justify-content: center;
     color: var(--color-text);
   }

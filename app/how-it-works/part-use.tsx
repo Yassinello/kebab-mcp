@@ -196,11 +196,14 @@ export function PartUse() {
           picked up at the next search, at most once an hour.
         </p>
         <p>
-          <b>By meaning, if you want.</b> Choose a provider (Upstash, recommended, or Cloudflare
-          Workers AI), paste its connection details, read the notice and tick the box. A question in
+          <b>By meaning, if you want.</b> Flip <b>Understand meaning, not just words</b>. That is
+          all: no account, key or redeploy — Doggybrain uses the Upstash database it already has,
+          and the note next to the switch tells you that your notes&apos; text goes to Upstash and
+          OpenAI to compute their meaning. The first indexing shows its progress. A question in
           French can then find a note in English, and when nothing matches, your AI hears{" "}
-          <q>Nothing relevant found</q> instead of a guess. Turn it off and the calls stop; you can
-          also delete what the provider stored.
+          <q>Nothing relevant found</q> instead of a guess. If your database cannot do it, the
+          screen says why and offers the advanced options (Upstash Vector or Cloudflare Workers AI,
+          with keys you paste). Turn it off and the calls stop; you can also delete what was stored.
         </p>
         <Sub id="memory-storage">Storage</Sub>
         <Figure

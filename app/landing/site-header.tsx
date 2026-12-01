@@ -1,4 +1,4 @@
-import { Mark } from "./art";
+import { DoggybrainLogo } from "../components/doggybrain-logo";
 import { GitHubIcon } from "./github-icon";
 import { formatStars } from "./github-stars";
 import { ADOPT_HREF, SITE_PAGES, type SitePage } from "./site-links";
@@ -57,7 +57,7 @@ export function SiteHeader({
   return (
     <header className={cx(st.bar, variant === "overlay" ? st.overlay : st.solid)} data-site-bar="">
       <a href="/" className={st.brand} aria-current={page === "home" ? "page" : undefined}>
-        <Mark />
+        <DoggybrainLogo size={52} />
         <span>{PRODUCT.name}</span>
       </a>
       <nav className={st.nav} aria-label="Main">

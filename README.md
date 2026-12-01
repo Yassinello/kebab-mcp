@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="app/icon.svg" width="72" height="72" alt="Doggybrain logo: a dog's head on an orange disc" />
+  <img src="app/icon.svg" width="72" height="72" alt="Doggybrain logo: César's face on a doggy bag, the brain peeking out" />
   <h1 align="center">Doggybrain</h1>
   <p align="center"><strong>Take your brain to go.</strong></p>
 </p>

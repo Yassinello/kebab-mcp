@@ -67,6 +67,19 @@ Doggybrain detects the state backend at boot from env vars alone. See
   Ephemeral — evaporates ~15 minutes after last traffic. **Never** relied
   on for long-term persistence; treated as a last-resort cache only.
 
+**Built-in search by meaning needs Upstash Redis.** Memory → Search →
+*Understand meaning, not just words* creates an Upstash Redis Search index
+(`vsem-doggybrain`, keys `vsem:*`, a `HYBRID` field: Upstash computes the
+embeddings with OpenAI) in the **same** Upstash Redis database as the KV —
+no extra credentials. A self-hosted instance on the filesystem KV (or on a
+Redis that is not Upstash, behind a REST gateway) cannot use it: the screen
+says so and offers the advanced providers (an Upstash Vector index —
+`UPSTASH_VECTOR_REST_URL` / `_TOKEN` — or Cloudflare Workers AI). The
+database must have Redis Search with `HYBRID` fields (Upstash, October
+2026); the free plan reportedly allows one search index and about 10,000
+documents (passages) — `KEBAB_SEMANTIC_MAX_DOCUMENTS` raises the cap on a
+paid plan.
+
 ---
 
 ## Healthcheck endpoint

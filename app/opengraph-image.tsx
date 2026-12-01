@@ -8,8 +8,8 @@ export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
 /** The mark as a data URI (an <img> renders nested SVG reliably in Satori). */
-function markDataUri(width: number, height: number, ring: string): string {
-  return `data:image/svg+xml;utf8,${encodeURIComponent(markSvg({ width, height, ring }))}`;
+function markDataUri(size: number, outline: string): string {
+  return `data:image/svg+xml;utf8,${encodeURIComponent(markSvg({ width: size, height: size, outline }))}`;
 }
 
 /**
@@ -51,7 +51,7 @@ export default async function OpengraphImage() {
           marginBottom: 36,
         }}
       >
-        <img src={markDataUri(50, 56, "#FAF9F7")} width={50} height={56} alt="" />
+        <img src={markDataUri(60, "#FAF9F7")} width={60} height={60} alt="" />
         <span>{PRODUCT.name}</span>
       </div>
 
@@ -120,7 +120,7 @@ export default async function OpengraphImage() {
           right: 90,
         }}
       >
-        <img src={markDataUri(300, 336, "#FAF9F7")} width={300} height={336} alt="" />
+        <img src={markDataUri(340, "#FAF9F7")} width={340} height={340} alt="" />
       </div>
     </div>,
     { ...size }

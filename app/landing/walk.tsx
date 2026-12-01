@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import s from "./walk.module.css";
-import { Dog, House, Hydrant, Lamp, Restaurant, Tree } from "./art";
+import { Dog, House, Hydrant, Lamp, Tower } from "./art";
 import WalkEngine from "./walk-engine";
 import { LEASHES } from "./leashes";
 import { SiteHeader } from "./site-header";
@@ -44,6 +44,41 @@ function Hang({
       <span className={s.ring} />
       {children}
     </div>
+  );
+}
+
+/** A brain to catch in the game (also its score icon). */
+function BrainIcon() {
+  return (
+    <svg viewBox="0 0 50 40" aria-hidden="true">
+      <path
+        d="M8 34a9 9 0 0 1 3-17 10 10 0 0 1 17-7 9 9 0 0 1 15 8 8 8 0 0 1-2 16z"
+        fill="#FF6B2C"
+        stroke="#17171C"
+        strokeWidth="4"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M25 12v20M17 22h6M28 26h7"
+        stroke="#17171C"
+        strokeWidth="3"
+        strokeLinecap="round"
+        fill="none"
+      />
+    </svg>
+  );
+}
+
+/** One of César's three paws (the game's lives). */
+function Paw() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <ellipse cx="12" cy="16" rx="6" ry="5" />
+      <circle cx="5" cy="9" r="2.6" />
+      <circle cx="10" cy="5" r="2.6" />
+      <circle cx="15" cy="5" r="2.6" />
+      <circle cx="19.5" cy="9.5" r="2.6" />
+    </svg>
   );
 }
 
@@ -97,10 +132,10 @@ export function Walk({
               className={cx(s.st, s.meet)}
               id="meet"
               data-name="César"
-              data-say="Hi, I'm César. Walk me."
+              data-say={"Hey, I'm César.\nWalk me, I'm bored."}
               aria-labelledby="meet-title"
             >
-              <Tree left="80%" />
+              <Tower />
               <div className={cx(s.lead, s.big)}>
                 <h1 id="meet-title">Who&apos;s a good brain?</h1>
                 <div className={s.pitch}>
@@ -112,7 +147,7 @@ export function Walk({
                         className={s.tip}
                         aria-expanded="false"
                         aria-controls="cesar-tip"
-                        data-w="tip"
+                        data-tip=""
                       >
                         César
                       </button>
@@ -127,12 +162,29 @@ export function Walk({
                     , your lead dog.
                   </p>
                   <p>Doggybrain is your personal AI cockpit.</p>
-                  <p>One identity. One memory. One skills library. One set of connectors.</p>
-                  <p>Plugged into Claude, ChatGPT, Hermes, OpenClaw and the rest.</p>
+                  <p>One identity, one memory, one skills library, one set of connectors.</p>
                 </div>
                 <p className={s.proofs}>
                   <span>Open source</span>
-                  <span>On your own account</span>
+                  <span>
+                    <span className={s.tipwrap}>
+                      <button
+                        type="button"
+                        className={s.tip}
+                        aria-expanded="false"
+                        aria-controls="clients-tip"
+                        data-tip=""
+                      >
+                        Every AI client
+                      </button>
+                      <span className={s.tipbox} id="clients-tip" role="note">
+                        <span>Claude, ChatGPT, Claude Code, Codex, Hermes, OpenClaw.</span>
+                        <span>
+                          And anything else that speaks MCP, the standard plug AI apps use.
+                        </span>
+                      </span>
+                    </span>
+                  </span>
                   <span>10-minute setup</span>
                 </p>
               </div>
@@ -142,49 +194,37 @@ export function Walk({
               className={cx(s.st, s.resto)}
               id="why"
               data-name="Why"
-              data-say={"Wait here.\nI will get it."}
+              data-say={"Claude steak. Gemini pasta.\nI am starving."}
               aria-labelledby="why-title"
             >
               <div className={s.lead}>
-                <h2 id="why-title">Lovely AI lab restaurant.</h2>
+                <h2 id="why-title">Let&apos;s try the newest AI lab restaurant.</h2>
               </div>
               <div className={s.scene}>
-                <Hang string={14}>
-                  <div className={cx(s.plate, s.menu)}>
-                    <h3>On the menu</h3>
-                    <p className={s.row}>
-                      <b>Start from zero</b>
-                      <span>in every new app</span>
-                    </p>
-                    <p className={s.row}>
-                      <b>A different you</b>
-                      <span>at every table</span>
-                    </p>
-                    <p className={s.row}>
-                      <b>Your memory</b>
-                      <span>stays in their kitchen</span>
-                    </p>
-                    <p className={s.row}>
-                      <b>Best AI of the month</b>
-                      <span>changes, you start over</span>
-                    </p>
+                <div className={s.diner}>
+                  <div className={s.awning}>ClaudiPT</div>
+                  <div className={s.facade}>
+                    <div className={s.board}>
+                      <b>House rules</b>
+                      <span>We keep your memory at our table.</span>
+                      <span>The recipe is secret. Even from you.</span>
+                      <span>No sharing with the restaurant next door.</span>
+                    </div>
+                    <div className={s.door} data-w="door" />
                   </div>
-                </Hang>
-                <Restaurant />
+                </div>
               </div>
               <div className={s.lead}>
+                <p className={s.kicker}>Good food. Dangerous kitchen.</p>
                 <h2>Better take your brain to go.</h2>
               </div>
-              <Hang string={46}>
-                <div className={cx(s.plate, s.hot)}>
-                  <p className={s.when}>
-                    <b>Doggybrain&apos;s mission</b>
+              <Hang string={14}>
+                <div className={cx(s.plate, s.mission)} data-w="mission">
+                  <h3>Doggybrain&apos;s mission</h3>
+                  <p className={s.state}>
+                    The Hollywood Caesar freed the apes. This one frees your brain.
                   </p>
-                  <h3>The Hollywood Caesar freed the apes. This one frees your brain.</h3>
-                  <p>
-                    He packs who you are, what you know and how you work. It leaves with you, to any
-                    AI you like.
-                  </p>
+                  <p>Your brain deserves to stay close to you.</p>
                 </div>
               </Hang>
             </section>
@@ -193,13 +233,17 @@ export function Walk({
               className={cx(s.st, s.how)}
               id="how-it-works"
               data-name="How it works"
-              data-say="Four things. All in this bag."
+              data-say={"Step one: unpack.\nI will supervise."}
               aria-labelledby="how-title"
             >
-              <Lamp />
+              <Lamp left="3%" />
               <div className={s.lead}>
                 <h2 id="how-title">How it works.</h2>
-                <p className={s.sub}>Two steps. No code, about ten minutes.</p>
+                <p className={s.sub}>
+                  You got your brain back.
+                  <br />
+                  Now put it to work.
+                </p>
               </div>
               <Hang string={8}>
                 <div className={cx(s.plate, s.wide, s.xl, s.bag)} data-w="pack">
@@ -248,20 +292,20 @@ export function Walk({
                     </div>
                     <div className={cx(s.panel, s.pMemory)}>
                       <p>
-                        <b>What you know.</b> Notes any AI can read and add to.
+                        <b>What you know.</b> Notes every AI can read and add to.
                       </p>
                       <div className={s.notes}>
                         <p className={s.noteitem}>
-                          <b>Head of Sales shortlist</b>
-                          <span>Ana, Malik, Chloé. Ana first.</span>
+                          <b>Projects</b>
+                          <span>Series A: deck v3, 14 investors contacted.</span>
                         </p>
                         <p className={s.noteitem}>
-                          <b>Call with Sarah, investor</b>
-                          <span>I promised her a benchmark.</span>
+                          <b>People</b>
+                          <span>Sarah, investor: I owe her a benchmark.</span>
                         </p>
                         <p className={s.noteitem}>
-                          <b>Client Atlas</b>
-                          <span>Wants short recaps, on Fridays.</span>
+                          <b>To-do today</b>
+                          <span>Three open. One overdue since Friday.</span>
                         </p>
                       </div>
                     </div>
@@ -329,11 +373,12 @@ export function Walk({
               data-say="Watch me work."
               aria-labelledby="day-title"
             >
-              <Tree left="2%" />
+              <Lamp left="2%" />
               <div className={s.lead}>
                 <h2 id="day-title">Your lead dog, on a typical day.</h2>
+                <p className={s.sub}>A chief of staff you can reach from whichever AI is open.</p>
               </div>
-              <Hang string={16} data-say="Shortlist found. Drafting." data-live="1">
+              <Hang string={16} data-say={"Shortlist found.\nAna first. Obviously."} data-live="1">
                 <div className={s.plate}>
                   <p className={s.when}>
                     <b>9:00</b>
@@ -373,7 +418,7 @@ export function Walk({
                   </p>
                 </div>
               </Hang>
-              <Hang string={40} data-say={"Five drafts.\nI send nothing."}>
+              <Hang string={40} data-say={"Five drafts.\nNone of them says circling back."}>
                 <div className={s.plate}>
                   <p className={s.when}>
                     <b>15:00</b>
@@ -383,7 +428,10 @@ export function Walk({
                   <p>Five drafts in your voice, lined up. Nothing leaves without you.</p>
                 </div>
               </Hang>
-              <Hang string={90} data-say={"Four promises. Three kept.\nOne for tomorrow."}>
+              <Hang
+                string={90}
+                data-say={"Four promises. Three kept.\nI am not judging. I am logging."}
+              >
                 <div className={s.plate}>
                   <p className={s.when}>
                     <b>18:00</b>
@@ -399,7 +447,7 @@ export function Walk({
               className={cx(s.st, s.leash)}
               id="control"
               data-name="Control"
-              data-say={"Your leash.\nYour rules."}
+              data-say={"Your leash. Your rules.\nI have opinions, but fine."}
               aria-labelledby="control-title"
             >
               <Hydrant />
@@ -464,12 +512,12 @@ export function Walk({
               className={cx(s.st, s.home)}
               id="adopt"
               data-name="Adopt"
-              data-say="Take me home."
+              data-say={"Take me home.\nI am house-trained. Mostly."}
               aria-label="Adopt César"
             >
               <House />
               <Hang string={54}>
-                <a className={s.bigTag} href={ADOPT_URL}>
+                <a className={s.bigTag} href={ADOPT_URL} data-beg="">
                   Adopt him, free
                 </a>
               </Hang>
@@ -498,7 +546,58 @@ export function Walk({
                 {stop.name}
               </button>
             ))}
+            <button type="button" className={s.play} data-w="play">
+              <span className={s.playLabel}>
+                Play<span className={s.playLong}> with César</span>
+              </span>
+              <span className={s.quitLabel}>Quit</span>
+            </button>
           </nav>
+          {/* Play with César: 45 seconds, three paws, five speeds (walk-engine.tsx). */}
+          <div
+            className={s.game}
+            data-w="game"
+            role="region"
+            aria-label="Play with César"
+            tabIndex={-1}
+            hidden
+          >
+            <div className={s.ghud}>
+              <button className={cx(s.btn, s.ghost, s.gquit)} type="button" data-w="gquit">
+                Quit
+              </button>
+              <p className={s.gstat}>
+                <span className={s.gbrains}>
+                  <BrainIcon />
+                  <b data-w="gscore">0</b>
+                  <span className={s.sr}> brains saved</span>
+                </span>
+                <span className={s.gpaws} data-w="gpaws" role="img" aria-label="Paws left: 3">
+                  {[0, 1, 2].map((i) => (
+                    <span key={i}>
+                      <Paw />
+                    </span>
+                  ))}
+                </span>
+              </p>
+              <p className={s.gtime} data-w="gtime" />
+            </div>
+            <div className={s.gend} data-w="gend" hidden>
+              <h2 data-w="gh" tabIndex={-1} />
+              <p data-w="gp" />
+              <p className={s.oks}>
+                <button className={s.btn} type="button" data-w="again">
+                  Play again
+                </button>
+                <a className={cx(s.btn, s.ghost)} href={ADOPT_URL}>
+                  Adopt him, free
+                </a>
+                <button className={cx(s.btn, s.ghost)} type="button" data-w="quit">
+                  Back to the walk
+                </button>
+              </p>
+            </div>
+          </div>
         </div>
       </main>
       <SiteFooter />

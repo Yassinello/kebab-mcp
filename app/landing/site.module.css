@@ -108,7 +108,7 @@
 .brand {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 4px;
   margin-right: auto;
   font-size: 21px;
   font-weight: 700;
@@ -120,11 +120,11 @@
 .brand svg {
   display: block;
   flex: none;
-  width: 46px;
-  height: 51px;
+  width: 52px;
+  height: 52px;
 }
 .solid .brand svg {
-  width: 38px;
+  width: 42px;
   height: 42px;
 }
 .nav {
@@ -254,9 +254,11 @@
     gap: 8px;
     padding-block: 10px;
   }
+  .overlay {
+    padding: 8px 12px;
+  }
   .brand {
     font-size: 18px;
-    gap: 8px;
   }
   .brand svg,
   .solid .brand svg {
@@ -265,7 +267,7 @@
   }
   .cta,
   .solid .cta {
-    min-height: 46px;
+    min-height: 44px;
     padding: 9px 14px;
     font-size: 15px;
     box-shadow: 4px 4px 0 var(--ink, #17171c);

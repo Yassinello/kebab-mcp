@@ -11,6 +11,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type { NextRequest } from "next/server";
 import { THEME_TOKENS } from "@/core/constants/theme-tokens";
+import { MARK } from "@/core/constants/brand-mark";
 
 function makeReq(url: string): NextRequest {
   const u = new URL(url);
@@ -52,7 +53,7 @@ describe("sign-in page", () => {
     expect(doc.body.textContent).not.toContain("🥙");
     const mark = doc.querySelector(".mark svg");
     expect(mark).not.toBeNull();
-    expect(mark?.getAttribute("viewBox")).toBe("0 0 100 112");
+    expect(mark?.getAttribute("viewBox")).toBe(MARK.viewBox);
     expect(doc.querySelector(".brand-name")?.textContent).toBe("Doggybrain");
   });
 

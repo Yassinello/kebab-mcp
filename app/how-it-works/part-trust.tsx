@@ -148,7 +148,7 @@ const GLOSSARY: { term: string; def: ReactNode }[] = [
   },
   {
     term: "Search by meaning",
-    def: "Optional search that finds notes saying the same thing in other words or languages, using an embedding service.",
+    def: "Optional search that finds notes saying the same thing in other words or languages; built in (Upstash computes the meaning with OpenAI), or with an embedding service you set up.",
   },
   {
     term: "Skill",

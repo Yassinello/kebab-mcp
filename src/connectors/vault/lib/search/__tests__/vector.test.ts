@@ -213,7 +213,7 @@ describe("index checks (what the Search screen explains)", () => {
   });
 
   it("settings default to off and read defensively", () => {
-    expect(readSemanticSettingsRaw(null)).toMatchObject({ enabled: false, provider: "upstash" });
+    expect(readSemanticSettingsRaw(null)).toMatchObject({ enabled: false, provider: "redis" });
     expect(readSemanticSettingsRaw("{bad")).toMatchObject({ enabled: false });
     expect(
       readSemanticSettingsRaw('{"enabled":true,"provider":"workers-ai","minSimilarity":3}')

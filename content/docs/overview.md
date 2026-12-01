@@ -49,7 +49,7 @@ Browse, edit and create skills. **Add a skill**: write one, from a template (the
 
 ### Memory
 
-Three tabs. **Notes**: your notes and facts, by folder and by subject, with who wrote each one. **Search**: the keywords index (always on, **Reindex**) and search by meaning (off until you turn it on, after a notice that says which service receives the text). **Storage**: where your notes live (Doggybrain database, GitHub repository or Google Drive), **Move your notes** between them, and the Obsidian set-up.
+Three tabs. **Notes**: your notes and facts, by folder and by subject, with who wrote each one. **Search**: the keywords index (always on, **Reindex**) and search by meaning (off until you flip **Understand meaning, not just words** — built in, nothing to set up; the notice next to the switch says which services receive the text — or an advanced provider). **Storage**: where your notes live (Doggybrain database, GitHub repository or Google Drive), **Move your notes** between them, and the Obsidian set-up.
 
 → See [Storage](#storage).
 

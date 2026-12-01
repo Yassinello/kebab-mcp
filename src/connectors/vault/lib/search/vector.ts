@@ -31,6 +31,16 @@
  * for the writes of the day). Passages come from the lexical index's stored
  * passages, so a GitHub vault is not read twice.
  *
+ * Capacity (built-in provider, `VectorIndex.capacity`): before writing, a
+ * step checks the room left in the index (Upstash free plan: reportedly
+ * 10 000 passages, every tenant together); when a note does not fit, or
+ * the database answers a plan limit (`VectorIndexFullError`), indexing
+ * stops with `full` in the job — the status says "index full" in plain
+ * words, the write path stops sending passages, and the next step retries
+ * once there is room (notes deleted, plan upgraded). At the end of a
+ * complete run the index is given a bounded wait (`settle`) to finish
+ * computing the meaning of what was just written.
+ *
  * Search: the query goes to the index with a metadata pre-filter (the
  * caller's read zones and folder as `path GLOB` clauses); every hit is then
  * checked again against the read zones and against the table above (a
@@ -57,7 +67,7 @@ import type {
   SearchEngine,
 } from "./types";
 import type { VectorMetadata } from "./upstash-vector";
-import type { VectorIndex, VectorItem } from "./vector-index";
+import { VectorIndexFullError, type VectorIndex, type VectorItem } from "./vector-index";
 
 export const VECTOR_KEY_PREFIX = "vsearch:vec:";
 const MAP_SHARDS = 16;
@@ -82,6 +92,8 @@ interface Job {
   rate?: number;
   lastError?: string;
   lastErrorAt?: string;
+  /** The index has no room left (capacity or plan limit). */
+  full?: boolean;
 }
 
 interface Quota {
@@ -92,6 +104,8 @@ interface Quota {
 export interface VectorProgress extends ReindexProgress {
   /** Passages in the vector index. */
   passages: number;
+  /** Stopped: the index has no room left. */
+  full?: boolean;
   /** Estimated time left (ms), null when unknown. */
   etaMs: number | null;
   /** Today's updates: used and the budget for the progressive indexing. */
@@ -104,6 +118,10 @@ export interface VectorStatus extends EngineStatus {
   etaMs: number | null;
   quota: { used: number; budget: number; day: string };
   lastError: string | null;
+  /** The index is full: indexing stopped until there is room. */
+  full: boolean;
+  /** Passages the index can hold in all, when the provider caps it. */
+  capacity: number | null;
 }
 
 export interface VectorEngine extends SearchEngine {
@@ -378,6 +396,13 @@ export function createVectorEngine(deps: VectorEngineDeps): VectorEngine {
       const t0 = now();
       if (job.pausedUntil && job.pausedUntil > t0) return snapshot(kv, job, null);
       delete job.pausedUntil;
+      // Room left in a capped index (every tenant's passages, pending ones included).
+      let room = Number.POSITIVE_INFINITY;
+      if (ix.capacity) {
+        const info = await ix.info();
+        room = ix.capacity - info.vectorCount - info.pendingVectorCount;
+      }
+      delete job.full;
 
       const source = deps.source();
       const entries = await source.list();
@@ -395,7 +420,9 @@ export function createVectorEngine(deps: VectorEngineDeps): VectorEngine {
           if (inVault.has(path)) continue;
           const n = maps[s]![path]![1];
           if (n > left()) break;
-          used += await dropNote(maps, path);
+          const freed = await dropNote(maps, path);
+          used += freed;
+          room += freed;
           dirty.add(s);
         }
       }
@@ -428,19 +455,28 @@ export function createVectorEngine(deps: VectorEngineDeps): VectorEngine {
               paused = true;
               break;
             }
+            const before = maps[shardOf(e.path, MAP_SHARDS)]![e.path]?.[1] ?? 0;
+            if (need > room) {
+              job.full = true;
+              break;
+            }
             used += await putNote(maps, e.path, e.sha, note);
+            room += before - need;
             passagesDone += need;
             dirty.add(shardOf(e.path, MAP_SHARDS));
             advanced++;
           }
           cursor += advanced;
-          if (paused) break;
+          if (paused || job.full) break;
         }
       } catch (err) {
         await saveShards(kv, maps, dirty);
         await addQuota(kv, used);
-        await recordError(kv, err);
-        throw err;
+        if (!(err instanceof VectorIndexFullError)) {
+          await recordError(kv, err);
+          throw err;
+        }
+        job.full = true;
       }
       await saveShards(kv, maps, dirty);
       await addQuota(kv, used);
@@ -453,6 +489,8 @@ export function createVectorEngine(deps: VectorEngineDeps): VectorEngine {
         delete job.lastError;
         delete job.lastErrorAt;
         await kv.set(SYNCED, String(now()));
+        // The provider computes the meaning in the background: give it a moment.
+        if (passagesDone > 0) await ix.settle?.();
       }
       await kv.set(JOB, JSON.stringify(job));
       return snapshot(kv, job, { entries, maps, remaining, failed, quota });
@@ -485,6 +523,7 @@ export function createVectorEngine(deps: VectorEngineDeps): VectorEngine {
     const t = now();
     const paused = job?.pausedUntil && job.pausedUntil > t ? job.pausedUntil : undefined;
     return {
+      ...(job?.full ? { full: true } : {}),
       phase: remaining === 0 && known ? "done" : "read",
       done: Math.max(0, total - remaining),
       total,
@@ -586,6 +625,7 @@ export function createVectorEngine(deps: VectorEngineDeps): VectorEngine {
         const s = shardOf(doc.path, MAP_SHARDS);
         const maps = await loadMap(kv, [s]);
         if (maps[s]![doc.path]?.[0] === doc.sha) return;
+        if (ix.capacity && parse<Job>(await kv.get(JOB))?.full) return;
         const note = indexedNoteOf(doc.path, doc.content);
         const quota = await readQuota(kv);
         // Over the day's ceiling: the progressive indexing catches up tomorrow.
@@ -661,7 +701,11 @@ export function createVectorEngine(deps: VectorEngineDeps): VectorEngine {
           ? eta(total - notes, notes > 0 ? passages / notes : 3, quota, job?.rate ?? 0, t)
           : 0,
         quota: { used: quota.used, budget: dailyBudget, day: quota.day },
-        lastError: job?.lastError ?? null,
+        lastError: job?.full
+          ? "The meaning index is full: the Upstash plan holds no more passages. New and changed notes are found by keywords only until there is room (delete notes, or upgrade the Upstash plan)."
+          : (job?.lastError ?? null),
+        full: job?.full === true,
+        capacity: ix.capacity ?? null,
       };
     },
 
