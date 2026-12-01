@@ -162,7 +162,56 @@ export async function readSkillState(
   };
 }
 
+/**
+ * B-06 — the `base` of a remote skill update: its URL and the content the
+ * owner accepted last. Another update accepted since, or the URL changed,
+ * is a conflict.
+ */
+export function remoteSkillDigest(url: string, cachedContent: string | undefined): string {
+  return digestOf({ remoteSkill: { url, content: cachedContent ?? "" } });
+}
+
+async function currentRemoteSkill(p: SkillProposal, url: string): Promise<CurrentTarget> {
+  return inTenant(p.target.tenant, async () => {
+    const { getSkill } = await import("@/connectors/skills/store");
+    const skill = p.target.skillId ? await getSkill(p.target.skillId) : null;
+    if (!skill || skill.source.type !== "remote" || skill.source.url !== url) {
+      return {
+        digest: digestOf({ remoteSkill: "changed" }),
+        text: "",
+        note: "This skill was deleted, or no longer reads from this URL.",
+      };
+    }
+    return {
+      digest: remoteSkillDigest(url, skill.source.cachedContent),
+      text: skill.source.cachedContent ?? "",
+    };
+  });
+}
+
+async function applyRemoteSkill(
+  p: SkillProposal,
+  url: string,
+  edited: string | null
+): Promise<string> {
+  const store = await import("@/connectors/skills/store");
+  return inTenant(p.target.tenant, async () => {
+    const skill = p.target.skillId ? await store.getSkill(p.target.skillId) : null;
+    if (!skill || skill.source.type !== "remote" || skill.source.url !== url) {
+      throw new Error("The skill was deleted or changed its URL (version conflict).");
+    }
+    const now = new Date().toISOString();
+    await store.replaceSkill({
+      ...skill,
+      updatedAt: now,
+      source: { type: "remote", url, cachedContent: edited ?? p.payload.body, cachedAt: now },
+    });
+    return `Skill "${p.payload.name}" updated to the version fetched from ${url}.`;
+  });
+}
+
 async function currentSkill(p: SkillProposal): Promise<CurrentTarget> {
+  if (p.target.remoteUrl) return currentRemoteSkill(p, p.target.remoteUrl);
   return inTenant(p.target.tenant, async () => {
     const { toKebabId } = await import("@/connectors/skills/lib/bundle");
     // A proposal that creates a skill conflicts with a skill of the same
@@ -174,6 +223,7 @@ async function currentSkill(p: SkillProposal): Promise<CurrentTarget> {
 }
 
 async function applySkill(p: SkillProposal, edited: string | null): Promise<string> {
+  if (p.target.remoteUrl) return applyRemoteSkill(p, p.target.remoteUrl, edited);
   const store = await import("@/connectors/skills/store");
   const { toKebabId } = await import("@/connectors/skills/lib/bundle");
   const pl = p.payload;

@@ -122,8 +122,20 @@ export function isAgentsPath(path: string): boolean {
  * case-insensitively. `contextPath` is the configured profile path.
  */
 export function isReservedForAssist(path: string, contextPath: string): boolean {
+  return isMemoryPath(path) || isProfileNotePath(path, contextPath);
+}
+
+/** Under `Memory/` (the facts of `memory_remember`), case-insensitively. */
+export function isMemoryPath(path: string): boolean {
+  return lower(path).startsWith(lower(MEMORY_FOLDER));
+}
+
+/**
+ * The profile note (vault mode), case-insensitively, with or without its
+ * `.md`. `contextPath` is the configured profile path.
+ */
+export function isProfileNotePath(path: string, contextPath: string): boolean {
   const p = lower(path);
-  if (p.startsWith(lower(MEMORY_FOLDER))) return true;
   let ctx: string;
   try {
     ctx = lower(normalizeZonePath(contextPath || DEFAULT_CONTEXT_PATH));

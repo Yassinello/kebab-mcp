@@ -35,7 +35,7 @@ Pick option 1 unless you're explicitly building a static showcase. See the [Stor
 Cause: the request didn't carry a valid token. Fix:
 
 - Browser dashboard: visit `/config?token=YOUR_ADMIN_KEY` once. Doggybrain sets a cookie and you can navigate normally afterward.
-- MCP client: sign in again from the client (Claude, ChatGPT, Cursor, Claude Code), or check that it sends its device token as `Authorization: Bearer <token>` (or `?token=` for clients that only accept URLs). A revoked device stops working at once.
+- MCP client: sign in again from the client (Claude, ChatGPT, Cursor, Claude Code), or check that it sends its device token as `Authorization: Bearer <token>`. A key in the URL (`?token=`) is refused on `/api/mcp`; a client that only accepts a URL can go through `npx mcp-remote <url> --header`. A revoked device stops working at once.
 
 ## "Admin auth misconfigured" on /config (Docker)
 

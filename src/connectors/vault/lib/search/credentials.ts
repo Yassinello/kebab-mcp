@@ -2,7 +2,7 @@
  * MSR-03 / MSR-07 / MST-02: saving credentials from the Memory screens
  * (search by meaning, the GitHub token of Memory → Storage), the same way the Connectors page saves a
  * connector's (`/api/config/env`): into the KV credential store when the
- * instance has Upstash Redis (`cred:*`, never exported, never shown again),
+ * instance has Upstash Redis (`cred:*`, never shown again; exported only in a `.dbrain` file with "Include secrets", encrypted),
  * into the `.env` file on a local or Docker instance, through the Vercel
  * API as a last resort.
  */

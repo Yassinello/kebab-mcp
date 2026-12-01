@@ -18,15 +18,19 @@ interface BatchReadResult {
   size: number;
   sha: string;
   frontmatter: Record<string, unknown> | null;
+  /** B-03: the note opens a frontmatter block that cannot be read. */
+  frontmatterUnreadable?: true;
   body: string;
   error?: string;
 }
 
 function parseFrontmatter(content: string): {
   frontmatter: Record<string, unknown> | null;
+  unreadable: boolean;
   body: string;
 } {
   let frontmatter: Record<string, unknown> | null = null;
+  let unreadable = false;
   let body = content;
 
   if (content.startsWith("---")) {
@@ -35,17 +39,21 @@ function parseFrontmatter(content: string): {
       const yamlBlock = content.slice(4, endIndex);
       try {
         const parsed = loadVaultYaml(yamlBlock);
-        if (parsed && typeof parsed === "object") {
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
           frontmatter = parsed as Record<string, unknown>;
+        } else if (parsed !== null && parsed !== undefined) {
+          unreadable = true;
         }
       } catch {
+        // B-03: a block that cannot be read is framed as untrusted.
+        unreadable = true;
         // Invalid YAML — return raw content
       }
       body = content.slice(endIndex + 4).trimStart();
     }
   }
 
-  return { frontmatter, body };
+  return { frontmatter, unreadable, body };
 }
 
 export async function handleVaultBatchRead(params: { paths: string[] }) {
@@ -53,13 +61,14 @@ export async function handleVaultBatchRead(params: { paths: string[] }) {
   const results = await Promise.allSettled(
     params.paths.map(async (path): Promise<BatchReadResult> => {
       const file = await vault.read(path);
-      const { frontmatter, body } = parseFrontmatter(file.content);
+      const { frontmatter, unreadable, body } = parseFrontmatter(file.content);
       return {
         path: file.path,
         name: file.name,
         size: file.size,
         sha: file.sha,
         frontmatter,
+        ...(unreadable ? { frontmatterUnreadable: true as const } : {}),
         body,
       };
     })

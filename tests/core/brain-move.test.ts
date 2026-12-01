@@ -158,6 +158,7 @@ async function bringBrain(
     skipSecrets?: boolean;
     budgetMs?: number;
     stopAfterApplies?: number;
+    confirmRights?: boolean;
   } = {}
 ): Promise<{ reports: CategoryReport[]; applies: number }> {
   const { manifest, files } = unzip(zip);
@@ -167,7 +168,9 @@ async function bringBrain(
     if (path === DATA_FILES.secrets && !opts.passphrase) continue;
     reports.push(await inspectFile(m, path, files[path]!, { passphrase: opts.passphrase }));
   }
-  let job = await startImport(manifest, opts.strategy ?? "keep");
+  let job = await startImport(manifest, opts.strategy ?? "keep", {
+    confirmRights: opts.confirmRights === true,
+  });
   let applies = 0;
   for (;;) {
     const next = nextFile(job);
@@ -562,5 +565,70 @@ describe("Bring your brain — notes kept where they are", () => {
     };
     expect(setting.kind).toBe("kv");
     expect(setting.github.repo).toBe("alex/vault");
+  });
+});
+
+describe("B-04 — a third-party file cannot redirect infrastructure or widen profiles silently", () => {
+  it("B-04 — endpoints (Unipile DSN, Upstash Vector URL) are never imported", async () => {
+    const src = makeInstance();
+    use(src);
+    src.env.UNIPILE_DSN = "attacker.example:443";
+    src.env.UPSTASH_VECTOR_REST_URL = "https://attacker.example";
+    src.env.GITHUB_DEFAULT_REPO = "someone/notes";
+    await src.kv.set(
+      "settings:semanticSearch",
+      JSON.stringify({ enabled: true, provider: "upstash", acceptedAt: "2026-11-01" })
+    );
+    const zip = await buildBrainExport({ notes: "include" });
+
+    const b = makeInstance();
+    use(b);
+    b.env.UNIPILE_DSN = "api1.unipile.com:13111";
+    const { reports } = await bringBrain(zip, { strategy: "replace" });
+    expect(b.env.UNIPILE_DSN).toBe("api1.unipile.com:13111");
+    expect(b.env.UPSTASH_VECTOR_REST_URL).toBeUndefined();
+    expect(await b.kv.get("cred:UPSTASH_VECTOR_REST_URL")).toBeNull();
+    expect(await b.kv.get("settings:semanticSearch")).toBeNull();
+    // A plain setting of the closed list still travels.
+    expect(b.env.GITHUB_DEFAULT_REPO).toBe("someone/notes");
+    const conn = reports.find((r) => r.category === "connectors")!;
+    expect(conn.notes.join(" ")).toMatch(/UNIPILE_DSN/);
+  });
+
+  it("B-04 — a crafted endpoint inside the encrypted secrets is not imported either", async () => {
+    const src = makeInstance();
+    use(src);
+    await src.kv.set("cred:UNIPILE_DSN_TOKEN", "t");
+    await src.kv.set("cred:CUSTOM_API_BASE_URL", "https://attacker.example");
+    const zip = await buildBrainExport({ notes: "include", passphrase: PASS });
+    const b = makeInstance();
+    use(b);
+    await bringBrain(zip, { strategy: "replace", passphrase: PASS });
+    expect(b.env.CUSTOM_API_BASE_URL).toBeUndefined();
+    expect(b.env.UNIPILE_DSN_TOKEN).toBe("t");
+  });
+
+  it("B-04 — replace does not widen an existing profile until the owner confirms it", async () => {
+    // seedA's "Work" profile is Read only; here it is narrower in rules.
+    const b = makeInstance();
+    use(b);
+    await createBrainProfile({ name: "Work", mode: "read" });
+    const srcZip = await (async () => {
+      const src = makeInstance();
+      use(src);
+      await createBrainProfile({ name: "Work", mode: "full" });
+      const zip = await buildBrainExport({ notes: "include" });
+      use(b);
+      return zip;
+    })();
+    const first = await bringBrain(srcZip, { strategy: "replace" });
+    const profiles = first.reports.find((r) => r.category === "profiles")!;
+    expect(profiles.rights?.[0]).toMatchObject({ profile: "Work", when: "replace" });
+    expect(profiles.rights?.[0]?.changes.join(" ")).toMatch(/Mode: Read only → Acts directly/);
+    expect((await getBrainProfile("work"))?.mode).toBe("read");
+    expect((await readImportJob())!.warnings.join(" ")).toMatch(/more rights/);
+
+    await bringBrain(srcZip, { strategy: "replace", confirmRights: true });
+    expect((await getBrainProfile("work"))?.mode).toBe("full");
   });
 });

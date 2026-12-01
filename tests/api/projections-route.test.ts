@@ -236,3 +236,34 @@ describe("COS-02 — projections", () => {
     }
   );
 });
+
+describe("A-04 — a projection follows my_context", () => {
+  it("A-04 — a client whose profile blocks my_context gets 403, not the profiles", async () => {
+    const { createBrainProfile } = await import("@/core/brain-profiles");
+    const profile = await createBrainProfile({
+      name: "No context",
+      mode: "full",
+      rules: { my_context: "blocked" },
+    });
+    await setEntry(TOKENS.hat, { label: "Laptop", access: "full", profileId: profile.id });
+    const res = await get("claude-md", TOKENS.hat);
+    expect(res.status).toBe(403);
+    const body = await res.text();
+    expect(body).toMatch(/my_context/);
+    expect(body).not.toContain("Prefers short answers");
+  });
+
+  it("A-04 — my_context turned off on the instance closes the projections", async () => {
+    const { setToolDisabled, __resetDisabledToolsCacheForTests } =
+      await import("@/core/tool-toggles");
+    await setToolDisabled("my_context", true);
+    __resetDisabledToolsCacheForTests();
+    try {
+      expect((await get("user-md", TOKENS.legacy)).status).toBe(403);
+    } finally {
+      await setToolDisabled("my_context", false);
+      __resetDisabledToolsCacheForTests();
+    }
+    expect((await get("user-md", TOKENS.legacy)).status).toBe(200);
+  });
+});

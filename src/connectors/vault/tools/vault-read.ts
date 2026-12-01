@@ -18,6 +18,7 @@ export async function handleVaultRead(params: { path: string }) {
 
   // Parse frontmatter with js-yaml
   let frontmatter: Record<string, unknown> | null = null;
+  let unreadable = false;
   let body = file.content;
 
   if (file.content.startsWith("---")) {
@@ -26,10 +27,14 @@ export async function handleVaultRead(params: { path: string }) {
       const yamlBlock = file.content.slice(4, endIndex);
       try {
         const parsed = loadVaultYaml(yamlBlock);
-        if (parsed && typeof parsed === "object") {
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
           frontmatter = parsed as Record<string, unknown>;
+        } else if (parsed !== null && parsed !== undefined) {
+          unreadable = true;
         }
       } catch {
+        // B-03: a block that cannot be read is framed as untrusted.
+        unreadable = true;
         // Invalid YAML — return raw content without parsed frontmatter
       }
       body = file.content.slice(endIndex + 4).trimStart();
@@ -41,7 +46,15 @@ export async function handleVaultRead(params: { path: string }) {
       {
         type: "text" as const,
         text: JSON.stringify(
-          { path: file.path, name: file.name, size: file.size, sha: file.sha, frontmatter, body },
+          {
+            path: file.path,
+            name: file.name,
+            size: file.size,
+            sha: file.sha,
+            frontmatter,
+            ...(unreadable ? { frontmatterUnreadable: true } : {}),
+            body,
+          },
           null,
           2
         ),

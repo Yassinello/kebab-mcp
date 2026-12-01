@@ -21,10 +21,13 @@
 import { UnipileClient } from "unipile-node-sdk";
 import { getConfig } from "@/core/config-facade";
 import { getLogger } from "@/core/logging";
+import { TenantKeyedCache, credentialFingerprint } from "@/core/tenant-cache";
 
 const log = getLogger("CONNECTOR:unipile");
 
-let client: UnipileClient | null = null;
+// F-2 (2026-11 audit): one client per tenant and credentials — a single
+// slot handed tenant A's Unipile client (DSN + token) to tenant B.
+const clients = new TenantKeyedCache<UnipileClient>(32);
 
 /**
  * Returns a memoized UnipileClient instance for this warm lambda.
@@ -53,15 +56,16 @@ function normalizeDsn(dsn: string): string {
 }
 
 export function getUnipileClient(): UnipileClient {
-  if (client) return client;
   const dsn = getConfig("UNIPILE_DSN");
   const token = getConfig("UNIPILE_TOKEN");
   if (!dsn || !token) {
     throw new Error("UNIPILE_DSN and UNIPILE_TOKEN must be set");
   }
-  client = new UnipileClient(normalizeDsn(dsn), token);
-  log.info("UnipileClient initialized");
-  return client;
+  return clients.getOrCreate([credentialFingerprint(dsn, token)], () => {
+    const created = new UnipileClient(normalizeDsn(dsn), token);
+    log.info("UnipileClient initialized");
+    return created;
+  });
 }
 
 /**
@@ -71,7 +75,7 @@ export function getUnipileClient(): UnipileClient {
  * in src/core/credential-store.ts:171. Never call from production code.
  */
 export function __resetUnipileClientForTests(): void {
-  client = null;
+  clients.clear();
 }
 
 /**

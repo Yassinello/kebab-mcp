@@ -70,6 +70,24 @@ export function parseNoteFrontmatter(content: string): Record<string, unknown> |
   return null;
 }
 
+/**
+ * B-03: whether the note opens a frontmatter block this parser cannot read
+ * as a mapping (bad YAML, anchors or aliases, a list, a scalar, too large).
+ * Such a note cannot prove where it comes from, so it is framed as
+ * untrusted (see `noteAgent`).
+ */
+export function hasUnreadableFrontmatter(content: string): boolean {
+  const split = splitFrontmatter(content);
+  if (!split) return false;
+  try {
+    const parsed = loadVaultYaml(split.block);
+    if (parsed === null || parsed === undefined) return false;
+    return typeof parsed !== "object" || Array.isArray(parsed);
+  } catch {
+    return true;
+  }
+}
+
 /** Provenance of a whole note (content including its frontmatter). */
 export function noteProvenance(content: string): Provenance {
   return provenanceOf(parseNoteFrontmatter(content));
@@ -141,14 +159,29 @@ export function setFrontmatterFields(content: string, fields: Record<string, str
     body = `\n\n${content}`;
   }
   const next = { ...current, ...fields };
+  // B-03: `noRefs` — a value seen twice is written twice, never as an
+  // anchor and alias that `loadVaultYaml` refuses on the next read.
   const yamlStr = yaml
-    .dump(next, { lineWidth: -1, quotingType: '"', forceQuotes: false })
+    .dump(next, { lineWidth: -1, quotingType: '"', forceQuotes: false, noRefs: true })
     .trimEnd();
   return `---\n${yamlStr}\n---${body}`;
 }
 
-/** AGT-08: the `agent:` label of a note written by an Asks first client, or `null`. */
+/** Label given to a note whose frontmatter cannot be read (B-03). */
+export const UNREADABLE_FRONTMATTER_AGENT = "unknown (unreadable frontmatter)";
+
+/**
+ * AGT-08: the `agent:` label of a note written by an Asks first client, or
+ * `null`. B-03 (2026-11 audit): a note whose frontmatter block cannot be
+ * read gets `UNREADABLE_FRONTMATTER_AGENT` — it might be an agent's note
+ * that lost its label, so it is framed as untrusted by default.
+ */
 export function noteAgent(content: string): string | null {
+  if (hasUnreadableFrontmatter(content)) return UNREADABLE_FRONTMATTER_AGENT;
   const v = parseNoteFrontmatter(content)?.agent;
-  return typeof v === "string" && v.trim() ? v : null;
+  if (typeof v === "string") return v.trim() ? v : null;
+  // Any other non-empty value (a number, a list…) still marks an agent's note.
+  if (v === null || v === undefined || v === false) return null;
+  const text = typeof v === "object" ? JSON.stringify(v) : String(v);
+  return text.trim() ? text : null;
 }

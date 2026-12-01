@@ -211,4 +211,7 @@ export const vaultConnector: ConnectorManifest = {
   // Phase 50 / MCP-01: expose every .md file as an MCP resource
   // under the `vault://<path>` URI scheme. See src/core/resources.ts.
   resources: vaultResources,
+  // A-04: `vault://` lists and reads notes — only for a caller that may
+  // call vault_list and vault_read directly (read zones still apply).
+  channelGates: { resources: ["vault_list", "vault_read"] },
 };

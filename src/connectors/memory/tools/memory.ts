@@ -146,7 +146,7 @@ export async function handleMemoryRemember(args: {
   const line = format.formatObservation({ category, text, tags, source, date });
   const replaces = args.replaces ?? null;
 
-  const vault = getCallerVaultBackend();
+  const vault = getCallerVaultBackend({ owner: "memory" });
   // PRP-03 / Profiles v3: propose instead of writing (Asks first, or a
   // Needs approval rule for this tool).
   const assist = shouldPropose("memory_remember", getCallerMeta());
@@ -421,7 +421,7 @@ export async function handleMemoryForget(args: { id: string }): Promise<ToolResu
   if (!format.isFactId(id)) {
     return errorResult("invalid_id", "A fact id is 8 hexadecimal characters (from memory_recall).");
   }
-  const vault = getCallerVaultBackend();
+  const vault = getCallerVaultBackend({ owner: "memory" });
   try {
     const hit = await findFact(vault, id);
     if (!hit) {

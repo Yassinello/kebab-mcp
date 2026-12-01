@@ -646,3 +646,32 @@ describe("AGT-06a — suspension and expiry, on every route that accepts an MCP 
     expect((await bundle(TOKENS.assist)).status).toBe(200);
   });
 });
+
+describe("A-04 — the skills bundle follows the skills library tools", () => {
+  it("A-04 — a profile that blocks skill_load gets 403 on /api/skills/bundle", async () => {
+    // Written as stored (the registry is mocked in this suite).
+    const profile = {
+      id: "no-skills",
+      name: "No skills",
+      mode: "full",
+      rules: { skill_load: "blocked" },
+      tools: null,
+      connectors: null,
+      accounts: {},
+      skillTags: null,
+      contextDocs: [],
+      vaultRead: null,
+      vaultWrite: null,
+      budgets: null,
+      approvalTtlSeconds: null,
+      origin: "owner",
+      createdAt: AT,
+      updatedAt: AT,
+    };
+    await kv.set(`brainprofile:${profile.id}`, JSON.stringify(profile));
+    await setEntry(TOKENS.full, { access: "full", profileId: profile.id });
+    const res = await bundle(TOKENS.full);
+    expect(res.status).toBe(403);
+    expect(await res.text()).toMatch(/skill_load/);
+  });
+});

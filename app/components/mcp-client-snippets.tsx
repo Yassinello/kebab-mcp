@@ -63,7 +63,9 @@ export function McpClientSnippets({
 
   const url = `${baseUrl}/api/mcp`;
   const tokenForSnippet = token ?? "<YOUR_TOKEN>";
-  const urlWithToken = `${url}?token=${encodeURIComponent(tokenForSnippet)}`;
+  // A-08: the MCP endpoint takes the key in an Authorization header only
+  // (a key in the URL ends up in access logs).
+  const headerLine = `Authorization: Bearer ${tokenForSnippet}`;
 
   const desktopConfigSnippet = JSON.stringify(
     {
@@ -85,7 +87,8 @@ export function McpClientSnippets({
     {
       mcpServers: {
         [PRODUCT.slug]: {
-          url: urlWithToken,
+          url,
+          headers: { Authorization: `Bearer ${tokenForSnippet}` },
         },
       },
     },
@@ -107,7 +110,7 @@ export function McpClientSnippets({
           ? claudeCodeSnippet
           : client === "cursor"
             ? cursorSnippet
-            : urlWithToken;
+            : `${url}\n${headerLine}`;
 
   const copy = async () => {
     try {
@@ -286,10 +289,12 @@ function HelpText({
 
   return (
     <p className={klass}>
-      For ChatGPT desktop, n8n, Continue, or any other MCP client: paste this URL (token embedded in
-      the query string). Clients that support custom headers can use the base URL{" "}
-      <code className={codeKlass}>{baseUrl}</code> with{" "}
-      <code className={codeKlass}>Authorization: Bearer &lt;token&gt;</code>.
+      For n8n, Continue, or any other MCP client: the server URL{" "}
+      <code className={codeKlass}>{baseUrl}</code>, with the key in the header{" "}
+      <code className={codeKlass}>Authorization: Bearer &lt;token&gt;</code>. A key in the URL (
+      <code className={codeKlass}>?token=</code>) is refused. A client that cannot set headers can
+      go through <code className={codeKlass}>npx mcp-remote {baseUrl} --header</code>, or sign in
+      with OAuth when it supports it.
     </p>
   );
 }

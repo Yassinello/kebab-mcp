@@ -6,8 +6,9 @@
  * the switch, and the dependencies of the copy between storages.
  *
  * Used by `/api/admin/vault/storage` (admin, browser session for writes).
- * Secrets never leave the server: the GitHub token goes to the credential
- * store and is only ever reported as "set".
+ * The GitHub token goes to the credential store and is only ever reported
+ * as "set" (it leaves the server only in a `.dbrain` export with "Include
+ * secrets", encrypted with the owner's passphrase).
  */
 import { getContextKVStore } from "@/core/request-context";
 import { fetchWithTimeout } from "@/core/fetch-utils";
