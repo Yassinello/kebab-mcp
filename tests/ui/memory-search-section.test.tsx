@@ -407,4 +407,135 @@ describe("Memory → Search (MSR-07)", () => {
       expect(screen.getByRole("button", { name: `What is “${term}”?` })).toBeInTheDocument();
     }
   });
+
+  it("built in: one switch with a short notice, no keys; on → first indexing", async () => {
+    const builtin = {
+      available: true,
+      probe: null,
+      health: null,
+      healthError: null,
+      capacity: 10_000,
+    };
+    let state = semanticState({
+      settings: { enabled: false, provider: "redis", acceptedAt: null },
+      defaultProvider: "redis",
+      builtin,
+    });
+    const calls = stub((url, init) => {
+      if (url.startsWith("/api/admin/vault/semantic")) {
+        if (init?.method === "POST") {
+          state = semanticState({
+            settings: { enabled: true, provider: "redis", acceptedAt: new Date().toISOString() },
+            builtin: {
+              ...builtin,
+              probe: { ok: true, reason: null, message: null, at: new Date().toISOString() },
+              health: { exists: true, documents: 12, pending: 0, hybrid: true },
+            },
+            vector: {
+              ...LEXICAL,
+              notes: 120,
+              provider: "redis",
+              model: "OpenAI",
+              etaMs: 0,
+              quota: { used: 12, budget: 9000, day: "2026-11-30" },
+              lastError: null,
+              full: false,
+              capacity: 10_000,
+            },
+          });
+          return json({ ok: true });
+        }
+        return json(state);
+      }
+      if (url.startsWith("/api/admin/vault/vector-reindex")) {
+        return json({ ok: true, progress: { finished: true, done: 120, total: 120 } });
+      }
+      return undefined;
+    });
+    render(<MemorySearchSection />);
+    const sw = await screen.findByRole("switch", { name: "Understand meaning, not just words" });
+    expect(sw).toHaveAttribute("aria-checked", "false");
+    expect(sw).toHaveAccessibleDescription(/sent to Upstash and OpenAI/);
+    // No connection form in sight: the advanced options stay folded.
+    expect(screen.getByTestId("advanced-meaning")).not.toHaveAttribute("open");
+    fireEvent.click(sw);
+    await waitFor(() =>
+      expect(screen.getByRole("switch", { name: /Understand meaning/ })).toHaveAttribute(
+        "aria-checked",
+        "true"
+      )
+    );
+    expect(calls.find((c) => c.method === "POST")!.body).toEqual({
+      action: "enable",
+      provider: "redis",
+      accept: true,
+    });
+    await waitFor(() =>
+      expect(calls.some((c) => c.url === "/api/admin/vault/vector-reindex")).toBe(true)
+    );
+    expect(await screen.findByTestId("builtin-health")).toHaveTextContent(
+      "12 of 10,000 passages stored"
+    );
+  });
+
+  it("built in, not available on this database: the reason, Check again, advanced open", async () => {
+    stub((url) =>
+      url.startsWith("/api/admin/vault/semantic")
+        ? json(
+            semanticState({
+              settings: { enabled: false, provider: "redis", acceptedAt: null },
+              builtin: {
+                available: true,
+                probe: {
+                  ok: false,
+                  reason: "no-hybrid",
+                  message: "Your Upstash Redis database has Redis Search, but not its fields.",
+                  at: new Date().toISOString(),
+                },
+                health: null,
+                healthError: null,
+                capacity: 10_000,
+              },
+            })
+          )
+        : undefined
+    );
+    render(<MemorySearchSection />);
+    const box = await screen.findByTestId("builtin-unavailable");
+    expect(box).toHaveTextContent("has Redis Search, but not its fields");
+    expect(within(box).getByRole("button", { name: "Check again" })).toBeEnabled();
+    expect(screen.getByTestId("advanced-meaning")).toHaveAttribute("open");
+    expect(screen.getByLabelText("Upstash Vector")).toBeInTheDocument();
+  });
+
+  it("built in, full: the meaning index says so in plain words", async () => {
+    stub((url) =>
+      url.startsWith("/api/admin/vault/semantic")
+        ? json(
+            semanticState({
+              settings: { enabled: true, provider: "redis", acceptedAt: new Date().toISOString() },
+              vector: {
+                ...LEXICAL,
+                state: "building",
+                notes: 3000,
+                passages: 10_000,
+                provider: "redis",
+                model: "OpenAI",
+                etaMs: null,
+                quota: { used: 0, budget: 9000, day: "2026-11-30" },
+                lastError: "The meaning index is full: the Upstash plan holds no more passages.",
+                full: true,
+                capacity: 10_000,
+                job: { phase: "read", done: 3000, total: 3500, finished: false },
+              },
+            })
+          )
+        : undefined
+    );
+    render(<MemorySearchSection />);
+    const card = await screen.findByTestId("meaning-index");
+    expect(within(card).getByText("Full")).toBeInTheDocument();
+    expect(card).toHaveTextContent("10000 of 10,000");
+    expect(card).toHaveTextContent(/index is full/);
+  });
 });

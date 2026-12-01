@@ -10,10 +10,9 @@ const URL_EXAMPLE = "https://your-doggybrain.vercel.app/api/mcp";
 const COSTS = [
   { what: "Doggybrain", plan: "Free and open source (AGPL-3.0)", cost: "Free" },
   { what: "Vercel", plan: "Hobby plan, for personal use", cost: "Free" },
-  { what: "Upstash Redis", plan: "Free plan, created with the deploy", cost: "Free" },
   {
-    what: "Upstash Vector",
-    plan: "Optional, for search by meaning; Doggybrain stays under the free plan’s daily limit",
+    what: "Upstash Redis",
+    plan: "Free plan, created with the deploy; also runs the optional search by meaning (about 10,000 passages free)",
     cost: "Free",
   },
   {

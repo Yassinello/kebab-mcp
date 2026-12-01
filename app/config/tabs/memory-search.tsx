@@ -6,10 +6,17 @@
  * - Which search is active (Keywords, or Keywords + meaning), its provider,
  *   what is indexed (notes, passages, last sync), indexing progress with an
  *   estimated time left, and the Reindex buttons.
- * - Search by meaning is opt-in (owner decision 2): the credentials form
- *   (secrets are never shown again), the index check, and the notice that
- *   says which service receives the text, when, and what it keeps — the
- *   switch only turns on once it is accepted.
+ * - Search by meaning is opt-in (owner decision 2). By default it is built
+ *   in: one switch, "Understand meaning, not just words", next to a short
+ *   notice (the text goes to Upstash and OpenAI) — turning it on creates
+ *   the search index in the instance's own Upstash Redis, checks that the
+ *   database can search by meaning (a plain-English reason when it cannot)
+ *   and starts the first indexing. No console, key or redeploy.
+ * - Advanced (Upstash Vector, Cloudflare Workers AI): the credentials form
+ *   (secrets are never shown again), the index check, and the full notice
+ *   that says which service receives the text, when, and what it keeps —
+ *   the button only turns on once it is accepted. Open by default when the
+ *   built-in option is not available here.
  * - "Test a search": the first results and which engine found each one, or
  *   "Nothing relevant found" with the weak leads (keywords + meaning), or
  *   the results flagged low confidence (keywords only).
@@ -33,7 +40,8 @@ import { StatusBadge, type BadgeTone } from "../../components/list-rows";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { formatRelativeTime } from "@/core/relative-time";
 
-type Provider = "upstash" | "workers-ai";
+type Provider = "redis" | "upstash" | "workers-ai";
+type AdvancedProvider = Exclude<Provider, "redis">;
 
 interface Progress {
   phase: string;
@@ -59,6 +67,17 @@ interface VectorStatus extends LexicalStatus {
   etaMs: number | null;
   quota: { used: number; budget: number; day: string };
   lastError: string | null;
+  full?: boolean;
+  capacity?: number | null;
+}
+
+interface BuiltinState {
+  /** This instance's KV is Upstash Redis. */
+  available: boolean;
+  probe: { ok: boolean; reason: string | null; message: string | null; at: string } | null;
+  health: { exists: boolean; documents: number; pending: number; hybrid: boolean | null } | null;
+  healthError: string | null;
+  capacity: number;
 }
 
 interface EvalMetrics {
@@ -89,7 +108,9 @@ interface SemanticState {
   ok: boolean;
   settings: { enabled: boolean; provider: Provider; acceptedAt: string | null };
   credentials: { upstash: boolean; workersAi: boolean };
+  builtin?: BuiltinState;
   index: {
+    provider?: Provider;
     ok: boolean;
     problem: string | null;
     model: string | null;
@@ -125,8 +146,16 @@ const PROVIDERS: Record<
   Provider,
   { name: string; short: string; who: string; when: string; keeps: string }
 > = {
+  redis: {
+    name: "Built in",
+    short: "Built in (Upstash Redis Search · OpenAI text-embedding-3)",
+    who: "Upstash, which stores the search data in this instance's own Upstash Redis database, and OpenAI, which Upstash asks to compute the meaning.",
+    when: "Each passage of your notes when it is indexed (once, and again when the note changes), and the words of every search you or your AI clients make.",
+    keeps:
+      "OpenAI does not train on this text and keeps it up to 30 days for abuse monitoring. Your Upstash Redis database keeps the passages and their paths until you turn this off with “delete the stored data”.",
+  },
   upstash: {
-    name: "Upstash (recommended)",
+    name: "Upstash Vector",
     short: "Upstash · OpenAI text-embedding-3-small",
     who: "Upstash, which stores the search data in your own Upstash Vector database, and OpenAI, which Upstash asks to compute the meaning (model text-embedding-3-small).",
     when: "Each passage of your notes when it is indexed (once, and again when the note changes), and the words of every search you or your AI clients make.",
@@ -142,6 +171,10 @@ const PROVIDERS: Record<
       "Cloudflare states that it keeps neither the text nor the results and does not train on them. Upstash keeps only numbers, note paths and section titles, until you delete them.",
   },
 };
+
+/** The short notice next to the built-in switch. */
+export const BUILTIN_NOTICE =
+  "Your notes' text is sent to Upstash and OpenAI to compute their meaning. Nothing else is sent, and there is nothing to set up.";
 
 async function call<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, {
@@ -219,7 +252,9 @@ export const TERMS = {
     "Your notes cut into short pieces (a section or a few paragraphs). Search finds the passage that answers, not only the note.",
   sync: "The last time the index was compared with your notes. Notes changed outside Doggybrain (in Obsidian, on GitHub) are picked up at the next check — at most an hour later, or now with “Check for changed notes”.",
   provider:
-    "The outside service that turns each passage into numbers describing its meaning. Only needed for search by meaning.",
+    "The outside service that turns each passage into numbers describing its meaning. Built in, it is Upstash (with OpenAI), in the database this instance already uses; the advanced options use a service you set up yourself.",
+  meaning:
+    "Each passage is turned into numbers that describe what it says, so a question finds it even with other words or in another language. Built in, Upstash computes them in the database this instance already uses.",
   strictness:
     "How close in meaning a note must be to count as an answer, from 0 to 1. Higher means fewer but surer results.",
 } as const;
@@ -255,8 +290,9 @@ function HowSearchWorks({ meaningOn }: { meaningOn: boolean }) {
               Meaning index · {meaningOn ? "on" : "off, optional"}
             </p>
             <p className="mt-1">
-              Finds notes that say the same thing in other words or another language. Needs an
-              outside service, which receives the text of your notes.
+              Finds notes that say the same thing in other words or another language. Built in: one
+              switch below, nothing to set up. Upstash and OpenAI receive the text of your notes to
+              compute their meaning.
             </p>
           </div>
         </div>
@@ -332,7 +368,7 @@ export function MemorySearchSection() {
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [provider, setProvider] = useState<Provider>("upstash");
+  const [provider, setProvider] = useState<AdvancedProvider>("upstash");
   const [creds, setCreds] = useState({ url: "", token: "", cfAccount: "", cfToken: "" });
   const [accepted, setAccepted] = useState(false);
   const [forget, setForget] = useState(false);
@@ -364,12 +400,12 @@ export function MemorySearchSection() {
       setBusy("vector");
       try {
         for (let i = 0; i < 40 && mounted.current; i++) {
-          const r = await call<{ progress: Progress & { pausedUntil?: number } }>(
+          const r = await call<{ progress: Progress & { pausedUntil?: number; full?: boolean } }>(
             "/api/admin/vault/vector-reindex",
             { method: "POST", body: JSON.stringify({ restart: restart && i === 0 }) }
           );
           await load();
-          if (r.progress.finished || r.progress.pausedUntil) break;
+          if (r.progress.finished || r.progress.pausedUntil || r.progress.full) break;
         }
       } catch (err) {
         setError(err instanceof Error ? err.message : "Indexing stopped.");
@@ -461,7 +497,7 @@ export function MemorySearchSection() {
     // fire-and-forget OK: errors are shown in the section.
     void (async () => {
       const d = await load();
-      if (d) setProvider(d.settings.provider);
+      if (d && d.settings.provider !== "redis") setProvider(d.settings.provider);
       // UX 2026-11: opening this screen builds the keywords index when it is
       // not built yet (or continues the build), and checks for changed notes
       // when the last check is over an hour old.
@@ -508,6 +544,33 @@ export function MemorySearchSection() {
     }
     const ok = await post({ action: "credentials", vars }, "credentials", "Saved.");
     if (ok) setCreds({ url: "", token: "", cfAccount: "", cfToken: "" });
+  };
+
+  /**
+   * Built in: Upstash computes the meaning in the background after each
+   * write; while writes are pending, refresh the figures now and then.
+   */
+  const pending = state?.builtin?.health?.pending ?? 0;
+  useEffect(() => {
+    if (pending <= 0) return;
+    const t = setTimeout(() => {
+      // fire-and-forget OK: errors are shown in the section.
+      void load();
+    }, 4000);
+    return () => clearTimeout(t);
+  }, [pending, state, load]);
+
+  const enableBuiltin = async () => {
+    const ok = await post(
+      { action: "enable", provider: "redis", accept: true },
+      "enable",
+      "Search by meaning is on. Your notes are being indexed."
+    );
+    if (ok) await continueIndexing();
+  };
+
+  const checkBuiltin = async () => {
+    await post({ action: "probe" }, "probe", "Checked.");
   };
 
   const enable = async () => {
@@ -590,7 +653,16 @@ export function MemorySearchSection() {
   const needsCf = provider === "workers-ai";
   const credsReady = credentials.upstash && (!needsCf || credentials.workersAi);
   const indexProblem =
-    state.index && !state.index.ok && settings.provider === provider ? state.index.problem : null;
+    state.index && !state.index.ok && (state.index.provider ?? settings.provider) === provider
+      ? state.index.problem
+      : null;
+  const builtin = state.builtin;
+  const builtinOn = on && settings.provider === "redis";
+  const advancedOn = on && settings.provider !== "redis";
+  const probeFailed = builtin?.probe && !builtin.probe.ok ? builtin.probe : null;
+  const builtinProblem =
+    builtinOn && state.index?.provider === "redis" && !state.index.ok ? state.index.problem : null;
+  const showAdvanced = !builtin?.available || Boolean(probeFailed) || advancedOn;
   const eta = formatEta(vector?.etaMs ?? null);
   const paused = vector?.job?.pausedUntil;
   const lexicalJob = lexical.job;
@@ -621,13 +693,15 @@ export function MemorySearchSection() {
         : "warn";
   const vectorLabel = !vector
     ? "Off"
-    : vector.lastError
-      ? "Problem"
-      : vector.state === "ready"
-        ? "Ready"
-        : paused
-          ? "Paused"
-          : "Building";
+    : vector.full
+      ? "Full"
+      : vector.lastError
+        ? "Problem"
+        : vector.state === "ready"
+          ? "Ready"
+          : paused
+            ? "Paused"
+            : "Building";
 
   return (
     <div className="space-y-6" data-testid="memory-search">
@@ -782,7 +856,11 @@ export function MemorySearchSection() {
                   />
                   <Stat
                     label="Passages"
-                    value={String(vector.passages)}
+                    value={
+                      vector.capacity
+                        ? `${vector.passages} of ${vector.capacity.toLocaleString("en")}`
+                        : String(vector.passages)
+                    }
                     tip={<InfoTip term="Passages">{TERMS.passages}</InfoTip>}
                   />
                   <Stat label="Last update" value={when(vector.syncedAt)} />
@@ -791,7 +869,7 @@ export function MemorySearchSection() {
                     value={`${vector.quota.used} of ${vector.quota.budget}`}
                   />
                 </dl>
-                {vector.state !== "ready" && (
+                {vector.state !== "ready" && !vector.full && (
                   <>
                     <ProgressBar
                       done={vector.notes}
@@ -801,7 +879,7 @@ export function MemorySearchSection() {
                     />
                     <p className="text-xs text-text-dim">
                       {paused
-                        ? `Paused for today (the free plan allows ${vector.quota.budget} updates a day); it continues on its own${eta ? `, ${eta} left` : ""}.`
+                        ? `Paused for today (the daily budget of ${vector.quota.budget} updates is used); it continues on its own${eta ? `, ${eta} left` : ""}.`
                         : eta
                           ? `Indexing: ${eta} left while this page is open. Searches already use what is indexed.`
                           : "Indexing…"}
@@ -937,206 +1015,330 @@ export function MemorySearchSection() {
         )}
       </section>
 
-      {/* Search by meaning: provider, credentials, notice */}
+      {/* Search by meaning: built in (one switch), or an advanced provider */}
       <section
         aria-labelledby="search-meaning"
         className="border border-border rounded-lg p-4 space-y-3"
       >
         <h2 id="search-meaning" className="text-base font-semibold">
           Search by meaning
+          <InfoTip term="Search by meaning">{TERMS.meaning}</InfoTip>
         </h2>
-        {on ? (
-          <div className="space-y-2">
-            <p className="text-sm text-text-dim">
-              On, with {PROVIDERS[settings.provider].short}. {PROVIDERS[settings.provider].keeps}
-            </p>
-            <label className="flex items-start gap-2 text-xs text-text-dim">
-              <input
-                type="checkbox"
-                checked={forget}
-                onChange={(e) => setForget(e.target.checked)}
-                className="mt-0.5"
-              />
-              <span>Also delete the data stored in the vector database</span>
-            </label>
-            <button
-              type="button"
-              onClick={() => void disable()}
-              disabled={busy !== null}
-              className="text-xs font-medium px-3 py-1.5 rounded-md border border-border hover:bg-bg-muted disabled:opacity-60"
-            >
-              Turn off
-            </button>
-          </div>
-        ) : (
-          <>
-            <p className="text-sm text-text-dim">
-              Off. Your notes stay on this instance: only the keywords index is used.
-            </p>
-            <fieldset className="space-y-1">
-              <legend className="text-xs font-medium text-text-dim">
-                Provider
-                <InfoTip term="Provider">{TERMS.provider}</InfoTip>
-              </legend>
-              {(Object.keys(PROVIDERS) as Provider[]).map((id) => (
-                <label key={id} className="flex items-start gap-2 text-sm">
-                  <input
-                    type="radio"
-                    name="search-provider"
-                    value={id}
-                    checked={provider === id}
-                    onChange={() => setProvider(id)}
-                    className="mt-1"
-                  />
-                  <span>{PROVIDERS[id].name}</span>
-                </label>
-              ))}
-            </fieldset>
-          </>
-        )}
 
-        <details className="rounded-md border border-border p-3" open={!on && !credsReady}>
-          <summary className="text-sm font-medium cursor-pointer">
-            Connection {credsReady ? "· saved" : "· needed"}
-          </summary>
-          <div className="mt-2 space-y-2 text-xs text-text-dim">
-            <p>
-              Create a free vector database at upstash.com (Vector → Create index). For{" "}
-              {provider === "upstash" ? (
-                <>
-                  Upstash, choose the embedding model <strong>openai/text-embedding-3-small</strong>{" "}
-                  (dense, cosine).
-                </>
-              ) : (
-                <>
-                  Cloudflare, choose <strong>no embedding model</strong>, dimension{" "}
-                  <strong>1024</strong>, metric <strong>cosine</strong>; then create a Cloudflare
-                  API token with the “Workers AI” permission.
-                </>
-              )}{" "}
-              Copy the REST URL and token from the index page. Saved values are never shown again.
-            </p>
-            {indexProblem && (
-              <p className="text-orange-dark" role="status">
-                {indexProblem}
+        {builtin?.available && (
+          <div className="space-y-2" data-testid="builtin-meaning">
+            <div className="flex items-start gap-3">
+              <button
+                type="button"
+                role="switch"
+                aria-checked={builtinOn}
+                aria-labelledby="builtin-switch-label"
+                aria-describedby="builtin-notice"
+                onClick={() => void (builtinOn ? disable() : enableBuiltin())}
+                disabled={busy !== null || advancedOn}
+                className={`relative mt-0.5 inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors disabled:opacity-60 ${
+                  builtinOn ? "border-accent bg-accent" : "border-border bg-bg-muted"
+                }`}
+              >
+                <span
+                  aria-hidden="true"
+                  className={`inline-block h-4 w-4 rounded-full bg-white shadow transition-transform ${
+                    builtinOn ? "translate-x-6" : "translate-x-1"
+                  }`}
+                />
+              </button>
+              <div className="min-w-0 space-y-1">
+                <p id="builtin-switch-label" className="text-sm font-medium text-text">
+                  Understand meaning, not just words
+                </p>
+                <p id="builtin-notice" className="text-xs text-text-dim">
+                  {BUILTIN_NOTICE}
+                </p>
+              </div>
+            </div>
+            {busy === "enable" && (
+              <p className="text-xs text-text-dim" role="status">
+                Checking that your Upstash database can understand meaning, then preparing the
+                index…
               </p>
             )}
-            <form
-              onSubmit={(e) => void saveCredentials(e)}
-              className="grid grid-cols-1 gap-2 sm:grid-cols-2"
-            >
-              <label className="space-y-1 min-w-0">
-                <span className="block">
-                  Upstash Vector REST URL {credentials.upstash && "(saved)"}
-                </span>
-                <input
-                  type="url"
-                  value={creds.url}
-                  onChange={(e) => setCreds({ ...creds, url: e.target.value })}
-                  placeholder="https://…upstash.io"
-                  autoComplete="off"
-                  className="w-full bg-bg-muted border border-border rounded-md px-2 py-1.5 text-sm"
-                />
-              </label>
-              <label className="space-y-1 min-w-0">
-                <span className="block">
-                  Upstash Vector REST token {credentials.upstash && "(saved)"}
-                </span>
-                <input
-                  type="password"
-                  value={creds.token}
-                  onChange={(e) => setCreds({ ...creds, token: e.target.value })}
-                  autoComplete="new-password"
-                  className="w-full bg-bg-muted border border-border rounded-md px-2 py-1.5 text-sm"
-                />
-              </label>
-              {needsCf && (
-                <>
+            {advancedOn && (
+              <p className="text-xs text-text-muted">
+                Search by meaning uses {PROVIDERS[settings.provider].name} (advanced, below). Turn
+                it off there to use the built-in one.
+              </p>
+            )}
+            {builtinOn && (
+              <>
+                <p className="text-xs text-text-muted" data-testid="builtin-health">
+                  Built in, in your Upstash Redis
+                  {builtin.health
+                    ? ` · ${builtin.health.documents} of ${builtin.capacity.toLocaleString("en")} passages stored`
+                    : ""}
+                  {builtin.health && builtin.health.pending > 0
+                    ? ` · Upstash is computing the meaning of ${builtin.health.pending} more`
+                    : ""}
+                  .
+                </p>
+                {builtinProblem && (
+                  <p className="text-xs text-orange-dark" role="status">
+                    {builtinProblem}
+                  </p>
+                )}
+                {builtin.healthError && (
+                  <p className="text-xs text-orange-dark" role="status">
+                    Upstash Redis did not answer the health check: {builtin.healthError}
+                  </p>
+                )}
+                <label className="flex items-start gap-2 text-xs text-text-dim">
+                  <input
+                    type="checkbox"
+                    checked={forget}
+                    onChange={(e) => setForget(e.target.checked)}
+                    className="mt-0.5"
+                  />
+                  <span>When I turn it off, also delete the stored data</span>
+                </label>
+              </>
+            )}
+            {probeFailed && !on && (
+              <div
+                className="rounded-md border border-orange/40 bg-orange-bg p-3 space-y-2"
+                data-testid="builtin-unavailable"
+              >
+                <p className="text-xs text-text" role="status">
+                  <span className="font-medium">Not available on this database: </span>
+                  {probeFailed.message}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void checkBuiltin()}
+                  disabled={busy !== null}
+                  className={BTN}
+                >
+                  {busy === "probe" ? "Checking…" : "Check again"}
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {!builtin?.available && !advancedOn && (
+          <p className="text-sm text-text-dim" data-testid="builtin-absent">
+            Off. Your notes stay on this instance: only the keywords index is used.
+            {builtin
+              ? " Built-in search by meaning needs the Upstash Redis database that Vercel creates with Doggybrain; this instance keeps its data in a local file. You can use one of the options below instead."
+              : ""}
+          </p>
+        )}
+
+        <details
+          className="rounded-md border border-border p-3 space-y-3"
+          open={showAdvanced}
+          data-testid="advanced-meaning"
+        >
+          <summary className="text-sm font-medium cursor-pointer">
+            Advanced: use another provider
+          </summary>
+          <div className="mt-3 space-y-3">
+            {advancedOn ? (
+              <div className="space-y-2">
+                <p className="text-sm text-text-dim">
+                  On, with {PROVIDERS[settings.provider].short}.{" "}
+                  {PROVIDERS[settings.provider].keeps}
+                </p>
+                <label className="flex items-start gap-2 text-xs text-text-dim">
+                  <input
+                    type="checkbox"
+                    checked={forget}
+                    onChange={(e) => setForget(e.target.checked)}
+                    className="mt-0.5"
+                  />
+                  <span>Also delete the data stored in the vector database</span>
+                </label>
+                <button
+                  type="button"
+                  onClick={() => void disable()}
+                  disabled={busy !== null}
+                  className="text-xs font-medium px-3 py-1.5 rounded-md border border-border hover:bg-bg-muted disabled:opacity-60"
+                >
+                  Turn off
+                </button>
+              </div>
+            ) : (
+              <>
+                <p className="text-xs text-text-dim">
+                  For owners who prefer their own vector database: an Upstash Vector index, or
+                  Cloudflare Workers AI. Each needs an account and keys pasted below.
+                </p>
+                <fieldset className="space-y-1">
+                  <legend className="text-xs font-medium text-text-dim">
+                    Provider
+                    <InfoTip term="Provider">{TERMS.provider}</InfoTip>
+                  </legend>
+                  {(["upstash", "workers-ai"] as const).map((id) => (
+                    <label key={id} className="flex items-start gap-2 text-sm">
+                      <input
+                        type="radio"
+                        name="search-provider"
+                        value={id}
+                        checked={provider === id}
+                        onChange={() => setProvider(id)}
+                        disabled={builtinOn}
+                        className="mt-1"
+                      />
+                      <span>{PROVIDERS[id].name}</span>
+                    </label>
+                  ))}
+                </fieldset>
+              </>
+            )}
+
+            <details className="rounded-md border border-border p-3" open={!on && !credsReady}>
+              <summary className="text-sm font-medium cursor-pointer">
+                Connection {credsReady ? "· saved" : "· needed"}
+              </summary>
+              <div className="mt-2 space-y-2 text-xs text-text-dim">
+                <p>
+                  Create a free vector database at upstash.com (Vector → Create index). For{" "}
+                  {provider === "upstash" ? (
+                    <>
+                      Upstash, choose the embedding model{" "}
+                      <strong>openai/text-embedding-3-small</strong> (dense, cosine).
+                    </>
+                  ) : (
+                    <>
+                      Cloudflare, choose <strong>no embedding model</strong>, dimension{" "}
+                      <strong>1024</strong>, metric <strong>cosine</strong>; then create a
+                      Cloudflare API token with the “Workers AI” permission.
+                    </>
+                  )}{" "}
+                  Copy the REST URL and token from the index page. Saved values are never shown
+                  again.
+                </p>
+                {indexProblem && (
+                  <p className="text-orange-dark" role="status">
+                    {indexProblem}
+                  </p>
+                )}
+                <form
+                  onSubmit={(e) => void saveCredentials(e)}
+                  className="grid grid-cols-1 gap-2 sm:grid-cols-2"
+                >
                   <label className="space-y-1 min-w-0">
                     <span className="block">
-                      Cloudflare account ID {credentials.workersAi && "(saved)"}
+                      Upstash Vector REST URL {credentials.upstash && "(saved)"}
                     </span>
                     <input
-                      type="text"
-                      value={creds.cfAccount}
-                      onChange={(e) => setCreds({ ...creds, cfAccount: e.target.value })}
+                      type="url"
+                      value={creds.url}
+                      onChange={(e) => setCreds({ ...creds, url: e.target.value })}
+                      placeholder="https://…upstash.io"
                       autoComplete="off"
                       className="w-full bg-bg-muted border border-border rounded-md px-2 py-1.5 text-sm"
                     />
                   </label>
                   <label className="space-y-1 min-w-0">
                     <span className="block">
-                      Cloudflare API token {credentials.workersAi && "(saved)"}
+                      Upstash Vector REST token {credentials.upstash && "(saved)"}
                     </span>
                     <input
                       type="password"
-                      value={creds.cfToken}
-                      onChange={(e) => setCreds({ ...creds, cfToken: e.target.value })}
+                      value={creds.token}
+                      onChange={(e) => setCreds({ ...creds, token: e.target.value })}
                       autoComplete="new-password"
                       className="w-full bg-bg-muted border border-border rounded-md px-2 py-1.5 text-sm"
                     />
                   </label>
-                </>
-              )}
-              <div className="sm:col-span-2">
-                <button
-                  type="submit"
-                  disabled={busy !== null}
-                  className="text-xs font-medium px-3 py-1.5 rounded-md border border-border hover:bg-bg-muted disabled:opacity-60"
-                >
-                  {busy === "credentials" ? "Saving…" : "Save"}
-                </button>
+                  {needsCf && (
+                    <>
+                      <label className="space-y-1 min-w-0">
+                        <span className="block">
+                          Cloudflare account ID {credentials.workersAi && "(saved)"}
+                        </span>
+                        <input
+                          type="text"
+                          value={creds.cfAccount}
+                          onChange={(e) => setCreds({ ...creds, cfAccount: e.target.value })}
+                          autoComplete="off"
+                          className="w-full bg-bg-muted border border-border rounded-md px-2 py-1.5 text-sm"
+                        />
+                      </label>
+                      <label className="space-y-1 min-w-0">
+                        <span className="block">
+                          Cloudflare API token {credentials.workersAi && "(saved)"}
+                        </span>
+                        <input
+                          type="password"
+                          value={creds.cfToken}
+                          onChange={(e) => setCreds({ ...creds, cfToken: e.target.value })}
+                          autoComplete="new-password"
+                          className="w-full bg-bg-muted border border-border rounded-md px-2 py-1.5 text-sm"
+                        />
+                      </label>
+                    </>
+                  )}
+                  <div className="sm:col-span-2">
+                    <button
+                      type="submit"
+                      disabled={busy !== null}
+                      className="text-xs font-medium px-3 py-1.5 rounded-md border border-border hover:bg-bg-muted disabled:opacity-60"
+                    >
+                      {busy === "credentials" ? "Saving…" : "Save"}
+                    </button>
+                  </div>
+                </form>
               </div>
-            </form>
-          </div>
-        </details>
+            </details>
 
-        {!on && (
-          <div
-            className="rounded-md border border-accent/30 bg-accent/5 p-3 space-y-2"
-            data-testid="semantic-notice"
-          >
-            <h3 className="text-sm font-medium">
-              Before you turn it on: what leaves this instance
-            </h3>
-            <dl className="space-y-1 text-xs text-text-dim">
-              <div>
-                <dt className="inline font-medium text-text">Who receives the text: </dt>
-                <dd className="inline">{p.who}</dd>
+            {!on && (
+              <div
+                className="rounded-md border border-accent/30 bg-accent/5 p-3 space-y-2"
+                data-testid="semantic-notice"
+              >
+                <h3 className="text-sm font-medium">
+                  Before you turn it on: what leaves this instance
+                </h3>
+                <dl className="space-y-1 text-xs text-text-dim">
+                  <div>
+                    <dt className="inline font-medium text-text">Who receives the text: </dt>
+                    <dd className="inline">{p.who}</dd>
+                  </div>
+                  <div>
+                    <dt className="inline font-medium text-text">When: </dt>
+                    <dd className="inline">{p.when}</dd>
+                  </div>
+                  <div>
+                    <dt className="inline font-medium text-text">What they keep: </dt>
+                    <dd className="inline">{p.keeps}</dd>
+                  </div>
+                </dl>
+                <label className="flex items-start gap-2 text-xs">
+                  <input
+                    type="checkbox"
+                    checked={accepted}
+                    onChange={(e) => setAccepted(e.target.checked)}
+                    className="mt-0.5"
+                  />
+                  <span>
+                    I understand that the text of my notes and searches is sent to these services.
+                  </span>
+                </label>
+                <button
+                  type="button"
+                  onClick={() => void enable()}
+                  disabled={!accepted || !credsReady || busy !== null}
+                  className="bg-accent text-white text-sm font-medium px-4 py-2 rounded-md hover:bg-accent/90 disabled:opacity-60"
+                >
+                  {busy === "enable" ? "Turning on…" : "Turn on search by meaning"}
+                </button>
+                {!credsReady && (
+                  <p className="text-xs text-text-muted">Save the connection above first.</p>
+                )}
               </div>
-              <div>
-                <dt className="inline font-medium text-text">When: </dt>
-                <dd className="inline">{p.when}</dd>
-              </div>
-              <div>
-                <dt className="inline font-medium text-text">What they keep: </dt>
-                <dd className="inline">{p.keeps}</dd>
-              </div>
-            </dl>
-            <label className="flex items-start gap-2 text-xs">
-              <input
-                type="checkbox"
-                checked={accepted}
-                onChange={(e) => setAccepted(e.target.checked)}
-                className="mt-0.5"
-              />
-              <span>
-                I understand that the text of my notes and searches is sent to these services.
-              </span>
-            </label>
-            <button
-              type="button"
-              onClick={() => void enable()}
-              disabled={!accepted || !credsReady || busy !== null}
-              className="bg-accent text-white text-sm font-medium px-4 py-2 rounded-md hover:bg-accent/90 disabled:opacity-60"
-            >
-              {busy === "enable" ? "Turning on…" : "Turn on search by meaning"}
-            </button>
-            {!credsReady && (
-              <p className="text-xs text-text-muted">Save the connection above first.</p>
             )}
           </div>
-        )}
+        </details>
       </section>
 
       {/* Measure */}

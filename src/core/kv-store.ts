@@ -617,11 +617,11 @@ class FilesystemKV implements KVStore {
  * its own 4xx response bodies. Logging the raw text would then leak
  * our bearer token to anywhere the exception surfaces.
  */
-function sanitizeUpstashError(text: string): string {
+function sanitizeUpstashError(text: string, max = 80): string {
   const scrubbed = text
     .replace(/authorization\s*:\s*bearer\s+[^\s,;"']+/gi, "authorization: [redacted]")
     .replace(/bearer\s+[a-z0-9._-]{8,}/gi, "Bearer [redacted]");
-  return scrubbed.slice(0, 80);
+  return scrubbed.slice(0, max);
 }
 
 /**
@@ -630,7 +630,44 @@ function sanitizeUpstashError(text: string): string {
  */
 const UPSTASH_TIMEOUT_MS = 8_000;
 
-class UpstashKV implements KVStore {
+/**
+ * Raw Redis commands over the Upstash REST API, for features that need
+ * commands the `KVStore` contract does not cover (built-in search by
+ * meaning: `SEARCH.*`, `JSON.SET`). Keys are NOT tenant-prefixed: callers
+ * scope their own keys. Only an Upstash-backed instance has one
+ * (`getRawRedis()`).
+ *
+ *   POST <url>           body ["CMD", "arg", …]        → { result } | { error }
+ *   POST <url>/pipeline  body [["CMD", …], ["CMD", …]] → [{ result } | { error }, …]
+ *
+ * Docs: https://upstash.com/docs/redis/features/restapi
+ */
+export interface RawRedis {
+  /** Host of the database (identity only — never the token). */
+  readonly host: string;
+  command(
+    cmd: ReadonlyArray<string | number>,
+    opts?: { timeoutMs?: number | undefined }
+  ): Promise<unknown>;
+  /** Several commands in one round-trip; each entry is its own result or error. */
+  pipeline(
+    cmds: ReadonlyArray<ReadonlyArray<string | number>>,
+    opts?: { timeoutMs?: number | undefined }
+  ): Promise<Array<{ result?: unknown; error?: string | undefined }>>;
+}
+
+/** A Redis error answered by Upstash (`status` null: no answer at all). */
+export class RedisCommandError extends Error {
+  constructor(
+    message: string,
+    readonly status: number | null
+  ) {
+    super(message);
+    this.name = "RedisCommandError";
+  }
+}
+
+class UpstashKV implements KVStore, RawRedis {
   kind = "upstash" as const;
   private url: string;
   private token: string;
@@ -638,6 +675,87 @@ class UpstashKV implements KVStore {
   constructor(url: string, token: string) {
     this.url = url.replace(/\/$/, "");
     this.token = token;
+  }
+
+  get host(): string {
+    try {
+      return new URL(this.url).host;
+    } catch {
+      return "upstash";
+    }
+  }
+
+  private async rest(
+    path: string,
+    body: unknown,
+    label: string,
+    timeoutMs: number
+  ): Promise<unknown> {
+    let res: Response;
+    try {
+      res = await fetch(`${this.url}${path}`, {
+        signal: AbortSignal.timeout(timeoutMs),
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${this.token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(body),
+      });
+    } catch (err) {
+      const timeout = err instanceof Error && err.name === "TimeoutError";
+      throw new RedisCommandError(
+        timeout
+          ? `Upstash Redis did not answer in time (${label})`
+          : "Upstash Redis could not be reached",
+        null
+      );
+    }
+    const json = (await res.json().catch(() => null)) as unknown;
+    if (!res.ok) {
+      const msg =
+        json && typeof json === "object" && typeof (json as { error?: unknown }).error === "string"
+          ? (json as { error: string }).error
+          : res.statusText;
+      throw new RedisCommandError(sanitizeUpstashError(msg || "request failed", 300), res.status);
+    }
+    return json;
+  }
+
+  async command(
+    cmd: ReadonlyArray<string | number>,
+    opts?: { timeoutMs?: number | undefined }
+  ): Promise<unknown> {
+    const label = String(cmd[0] ?? "");
+    const json = (await this.rest("", cmd, label, opts?.timeoutMs ?? UPSTASH_TIMEOUT_MS)) as {
+      result?: unknown;
+      error?: string;
+    } | null;
+    if (json && typeof json.error === "string") {
+      throw new RedisCommandError(sanitizeUpstashError(json.error, 300), 400);
+    }
+    return json?.result ?? null;
+  }
+
+  async pipeline(
+    cmds: ReadonlyArray<ReadonlyArray<string | number>>,
+    opts?: { timeoutMs?: number | undefined }
+  ): Promise<Array<{ result?: unknown; error?: string | undefined }>> {
+    if (cmds.length === 0) return [];
+    const json = await this.rest(
+      "/pipeline",
+      cmds,
+      "pipeline",
+      opts?.timeoutMs ?? UPSTASH_TIMEOUT_MS
+    );
+    if (!Array.isArray(json) || json.length !== cmds.length) {
+      throw new RedisCommandError("Upstash pipeline returned an unexpected answer", null);
+    }
+    return (json as Array<{ result?: unknown; error?: unknown }>).map((r) =>
+      typeof r?.error === "string"
+        ? { error: sanitizeUpstashError(r.error, 300) }
+        : { result: r?.result ?? null }
+    );
   }
 
   private async call(command: (string | number)[]): Promise<unknown> {
@@ -930,6 +1048,21 @@ function buildKVStore(): KVStore {
   // to point at a unique temp file per test, preventing cross-test state leak).
   const kvPath = process.env.MYMCP_KV_PATH?.trim();
   return new FilesystemKV(kvPath || path.resolve(process.cwd(), "data", "kv.json"));
+}
+
+/**
+ * The raw Redis command channel of this instance's own Upstash Redis, or
+ * null when the KV is not Upstash (file KV, local or Docker without
+ * Upstash). Not tenant-scoped.
+ */
+export function getRawRedis(): RawRedis | null {
+  getKVStore();
+  return cachedBase instanceof UpstashKV ? cachedBase : null;
+}
+
+/** A raw command channel on an explicit Upstash database (tests, scripts). */
+export function createUpstashRawRedis(url: string, token: string): RawRedis {
+  return new UpstashKV(url, token);
 }
 
 export function getKVStore(): KVStore {

@@ -64,8 +64,9 @@ const PARTS = [
       <>
         A <b>keywords index</b>, always on, kept in the database: every note cut into passages.
         Optionally a <b>meaning index</b>, so a question finds notes that say the same thing in
-        other words or another language: in Upstash Vector (its hosted embedding model) or with
-        Cloudflare Workers AI. Off until you turn it on.
+        other words or another language: built into that same database (Upstash computes the meaning
+        with OpenAI), or, as advanced options, Upstash Vector or Cloudflare Workers AI. Off until
+        you flip one switch.
       </>
     ),
   },
@@ -106,7 +107,7 @@ const LEAVES = [
   {
     who: "Upstash and OpenAI, or Cloudflare",
     what: "The passages of your notes, and the words of each search.",
-    when: "Only if you turn on search by meaning. The screen names the service first.",
+    when: "Only if you turn on search by meaning. The switch names the services first.",
   },
   {
     who: "GitHub or Google Drive",
