@@ -448,7 +448,9 @@ export async function hydrateCredentialsFromKV(): Promise<void> {
       migratedTenants.add(tenantKey);
       runAfterResponse(async () => {
         try {
-          const r = await encryptPlaintextCredentials(kv, box);
+          // Re-read the data key first: a warm process must not seal with a
+          // key another replica has since reset.
+          const r = await encryptPlaintextCredentials(kv, await refreshContextSecretBox(kv));
           if (r.remaining > 0) migratedTenants.delete(tenantKey);
           if (r.encrypted > 0) invalidateTenantSnapshot(tenantKey);
         } catch (err) {
@@ -533,6 +535,9 @@ export function invalidateCredentialsIfRevisionChanged(rev: string): void {
   if (prev === undefined || prev === rev) return;
   hydrationPromises.delete(key);
   hydratedSnapshots.set(key, {});
+  // The config changed elsewhere (another replica may have reset the secret
+  // store or created its data key): reload the box on next use.
+  boxPromises.delete(key);
 }
 
 /**
@@ -540,7 +545,9 @@ export function invalidateCredentialsIfRevisionChanged(rev: string): void {
  * of the storage import / migration). Values this instance cannot open are
  * left out. Never sent to a browser (S1: secrets are write-only).
  */
-export async function readAllCredentialsFromKV(): Promise<Record<string, string>> {
+export async function readAllCredentialsFromKV(
+  opts: { includeAccounts?: boolean } = {}
+): Promise<Record<string, string>> {
   const kv = getContextKVStore();
   // On Vercel without Upstash the KV is an ephemeral /tmp filesystem —
   // reading from it is useless (data doesn't survive cold starts).
@@ -557,6 +564,10 @@ export async function readAllCredentialsFromKV(): Promise<Record<string, string>
     const k = keys[i];
     if (!k) continue;
     const envKey = k.slice(CRED_PREFIX.length);
+    // Multi-account token sets (`cred:acct:<connector>:<slug>`) are JSON
+    // bundles of tokens whose names don't look secret: callers that show
+    // or export values leave them out (they have their own, token-free view).
+    if (opts.includeAccounts === false && envKey.startsWith("acct:")) continue;
     const value = values[i];
     const plain = value ? box.open(k, value) : undefined;
     if (plain) result[envKey] = plain;

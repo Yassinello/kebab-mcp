@@ -27,7 +27,7 @@ async function getHandler() {
     }
 
     // Read KV-backed credentials (takes precedence)
-    const kvCreds = await readAllCredentialsFromKV();
+    const kvCreds = await readAllCredentialsFromKV({ includeAccounts: false });
 
     // Read KV-backed settings
     const config = await getInstanceConfigAsync();

@@ -18,6 +18,7 @@ import { clearStorageModeCache } from "@/core/storage-mode";
 import { resetHydrationFlag, saveCredentialsToKV } from "@/core/credential-store";
 import { MASTER_KEY_ENV } from "@/core/secret-box";
 import { maskValue, MASKED_VALUE } from "@/core/env-store";
+import { saveAccount } from "@/core/connector-accounts";
 
 const PAT = "ghp_S1CANARYwriteonly0000000000000000000";
 const SLACK = "xoxb-S1CANARY-write-only";
@@ -54,6 +55,8 @@ beforeEach(async () => {
   process.env[MASTER_KEY_ENV] = randomBytes(32).toString("base64");
   restart();
   await saveCredentialsToKV({ GITHUB_PAT: PAT, SLACK_BOT_TOKEN: SLACK, GITHUB_REPO: "me/notes" });
+  // A multi-account token set: its JSON bundle's name does not look secret.
+  await saveAccount("slack", "acme", { SLACK_BOT_TOKEN: "xoxb-S1CANARY-account" });
   await flushKVWrites();
 });
 
@@ -111,7 +114,7 @@ describe("S1 write-only secrets", () => {
     expect(text).not.toContain("S1CANARY");
     expect(text).not.toContain(process.env[MASTER_KEY_ENV]!);
     const body = JSON.parse(text) as { state: string; sealed: number; plaintext: number };
-    expect(body).toMatchObject({ state: "on", sealed: 3, plaintext: 0 });
+    expect(body).toMatchObject({ state: "on", sealed: 4, plaintext: 0 });
   });
 
   it("without a master key the store is 'off' (flagged), and POST migrate is a no-op", async () => {

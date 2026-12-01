@@ -75,7 +75,7 @@ async function getHandler(_ctx: PipelineContext) {
     // Connectors tab rendered placeholders instead of masked dots even
     // though the connector was Active server-side. Mirror the precedence
     // used by env-export: KV creds win over env when both are set.
-    const kvCreds = await readAllCredentialsFromKV().catch(() => ({}));
+    const kvCreds = await readAllCredentialsFromKV({ includeAccounts: false }).catch(() => ({}));
     const merged: Record<string, string> = { ...vars, ...kvCreds };
     const out: Record<string, string> = {};
     for (const [k, v] of Object.entries(merged)) {
