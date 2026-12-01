@@ -29,6 +29,7 @@
  * 2 infrastructure error (server did not start, seeding failed).
  */
 import { spawn } from "node:child_process";
+import { createServer, request as httpRequest } from "node:http";
 import { randomInt } from "node:crypto";
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -132,6 +133,36 @@ function run(cmd, args, options = {}) {
   });
 }
 
+/**
+ * The conformance suite only takes a URL, and /api/mcp refuses a key in the
+ * URL (`?token=`): a local relay on 127.0.0.1 adds `Authorization: Bearer`
+ * and forwards everything else unchanged (streams included).
+ */
+function startAuthRelay(base, token) {
+  const target = new URL(base);
+  const relay = createServer((req, res) => {
+    const headers = { ...req.headers, host: target.host, authorization: `Bearer ${token}` };
+    const upstream = httpRequest(
+      { hostname: target.hostname, port: target.port, path: req.url, method: req.method, headers },
+      (up) => {
+        res.writeHead(up.statusCode ?? 502, up.headers);
+        up.pipe(res);
+      }
+    );
+    upstream.on("error", () => {
+      if (!res.headersSent) res.writeHead(502);
+      res.end();
+    });
+    req.pipe(upstream);
+  });
+  return new Promise((resolve) => {
+    relay.listen(0, "127.0.0.1", () => {
+      const { port } = /** @type {import("node:net").AddressInfo} */ (relay.address());
+      resolve({ url: `http://127.0.0.1:${port}`, close: () => relay.close() });
+    });
+  });
+}
+
 async function api(base, token, method, path, body) {
   const res = await fetch(`${base}${path}`, {
     method,
@@ -167,6 +198,7 @@ async function main() {
   const externalUrl = arg("url");
   const token = arg("token") ?? `conformance-${randomInt(1e9).toString(36)}`;
   let server = null;
+  let relay = null;
   let stopping = false;
   let base = externalUrl?.replace(/\/+$/, "");
 
@@ -207,7 +239,8 @@ async function main() {
       console.log(`[skills-conformance] seeded skill "${id}" with ${n} bundled files`);
     }
 
-    const mcpUrl = `${base}/api/mcp?token=${encodeURIComponent(token)}`;
+    relay = await startAuthRelay(base, token);
+    const mcpUrl = `${relay.url}/api/mcp`;
     const totals = {};
     const problems = [];
     for (const scenario of SCENARIOS) {
@@ -248,6 +281,7 @@ async function main() {
   } catch (err) {
     fail(2, err instanceof Error ? err.message : String(err));
   } finally {
+    if (relay) relay.close();
     stopping = true;
     if (server) server.kill("SIGTERM");
     try {
