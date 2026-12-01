@@ -388,7 +388,7 @@ export function SettingsTab({
   }
 
   return (
-    <div className="grid grid-cols-1 gap-6 md:grid-cols-[12.5rem_minmax(0,1fr)] md:gap-10">
+    <div className="grid grid-cols-1 gap-6 md:grid-cols-[11.5rem_minmax(0,1fr)] md:gap-8">
       <SectionNav current={section} developer={developer} onDeveloperChange={onDeveloperChange} />
       <section aria-labelledby="settings-section-title" className="min-w-0">
         <div className="mb-6">

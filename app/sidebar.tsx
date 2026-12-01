@@ -360,7 +360,7 @@ export function Sidebar({
     if (mobileOpen) closeRef.current?.focus();
   }, [mobileOpen]);
   const groupLabel =
-    "px-2.5 pb-1.5 text-[11px] font-bold uppercase tracking-[0.09em] text-text-muted";
+    "px-2.5 pb-1.5 pt-2.5 text-[11px] font-bold uppercase tracking-[0.09em] text-text-muted [@media(max-height:700px)]:md:pt-1";
   return (
     <aside
       id="sidebar"
@@ -488,8 +488,10 @@ function MobileTopBar({
  * outer padding or centring: a narrower reading column is a left-aligned
  * `max-w-*` inside the container, so the left edge never moves.
  */
-export const PAGE_MAIN = "min-w-0 px-4 pb-12 pt-[22px] md:px-10 md:pb-16 md:pt-10";
-export const PAGE_CONTAINER = "mx-auto w-full max-w-6xl";
+// UX 2026-12: the page starts close to the sidebar (left-aligned, not
+// centred in the free space), with a little more room on very wide screens.
+export const PAGE_MAIN = "min-w-0 px-4 pb-12 pt-[22px] md:pl-8 md:pr-10 md:pb-16 md:pt-10";
+export const PAGE_CONTAINER = "w-full max-w-6xl min-[1800px]:max-w-7xl";
 
 /** The title block of a dashboard page: title, one-line subtitle, its primary action. */
 export function PageTitle({

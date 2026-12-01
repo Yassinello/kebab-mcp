@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
-import { withAdminAuth } from "@/core/with-admin-auth";
-import type { PipelineContext } from "@/core/pipeline";
+import {
+  composeRequestPipeline,
+  rehydrateStep,
+  authStep,
+  hydrateCredentialsStep,
+  type PipelineContext,
+} from "@/core/pipeline";
 import { toMsg } from "@/core/error-utils";
 import { VaultNotFoundError } from "@/core/connector-errors";
 import { getVaultBackend, getVaultSearchEngine } from "@/connectors/vault/lib/select";
@@ -13,7 +18,7 @@ import { loadMemoryNotes } from "@/connectors/memory/lib/store";
 /**
  * 2026-11 audit (C1.3) — the dashboard's Memory page: browse, search, read
  * and delete the notes in the memory vault, through whichever backend
- * serves the vault (KV or GitHub). Admin only; read-only except DELETE.
+ * serves the vault (KV, GitHub or Google Drive). Admin only; read-only except DELETE.
  *
  * GET    /api/config/memory?view=folders              → { backend, totalNotes, totalSize, folders }
  * GET    /api/config/memory?view=subjects             → MEM-07: { subjects: [{ subject, path, facts, items }], totalFacts, truncated }
@@ -271,5 +276,13 @@ async function deleteHandler(ctx: PipelineContext): Promise<Response> {
   }
 }
 
-export const GET = withAdminAuth(getHandler);
-export const DELETE = withAdminAuth(deleteHandler);
+/**
+ * UX 2026-12: the credentials step is what makes the vault resolve to the
+ * storage in use — a GitHub repository saved in Connectors → Memory Vault
+ * (credential store) and the storage picked in Memory → Storage are only
+ * read inside it. Without it the page browsed the empty KV default and said
+ * "Nothing saved yet" while Memory → Search counted every note.
+ */
+const steps = [rehydrateStep, authStep("admin"), hydrateCredentialsStep];
+export const GET = composeRequestPipeline(steps, getHandler);
+export const DELETE = composeRequestPipeline(steps, deleteHandler);

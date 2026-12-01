@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
-import { withAdminAuth } from "@/core/with-admin-auth";
-import type { PipelineContext } from "@/core/pipeline";
+import {
+  composeRequestPipeline,
+  rehydrateStep,
+  authStep,
+  hydrateCredentialsStep,
+  type PipelineContext,
+} from "@/core/pipeline";
 import { toMsg } from "@/core/error-utils";
 import { getContextKVStore, getCurrentTenantId } from "@/core/request-context";
 import { DEFAULT_PROFILE, listProfiles } from "@/core/profiles";
@@ -338,5 +343,8 @@ async function postHandler(ctx: PipelineContext): Promise<Response> {
   return NextResponse.json({ ok: true, kebabSkillAddedAt: at });
 }
 
-export const GET = withAdminAuth(getHandler);
-export const POST = withAdminAuth(postHandler);
+// UX 2026-12: the credentials step resolves the vault to the storage in use
+// (GitHub saved in Connectors, the Memory → Storage pick) for the counts.
+const steps = [rehydrateStep, authStep("admin"), hydrateCredentialsStep];
+export const GET = composeRequestPipeline(steps, getHandler);
+export const POST = composeRequestPipeline(steps, postHandler);
