@@ -432,6 +432,13 @@ interface CategoryReport {
   notes: string[];
   /** B-04: existing profiles the file would give more rights. */
   rights?: RightsChange[];
+  /** 2026-12 review: settings that would change where the notes are stored or sent. */
+  storage?: StorageChange[];
+}
+
+interface StorageChange {
+  name: string;
+  when: "always" | "replace";
 }
 
 interface RightsChange {
@@ -667,6 +674,7 @@ export function BringYourBrain({ highlight = false }: { highlight?: boolean }) {
   const [passError, setPassError] = useState<string | null>(null);
   const [checkingPass, setCheckingPass] = useState(false);
   const [rightsOk, setRightsOk] = useState(false);
+  const [storageOk, setStorageOk] = useState(false);
   const sectionRef = useRef<HTMLElement>(null);
 
   const loadState = async () => {
@@ -696,6 +704,7 @@ export function BringYourBrain({ highlight = false }: { highlight?: boolean }) {
     setPassChecked(null);
     setPassError(null);
     setRightsOk(false);
+    setStorageOk(false);
     if (fileRef.current) fileRef.current.value = "";
   };
 
@@ -704,6 +713,7 @@ export function BringYourBrain({ highlight = false }: { highlight?: boolean }) {
     setPassChecked(null);
     setPassError(null);
     setRightsOk(false);
+    setStorageOk(false);
     if (!file) return;
     setStage({ kind: "reading" });
     try {
@@ -777,6 +787,7 @@ export function BringYourBrain({ highlight = false }: { highlight?: boolean }) {
           manifest: c.manifest,
           strategy,
           confirmRights: rightsOk,
+          confirmStorage: storageOk,
         })
       ).job;
       setStage({ kind: "importing", done: job.done.length, total, text: stepText(job.next) });
@@ -840,6 +851,15 @@ export function BringYourBrain({ highlight = false }: { highlight?: boolean }) {
       ? stage.reports
           .flatMap((r) => r.rights ?? [])
           .filter((x) => x.when === "always" || strategy === "replace")
+      : [];
+  // 2026-12 review: settings of the file that change where the notes go
+  // (secrets count once the passphrase is checked). Left out unless confirmed.
+  const storageChanges =
+    stage.kind === "preview"
+      ? [
+          ...stage.reports.flatMap((r) => r.storage ?? []),
+          ...(needsPass ? (passChecked?.storage ?? []) : []),
+        ].filter((x) => x.when === "always" || strategy === "replace")
       : [];
   const canRun =
     stage.kind === "preview" &&
@@ -976,6 +996,37 @@ export function BringYourBrain({ highlight = false }: { highlight?: boolean }) {
                   onChange={(e) => setRightsOk(e.target.checked)}
                 />
                 <span>I confirm these profiles get these rights</span>
+              </label>
+            </div>
+          )}
+
+          {storageChanges.length > 0 && (
+            <div
+              className="border border-orange/40 bg-orange-bg rounded-lg p-4 space-y-2"
+              data-testid="brain-storage"
+            >
+              <p className="text-sm font-medium text-text">
+                This file changes where your notes are stored or sent
+              </p>
+              <p className="text-xs text-text-dim">
+                These settings decide which repository, account or service receives your notes. They
+                are left out unless you confirm, especially for a file you did not export yourself.
+              </p>
+              <ul className="text-xs text-text-dim list-disc pl-5 space-y-1 break-words">
+                {storageChanges.map((x) => (
+                  <li key={x.name}>
+                    <code className="font-mono">{x.name}</code>
+                  </li>
+                ))}
+              </ul>
+              <label className="flex items-start gap-2 text-sm text-text-dim">
+                <input
+                  type="checkbox"
+                  className="mt-1"
+                  checked={storageOk}
+                  onChange={(e) => setStorageOk(e.target.checked)}
+                />
+                <span>Also apply these storage settings</span>
               </label>
             </div>
           )}

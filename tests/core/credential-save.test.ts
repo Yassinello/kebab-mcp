@@ -10,7 +10,12 @@ import os from "node:os";
 import { saveOwnerCredentials, isRuntimeSavableKey } from "@/core/credential-save";
 import { getKVStore, resetKVStoreCache } from "@/core/kv-store";
 import { clearStorageModeCache } from "@/core/storage-mode";
-import { resetHydrationFlag } from "@/core/credential-store";
+import {
+  getHydratedCredentialSnapshot,
+  hydrateCredentialsFromKV,
+  resetHydrationFlag,
+} from "@/core/credential-store";
+import { saveDashboardCredentials } from "@/connectors/vault/lib/search/credentials";
 import { getEnvStore } from "@/core/env-store";
 
 let tmpDir: string;
@@ -29,6 +34,9 @@ beforeEach(async () => {
     "VERCEL_PROJECT_ID",
     "D02_TEST_KEY",
     "MCP_AUTH_TOKEN",
+    "KEBAB_APPROVAL_MODE",
+    "KEBAB_WEBHOOK_ALLOW_UNSIGNED",
+    "SLACK_BOT_TOKEN",
   ]) {
     vi.stubEnv(k, "");
     delete process.env[k];
@@ -80,6 +88,51 @@ describe("saveOwnerCredentials (D-02)", () => {
     clearStorageModeCache();
     const res = await saveOwnerCredentials({ D02_TEST_KEY: "v" });
     expect(res).toMatchObject({ ok: false, status: 422, error: "static" });
+    expect(await envFileExists()).toBe(false);
+  });
+});
+
+describe("security settings come from the environment only (2026-12 review)", () => {
+  it("a dashboard save refuses them on the KV path", async () => {
+    const res = await saveOwnerCredentials({ KEBAB_WEBHOOK_ALLOW_UNSIGNED: "1" });
+    expect(res).toMatchObject({ ok: false, status: 422, error: "boot_only" });
+    expect(await getKVStore().get("cred:KEBAB_WEBHOOK_ALLOW_UNSIGNED")).toBeNull();
+    expect(isRuntimeSavableKey("KEBAB_APPROVAL_MODE")).toBe(false);
+    expect(isRuntimeSavableKey("CRON_SECRET")).toBe(false);
+  });
+
+  it("hydration ignores them when the store holds them anyway", async () => {
+    const kv = getKVStore();
+    await kv.set("cred:KEBAB_APPROVAL_MODE", "confirm");
+    await kv.set("cred:KEBAB_WEBHOOK_ALLOW_UNSIGNED", "1");
+    await kv.set("cred:SLACK_BOT_TOKEN", "xoxb-test");
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    await hydrateCredentialsFromKV();
+    const snap = getHydratedCredentialSnapshot();
+    expect(snap.SLACK_BOT_TOKEN).toBe("xoxb-test");
+    expect(snap.KEBAB_APPROVAL_MODE).toBeUndefined();
+    expect(snap.KEBAB_WEBHOOK_ALLOW_UNSIGNED).toBeUndefined();
+  });
+});
+
+describe("saveDashboardCredentials goes through saveOwnerCredentials (2026-12 review)", () => {
+  it("refuses what the owner write path refuses", async () => {
+    expect(await saveDashboardCredentials({ MCP_AUTH_TOKEN: "x".repeat(40) })).toMatchObject({
+      ok: false,
+      status: 400,
+    });
+    expect(await saveDashboardCredentials({ KEBAB_APPROVAL_MODE: "confirm" })).toMatchObject({
+      ok: false,
+      status: 422,
+    });
+    expect(await getKVStore().get("cred:MCP_AUTH_TOKEN")).toBeNull();
+    expect(await getKVStore().get("cred:KEBAB_APPROVAL_MODE")).toBeNull();
+  });
+
+  it("saves an ordinary key to the KV, never .env", async () => {
+    const res = await saveDashboardCredentials({ D02_TEST_KEY: "v" });
+    expect(res).toEqual({ ok: true, storage: "file" });
+    expect(await getKVStore().get("cred:D02_TEST_KEY")).toBe("v");
     expect(await envFileExists()).toBe(false);
   });
 });

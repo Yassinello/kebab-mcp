@@ -178,7 +178,10 @@ async function readRootKvValue(key: string): Promise<string | null> {
   const creds = getUpstashCreds();
   if (!creds) {
     if (process.env.VERCEL === "1") return null;
-    const kvPath = process.env.MYMCP_KV_PATH?.trim() || resolve(process.cwd(), "data", "kv.json");
+    // `turbopackIgnore`: as above, keeps the tracer from pulling the repository.
+    const kvPath =
+      process.env.MYMCP_KV_PATH?.trim() ||
+      resolve(/* turbopackIgnore: true */ process.cwd(), "data", "kv.json");
     const map = JSON.parse(await readFile(kvPath, "utf-8")) as Record<string, unknown>;
     const value = map?.[key];
     if (typeof value === "string") return value;

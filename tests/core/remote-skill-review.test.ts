@@ -34,7 +34,12 @@ vi.mock("@/core/fetch-utils", () => ({
   }),
 }));
 
-import { maybeRefreshRemote, refreshNow } from "@/connectors/skills/lib/remote-fetcher";
+import {
+  maybeRefreshRemote,
+  refreshNow,
+  REMOTE_SKILL_PENDING_TEXT,
+} from "@/connectors/skills/lib/remote-fetcher";
+import { renderSkill } from "@/connectors/skills/lib/render";
 import {
   _resetSkillsCacheForTests,
   createSkill,
@@ -105,5 +110,40 @@ describe("B-06 — remote skills are reviewed", () => {
     const next = await refreshNow(skill);
     expect(next.source.type === "remote" && next.source.cachedContent).toBe("v2: new instructions");
     expect(await listProposalEntries()).toHaveLength(0);
+  });
+
+  it("2026-12 — a remote skill with no content is never adopted from an MCP load: it waits for review", async () => {
+    const skill = await createSkill({
+      name: "Fresh",
+      description: "Never fetched",
+      content: "",
+      arguments: [],
+      toolsAllowed: [],
+      source: { type: "remote", url: URL },
+    });
+    const served1 = await maybeRefreshRemote(skill);
+    expect(served1.source.type === "remote" && served1.source.cachedContent).toBeFalsy();
+    expect(renderSkill(served1, {})).toBe(REMOTE_SKILL_PENDING_TEXT);
+    const stored = (await getSkill(skill.id))!;
+    expect(stored.source.type === "remote" && stored.source.cachedContent).toBeFalsy();
+    const pending = (await listProposalEntries()).filter((e) => e.decision === null);
+    expect(pending).toHaveLength(1);
+    expect((pending[0]!.proposal.payload as { body: string }).body).toBe("v2: new instructions");
+
+    // A second load within the TTL does not fetch nor propose again.
+    served = "v3: other";
+    await maybeRefreshRemote(stored);
+    expect((await listProposalEntries()).filter((e) => e.decision === null)).toHaveLength(1);
+
+    // Once the owner accepts it, the skill serves the reviewed content.
+    const p = pending[0]!.proposal;
+    const r = await decideProposal(p.id, {
+      decision: "accept",
+      payloadDigest: p.payloadDigest,
+      base: p.base,
+    });
+    expect(r.ok).toBe(true);
+    const accepted = (await getSkill(skill.id))!;
+    expect(renderSkill(accepted, {})).toBe("v2: new instructions");
   });
 });

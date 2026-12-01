@@ -225,7 +225,7 @@ describe("supervisor over HTTP", () => {
     expect(app.channel.state().phase).toBe("running");
     const cfgFile = JSON.parse(fs.readFileSync(path.join(dir, "claude", ".claude.json"), "utf8"));
     expect(cfgFile.hasCompletedOnboarding).toBe(true);
-    expect(cfgFile.projects[path.join(dir, "work")].hasTrustDialogAccepted).toBe(true);
+    expect(cfgFile.projects[path.join(dir, "session")].hasTrustDialogAccepted).toBe(true);
 
     // C-01: the session gets the settings file that allows the plugin's tools.
     const stateDir = path.join(dir, "claude", "channels", "telegram");
@@ -237,6 +237,8 @@ describe("supervisor over HTTP", () => {
       }
     });
     expect(seen.args).toContain(`--settings ${cfg.claudeSettingsFile}`);
+    // The session runs in its own empty folder, not in the data folder.
+    expect(fs.realpathSync(seen.cwd)).toBe(fs.realpathSync(path.join(dir, "session")));
     const rules = JSON.parse(fs.readFileSync(cfg.claudeSettingsFile, "utf8"));
     expect(rules.permissions.allow).toContain("mcp__plugin_telegram_telegram__reply");
     expect(fs.statSync(cfg.claudeSettingsFile).mode & 0o777).toBe(0o600);

@@ -16,7 +16,7 @@ vi.mock("@/core/request-context", async (orig) => ({
 
 const { authStep } = await import("@/core/pipeline/auth-step");
 const { composeRequestPipeline } = await import("@/core/pipeline");
-const { CRON_JOBS, getCronStatuses, UNSIGNED_MIN_INTERVAL_SECONDS } =
+const { CRON_JOBS, getCronStatuses, UNSIGNED_MIN_INTERVAL_SECONDS, __resetCronThrottlesForTests } =
   await import("@/core/cron-status");
 
 const VERCEL_CRON_UA = { "user-agent": "vercel-cron/1.0" };
@@ -30,6 +30,7 @@ function pipelineReturning(body: unknown, status = 200) {
 describe("cron jobs (D-07)", () => {
   beforeEach(() => {
     mem.reset();
+    __resetCronThrottlesForTests();
     vi.stubEnv("CRON_SECRET", "");
     vi.stubEnv("VERCEL", "1");
   });
@@ -93,7 +94,37 @@ describe("cron jobs (D-07)", () => {
     const statuses = await getCronStatuses();
     const upd = statuses.find((s) => s.name === "update-check");
     expect(upd?.state).toBe("failing");
-    expect(upd?.lastRun?.reason).toBe("unauthorized");
+    expect(upd?.lastRun).toBeNull();
+    expect(upd?.lastRefusal?.reason).toBe("unauthorized");
+  });
+
+  it("2026-12: a refused (possibly forged) call never overwrites the real last run", async () => {
+    vi.stubEnv("CRON_SECRET", "s3cret-value");
+    await pipelineReturning({ ok: true })(
+      new Request("https://x.vercel.app/api/cron/health", {
+        headers: { authorization: "Bearer s3cret-value" },
+      })
+    );
+    const forged = await pipelineReturning({ ok: true })(
+      new Request("https://x.vercel.app/api/cron/health", {
+        headers: { ...VERCEL_CRON_UA, authorization: "Bearer nope" },
+      })
+    );
+    expect(forged.status).toBe(401);
+    const health = (await getCronStatuses()).find((s) => s.name === "health");
+    expect(health?.state).toBe("ok");
+    expect(health?.lastRun?.auth).toBe("secret");
+    expect(health?.lastRefusal?.reason).toBe("unauthorized");
+  });
+
+  it("2026-12: repeated calls on a taken unsigned slot do not hit the KV each time", async () => {
+    const run = pipelineReturning({ ok: true });
+    const call = () =>
+      run(new Request("https://x.vercel.app/api/cron/health", { headers: VERCEL_CRON_UA }));
+    expect((await call()).status).toBe(200);
+    const setNx = vi.spyOn(mem.kv, "setIfNotExists");
+    for (let i = 0; i < 5; i++) expect((await call()).status).toBe(429);
+    expect(setNx).toHaveBeenCalledTimes(1);
   });
 
   it("a signed run records the job's own outcome; normal reasons are not failures", async () => {

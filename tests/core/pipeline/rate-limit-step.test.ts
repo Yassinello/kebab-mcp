@@ -124,9 +124,10 @@ describe("rateLimitStep (PIPE-03 + PIPE-04)", () => {
     expect(r2.status).toBe(429);
   });
 
-  it("A-05: self-hosted, keyFrom 'ip' uses the socket address Next puts in x-forwarded-for", async () => {
+  it("A-05: self-hosted behind a declared proxy, keyFrom 'ip' keys on the address the proxy saw", async () => {
     process.env.MYMCP_RATE_LIMIT_ENABLED = "true";
     process.env.MYMCP_RATE_LIMIT_RPM = "1";
+    process.env.KEBAB_TRUSTED_PROXY_HOPS = "1";
     delete process.env.VERCEL;
 
     const step = rateLimitStep({ scope: "webhook", keyFrom: "ip" });
@@ -137,30 +138,54 @@ describe("rateLimitStep (PIPE-03 + PIPE-04)", () => {
       );
     expect((await from("203.0.113.1")).status).toBe(200);
     expect((await from("203.0.113.1")).status).toBe(429);
-    // Another caller has its own bucket (before: every caller shared "unknown").
+    // Another caller has its own bucket.
     expect((await from("203.0.113.2")).status).toBe(200);
   });
 
+  it("self-hosted without KEBAB_TRUSTED_PROXY_HOPS: a client-chosen x-forwarded-for does not buy a fresh bucket", async () => {
+    process.env.MYMCP_RATE_LIMIT_ENABLED = "true";
+    process.env.MYMCP_RATE_LIMIT_RPM = "1";
+    delete process.env.VERCEL;
+    delete process.env.KEBAB_TRUSTED_PROXY_HOPS;
+
+    const step = rateLimitStep({ scope: "webhook", keyFrom: "ip" });
+    const pipeline = composeRequestPipeline([step], async () => new Response("ok"));
+    const from = (xff: string) =>
+      pipeline(
+        new Request("https://test.local/api/webhook/x", { headers: { "x-forwarded-for": xff } })
+      );
+    expect((await from("203.0.113.1")).status).toBe(200);
+    // A directly exposed server cannot tell a forged header from Next's own.
+    expect((await from("203.0.113.2")).status).toBe(429);
+  });
+
   it("A-05: getClientIP honours KEBAB_TRUSTED_PROXY_HOPS and never trusts client-written entries", async () => {
-    const { getClientIP } = await import("@/core/request-utils");
+    const { getClientIP, UNATTRIBUTED_CLIENT } = await import("@/core/request-utils");
     delete process.env.VERCEL;
     const r = (xff: string) =>
       new Request("https://t.local/", { headers: { "x-forwarded-for": xff } });
-    // Default (1 hop): the rightmost entry — socket address, or what one proxy saw.
-    expect(getClientIP(r("198.51.100.7"))).toBe("198.51.100.7");
-    expect(getClientIP(r("6.6.6.6, 198.51.100.7"))).toBe("198.51.100.7");
-    // CDN + reverse proxy: the entry written by the outermost trusted proxy.
-    process.env.KEBAB_TRUSTED_PROXY_HOPS = "2";
+    // Not declared: the header is never trusted off Vercel.
+    expect(getClientIP(r("198.51.100.7"))).toBe(UNATTRIBUTED_CLIENT);
+    expect(getClientIP(r("6.6.6.6, 198.51.100.7"))).toBe(UNATTRIBUTED_CLIENT);
+    process.env.KEBAB_TRUSTED_PROXY_HOPS = "1";
     try {
+      // One reverse proxy: the rightmost entry is the address it saw.
+      expect(getClientIP(r("198.51.100.7"))).toBe("198.51.100.7");
+      expect(getClientIP(r("6.6.6.6, 198.51.100.7"))).toBe("198.51.100.7");
+      // CDN + reverse proxy: the entry written by the outermost trusted proxy.
+      process.env.KEBAB_TRUSTED_PROXY_HOPS = "2";
       expect(getClientIP(r("6.6.6.6, 198.51.100.7, 10.0.0.2"))).toBe("198.51.100.7");
       expect(getClientIP(r("198.51.100.7"))).toBe("198.51.100.7");
+      // Invalid values count as unset.
+      process.env.KEBAB_TRUSTED_PROXY_HOPS = "0";
+      expect(getClientIP(r("198.51.100.7"))).toBe(UNATTRIBUTED_CLIENT);
     } finally {
       delete process.env.KEBAB_TRUSTED_PROXY_HOPS;
     }
     // Vercel: the platform writes the leftmost entry.
     process.env.VERCEL = "1";
     expect(getClientIP(r("1.2.3.4, 10.0.0.1"))).toBe("1.2.3.4");
-    expect(getClientIP(new Request("https://t.local/"))).toBe("unknown");
+    expect(getClientIP(new Request("https://t.local/"))).toBe(UNATTRIBUTED_CLIENT);
   });
 
   it("counts every message of a JSON-RPC batch (countJsonRpcBatch)", async () => {

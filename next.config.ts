@@ -57,6 +57,8 @@ const TRACE_EXCLUDES = [
   ".env",
   ".env.*",
   "data/**",
+  "backups/**",
+  "**/*.dbrain",
   "tests/**",
   "runner/**",
   "coverage/**",

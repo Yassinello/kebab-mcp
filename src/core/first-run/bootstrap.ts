@@ -116,6 +116,9 @@ export const KV_INITIALIZED_KEY = "mymcp:firstrun:initialized";
 /** A-03: the instance-generated setup code (see setup-proof.ts). */
 export const SETUP_CODE_KV_KEY = "mymcp:firstrun:setup-code";
 
+/** Instance-wide counter of wrong setup proofs (setup-proof.ts checkSetupProof). */
+export const SETUP_FAILURES_KV_KEY = "mymcp:firstrun:setup-failures";
+
 /** KV prefixes of durable owner data (devices, credentials, settings, vault, profiles…). */
 const DATA_PREFIXES = [
   "devices:",

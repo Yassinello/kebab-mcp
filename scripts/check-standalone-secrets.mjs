@@ -12,7 +12,9 @@
  * Refused, anywhere under `dir` (node_modules excluded):
  *   - `.env` and `.env.*` files, except `.env.example`
  *   - a `data/` directory holding files (the filesystem KV, `kv.json`)
+ *   - a `backups/` directory holding files (local backups)
  *   - `kv.json` anywhere
+ *   - `*.dbrain` files anywhere (a brain export: notes, settings, secrets)
  * An empty `data/` directory is allowed: the image creates `/app/data` as
  * the mount point of its volume.
  *
@@ -61,11 +63,16 @@ function walk(dir) {
         offending.push(`${relative(root, full) || full}/ (instance data)`);
         continue;
       }
+      if (e.name === "backups" && hasFiles(full)) {
+        offending.push(`${relative(root, full) || full}/ (backups)`);
+        continue;
+      }
       walk(full);
     } else if (e.isFile() || e.isSymbolicLink()) {
       const isEnv = e.name === ".env" || (e.name.startsWith(".env.") && e.name !== ".env.example");
       if (isEnv) offending.push(`${relative(root, full)} (environment file)`);
       else if (e.name === "kv.json") offending.push(`${relative(root, full)} (filesystem KV)`);
+      else if (e.name.endsWith(".dbrain")) offending.push(`${relative(root, full)} (brain export)`);
     }
   }
 }
@@ -86,4 +93,4 @@ if (offending.length > 0) {
   );
   process.exit(1);
 }
-console.log(`[check-standalone-secrets] ${root}: no .env file, no instance data.`);
+console.log(`[check-standalone-secrets] ${root}: no .env file, no instance data, no backups.`);

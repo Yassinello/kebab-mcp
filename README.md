@@ -245,6 +245,8 @@ npm install && npm run dev
 
 Docker runs in production mode, where the dashboard refuses the MCP token: set `ADMIN_AUTH_TOKEN` to a second value (your admin key), or set `KEBAB_ADMIN_TOKEN_FALLBACK=1` to reuse `MCP_AUTH_TOKEN` for the dashboard. Without either, `/config` answers "Admin auth misconfigured".
 
+Reachable from the internet? Put a reverse proxy (Caddy, nginx, Traefik) in front of the container and set `KEBAB_TRUSTED_PROXY_HOPS=1` in `.env`, so per-IP rate limits (first-run claim, OAuth, webhooks) see the real client. Without it the server ignores `X-Forwarded-For`, which a client reaching it directly could write, and all anonymous callers share one bucket ([docs/HOSTING.md](docs/HOSTING.md#client-ip-and-reverse-proxies-kebab_trusted_proxy_hops)). Choose a `KEBAB_SETUP_TOKEN` of at least 12 characters, or read the setup code from `docker compose logs`: `/welcome` asks for it before anyone can claim the instance.
+
 Dashboard at `http://localhost:3000/config?token=<your-admin-key>`, MCP endpoint at `http://localhost:3000/api/mcp`.
 
 See [`.env.example`](.env.example) for every env var. Connectors auto-activate when their credentials are present — no toggling needed.

@@ -199,6 +199,8 @@ function WelcomeShellBody({
         <SetupProofPanel
           source={claimHook.setupSource ?? "log"}
           rejected={claimHook.setupRejected}
+          locked={claimHook.setupLocked}
+          setupTokenTooShort={claimHook.setupTokenTooShort}
           onSubmit={claimHook.submitSetup}
         />
         <RecoveryFooter />

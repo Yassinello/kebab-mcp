@@ -16,7 +16,8 @@
  * Key derivation conventions (documented for Phase 42 authors):
  *   - `keyFrom: 'token'`    → `ctx.tokenId ?? extractToken(request) ?? 'unknown'`
  *                             Used by: MCP transport (per-token-per-tenant)
- *   - `keyFrom: 'ip'`       → left-most `x-forwarded-for` value → `x-real-ip` → 'unknown'
+ *   - `keyFrom: 'ip'`       → `getClientIP` (Vercel: left-most `x-forwarded-for`; elsewhere
+ *                             only with `KEBAB_TRUSTED_PROXY_HOPS`, else one shared bucket)
  *                             Used by: webhook/[name], welcome/claim (anonymous)
  *   - `keyFrom: 'cronSecretTokenId'` → sha256-first-8 of `process.env.CRON_SECRET`
  *                             Used by: cron/health (per-deployment rate)

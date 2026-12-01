@@ -109,6 +109,9 @@ const ALLOWLIST: readonly string[] = [
   // and FIRST_RUN_COOKIE_NAME that are cross-version contract literals.
   "src/core/first-run/claim.ts",
   "src/core/first-run/bootstrap.ts",
+  // 2026-12 review: security settings must also be refused under their
+  // legacy MYMCP_* spelling (the config alias still reads them).
+  "src/core/credential-names.ts",
   // SEC-02 (2026-11 audit): backup redaction must match the legacy
   // `mymcp:firstrun:*` KV key prefix (signing secret, bootstrap token).
   "src/core/backup.ts",

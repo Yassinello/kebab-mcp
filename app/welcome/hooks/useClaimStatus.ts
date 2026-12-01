@@ -37,6 +37,10 @@ export interface UseClaimStatusResult {
   setupSource: SetupProofSource | null;
   /** True when the last proof sent was refused. */
   setupRejected: boolean;
+  /** True while the instance refuses every proof after too many wrong ones. */
+  setupLocked: boolean;
+  /** True when KEBAB_SETUP_TOKEN is set but too short, hence ignored. */
+  setupTokenTooShort: boolean;
   /** Retry the claim with a setup password / code typed by the owner. */
   submitSetup: (code: string) => void;
 }
@@ -49,6 +53,8 @@ export function useClaimStatus(initialClaim: ClaimStatus = "loading"): UseClaimS
   const [setupSource, setSetupSource] = useState<SetupProofSource | null>(null);
   const [setupCode, setSetupCode] = useState<string | null>(null);
   const [setupRejected, setSetupRejected] = useState(false);
+  const [setupLocked, setSetupLocked] = useState(false);
+  const [setupTokenTooShort, setSetupTokenTooShort] = useState(false);
 
   const submitSetup = useCallback((code: string) => {
     setSetupCode(code.trim());
@@ -65,12 +71,9 @@ export function useClaimStatus(initialClaim: ClaimStatus = "loading"): UseClaimS
 
     (async () => {
       try {
-        // A-03: the setup proof typed on the page, else `/welcome?setup=…`.
-        const setup =
-          setupCode ||
-          (typeof window !== "undefined"
-            ? new URLSearchParams(window.location.search).get("setup")
-            : null);
+        // A-03: the setup proof typed on the page, sent in a header only —
+        // never read from or put in the URL (logs, history).
+        const setup = setupCode;
         const res = await fetch("/api/welcome/claim", {
           method: "POST",
           signal: controller.signal,
@@ -81,11 +84,15 @@ export function useClaimStatus(initialClaim: ClaimStatus = "loading"): UseClaimS
           status?: ClaimStatus;
           error?: string;
           source?: SetupProofSource;
+          locked?: boolean;
+          setupTokenTooShort?: boolean;
         };
         if (cancelled) return;
         if (data.status === "setup-token-required") {
           setSetupSource(data.source === "env" ? "env" : "log");
-          setSetupRejected(Boolean(setup));
+          setSetupLocked(Boolean(data.locked));
+          setSetupRejected(Boolean(setup) && !data.locked);
+          setSetupTokenTooShort(Boolean(data.setupTokenTooShort));
           setClaim("setup-token-required");
           setError(null);
           return;
@@ -114,5 +121,14 @@ export function useClaimStatus(initialClaim: ClaimStatus = "loading"): UseClaimS
     };
   }, [fetchNonce, setupCode]);
 
-  return { claim, error, refetch, setupSource, setupRejected, submitSetup };
+  return {
+    claim,
+    error,
+    refetch,
+    setupSource,
+    setupRejected,
+    setupLocked,
+    setupTokenTooShort,
+    submitSetup,
+  };
 }

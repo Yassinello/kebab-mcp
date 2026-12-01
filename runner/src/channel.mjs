@@ -33,15 +33,49 @@ export const DEFAULT_RESTART_POLICY = Object.freeze({
   screenWindowMs: 120_000,
 });
 
+/** True when `a` is `b` or one contains the other. */
+function overlaps(a, b) {
+  const rel = path.relative(a, b);
+  const back = path.relative(b, a);
+  const inside = (r) => r === "" || (!r.startsWith("..") && !path.isAbsolute(r));
+  return inside(rel) || inside(back);
+}
+
+/**
+ * The channel session's working directory (cfg.sessionDir): created mode
+ * 700, emptied at every start, and refused when it overlaps a folder that
+ * holds state (Claude Code's config and login, the Telegram token and
+ * allowlist, HOME, the data folder's other contents). Claude Code's
+ * built-in read tools may read their working directory without a rule:
+ * there is nothing to read there.
+ */
+export function prepareSessionDir(cfg) {
+  const dir = cfg.sessionDir;
+  for (const other of [cfg.homeDir, cfg.workDir, cfg.claudeConfigDir, cfg.telegramStateDir]) {
+    if (overlaps(dir, other)) {
+      throw new Error(`The session folder ${dir} overlaps ${other}; refusing to start.`);
+    }
+  }
+  if (path.resolve(dir) === path.resolve(cfg.dataDir)) {
+    throw new Error(`The session folder cannot be the data folder (${dir}).`);
+  }
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  fs.chmodSync(dir, 0o700);
+  for (const entry of fs.readdirSync(dir)) {
+    fs.rmSync(path.join(dir, entry), { recursive: true, force: true });
+  }
+}
+
 /**
  * Pre-accept the first-run screens, the way the chief-of-staff kit does:
- * onboarding done, the work folder trusted. Keeps whatever Claude Code
+ * onboarding done, the session folder trusted. Keeps whatever Claude Code
  * wrote in the file.
  */
 export function prepareClaudeState(cfg) {
   for (const dir of [cfg.homeDir, cfg.workDir, cfg.claudeConfigDir]) {
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   }
+  prepareSessionDir(cfg);
   const file = path.join(cfg.claudeConfigDir, ".claude.json");
   let state = {};
   try {
@@ -54,8 +88,8 @@ export function prepareClaudeState(cfg) {
   }
   state.hasCompletedOnboarding = true;
   state.projects = state.projects && typeof state.projects === "object" ? state.projects : {};
-  state.projects[cfg.workDir] = {
-    ...(state.projects[cfg.workDir] ?? {}),
+  state.projects[cfg.sessionDir] = {
+    ...(state.projects[cfg.sessionDir] ?? {}),
     hasTrustDialogAccepted: true,
   };
   const tmp = `${file}.runner.tmp`;

@@ -9,11 +9,13 @@
  *   inspect  { manifest, path?, content?, passphrase? }  checks the manifest,
  *            then one file against its checksum → what it would add, keep
  *            or change here. Writes nothing.
- *   start    { manifest, strategy: "keep" | "replace", confirmRights? }
+ *   start    { manifest, strategy: "keep" | "replace", confirmRights?, confirmStorage? }
  *            starts (or resumes, same file) the import job. A profile of
  *            the file that gives an existing profile's clients more rights
  *            (the inspect report's `rights`) is written only with
- *            `confirmRights: true` (B-04).
+ *            `confirmRights: true` (B-04). A setting that changes where
+ *            the notes are stored or sent (the report's `storage`) is
+ *            written only with `confirmStorage: true` (2026-12 review).
  *   apply    { path, content, passphrase?, skip? }  applies the next file.
  *   step                                              rebuilds the search index.
  *   cancel                                            forgets the job (what is
@@ -139,6 +141,8 @@ async function postHandler(ctx: PipelineContext): Promise<Response> {
         // B-04: the owner confirmed the rights the file's profiles add.
         const job = await startImport(body.manifest, strategy, {
           confirmRights: body.confirmRights === true,
+          // 2026-12 review: the owner confirmed the storage changes of the file.
+          confirmStorage: body.confirmStorage === true,
         });
         return Response.json({ ok: true, job: publicJob(job) }, { headers: NO_STORE });
       }

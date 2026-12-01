@@ -24,6 +24,7 @@ import { getContextKVStore, getCurrentTenantId } from "./request-context";
 import { hasUpstashCreds } from "./upstash-env";
 import { getConfig } from "./config-facade";
 import { toMsg } from "./error-utils";
+import { isProtectedConfigName } from "./credential-names";
 
 export const CRED_PREFIX = "cred:";
 
@@ -198,6 +199,7 @@ export async function hydrateCredentialsFromKV(): Promise<void> {
       if (!k) continue;
       const envKey = k.slice(CRED_PREFIX.length);
       const value = values[i];
+      if (!isHydratableCredentialName(envKey)) continue;
       // Don't overwrite existing env vars — boot env takes precedence.
       if (value && !getConfig(envKey)) {
         snapshot[envKey] = value;
@@ -218,6 +220,17 @@ export async function hydrateCredentialsFromKV(): Promise<void> {
   });
   hydrationPromises.set(tenantKey, promise);
   return promise;
+}
+
+/**
+ * 2026-12 review: whether a `cred:<name>` value may enter the snapshot.
+ * Security and storage settings (credential-names.ts) come from the host's
+ * environment only — a value of the store never turns a check off.
+ */
+function isHydratableCredentialName(name: string): boolean {
+  if (!isProtectedConfigName(name)) return true;
+  console.warn(`[Doggybrain] Ignored cred:${name} in the store: set it in the environment.`);
+  return false;
 }
 
 /**

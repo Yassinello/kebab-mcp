@@ -5,6 +5,9 @@ import { PRODUCT } from "@/core/constants/brand";
 import { BUTTON } from "../../components/buttons";
 import type { SetupProofSource } from "../hooks/useClaimStatus";
 
+/** Mirrors MIN_SETUP_TOKEN_LENGTH (src/core/first-run/setup-proof.ts, server-only). */
+const MIN_SETUP_TOKEN_LENGTH = 12;
+
 /**
  * SetupProofPanel — A-03 (2026-11 audit).
  *
@@ -16,10 +19,16 @@ import type { SetupProofSource } from "../hooks/useClaimStatus";
 export function SetupProofPanel({
   source,
   rejected,
+  locked = false,
+  setupTokenTooShort = false,
   onSubmit,
 }: {
   source: SetupProofSource;
   rejected: boolean;
+  /** Too many wrong attempts: the instance refuses every proof for a while. */
+  locked?: boolean;
+  /** KEBAB_SETUP_TOKEN is set but too short, so the setup code is used instead. */
+  setupTokenTooShort?: boolean;
   onSubmit: (code: string) => void;
 }): JSX.Element {
   const [value, setValue] = useState("");
@@ -33,6 +42,13 @@ export function SetupProofPanel({
         This step makes sure that only you, the owner of this {PRODUCT.name}, can set it up — not
         someone who found its address first.
       </p>
+      {setupTokenTooShort && (
+        <p role="note" className="text-sm text-text-dim mb-4 leading-relaxed">
+          A setup password (<code className="font-mono">KEBAB_SETUP_TOKEN</code>) is set on this
+          instance but it is shorter than {MIN_SETUP_TOKEN_LENGTH} characters, so it is ignored. Use
+          the setup code from the logs below, or set a longer password and redeploy.
+        </p>
+      )}
       {isEnv ? (
         <p className="text-sm text-text-dim mb-4 leading-relaxed">
           It is the password you chose when you deployed. Forgot it? On Vercel: your project →{" "}
@@ -74,7 +90,12 @@ export function SetupProofPanel({
           autoCapitalize={isEnv ? "none" : "characters"}
           className="w-full font-mono text-sm bg-bg-app border border-border rounded-md px-3 py-2 text-text focus:outline-none focus:border-accent mb-2"
         />
-        {rejected && (
+        {locked && (
+          <p role="alert" className="text-sm text-red mb-2">
+            Too many wrong attempts on this instance. Wait 15 minutes, then try again.
+          </p>
+        )}
+        {rejected && !locked && (
           <p role="alert" className="text-sm text-red mb-2">
             {isEnv
               ? "That is not the setup password of this instance."

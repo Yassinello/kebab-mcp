@@ -34,6 +34,7 @@ import { getEnvStore } from "./env-store";
 import { clearStorageModeCache, detectStorageMode, type StorageModeReport } from "./storage-mode";
 import { getConfig } from "./config-facade";
 import { getCredential, requestContext } from "./request-context";
+import { isProtectedConfigName } from "./credential-names";
 
 /** Keys that never go through a runtime save. */
 const NEVER_SAVED_AT_RUNTIME = new Set(["MCP_AUTH_TOKEN", "ADMIN_AUTH_TOKEN"]);
@@ -49,10 +50,13 @@ const BOOT_ONLY_KEYS = new Set([
 
 /**
  * Whether a key may be saved from the dashboard into the KV. False for the
- * instance's own keys and the keys that locate the KV.
+ * instance's own keys, the keys that locate the KV, and the security
+ * settings that hydration ignores (credential-names.ts).
  */
 export function isRuntimeSavableKey(key: string): boolean {
-  return !NEVER_SAVED_AT_RUNTIME.has(key) && !BOOT_ONLY_KEYS.has(key);
+  return (
+    !NEVER_SAVED_AT_RUNTIME.has(key) && !BOOT_ONLY_KEYS.has(key) && !isProtectedConfigName(key)
+  );
 }
 
 export type OwnerCredentialBackend = "upstash" | "filesystem" | "vercel-api";
@@ -130,6 +134,19 @@ export async function saveOwnerCredentials(
         error: "boot_only",
         mode,
         message: `${bootOnly.join(", ")} decide${bootOnly.length === 1 ? "s" : ""} where the instance stores its data, so ${bootOnly.length === 1 ? "it is" : "they are"} read at startup only. Set ${bootOnly.length === 1 ? "it" : "them"} in your environment (.env or your host's settings) and restart.`,
+      };
+    }
+    // 2026-12 review: security settings are read from the environment only
+    // (hydrateCredentialsFromKV ignores them), so a KV save would be a no-op
+    // that looks like it worked.
+    const protectedKeys = keys.filter((k) => isProtectedConfigName(k));
+    if (protectedKeys.length > 0) {
+      return {
+        ok: false,
+        status: 422,
+        error: "boot_only",
+        mode,
+        message: `${protectedKeys.join(", ")} ${protectedKeys.length === 1 ? "is a security setting" : "are security settings"}: set ${protectedKeys.length === 1 ? "it" : "them"} in your environment (.env or your host's settings) and restart.`,
       };
     }
     await saveCredentialsToKV(vars);

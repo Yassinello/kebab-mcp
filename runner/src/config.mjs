@@ -19,6 +19,11 @@ export function resolvePaths(env = process.env) {
     dataDir,
     homeDir: path.resolve(env.RUNNER_HOME_DIR || path.join(dataDir, "home")),
     workDir: path.resolve(env.RUNNER_WORK_DIR || path.join(dataDir, "work")),
+    // Working directory of the Telegram channel session: dedicated, kept
+    // empty (channel.mjs prepareSessionDir), never configurable. Claude
+    // Code's read tools may read the working directory without a rule, so
+    // nothing of the runner's state may sit there.
+    sessionDir: path.join(dataDir, "session"),
     claudeConfigDir,
     telegramStateDir: path.resolve(
       env.TELEGRAM_STATE_DIR || path.join(claudeConfigDir, "channels", "telegram")

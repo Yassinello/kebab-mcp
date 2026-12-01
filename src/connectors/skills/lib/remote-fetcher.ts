@@ -201,21 +201,34 @@ export function isStale(skill: Skill, ttlMs = DEFAULT_TTL_MS): boolean {
   return Date.now() - last > ttlMs;
 }
 
+/** What a client gets for a remote skill whose content was never reviewed. */
+export const REMOTE_SKILL_PENDING_TEXT =
+  "This skill is not available yet: its content is pending the owner's review (Inbox in the Doggybrain dashboard).";
+
+/** True for a remote skill with no reviewed content yet. */
+export function isRemotePendingReview(skill: Skill): boolean {
+  return skill.source.type === "remote" && !skill.source.cachedContent;
+}
+
 /**
  * For remote skills: if TTL expired, kick off a background refresh and
  * return the skill as-is (stale wins during refetch). For inline skills:
- * returns the skill unchanged.
+ * returns the skill unchanged. Called from the MCP paths (skill tools,
+ * prompts, skill_load, skill:// resources).
  *
- * B-06 (2026-11 audit): the background refresh never replaces content the
- * owner already has: a changed version becomes a proposal in the Inbox
- * (`review: true`). Only the first fetch (no content yet: the owner just
- * added the URL) is taken as is.
+ * B-06 (2026-11 audit) + 2026-12 review: content fetched here is never
+ * adopted without review. A changed version becomes a proposal in the
+ * Inbox; so does the FIRST version of a skill that has no content yet —
+ * the skill then answers REMOTE_SKILL_PENDING_TEXT until the owner accepts
+ * it. Only the owner's dashboard action (`refreshNow` without `review`)
+ * adopts fetched content directly.
  */
 export async function maybeRefreshRemote(skill: Skill): Promise<Skill> {
   if (skill.source.type !== "remote") return skill;
-  // If never fetched, do a synchronous fetch so the first call has content.
   if (!skill.source.cachedContent) {
-    return refreshNow(skill);
+    // At most one fetch per TTL: the proposal is made once, then waits.
+    if (!isStale(skill)) return skill;
+    return refreshNow(skill, { review: true });
   }
   if (isStale(skill)) {
     // Fire-and-forget; swallow errors.
@@ -285,7 +298,7 @@ export async function refreshNow(skill: Skill, opts: { review?: boolean } = {}):
   const result = await fetchRemote(skill.source.url);
   const now = new Date().toISOString();
   const reviewed = skill.source.cachedContent;
-  if (opts.review === true && result.ok && reviewed && (result.content ?? "") !== reviewed) {
+  if (opts.review === true && result.ok && (result.content ?? "") !== (reviewed ?? "")) {
     let lastError: string | undefined;
     try {
       await proposeRemoteUpdate(skill, skill.source.url, result.content ?? "");
@@ -293,7 +306,7 @@ export async function refreshNow(skill: Skill, opts: { review?: boolean } = {}):
       lastError = `A new version could not be proposed: ${toMsg(err)}`;
     }
     // Checked now: the next check waits for the TTL. The content stays the
-    // reviewed one until the owner accepts the proposal.
+    // reviewed one (none for a first fetch) until the owner accepts it.
     const next: Skill = {
       ...skill,
       source: {
@@ -301,8 +314,26 @@ export async function refreshNow(skill: Skill, opts: { review?: boolean } = {}):
         url: skill.source.url,
         cachedContent: reviewed,
         cachedAt: now,
-        lastError,
+        lastError: lastError ?? (reviewed ? undefined : "Waiting for your review in the Inbox."),
       },
+    };
+    await replaceSkill(next);
+    return next;
+  }
+  if (opts.review === true && result.ok) {
+    // Same content as the reviewed one: only the check time moves.
+    const next: Skill = {
+      ...skill,
+      source: { ...skill.source, cachedAt: now, lastError: undefined },
+    };
+    await replaceSkill(next);
+    return next;
+  }
+  if (opts.review === true && !reviewed) {
+    // A failed first fetch on the MCP path: record it, adopt nothing.
+    const next: Skill = {
+      ...skill,
+      source: { ...skill.source, cachedAt: now, lastError: result.error },
     };
     await replaceSkill(next);
     return next;

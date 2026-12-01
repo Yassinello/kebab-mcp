@@ -76,19 +76,27 @@ export function isLoopbackRequest(request: Request): boolean {
 }
 
 /**
+ * Shared rate-limit key for callers whose address cannot be trusted (see
+ * getClientIP): every such caller shares one bucket.
+ */
+export const UNATTRIBUTED_CLIENT = "unknown";
+
+/**
  * Best-effort client IP extraction for per-IP rate limiting.
  *
  * - On Vercel: the platform sets `x-forwarded-for` (leftmost = client),
  *   then `x-real-ip`.
- * - Elsewhere (A-05, 2026-11 audit): Next's own server fills
- *   `x-forwarded-for` with the socket address when the request has none,
- *   and each proxy in front appends the address it received the request
- *   from. The client is therefore the entry `KEBAB_TRUSTED_PROXY_HOPS`
- *   positions from the right (default 1: the socket address, or the address
- *   seen by a single reverse proxy). Entries further left are written by
- *   the client and never trusted. Set it to the number of proxies in front
- *   of the server (2 for CDN + reverse proxy).
- * - "unknown" only when nothing is available (no header at all).
+ * - Elsewhere, only when the operator sets `KEBAB_TRUSTED_PROXY_HOPS`
+ *   (the number of reverse proxies in front of the server that append to
+ *   `x-forwarded-for`): the client is the entry that many positions from
+ *   the right. Entries further left are written by the client and never
+ *   trusted.
+ * - Elsewhere without it: `x-forwarded-for` is NOT trusted. Next fills it
+ *   from the socket only when the request has none (`??=`), so on a server
+ *   reached directly the header is whatever the client sent. Next 16 does
+ *   not expose the socket address to route handlers (`NextRequest.ip` is
+ *   gone), so every anonymous caller shares one bucket
+ *   (UNATTRIBUTED_CLIENT): the limits still hold, globally.
  */
 export function getClientIP(request: Request): string {
   const isVercel = getConfig("VERCEL") === "1";
@@ -100,18 +108,24 @@ export function getClientIP(request: Request): string {
     }
     const xri = request.headers.get("x-real-ip");
     if (xri) return xri.trim();
-  } else if (xff) {
+    return UNATTRIBUTED_CLIENT;
+  }
+  const hops = trustedProxyHops();
+  if (hops === null) return UNATTRIBUTED_CLIENT;
+  if (xff) {
     const entries = xff
       .split(",")
       .map((e) => e.trim())
       .filter((e) => e.length > 0);
-    if (entries.length > 0) {
-      const hopsRaw = Number.parseInt(getConfig("KEBAB_TRUSTED_PROXY_HOPS") ?? "", 10);
-      const hops = Number.isFinite(hopsRaw) && hopsRaw >= 1 ? hopsRaw : 1;
-      return entries[Math.max(0, entries.length - hops)]!;
-    }
+    if (entries.length > 0) return entries[Math.max(0, entries.length - hops)]!;
   }
-  const ip = (request as unknown as NextRequest & { ip?: string }).ip;
-  if (ip) return ip;
-  return "unknown";
+  return UNATTRIBUTED_CLIENT;
+}
+
+/** `KEBAB_TRUSTED_PROXY_HOPS` as a positive integer, or null when unset/invalid. */
+function trustedProxyHops(): number | null {
+  const raw = getConfig("KEBAB_TRUSTED_PROXY_HOPS");
+  if (!raw) return null;
+  const n = Number.parseInt(raw, 10);
+  return Number.isFinite(n) && n >= 1 ? n : null;
 }

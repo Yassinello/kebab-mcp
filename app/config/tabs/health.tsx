@@ -39,6 +39,8 @@ interface CronStatus {
   schedule: string;
   state: "ok" | "failing" | "overdue" | "never";
   lastRun: { at: string; ok: boolean; status: number; reason: string; auth: string } | null;
+  /** Last refused call that looked like Vercel Cron's (never the last run). */
+  lastRefusal?: { at: string; status: number; reason: string } | null;
 }
 
 interface AdminStatusBody {
@@ -108,6 +110,8 @@ const CRON_TONE: Record<CronStatus["state"], Tone> = {
 
 function CronRow({ cron }: { cron: CronStatus }) {
   const last = cron.lastRun;
+  const refusal = cron.lastRefusal;
+  const showRefusal = refusal && (!last || Date.parse(refusal.at) > Date.parse(last.at));
   return (
     <>
       <dt className="font-mono text-text-dim">{cron.name}</dt>
@@ -120,6 +124,11 @@ function CronRow({ cron }: { cron: CronStatus }) {
             ? `${new Date(last.at).toLocaleString()} · ${last.reason} (${last.status})`
             : `schedule ${cron.schedule} (UTC)`}
         </span>
+        {showRefusal && refusal && (
+          <span className="text-text-muted">
+            {`refused call ${new Date(refusal.at).toLocaleString()} · ${refusal.reason} (${refusal.status})`}
+          </span>
+        )}
       </dd>
     </>
   );

@@ -13,6 +13,12 @@
 #
 # Verify:
 #   curl -sf http://localhost:3000/api/health
+#
+# Reverse proxy (recommended for anything reachable from the internet):
+# put Caddy/nginx/Traefik in front, publish the port on the proxy side only
+# (e.g. "127.0.0.1:3000:3000"), and set KEBAB_TRUSTED_PROXY_HOPS=1 in .env
+# so per-IP rate limits key on the real client. Without it, X-Forwarded-For
+# is ignored and anonymous callers share one bucket (docs/HOSTING.md).
 services:
   kebab-mcp:
     build: .

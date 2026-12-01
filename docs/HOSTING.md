@@ -134,6 +134,33 @@ invocation deadline. `KEBAB_SHUTDOWN_TIMEOUT_MS` is a no-op on Vercel.
 
 ---
 
+## Client IP and reverse proxies (`KEBAB_TRUSTED_PROXY_HOPS`)
+
+Anonymous endpoints (first-run claim, OAuth, webhooks, setup checks) are
+rate limited per client IP. Where that IP comes from depends on the host:
+
+- **Vercel:** the platform writes `x-forwarded-for`; nothing to set.
+- **Behind a reverse proxy** (Caddy, nginx, Traefik, a load balancer, a
+  CDN): set `KEBAB_TRUSTED_PROXY_HOPS` to the number of proxies in front
+  of the server that append to `x-forwarded-for` (1 for one reverse proxy,
+  2 for CDN + reverse proxy). The client is the entry that many positions
+  from the right; entries further left are written by the client and are
+  never trusted. Only set it when the server is reachable **only** through
+  those proxies.
+- **Not set (the default off Vercel):** `x-forwarded-for` is ignored. Next
+  fills that header from the socket only when the request has none, so on
+  a server reached directly (`next start`, a published Docker port) it is
+  whatever the client sent, and Next 16 does not expose the socket address
+  to route handlers. Every anonymous caller then shares **one** bucket:
+  the limits still hold, but one noisy caller can slow down the others.
+
+With Docker, put a reverse proxy in front of the container, publish the
+container port on the proxy's network only, and set
+`KEBAB_TRUSTED_PROXY_HOPS=1` in `.env` (see the comment in the root
+`docker-compose.yml`).
+
+---
+
 ## Durable logs mandatory for N-replica
 
 When running more than one replica behind a load balancer, **set

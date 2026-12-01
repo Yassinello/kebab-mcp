@@ -13,6 +13,8 @@ import {
   __resetFirstRunForTests,
   __resetSetupProofForTests,
   SETUP_CODE_KV_KEY,
+  SETUP_FAILURES_KV_KEY,
+  SETUP_FAILURE_LIMIT,
 } from "@/core/first-run";
 import { resetSigningSecretCache } from "@/core/signing-secret";
 
@@ -43,6 +45,7 @@ function makeStubKv() {
 describe("/api/welcome/claim — setup proof (A-03)", () => {
   let kv: ReturnType<typeof makeStubKv>;
   let kvSpy: ReturnType<typeof vi.spyOn>;
+  let clientIp = "203.0.113.7";
 
   beforeEach(() => {
     vi.stubEnv("MCP_AUTH_TOKEN", "");
@@ -51,6 +54,9 @@ describe("/api/welcome/claim — setup proof (A-03)", () => {
     vi.stubEnv("NODE_ENV", "production");
     vi.stubEnv("KEBAB_SETUP_TOKEN", "");
     vi.stubEnv("KEBAB_SETUP_OPEN", "");
+    // Per-test client address: the claim rate limit is always on.
+    vi.stubEnv("KEBAB_TRUSTED_PROXY_HOPS", "1");
+    clientIp = `203.0.113.${Math.floor(Math.random() * 250) + 1}-${Date.now()}`;
     kv = makeStubKv();
     kvSpy = vi
       .spyOn(kvStore, "getKVStore")
@@ -72,7 +78,7 @@ describe("/api/welcome/claim — setup proof (A-03)", () => {
     return POST(
       new Request(`https://instance.example/api/welcome/claim${query}`, {
         method: "POST",
-        headers: { "x-forwarded-for": "203.0.113.7", ...headers },
+        headers: { "x-forwarded-for": clientIp, ...headers },
       })
     );
   }
@@ -102,7 +108,7 @@ describe("/api/welcome/claim — setup proof (A-03)", () => {
     expect(((await res.json()) as { status: string }).status).toBe("new");
   });
 
-  it("with KEBAB_SETUP_TOKEN: refuses none or a wrong one, accepts it by header or ?setup=", async () => {
+  it("with KEBAB_SETUP_TOKEN: refuses none or a wrong one, accepts it by header only", async () => {
     vi.stubEnv("KEBAB_SETUP_TOKEN", "s3tup-t0ken-value");
     const none = await claim();
     expect(none.status).toBe(401);
@@ -114,7 +120,43 @@ describe("/api/welcome/claim — setup proof (A-03)", () => {
     expect((await claim({ "x-kebab-setup-token": "s3tup-t0ken-value" })).status).toBe(200);
     __resetFirstRunForTests();
     kv.store.clear();
-    expect((await claim({}, "?setup=s3tup-t0ken-value")).status).toBe(200);
+    // Never from the URL: it ends up in access logs and browser history.
+    expect((await claim({}, "?setup=s3tup-t0ken-value")).status).toBe(401);
+  });
+
+  it("ignores a KEBAB_SETUP_TOKEN shorter than 12 characters and asks for the logged code", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    vi.stubEnv("KEBAB_SETUP_TOKEN", "short-pw");
+    const res = await claim({ "x-kebab-setup-token": "short-pw" });
+    expect(res.status).toBe(401);
+    const body = (await res.json()) as { source: string; setupTokenTooShort?: boolean };
+    expect(body.source).toBe("log");
+    expect(body.setupTokenTooShort).toBe(true);
+    expect(warn.mock.calls.some((c) => String(c[0]).includes("shorter than 12"))).toBe(true);
+    const code = kv.store.get(SETUP_CODE_KV_KEY)!;
+    expect(code).toBeTruthy();
+    expect((await claim({ "x-kebab-setup-token": code })).status).toBe(200);
+  });
+
+  it("locks every proof instance-wide after too many wrong ones, whatever the caller", async () => {
+    vi.stubEnv("KEBAB_SETUP_TOKEN", "s3tup-t0ken-value");
+    // Wrong guesses spread across callers (the per-IP limit alone would not stop them).
+    kv.store.set(SETUP_FAILURES_KV_KEY, String(SETUP_FAILURE_LIMIT - 1));
+    expect((await claim({ "x-kebab-setup-token": "guess-number-01" })).status).toBe(401);
+    expect(Number(kv.store.get(SETUP_FAILURES_KV_KEY))).toBe(SETUP_FAILURE_LIMIT);
+    // Locked: even the right proof is refused until the window ends.
+    const locked = await claim({ "x-kebab-setup-token": "s3tup-t0ken-value" });
+    expect(locked.status).toBe(429);
+    expect(((await locked.json()) as { locked?: boolean }).locked).toBe(true);
+    kv.store.delete(SETUP_FAILURES_KV_KEY);
+    expect((await claim({ "x-kebab-setup-token": "s3tup-t0ken-value" })).status).toBe(200);
+  });
+
+  it("rate limits claims even when MYMCP_RATE_LIMIT_ENABLED is off", async () => {
+    vi.stubEnv("MYMCP_RATE_LIMIT_ENABLED", "");
+    const statuses: number[] = [];
+    for (let i = 0; i < 12; i++) statuses.push((await claim()).status);
+    expect(statuses).toContain(429);
   });
 
   it("A-02: an instance put back in first-run by a recovery reset is not claimable without proof", async () => {

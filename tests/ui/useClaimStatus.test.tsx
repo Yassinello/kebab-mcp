@@ -106,4 +106,35 @@ describe("useClaimStatus", () => {
     await waitFor(() => expect(result.current.setupRejected).toBe(true));
     expect(result.current.setupSource).toBe("env");
   });
+
+  it("never reads the setup proof from the page URL (?setup=)", async () => {
+    window.history.replaceState(null, "", "/welcome?setup=ABCDE-FGHJK-MNPQR");
+    try {
+      mockClaimResponse("claimer");
+      const { result } = renderHook(() => useClaimStatus());
+      await waitFor(() => expect(result.current.claim).toBe("claimer"));
+      const [, init] = vi.mocked(globalThis.fetch).mock.calls[0]!;
+      expect((init as RequestInit).headers).toEqual({});
+    } finally {
+      window.history.replaceState(null, "", "/");
+    }
+  });
+
+  it("reports a temporary lockout and an ignored short KEBAB_SETUP_TOKEN", async () => {
+    vi.mocked(globalThis.fetch).mockResolvedValue({
+      ok: false,
+      status: 429,
+      json: () =>
+        Promise.resolve({
+          status: "setup-token-required",
+          source: "log",
+          locked: true,
+          setupTokenTooShort: true,
+        }),
+    } as unknown as Response);
+    const { result } = renderHook(() => useClaimStatus());
+    await waitFor(() => expect(result.current.setupLocked).toBe(true));
+    expect(result.current.setupTokenTooShort).toBe(true);
+    expect(result.current.setupRejected).toBe(false);
+  });
 });

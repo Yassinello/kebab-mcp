@@ -80,6 +80,8 @@ const COMMANDS = Object.freeze({
   }),
   channel: (cfg) => ({
     file: "script",
+    // The empty, dedicated folder (config.mjs sessionDir), not workDir.
+    cwd: cfg.sessionDir,
     // -q quiet, -f flush, -e return the child's exit code, -c command; the
     // typescript goes to /dev/null, the output comes to us through the pipe.
     args: ["-qfec", channelShellCommand(cfg), "/dev/null"],
@@ -100,7 +102,7 @@ export function spawnWhitelisted(name, cfg, opts = {}) {
   const def = COMMANDS[name](cfg);
   const spawnImpl = opts.spawnImpl ?? spawn;
   return spawnImpl(def.file, def.args, {
-    cwd: cfg.workDir,
+    cwd: def.cwd ?? cfg.workDir,
     env: childEnv(cfg, process.env, def.env ?? {}),
     stdio: ["pipe", "pipe", "pipe"],
     shell: false,
@@ -112,7 +114,7 @@ export function spawnWhitelisted(name, cfg, opts = {}) {
 export function describeCommand(name, cfg) {
   if (!Object.hasOwn(COMMANDS, name)) throw new Error(`Command not allowed: ${name}`);
   const def = COMMANDS[name](cfg);
-  return { file: def.file, args: [...def.args] };
+  return { file: def.file, args: [...def.args], cwd: def.cwd ?? cfg.workDir };
 }
 
 /**

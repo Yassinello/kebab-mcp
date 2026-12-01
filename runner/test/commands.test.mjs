@@ -84,4 +84,12 @@ describe("config", () => {
       port: 3000,
     });
   });
+
+  it("runs the channel session in its dedicated session folder, other commands in workDir", () => {
+    expect(describeCommand("channel", cfg).cwd).toBe("/data/session");
+    expect(describeCommand("login", cfg).cwd).toBe("/data/work");
+    let call;
+    spawnWhitelisted("channel", cfg, { spawnImpl: (...a) => (call = a) });
+    expect(call[2].cwd).toBe("/data/session");
+  });
 });

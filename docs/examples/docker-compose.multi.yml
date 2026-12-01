@@ -27,6 +27,10 @@ services:
       MYMCP_TIMEZONE: "${MYMCP_TIMEZONE:-UTC}"
       MYMCP_LOCALE: "${MYMCP_LOCALE:-en-US}"
       MYMCP_DISPLAY_NAME: "${MYMCP_DISPLAY_NAME:-User}"
+      # The replicas are reached only through the Caddy LB below, which
+      # appends the client address to X-Forwarded-For: trust one hop so
+      # per-IP rate limits see the real client (docs/HOSTING.md).
+      KEBAB_TRUSTED_PROXY_HOPS: "1"
     # No ./data mount — state lives in Upstash.
     restart: unless-stopped
     stop_grace_period: 10s

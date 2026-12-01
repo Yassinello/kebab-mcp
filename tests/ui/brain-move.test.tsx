@@ -148,7 +148,7 @@ function report(category: string, label: string, added: number, unchanged = 0, c
   };
 }
 
-function importApi(opts: { wrongPass?: boolean; rights?: boolean } = {}) {
+function importApi(opts: { wrongPass?: boolean; rights?: boolean; storage?: boolean } = {}) {
   const calls: Call[] = [];
   const order = ["brain/about.json", "secrets.json", "notes/part-0001.json"];
   const done: string[] = [];
@@ -211,6 +211,9 @@ function importApi(opts: { wrongPass?: boolean; rights?: boolean } = {}) {
                 ok: true,
                 report: {
                   ...report("about", "About you and instructions", 1, 0, 1),
+                  ...(opts.storage
+                    ? { storage: [{ name: "settings:vaultStorage", when: "always" }] }
+                    : {}),
                   ...(opts.rights
                     ? {
                         rights: [
@@ -312,6 +315,34 @@ describe("Bring your brain", () => {
     fireEvent.click(go);
     expect(await screen.findByText("Your brain is here.")).toBeInTheDocument();
     expect(calls.find((c) => c.body?.action === "start")?.body?.confirmRights).toBe(true);
+  });
+
+  it("2026-12 — storage changes of the file are shown and left out unless confirmed", async () => {
+    let calls = importApi({ storage: true });
+    const { unmount } = render(<BringYourBrain />);
+    fireEvent.change(screen.getByLabelText("Your brain file (.dbrain)"), {
+      target: { files: [brainFile(false)] },
+    });
+    await screen.findByTestId("brain-preview");
+    expect(screen.getByTestId("brain-storage")).toHaveTextContent("settings:vaultStorage");
+    const go = screen.getByRole("button", { name: "Bring my brain" });
+    // Not blocking: by default the import runs without them.
+    expect(go).toBeEnabled();
+    fireEvent.click(go);
+    expect(await screen.findByText("Your brain is here.")).toBeInTheDocument();
+    expect(calls.find((c) => c.body?.action === "start")?.body?.confirmStorage).toBe(false);
+    unmount();
+
+    calls = importApi({ storage: true });
+    render(<BringYourBrain />);
+    fireEvent.change(screen.getByLabelText("Your brain file (.dbrain)"), {
+      target: { files: [brainFile(false)] },
+    });
+    await screen.findByTestId("brain-preview");
+    fireEvent.click(screen.getByLabelText("Also apply these storage settings"));
+    fireEvent.click(screen.getByRole("button", { name: "Bring my brain" }));
+    expect(await screen.findByText("Your brain is here.")).toBeInTheDocument();
+    expect(calls.find((c) => c.body?.action === "start")?.body?.confirmStorage).toBe(true);
   });
 
   it("says when the passphrase is wrong, and can leave the secrets out", async () => {

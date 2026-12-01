@@ -73,7 +73,7 @@ if (args === "--version") {
   if (process.env.TELEGRAM_STATE_DIR) {
     fs.writeFileSync(
       path.join(process.env.TELEGRAM_STATE_DIR, "fake-session.json"),
-      JSON.stringify({ args, envKeys: Object.keys(process.env).sort() })
+      JSON.stringify({ args, cwd: process.cwd(), envKeys: Object.keys(process.env).sort() })
     );
   }
   setInterval(() => {}, 1000);

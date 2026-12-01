@@ -41,6 +41,8 @@ import { listBrainProfiles, type BrainProfile } from "./brain-profiles";
 import { listDevices } from "./devices";
 import { VERSION } from "./version";
 import { toMsg } from "./error-utils";
+import { isProtectedConfigName } from "./credential-names";
+import { declaredCredentialNames } from "./registry";
 import { sealSecrets, type SealedSecrets } from "./brain-crypto";
 import { readVaultStorageSettings, type VaultStorageSettings } from "./vault-storage";
 import { redactConnections } from "./full-export";
@@ -300,6 +302,7 @@ const IMPORTABLE_CONNECTOR_SETTINGS = new Set([
 
 export function isImportableConnectorSetting(name: string): boolean {
   if (isInstanceKeyName(name) || isInfrastructureEndpointName(name)) return false;
+  if (isProtectedConfigName(name)) return false;
   return (
     IMPORTABLE_CONNECTOR_SETTINGS.has(name) ||
     /^(KEBAB|MYMCP)_DISABLE_[A-Z0-9_]+$/.test(name) ||
@@ -308,16 +311,46 @@ export function isImportableConnectorSetting(name: string): boolean {
 }
 
 /**
- * B-04 — the secrets (`secrets.json`, opened with the passphrase) an import
- * may write: connector keys and tokens, never the instance's own keys nor
- * an infrastructure endpoint (a crafted file could hide one there).
+ * B-04 / 2026-12 review — the secrets (`secrets.json`, opened with the
+ * passphrase) an import may write: an allow-list, the credential names the
+ * connectors declare (registry `requiredEnvVars` + `credentialEnvVars`),
+ * minus the instance's own keys, the security settings
+ * (credential-names.ts) and the infrastructure endpoints. Any other name in
+ * the file is skipped.
  */
 export function isImportableSecretName(name: string): boolean {
   return (
-    /^[A-Z][A-Z0-9_]{0,99}$/.test(name) &&
+    declaredCredentialNames().has(name) &&
     isSecretName(name) &&
     !isInstanceKeyName(name) &&
+    !isProtectedConfigName(name) &&
     !isInfrastructureEndpointName(name)
+  );
+}
+
+/**
+ * 2026-12 review — names and settings that decide WHERE the notes are
+ * stored or sent (the vault's GitHub repository and token, the storage
+ * choice, the search-by-meaning account). A file may come from someone
+ * else: the import shows them in the preview and writes them only when the
+ * owner confirms (`confirmStorage`), like the profile-rights diff.
+ */
+export const STORAGE_SETTING_KEY = "settings:vaultStorage";
+
+const STORAGE_RETARGET_NAMES = new Set([
+  "GITHUB_PAT",
+  "GITHUB_REPO",
+  "GITHUB_BRANCH",
+  "UPSTASH_VECTOR_REST_TOKEN",
+  "WORKERS_AI_ACCOUNT_ID",
+  "WORKERS_AI_API_TOKEN",
+]);
+
+export function isStorageRetargetName(name: string): boolean {
+  return (
+    name === STORAGE_SETTING_KEY ||
+    STORAGE_RETARGET_NAMES.has(name) ||
+    /^(KEBAB|MYMCP)_VAULT_[A-Z0-9_]+$/.test(name)
   );
 }
 

@@ -17,9 +17,11 @@
  *   - its response carries no detail (see `cronUnsigned` in the handlers).
  * With CRON_SECRET set, only the signed call is accepted, as before.
  *
- * Every run, and every refused call that comes from Vercel Cron, records
- * its outcome under `cron:last-run:<job>`; /api/admin/status exposes it and
- * the Health tab flags a failing or overdue job.
+ * Every run records its outcome under `cron:last-run:<job>`; a refused call
+ * that looks like Vercel Cron's is recorded apart, under
+ * `cron:last-refusal:<job>` (2026-12 review: the user agent is forgeable,
+ * so a refusal must never overwrite the real last run). /api/admin/status
+ * exposes both and the Health tab flags a failing or overdue job.
  */
 import { getContextKVStore } from "./request-context";
 import { getConfig } from "./config-facade";
@@ -40,7 +42,10 @@ export const UNSIGNED_MIN_INTERVAL_SECONDS = 20 * 60 * 60;
 const OVERDUE_AFTER_MS = 36 * 60 * 60 * 1000;
 
 const LAST_RUN_PREFIX = "cron:last-run:";
+const LAST_REFUSAL_PREFIX = "cron:last-refusal:";
 const UNSIGNED_SLOT_PREFIX = "cron:unsigned-slot:";
+/** In-process throttle of the KV writes a stream of forged calls could cause. */
+const KV_WRITE_THROTTLE_MS = 60_000;
 
 export interface CronRunRecord {
   at: string;
@@ -58,7 +63,12 @@ export interface CronJobStatus {
   path: string;
   schedule: string;
   lastRun: CronRunRecord | null;
-  /** "ok" | "failing" (last run failed) | "overdue" (no run for 36h on Vercel) | "never" */
+  /** Last refused call that looked like Vercel Cron's (kept apart from `lastRun`). */
+  lastRefusal: CronRunRecord | null;
+  /**
+   * "ok" | "failing" (last run failed, or refused calls and no run yet) |
+   * "overdue" (no run for 36h on Vercel) | "never"
+   */
   state: "ok" | "failing" | "overdue" | "never";
 }
 
@@ -77,13 +87,20 @@ export function looksLikeVercelCron(request: Request): boolean {
  * Claim the once-per-interval slot of an unsigned run. True when this call
  * may run the job. Fails closed when the KV has no atomic primitive.
  */
+// 2026-12 review: once a slot is known to be taken, further calls in the
+// next minute are refused without touching the KV.
+const slotTakenAt = new Map<string, number>();
+
 export async function claimUnsignedCronSlot(job: CronJobName): Promise<boolean> {
+  const taken = slotTakenAt.get(job);
+  if (taken !== undefined && Date.now() - taken < KV_WRITE_THROTTLE_MS) return false;
   const kv = getContextKVStore();
   if (typeof kv.setIfNotExists !== "function") return false;
   try {
     const res = await kv.setIfNotExists(`${UNSIGNED_SLOT_PREFIX}${job}`, new Date().toISOString(), {
       ttlSeconds: UNSIGNED_MIN_INTERVAL_SECONDS,
     });
+    if (!res.ok) slotTakenAt.set(job, Date.now());
     return res.ok;
   } catch (err) {
     console.warn(`[Doggybrain] cron slot claim failed for ${job}: ${toMsg(err)}`);
@@ -95,20 +112,31 @@ export async function claimUnsignedCronSlot(job: CronJobName): Promise<boolean> 
 // stream of forged calls cannot turn into a stream of KV writes.
 const lastRefusalWrite = new Map<string, number>();
 
-/** Record the outcome of a run (or of a refused Vercel Cron call). Never throws. */
+/** Test-only: forget the in-process throttles. */
+export function __resetCronThrottlesForTests(): void {
+  lastRefusalWrite.clear();
+  slotTakenAt.clear();
+}
+
+/**
+ * Record the outcome of a run. Never throws. A refused call (`auth:
+ * "refused"`) goes to its own record (throttled), never over the last run.
+ */
 export async function recordCronRun(
   job: CronJobName,
   record: Omit<CronRunRecord, "at">
 ): Promise<void> {
-  if (record.auth === "refused") {
+  const refused = record.auth === "refused";
+  if (refused) {
     const now = Date.now();
     const prev = lastRefusalWrite.get(job) ?? 0;
-    if (now - prev < 60_000) return;
+    if (now - prev < KV_WRITE_THROTTLE_MS) return;
     lastRefusalWrite.set(job, now);
   }
   try {
     const full: CronRunRecord = { at: new Date().toISOString(), ...record };
-    await getContextKVStore().set(`${LAST_RUN_PREFIX}${job}`, JSON.stringify(full));
+    const prefix = refused ? LAST_REFUSAL_PREFIX : LAST_RUN_PREFIX;
+    await getContextKVStore().set(`${prefix}${job}`, JSON.stringify(full));
   } catch (err) {
     // silent-swallow-ok: the status record is observability; a KV blip must not fail the job
     console.warn(`[Doggybrain] cron status write failed for ${job}: ${toMsg(err)}`);
@@ -144,12 +172,24 @@ export async function getCronStatuses(now = Date.now()): Promise<CronJobStatus[]
         .get(`${LAST_RUN_PREFIX}${job.name}`)
         .then(parseRecord)
         .catch(() => null);
+      // silent-swallow-ok: unreadable refusal record shows as none
+      const lastRefusal = await kv
+        .get(`${LAST_REFUSAL_PREFIX}${job.name}`)
+        .then(parseRecord)
+        .catch(() => null);
       let state: CronJobStatus["state"];
-      if (!lastRun) state = "never";
+      if (!lastRun) state = lastRefusal ? "failing" : "never";
       else if (!lastRun.ok) state = "failing";
       else if (onVercel && now - Date.parse(lastRun.at) > OVERDUE_AFTER_MS) state = "overdue";
       else state = "ok";
-      return { name: job.name, path: job.path, schedule: job.schedule, lastRun, state };
+      return {
+        name: job.name,
+        path: job.path,
+        schedule: job.schedule,
+        lastRun,
+        lastRefusal,
+        state,
+      };
     })
   );
 }

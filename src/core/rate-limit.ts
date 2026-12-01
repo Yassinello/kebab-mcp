@@ -200,6 +200,40 @@ export async function checkRateLimit(
 }
 
 /**
+ * 2026-12 review: whether `identifier` already spent its budget in the
+ * current window, WITHOUT counting this call. With `checkRateLimit`, lets a
+ * caller refuse early and charge only some outcomes (e.g. the OAuth token
+ * endpoint charges a client only for the grants it actually obtained, so
+ * nobody can exhaust another client's budget with requests that fail).
+ * Same keys as `checkRateLimit`; a store error reads as "not limited".
+ */
+export async function peekRateLimit(
+  identifier: string,
+  options: { scope?: string | undefined; limit?: number | undefined; windowSeconds?: number } = {}
+): Promise<RateLimitResult> {
+  const scope = options.scope || "mcp";
+  const limit = options.limit ?? Math.max(1, getConfigInt("KEBAB_RATE_LIMIT_RPM", 60));
+  const windowMs = Math.max(1, Math.floor(options.windowSeconds ?? 60)) * 1000;
+  const minuteBucket = Math.floor(Date.now() / windowMs);
+  const resetAt = (minuteBucket + 1) * windowMs;
+  const key = `ratelimit:${scope}:${hashToken(identifier)}:${minuteBucket}`;
+  let count = 0;
+  if (getConfig("KEBAB_RATE_LIMIT_INMEMORY") === "1") {
+    const entry = inMemoryBuckets.get(`${getCurrentTenantId() ?? "null"}:${key}`);
+    count = entry && Date.now() < entry.resetAt ? entry.count : 0;
+  } else {
+    try {
+      count = Number.parseInt((await getContextKVStore().get(key)) ?? "0", 10) || 0;
+    } catch (err) {
+      console.warn("[Doggybrain] Rate limit KV error (peek, failing open):", toMsg(err));
+    }
+  }
+  return count >= limit
+    ? { allowed: false, remaining: 0, resetAt }
+    : { allowed: true, remaining: limit - count, resetAt };
+}
+
+/**
  * Compute the pre-v0.11 rate-limit KV key for dual-read.
  *
  * Exported so the v0.11 migration shim's inventory step can count

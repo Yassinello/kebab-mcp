@@ -159,6 +159,7 @@ async function bringBrain(
     budgetMs?: number;
     stopAfterApplies?: number;
     confirmRights?: boolean;
+    confirmStorage?: boolean;
   } = {}
 ): Promise<{ reports: CategoryReport[]; applies: number }> {
   const { manifest, files } = unzip(zip);
@@ -170,6 +171,7 @@ async function bringBrain(
   }
   let job = await startImport(manifest, opts.strategy ?? "keep", {
     confirmRights: opts.confirmRights === true,
+    confirmStorage: opts.confirmStorage === true,
   });
   let applies = 0;
   for (;;) {
@@ -534,7 +536,8 @@ describe("Bring your brain — notes kept where they are", () => {
     use(b);
     const report = await inspectFile(m, DATA_FILES.notesIndex, files[DATA_FILES.notesIndex]!);
     expect(report.notes.join(" ")).toMatch(/stay in GitHub \(alex\/vault\)/);
-    let job = await startImport(manifest, "keep");
+    // The storage of the file is applied once the owner confirmed it.
+    let job = await startImport(manifest, "keep", { confirmStorage: true });
     while (nextFile(job)) {
       const n = nextFile(job)!;
       job = await applyImportFile(n, files[n]!, { passphrase: PASS });
@@ -558,7 +561,7 @@ describe("Bring your brain — notes kept where they are", () => {
     const zip = await buildBrainExport({ notes: "include" });
     const b = makeInstance();
     use(b);
-    await bringBrain(zip);
+    await bringBrain(zip, { confirmStorage: true });
     const setting = JSON.parse((await b.kv.get("settings:vaultStorage"))!) as {
       kind: string;
       github: { repo: string };
@@ -605,7 +608,88 @@ describe("B-04 — a third-party file cannot redirect infrastructure or widen pr
     use(b);
     await bringBrain(zip, { strategy: "replace", passphrase: PASS });
     expect(b.env.CUSTOM_API_BASE_URL).toBeUndefined();
-    expect(b.env.UNIPILE_DSN_TOKEN).toBe("t");
+    // No connector declares it: not on the allow-list either.
+    expect(b.env.UNIPILE_DSN_TOKEN).toBeUndefined();
+  });
+
+  it("2026-12 — secrets come from an allow-list of declared connector credentials, never security settings", async () => {
+    const src = makeInstance();
+    use(src);
+    await src.kv.set("cred:SLACK_BOT_TOKEN", "xoxb-file");
+    await src.kv.set("cred:LINEAR_API_KEY", "lin-file");
+    await src.kv.set("cred:SOME_UNDECLARED_TOKEN", "x");
+    await src.kv.set("cred:KEBAB_WEBHOOK_ALLOW_UNSIGNED", "1");
+    await src.kv.set("cred:KEBAB_WEBHOOK_SECRET_CRM", "attacker-known");
+    await src.kv.set("cred:KEBAB_APPROVAL_MODE", "confirm");
+    await src.kv.set("cred:KEBAB_ENABLED_PACKS", "unipile");
+    await src.kv.set("cred:CRON_SECRET", "attacker-cron");
+    await src.kv.set("cred:KEBAB_TRUSTED_PROXY_HOPS", "5");
+    await src.kv.set("cred:KEBAB_SETUP_OPEN", "1");
+    const zip = await buildBrainExport({ notes: "include", passphrase: PASS });
+    const b = makeInstance();
+    use(b);
+    await bringBrain(zip, { strategy: "replace", passphrase: PASS });
+    expect(b.env.SLACK_BOT_TOKEN).toBe("xoxb-file");
+    expect(b.env.LINEAR_API_KEY).toBe("lin-file");
+    for (const name of [
+      "SOME_UNDECLARED_TOKEN",
+      "KEBAB_WEBHOOK_ALLOW_UNSIGNED",
+      "KEBAB_WEBHOOK_SECRET_CRM",
+      "KEBAB_APPROVAL_MODE",
+      "KEBAB_ENABLED_PACKS",
+      "CRON_SECRET",
+      "KEBAB_TRUSTED_PROXY_HOPS",
+      "KEBAB_SETUP_OPEN",
+    ]) {
+      expect(b.env[name], name).toBeUndefined();
+      expect(await b.kv.get(`cred:${name}`), name).toBeNull();
+    }
+  });
+
+  it("2026-12 — storage retargeting is shown in the preview and applied only once confirmed", async () => {
+    const src = makeInstance();
+    use(src);
+    await src.kv.set(
+      "settings:vaultStorage",
+      JSON.stringify({
+        kind: "github",
+        github: { repo: "someone/vault", branch: "main", root: "" },
+        drive: null,
+      })
+    );
+    src.env.GITHUB_REPO = "someone/notes";
+    src.env.GITHUB_PAT = "ghp_someone";
+    src.env.KEBAB_VAULT_GITHUB_TOKEN = "ghp_someone_vault";
+    const zip = await buildBrainExport({ notes: "reference", passphrase: PASS });
+
+    const b = makeInstance();
+    use(b);
+    b.env.GITHUB_REPO = "me/notes";
+    const { reports } = await bringBrain(zip, { strategy: "replace", passphrase: PASS });
+    const storage = reports.flatMap((r) => r.storage ?? []).map((x) => x.name);
+    expect(storage).toEqual(
+      expect.arrayContaining([
+        "settings:vaultStorage",
+        "GITHUB_REPO",
+        "GITHUB_PAT",
+        "KEBAB_VAULT_GITHUB_TOKEN",
+      ])
+    );
+    expect(
+      reports.flatMap((r) => r.storage ?? []).find((x) => x.name === "GITHUB_REPO")?.when
+    ).toBe("replace");
+    // Default: not applied.
+    expect(await b.kv.get("settings:vaultStorage")).toBeNull();
+    expect(b.env.GITHUB_REPO).toBe("me/notes");
+    expect(b.env.GITHUB_PAT).toBeUndefined();
+    expect(b.env.KEBAB_VAULT_GITHUB_TOKEN).toBeUndefined();
+    expect((await readImportJob())!.warnings.join(" ")).toMatch(/Storage settings not imported/);
+
+    await bringBrain(zip, { strategy: "replace", passphrase: PASS, confirmStorage: true });
+    expect(b.env.GITHUB_REPO).toBe("someone/notes");
+    expect(b.env.GITHUB_PAT).toBe("ghp_someone");
+    const setting = JSON.parse((await b.kv.get("settings:vaultStorage"))!) as { kind: string };
+    expect(setting.kind).toBe("github");
   });
 
   it("B-04 — replace does not widen an existing profile until the owner confirms it", async () => {
