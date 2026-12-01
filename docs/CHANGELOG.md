@@ -2,6 +2,18 @@
 
 All notable changes to Kebab House (formerly Kebab MCP).
 
+## [0.1.36](https://github.com/Yassinello/doggybrain/compare/v0.1.35...v0.1.36) (2026-12-01)
+
+
+### Features
+
+* approve in the AI client, Chief of Staff profile, grouped tools, CLA ([#130](https://github.com/Yassinello/doggybrain/issues/130)) ([4aaa882](https://github.com/Yassinello/doggybrain/commit/4aaa882a68448e6e1812a9620f8043f6ca99be12))
+
+
+### Bug Fixes
+
+* **ux:** Memory → Notes reads the storage in use; docs-style How it works; tighter app layout ([#129](https://github.com/Yassinello/doggybrain/issues/129)) ([725728b](https://github.com/Yassinello/doggybrain/commit/725728bafd70f76c74f0baf03b888349575fcd36))
+
 ## [0.1.35](https://github.com/Yassinello/doggybrain/compare/v0.1.34...v0.1.35) (2026-12-01)
 
 
