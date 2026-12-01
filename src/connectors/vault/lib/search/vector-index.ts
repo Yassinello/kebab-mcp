@@ -1,8 +1,11 @@
 /**
  * MSR-03: where the vectors of the passages live, behind one small
- * interface. Three implementations:
+ * interface. Four implementations:
  *
- *   - `upstashHostedIndex` — the default: Upstash Vector with a hosted
+ *   - `redisSearchIndex` (`redis-search.ts`) — the default ("Built in"):
+ *     a Redis Search index with a `HYBRID` field on the instance's own
+ *     Upstash Redis; Upstash computes the embeddings. No credentials.
+ *   - `upstashHostedIndex` — advanced: Upstash Vector with a hosted
  *     embedding model (`openai/text-embedding-3-small`). Doggybrain sends the
  *     passage text and the query; Upstash computes and stores the vectors.
  *   - `upstashComputedIndex` — Upstash Vector without a hosted model
@@ -29,7 +32,19 @@ export interface VectorItem {
   metadata: VectorMetadata;
 }
 
-export type VectorProviderId = "upstash" | "workers-ai";
+export type VectorProviderId = "redis" | "upstash" | "workers-ai";
+
+/**
+ * The index cannot take more passages (a plan limit, e.g. the documents of
+ * the Upstash free plan). The engine stops indexing and reports "full"
+ * instead of failing.
+ */
+export class VectorIndexFullError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "VectorIndexFullError";
+  }
+}
 
 export interface VectorIndex {
   /** Identity of the index and model (a change starts a fresh index). */
@@ -44,6 +59,16 @@ export interface VectorIndex {
   deleteIds(ns: string, ids: readonly string[]): Promise<void>;
   deleteNamespace(ns: string): Promise<void>;
   info(): Promise<VectorIndexInfo>;
+  /**
+   * Passages the index can hold in all (every tenant), when the provider
+   * has a hard cap; `info().vectorCount` is what it holds now.
+   */
+  readonly capacity?: number | undefined;
+  /**
+   * Wait (bounded) until the passages just written are searchable, when the
+   * provider indexes in the background. Never throws.
+   */
+  settle?(): Promise<void>;
 }
 
 function hostOf(url: string): string {

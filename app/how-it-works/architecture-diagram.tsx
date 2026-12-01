@@ -97,8 +97,9 @@ export function ArchitectureDiagram() {
         which decides what it may do; it holds About you, your memory, your skills and your
         connectors, with an Inbox for your approvals and an Activity log. Below it: its database
         (Upstash Redis), which keeps settings, keys and the keywords index; your notes, in that
-        database, a GitHub repository or Google Drive; search by meaning, optional, through Upstash
-        Vector or Cloudflare; and your apps, reached through the connectors you set up.
+        database, a GitHub repository or Google Drive; search by meaning, optional, built into that
+        database (Upstash Redis Search) or through Upstash Vector or Cloudflare; and your apps,
+        reached through the connectors you set up.
       </desc>
 
       <Card x={20} y={20} w={600} hgt={182} />
@@ -154,7 +155,7 @@ export function ArchitectureDiagram() {
         x={20}
         y={906}
         title="Search by meaning"
-        lines={["optional, off by default:", "Upstash Vector", "or Cloudflare"]}
+        lines={["optional, off by default:", "built into Upstash Redis", "(or Vector, Cloudflare)"]}
         optional
       />
       <Box

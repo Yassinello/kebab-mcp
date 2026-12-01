@@ -13,22 +13,33 @@
  *       WORKERS_AI_ACCOUNT_ID, WORKERS_AI_API_TOKEN         Workers AI only
  *
  * Providers:
- *   - "upstash" (default): an Upstash Vector index created with the hosted
+ *   - "redis" ("Built in", the default whenever the instance's KV is
+ *     Upstash Redis): a Redis Search index with a `HYBRID` field on that
+ *     same database (`redis-search.ts`). Upstash computes the embeddings
+ *     (OpenAI text-embedding-3); no credentials, no console, no redeploy.
+ *     Turning it on creates the index and runs a probe (`probeBuiltin`).
+ *   - "upstash" (advanced): an Upstash Vector index created with the hosted
  *     model `openai/text-embedding-3-small`. Upstash embeds the text.
- *   - "workers-ai": Cloudflare Workers AI `@cf/baai/bge-m3` computes the
- *     vectors (1024 dims), stored in an Upstash Vector index created
- *     without a hosted model (dimension 1024, cosine).
+ *   - "workers-ai" (advanced): Cloudflare Workers AI `@cf/baai/bge-m3`
+ *     computes the vectors (1024 dims), stored in an Upstash Vector index
+ *     created without a hosted model (dimension 1024, cosine).
  */
-import type { KVStore } from "@/core/kv-store";
+import { getRawRedis, type KVStore } from "@/core/kv-store";
 import { getConfig, getConfigInt } from "@/core/config-facade";
 import { getCurrentTenantId } from "@/core/request-context";
 import { workersAiEmbedder } from "./embedders";
+import {
+  REDIS_FREE_MAX_DOCUMENTS,
+  redisSearchIndex,
+  type ProbeResult,
+  type RedisSearchIndex,
+} from "./redis-search";
 import { createUpstashVectorClient, type VectorIndexInfo } from "./upstash-vector";
 import { upstashComputedIndex, upstashHostedIndex, type VectorIndex } from "./vector-index";
 
 export const SEMANTIC_SETTINGS_KEY = "settings:semanticSearch";
 
-export type SemanticProvider = "upstash" | "workers-ai";
+export type SemanticProvider = "redis" | "upstash" | "workers-ai";
 
 export interface SemanticSettings {
   enabled: boolean;
@@ -52,14 +63,45 @@ export const VECTOR_ENV = {
  * usual similarity ranges of each model (unrelated text vs an answer);
  * `npm run eval:bakeoff` prints the value calibrated on your own questions,
  * and the Search screen's evaluation stores it (`minSimilarity`).
+ *
+ * "redis" is PROVISIONAL: the same OpenAI model as "upstash", and Upstash
+ * documents `$ann` scores as 0–1, higher is closer, without the formula;
+ * we assume the same (1 + cosine) / 2 normalisation as Upstash Vector.
+ * Re-calibrate on a real database (Memory → Search → Measure) before
+ * changing it.
  */
 export const DEFAULT_MIN_SIMILARITY: Record<SemanticProvider, number> = {
+  redis: 0.7,
   upstash: 0.7,
   "workers-ai": 0.75,
 };
 
-export function readSemanticSettingsRaw(raw: string | null | undefined): SemanticSettings {
-  const fallback: SemanticSettings = { enabled: false, provider: "upstash", acceptedAt: null };
+function providerOf(v: unknown, fallback: SemanticProvider): SemanticProvider {
+  return v === "redis" || v === "upstash" || v === "workers-ai" ? v : fallback;
+}
+
+/**
+ * The provider offered first: built in when the instance's KV is Upstash
+ * Redis, else Upstash Vector (advanced, needs its own database).
+ */
+export function defaultProvider(): SemanticProvider {
+  return builtinAvailable() ? "redis" : "upstash";
+}
+
+/** Whether this instance has its own Upstash Redis (built-in search by meaning can be tried). */
+export function builtinAvailable(): boolean {
+  return getRawRedis() !== null;
+}
+
+export function readSemanticSettingsRaw(
+  raw: string | null | undefined,
+  fallbackProvider: SemanticProvider = "redis"
+): SemanticSettings {
+  const fallback: SemanticSettings = {
+    enabled: false,
+    provider: fallbackProvider,
+    acceptedAt: null,
+  };
   if (!raw) return fallback;
   try {
     const v = JSON.parse(raw) as Partial<SemanticSettings>;
@@ -69,7 +111,9 @@ export function readSemanticSettingsRaw(raw: string | null | undefined): Semanti
         : null;
     return {
       enabled: v.enabled === true,
-      provider: v.provider === "workers-ai" ? "workers-ai" : "upstash",
+      // Settings saved before the built-in provider always name theirs; one
+      // without a provider predates it, so it meant Upstash Vector.
+      provider: providerOf(v.provider, "upstash"),
       acceptedAt: typeof v.acceptedAt === "string" ? v.acceptedAt : null,
       minSimilarity,
     };
@@ -79,7 +123,7 @@ export function readSemanticSettingsRaw(raw: string | null | undefined): Semanti
 }
 
 export async function readSemanticSettings(kv: KVStore): Promise<SemanticSettings> {
-  return readSemanticSettingsRaw(await kv.get(SEMANTIC_SETTINGS_KEY));
+  return readSemanticSettingsRaw(await kv.get(SEMANTIC_SETTINGS_KEY), defaultProvider());
 }
 
 export async function writeSemanticSettings(kv: KVStore, s: SemanticSettings): Promise<void> {
@@ -106,8 +150,25 @@ export class SemanticConfigError extends Error {
   }
 }
 
+/** Passages the built-in index may hold (Upstash free plan: reportedly 10 000 documents). */
+export function builtinMaxDocuments(): number {
+  return Math.max(100, getConfigInt("KEBAB_SEMANTIC_MAX_DOCUMENTS", REDIS_FREE_MAX_DOCUMENTS));
+}
+
+/** The built-in index on this instance's own Upstash Redis (throws SemanticConfigError). */
+export function buildBuiltinIndex(): RedisSearchIndex {
+  const redis = getRawRedis();
+  if (!redis) {
+    throw new SemanticConfigError(
+      "Built-in search by meaning needs the Upstash Redis database that stores this instance's data, and this instance keeps its data in a local file."
+    );
+  }
+  return redisSearchIndex(redis, { capacity: builtinMaxDocuments() });
+}
+
 /** The vector index of a provider, from the credentials (throws SemanticConfigError). */
 export function buildVectorIndex(provider: SemanticProvider): VectorIndex {
+  if (provider === "redis") return buildBuiltinIndex();
   const url = getConfig(VECTOR_ENV.url)?.trim();
   const token = getConfig(VECTOR_ENV.token)?.trim();
   if (!url || !token) {
@@ -156,6 +217,46 @@ export function minSimilarityFor(s: SemanticSettings): number {
   return s.minSimilarity ?? DEFAULT_MIN_SIMILARITY[s.provider];
 }
 
+/** Last result of the built-in probe (tenant KV, derived data). */
+export const BUILTIN_PROBE_KEY = "vsearch:sem:probe";
+
+export async function readBuiltinProbe(kv: KVStore): Promise<ProbeResult | null> {
+  try {
+    const v = JSON.parse((await kv.get(BUILTIN_PROBE_KEY)) ?? "null") as ProbeResult | null;
+    return v && typeof v.ok === "boolean" ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * MSR-03 (built in): can this database search by meaning? Creates the
+ * index, writes a test sentence, finds it by meaning, deletes it; the
+ * result (with a plain-English reason) is kept for Memory → Search.
+ * Never throws.
+ */
+export async function probeBuiltin(
+  kv: KVStore,
+  opts: { timeoutMs?: number | undefined } = {}
+): Promise<ProbeResult> {
+  let result: ProbeResult;
+  try {
+    result = await buildBuiltinIndex().probe(opts);
+  } catch (err) {
+    result = {
+      ok: false,
+      reason: "no-redis",
+      message:
+        err instanceof SemanticConfigError
+          ? `${err.message} Use one of the advanced options below.`
+          : "Built-in search by meaning is not available on this instance.",
+      at: new Date().toISOString(),
+    };
+  }
+  await kv.set(BUILTIN_PROBE_KEY, JSON.stringify(result)).catch(() => undefined);
+  return result;
+}
+
 export interface IndexCheck {
   ok: boolean;
   /** Plain-language reason when not ok. */
@@ -165,7 +266,9 @@ export interface IndexCheck {
 
 /**
  * Whether the index can serve the provider: a hosted model for "upstash";
- * no hosted model, dimension 1024 for "workers-ai". Never throws.
+ * no hosted model, dimension 1024 for "workers-ai"; for "redis", that the
+ * search index exists (it is created when search by meaning is turned on).
+ * Never throws.
  */
 export async function checkVectorIndex(
   provider: SemanticProvider,
@@ -180,6 +283,16 @@ export async function checkVectorIndex(
       problem: `The vector database could not be reached: ${err instanceof Error ? err.message : "error"}.`,
       info: null,
     };
+  }
+  if (provider === "redis") {
+    return info.embeddingModel
+      ? { ok: true, problem: null, info }
+      : {
+          ok: false,
+          problem:
+            "The built-in search index is missing from your Upstash Redis database. Turn search by meaning off and on again to recreate it.",
+          info,
+        };
   }
   if (provider === "upstash" && !info.embeddingModel) {
     return {
