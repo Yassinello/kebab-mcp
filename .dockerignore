@@ -42,8 +42,13 @@ next-env.d.ts
 *.md
 !README.md
 
-# Tests and fixtures never ship.
+# Tests and fixtures never ship (colocated ones too: the build type-checks
+# every file it sees, and they import tests/helpers).
 tests
+**/__tests__
+**/*.test.ts
+**/*.test.tsx
+**/*.spec.ts
 
 # The Runner prototype has its own image (runner/Dockerfile).
 runner
