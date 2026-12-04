@@ -426,8 +426,8 @@ describe("UX 2026-11: one page container on every tab", () => {
     expect(containers[0]).not.toContain("mx-auto");
     expect(containers[0]).not.toMatch(/(^|\s)max-w-/);
     expect(containers[0]).toContain("min-[2200px]:max-w-");
-    expect(containers[0]).toContain("md:pl-6");
-    expect(containers[0]).toContain("md:pr-8");
+    expect(containers[0]).toContain("md:px-10");
+    expect(containers[0]).toContain("xl:px-14");
   });
 
   it("the dashboard page passes no width variant", async () => {

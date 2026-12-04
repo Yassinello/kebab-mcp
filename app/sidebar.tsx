@@ -491,7 +491,7 @@ function MobileTopBar({
 // UX 2026-12: the page fills the width next to the sidebar — 24px from it,
 // 32px from the right edge, never centred in the free space — with a
 // generous maximum width only on very wide screens (≥ 2200px).
-export const PAGE_MAIN = "min-w-0 px-4 pb-12 pt-[22px] md:pl-6 md:pr-8 md:pb-16 md:pt-10";
+export const PAGE_MAIN = "min-w-0 px-4 pb-12 pt-[22px] md:px-10 xl:px-14 md:pb-16 md:pt-10";
 export const PAGE_CONTAINER = "w-full min-[2200px]:max-w-[1880px]";
 
 /** The title block of a dashboard page: title, one-line subtitle, its primary action. */

@@ -56,7 +56,7 @@ jobs:
           path-to-document: "https://github.com/Yassinello/doggybrain/blob/main/CLA.md"
           path-to-signatures: "signatures/cla.json"
           branch: "cla-signatures"
-          allowlist: "Yassinello,dependabot[bot],github-actions[bot],release-please[bot],vercel[bot],*[bot]"
+          allowlist: "Yassinello,claude,dependabot[bot],github-actions[bot],release-please[bot],vercel[bot],*[bot]"
           lock-pullrequest-aftermerge: true
           custom-notsigned-prcomment: >-
             Thank you for your contribution. Before it can be merged, please read the
